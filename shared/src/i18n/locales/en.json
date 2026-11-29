@@ -1209,6 +1209,7 @@
         "filteringBy": "Filtering by",
         "filteringByLine": "Filtering by: {{filters}}",
         "periodSeparator": ", ",
+        "periodMin": "Choose at least one period.",
         "reset": "Reset",
         "resetAll": "Reset all",
         "noMatch": "No goals match these filters."

@@ -236,6 +236,7 @@ export function GoalsTodosScreen({
       all: t("connect.goals.arrange.all"),
       periods: treeLabels.periods,
       periodSeparator: t("connect.goals.arrange.periodSeparator"),
+      periodMin: t("connect.goals.arrange.periodMin"),
       statusLabel: t("connect.goals.arrange.status"),
       statuses: {
         inProgress: t("connect.goals.arrange.inProgress"),
