@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { SlidersHorizontal } from "lucide-react";
 import {
   BottomSheet,
@@ -302,8 +309,12 @@ export function GoalsTodosScreen({
 
   const { record } = useGoalsUndo(() => setReloadTick((n) => n + 1));
   // What is on screen when the user acts: the value an undo goes back to.
+  // A layout effect, not a passive one (#2908): React may run passive effects
+  // in a later task than the commit that painted the rows, and a press landing
+  // in between read the previous sources here — on first load an empty list,
+  // so the tick was written and no undo was pushed for it.
   const sourcesRef = useRef(sources);
-  useEffect(() => {
+  useLayoutEffect(() => {
     sourcesRef.current = sources;
   });
   const isLinked = useCallback(

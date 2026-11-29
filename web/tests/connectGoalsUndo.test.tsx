@@ -224,7 +224,7 @@ function Section({ children }: { children: ReactNode }) {
   );
 }
 
-async function renderTab(ds: DataService) {
+function mountTab(ds: DataService): void {
   const { wrapper: SyncWrapper } = createBumpableSync();
   render(
     <ToastProvider>
@@ -241,6 +241,10 @@ async function renderTab(ds: DataService) {
       </SyncWrapper>
     </ToastProvider>,
   );
+}
+
+async function renderTab(ds: DataService) {
+  mountTab(ds);
   await waitFor(() => screen.getByRole("region", { name: "Goal tree" }));
   const panel = () =>
     within(screen.getByRole("complementary", { name: "Details" }));
@@ -424,6 +428,34 @@ describe("Goals & Todos tab on the header's Undo / Redo (#2880)", () => {
     await waitFor(() =>
       screen.getByRole("button", { name: "Mark as not done: Interval run" }),
     );
+  });
+
+  // #2908: a press can land the instant the row is in the document, before
+  // React has run that commit's passive effects (under load it defers them to a
+  // later task). The screen used to learn what was on screen in such an effect,
+  // so a press this early found nothing to go back to: the write landed and no
+  // undo was pushed. `waitFor` cannot hit that gap on purpose, so the observer
+  // presses from inside the very mutation that paints the button.
+  it("takes back a tick pressed the instant its row is painted (#2908)", async () => {
+    const ds = makeLiveDS();
+    const pressed = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        const button = screen.queryByRole("button", {
+          name: "Mark as done: Interval run",
+        });
+        if (!button) return;
+        observer.disconnect();
+        fireEvent.click(button);
+        resolve();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    mountTab(ds);
+    await pressed;
+    await waitFor(() => expect(history()).toBe("undo -"));
+    expect(vi.mocked(ds.updateTodo).mock.calls[0]?.[1]).toMatchObject({
+      status: "DONE",
+    });
   });
 
   it("puts a done todo's completion time back when its untick is undone", async () => {
