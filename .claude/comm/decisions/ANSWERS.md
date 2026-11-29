@@ -227,3 +227,4 @@
 - 2026-11-22-goal-tree-indent-17px: **A**（スマホの目標と Todo の木の字下げを 17px、押せる範囲を 40px にする。実装は #2672。2026-11-22 チャットの AskUserQuestion で回答・chat-main が記録）
 - 2026-11-22-icon-buttons-40px: **A**（アイコンだけのボタンを 40px にし、文字のある行は今のまま。実装は #2673。同上）
 - 2026-11-22-mobile-note-create-in-top-bar: **A**（ノートの作成ボタンを上のバーの右端に置く。実装は #2795、#2673 のあと。同上）
+- 2026-11-28-keep-nowrap-add-footer-and-short-place-label: **A**（スマホの追加ページのフッターの送信ボタンの幅は #2890 の形のままにする。Todo タブの主ボタンの文言は「配置」に短くし、高さを太らせない。2026-11-21-restore-equal-width-add-dialog-buttons を置き換える。実装は #2910。2026-11-28 チャットの AskUserQuestion で回答・chat-main が記録）
