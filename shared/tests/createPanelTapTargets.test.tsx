@@ -241,8 +241,8 @@ describe("the add dialog's floor on a phone (#2427)", () => {
   it("keeps the and-open label on one line, leaving the primary to give (#2890)", () => {
     // At 390px each half is about 1px short of 「追加して詳細へ」, which dropped
     // its last character. `whitespace-nowrap` makes the label the button's flex
-    // minimum. The primary must stay breakable: with both labels unbreakable,
-    // the todo tab's 「配置して詳細へ」 + 「この時間に配置」 overflow the sheet.
+    // minimum. The primary must stay breakable: two unbreakable labels can
+    // overflow the sheet at 390px.
     renderPanel();
     const andOpen = screen.getByRole("button", { name: "Add and edit" });
     expect(andOpen).toHaveClass("whitespace-nowrap", "flex-1", "max-md:min-h-11");

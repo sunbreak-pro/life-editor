@@ -9,7 +9,7 @@ answer: B
 topics: [mobile, dialog, layout]
 refs: ["#2427", "#2450", "#2808"]
 supersedes: ["D-20261102-sched-5"]
-superseded-by: []
+superseded-by: ["2026-11-28-keep-nowrap-add-footer-and-short-place-label"]
 implemented-by: []
 promoted-to: null
 ---

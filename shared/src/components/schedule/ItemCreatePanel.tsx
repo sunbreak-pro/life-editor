@@ -675,9 +675,10 @@ const DISABLED_OUTLINE_BTN = "disabled:cursor-not-allowed disabled:opacity-50";
 // halves stay equal whenever the label fits, and when it does not, that button
 // keeps its label width and the primary gives up the few px (about 3px at
 // 390px). The primary keeps normal wrapping on purpose. Two unbreakable labels
-// (the todo tab's 「配置して詳細へ」 beside 「この時間に配置」) need more than the
-// row holds at 390px and would push the footer past the sheet's edge; one of
-// them has to be able to give.
+// can need more than the row holds at 390px and would push the footer past the
+// sheet's edge, so one of them has to be able to give. That is also why the
+// todo tab's primary reads just 「配置」 (#2910): the longer label it had
+// wrapped to two lines there and made the whole footer taller.
 //
 // The buttons grow with a wrapped primary because `min-h-11` is only a floor (a
 // fixed `h-11` would clip the second line), and the footer row stretches its
