@@ -620,7 +620,7 @@
     "eventPickerError": "予定を読み込めませんでした",
     "eventPickerNoMatch": "該当する予定がありません",
     "addTodo": "Todo を追加",
-    "placeTodo": "この時間に配置",
+    "placeTodo": "配置",
     "placeTodoAndOpen": "配置して詳細へ",
     "attachNote": "ノートを添付",
     "createTagField": "タグ",
