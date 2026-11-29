@@ -324,7 +324,7 @@
         "format": "select text to format",
         "separator": ", "
       },
-      "untitled": "(untitled)",
+      "untitled": "Untitled note",
       "untitledPlaceholder": "Untitled note",
       "newBadge": "New",
       "newHeading": "Just created",
