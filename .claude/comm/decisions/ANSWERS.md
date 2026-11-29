@@ -228,3 +228,4 @@
 - 2026-11-22-icon-buttons-40px: **A**（アイコンだけのボタンを 40px にし、文字のある行は今のまま。実装は #2673。同上）
 - 2026-11-22-mobile-note-create-in-top-bar: **A**（ノートの作成ボタンを上のバーの右端に置く。実装は #2795、#2673 のあと。同上）
 - 2026-11-28-keep-nowrap-add-footer-and-short-place-label: **A**（スマホの追加ページのフッターの送信ボタンの幅は #2890 の形のままにする。Todo タブの主ボタンの文言は「配置」に短くし、高さを太らせない。2026-11-21-restore-equal-width-add-dialog-buttons を置き換える。実装は #2910。2026-11-28 チャットの AskUserQuestion で回答・chat-main が記録）
+- 2026-11-29-mobile-repeats-editable: **A**（スマホの繰り返し一覧の目標を「閲覧のみ」から「編集・削除も可」に改め、#2083 のあとの実装に合わせる。コードは変えない。反映は #2903 の PR。2026-11-29 チャットの AskUserQuestion で回答・chat-main が記録）
