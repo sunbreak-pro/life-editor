@@ -700,11 +700,13 @@ export function NoteDetailPanel({
               aria-pressed={isPinned}
               aria-label={isPinned ? pinLabel : unpinLabel}
               className={cn(
-                "grid h-[26px] w-[26px] shrink-0 place-items-center rounded-lumen-md",
+                "grid h-[26px] w-[26px] shrink-0 place-items-center rounded-lumen-md border",
+                // Transparent border when unpinned keeps the box size fixed;
+                // cn() cannot merge, so the colours are switched (#2920).
                 isPinned
-                  ? "text-lumen-accent"
-                  : "text-lumen-text-tertiary hover:text-lumen-text",
-                "hover:bg-lumen-hover disabled:cursor-not-allowed disabled:opacity-50",
+                  ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
+                  : "border-transparent text-lumen-text-tertiary hover:bg-lumen-hover hover:text-lumen-text",
+                "disabled:cursor-not-allowed disabled:opacity-50",
                 ICON_TAP_NARROW,
                 FOCUS_RING,
               )}

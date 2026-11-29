@@ -128,6 +128,30 @@ describe("NoteDetailPanel", () => {
     expect(screen.queryByTestId("note-detail-divider")).not.toBeInTheDocument();
   });
 
+  it("fills and outlines the pin toggle only while pinned, same size (#2920)", () => {
+    const props = {
+      noteId: "note-a",
+      title: "t",
+      onTitleCommit: () => {},
+      onTogglePin: () => {},
+      onDelete: () => {},
+      ...LABELS,
+    };
+    const { rerender } = render(<NoteDetailPanel {...props} isPinned={false} />);
+    const off = screen.getByRole("button", { name: "Pin note" });
+    const size = (el: HTMLElement): string[] =>
+      el.className.split(/\s+/).filter((c) => /^(h|w)-/.test(c));
+    const before = size(off);
+    expect(off.className).not.toContain("bg-lumen-accent-subtle");
+    expect(off.className).not.toContain("border-lumen-accent");
+
+    rerender(<NoteDetailPanel {...props} isPinned />);
+    const on = screen.getByRole("button", { name: "Unpin note" });
+    expect(on.className).toContain("bg-lumen-accent-subtle");
+    expect(on.className).toContain("border-lumen-accent");
+    expect(size(on)).toEqual(before);
+  });
+
   // #885 / #2595: the pin state reads from the header itself, as a button that
   // flips it — for pinned and unpinned notes alike, at both widths.
   it("shows a pin toggle left of the kebab for a pinned and an unpinned note", () => {
