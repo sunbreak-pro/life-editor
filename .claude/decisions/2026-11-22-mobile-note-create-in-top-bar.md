@@ -9,7 +9,7 @@ answer: A
 topics: [mobile, materials, layout]
 refs: ["#2291", "#2795", "#2673", "2026-11-22-icon-buttons-40px"]
 supersedes: []
-superseded-by: []
+superseded-by: ["2026-11-30-mobile-note-create-in-drawer"]
 implemented-by: []
 promoted-to: null
 ---
