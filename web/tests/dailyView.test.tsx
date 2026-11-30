@@ -1083,6 +1083,30 @@ describe("DailyView — the pin toggle on the date row (#2596)", () => {
     );
   });
 
+  it.each([
+    ["desktop", true],
+    ["mobile", false],
+  ])("fills and outlines the button only while pinned (%s, #2920)", (_, wide) => {
+    state.isWide = wide;
+    const { rerender } = render(<DailyView />);
+    const size = (el: HTMLElement): string[] =>
+      el.className.split(/\s+/).filter((c) => /^(h|w)-/.test(c));
+    const before = size(toggle());
+    expect(toggle().className).not.toContain("bg-lumen-accent-subtle");
+    expect(toggle().className).not.toContain("border-lumen-accent");
+
+    state.dailies = [
+      daily(TODAY),
+      daily(YESTERDAY, { isPinned: true }),
+      daily(LAST_WEEK),
+    ];
+    rerender(<DailyView />);
+    expect(toggle().className).toContain("bg-lumen-accent-subtle");
+    expect(toggle().className).toContain("border-lumen-accent");
+    expect(toggle().className).not.toContain("hover:bg-lumen-hover");
+    expect(size(toggle())).toEqual(before);
+  });
+
   it("keeps one name in both states, so it reads as one button", () => {
     state.dailies = [daily(YESTERDAY, { isPinned: true })];
     render(<DailyView />);

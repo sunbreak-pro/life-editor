@@ -1038,12 +1038,18 @@ export function DailyView({
       data-testid="daily-pin-toggle"
       className={cn(
         "grid shrink-0 place-items-center rounded-lumen-md",
-        variant === "boxed"
-          ? "h-8 w-8 border border-lumen-border bg-lumen-bg"
-          : "h-7 w-7",
+        variant === "boxed" ? "h-8 w-8 border" : "h-7 w-7 border",
+        // cn() is not tailwind-merge: border / background colours are switched
+        // here, never stacked. The unpinned icon variant keeps a transparent
+        // border so the box does not move when the pin turns on (#2920).
         pinned
-          ? "text-lumen-accent hover:bg-lumen-hover"
-          : "text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
+          ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
+          : cn(
+              variant === "boxed"
+                ? "border-lumen-border bg-lumen-bg"
+                : "border-transparent",
+              "text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
+            ),
         "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary disabled:hover:bg-transparent",
         // Same hit box as the kebab beside it (#1840).
         ICON_TAP_NARROW,
