@@ -300,11 +300,14 @@ describe("Notes sidebar rows on narrow (#2032)", () => {
   // the stuck note header.
   it("keeps the narrow column's top gap off the scroller's padding", () => {
     render(<NotesView />);
-    const add = screen.getByRole("button", { name: "materials.notes.addAria" });
-    const scroller = add.closest(".overflow-y-auto") as HTMLElement;
+    const scroller = screen
+      .getByText("materials.notes.mainEmpty")
+      .closest(".overflow-y-auto") as HTMLElement;
     expect(scroller).not.toBeNull();
     expect(scroller.className.split(" ")).not.toContain("pt-2");
-    const band = add.closest(".justify-end") as HTMLElement;
+    // The create button now sits under the drawer's list (#2933), so the band
+    // that carries the gap is the column's first child, left empty.
+    const band = scroller.firstElementChild as HTMLElement;
     expect(band.className.split(" ")).toContain("pt-2");
   });
 
