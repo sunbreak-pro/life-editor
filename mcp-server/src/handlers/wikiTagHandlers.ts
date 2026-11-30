@@ -197,15 +197,21 @@ export async function listWikiTags(args: { query?: string }) {
   }, "list wiki_tags");
   if (tags.length === 0) return [];
 
-  // Usage counts in one pass over the live assignments of these tags.
-  const assignmentRows = await fetchByIdChunks<{ tag_id: string }>(
+  // Usage counts in one pass over the live assignments of these tags. An
+  // assignment row outlives its item's trashing (so a restore brings the tag
+  // back), so the item's own liveness is checked too — the same two-sided
+  // test the screens and search_by_tag apply.
+  const assignmentRows = await fetchByIdChunks<{
+    tag_id: string;
+    item_id: string;
+  }>(
     tags.map((t) => t.id),
     (chunk) =>
-      fetchAllPages<{ tag_id: string }>(
+      fetchAllPages<{ tag_id: string; item_id: string }>(
         (from, to) =>
           client
             .from("wiki_tag_assignments")
-            .select("id, tag_id")
+            .select("id, tag_id, item_id")
             .eq("is_deleted", false)
             .in("tag_id", chunk)
             .order("id", { ascending: true })
@@ -214,8 +220,26 @@ export async function listWikiTags(args: { query?: string }) {
       ),
   );
 
+  const liveItemIds = new Set<string>();
+  if (assignmentRows.length > 0) {
+    const liveMeta = await fetchByIdChunks<{ id: string }>(
+      [...new Set(assignmentRows.map((r) => r.item_id))],
+      async (chunk) => {
+        const { data, error } = await client
+          .from("items_meta")
+          .select("id")
+          .eq("is_deleted", false)
+          .in("id", chunk);
+        if (error) throw new Error(`tagged items_meta: ${error.message}`);
+        return (data ?? []) as Array<{ id: string }>;
+      },
+    );
+    for (const m of liveMeta) liveItemIds.add(m.id);
+  }
+
   const countByTag = new Map<string, number>();
   for (const row of assignmentRows) {
+    if (!liveItemIds.has(row.item_id)) continue;
     countByTag.set(row.tag_id, (countByTag.get(row.tag_id) ?? 0) + 1);
   }
 

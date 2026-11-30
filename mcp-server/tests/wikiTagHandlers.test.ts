@@ -10,7 +10,7 @@ vi.mock("../src/supabase.js", () => ({
   getSupabase: async () => stub,
 }));
 
-const { tagEntity, untagEntity } =
+const { tagEntity, untagEntity, listWikiTags } =
   await import("../src/handlers/wikiTagHandlers.js");
 
 /*
@@ -180,5 +180,44 @@ describe("tagEntity", () => {
       tag_id: "tag-1",
       is_deleted: false,
     });
+  });
+});
+
+describe("listWikiTags usageCount (#2918)", () => {
+  const assign = (id: string, item: string, tag: string, dead = false) => ({
+    id,
+    item_id: item,
+    tag_id: tag,
+    is_deleted: dead,
+  });
+
+  it("counts only assignments whose item is not in the trash", async () => {
+    stub = createSupabaseStub(
+      fromTables({
+        wiki_tags: [
+          { ...liveTagRow, id: "tag-1", name: "alpha" },
+          { ...liveTagRow, id: "tag-2", name: "beta" },
+          { ...liveTagRow, id: "tag-3", name: "gamma" },
+        ],
+        items_meta: [
+          { id: "note-live", role: "note", is_deleted: false },
+          { id: "note-trashed", role: "note", is_deleted: true },
+        ],
+        wiki_tag_assignments: [
+          assign("a1", "note-live", "tag-1"),
+          assign("a2", "note-trashed", "tag-1"),
+          // Only on a trashed item: the screens say 0, so must the tool.
+          assign("a3", "note-trashed", "tag-2"),
+          // Untagged by the user: dead on its own account.
+          assign("a4", "note-live", "tag-3", true),
+        ],
+      }),
+    );
+
+    const result = await listWikiTags({});
+    const counts = Object.fromEntries(
+      result.map((t) => [t.name, t.usageCount]),
+    );
+    expect(counts).toEqual({ alpha: 1, beta: 0, gamma: 0 });
   });
 });
