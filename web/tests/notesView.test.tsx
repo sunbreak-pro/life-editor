@@ -1178,13 +1178,13 @@ describe("NotesView — the note just created (#2581)", () => {
 });
 
 /*
- * #2795 (ユーザー決定 2026-11-22 = 案 A) — on a phone the create entry is a
- * 40px "+" at the right end of the top bar, beside Redo, and the "+ ノート"
- * band above the note is gone. MainScreen builds that bar and needs the whole
- * Provider stack, so the real NarrowHeaderRow is rendered beside the view
- * here, as PageContainer draws the two in the shell.
+ * #2933 — on a phone the create entry is a full-width button pinned under the
+ * drawer's list, not a "+" in the top bar (#2795 had it there). The suite
+ * stubs RightSidebarPortal to render in place, so the drawer's list is in the
+ * tree. MainScreen builds the bar and needs the whole Provider stack, so the
+ * real NarrowHeaderRow is rendered beside the view, as PageContainer does.
  */
-describe("NotesView — the create button in the narrow top bar (#2795)", () => {
+describe("NotesView — the create button under the drawer's list (#2933)", () => {
   function renderWithTopBar(): ReturnType<typeof render> {
     return render(
       <>
@@ -1204,13 +1204,8 @@ describe("NotesView — the create button in the narrow top bar (#2795)", () => 
     );
   }
 
-  // The top bar's own button. With no notes the drawer's list offers a second
-  // one (#1372), so the slot is where to look.
   const createButton = (): HTMLElement =>
-    within(screen.getByTestId("narrow-header-action-slot")).queryByRole(
-      "button",
-      { name: "materials.notes.addAria" },
-    ) ?? screen.getByRole("button", { name: "materials.notes.addAria" });
+    screen.getByRole("button", { name: "materials.notes.addAria" });
 
   // The main column is the narrow scroll owner (#875). Read off the empty
   // state, so it needs nothing selected.
@@ -1223,20 +1218,42 @@ describe("NotesView — the create button in the narrow top bar (#2795)", () => 
     state.isWide = false;
   });
 
-  it("puts the one create entry beside Redo, not in the note's column", () => {
-    state.selectedId = "note-a";
+  it("leaves the top bar with Undo and Redo only", () => {
     renderWithTopBar();
 
-    const plus = createButton();
-    const slot = screen.getByTestId("narrow-header-action-slot");
-    expect(slot.contains(plus)).toBe(true);
-    expect(slot.previousElementSibling?.textContent).toBe("common.redo");
-    const column = screen
-      .getByTestId("editor")
-      .closest(".overflow-y-auto") as HTMLElement;
-    expect(column.contains(plus)).toBe(false);
-    // No band left above the note: nothing in the column says "+ ノート".
-    expect(within(column).queryByText("materials.notes.addCta")).toBeNull();
+    const bar = screen.getByRole("button", { name: "common.redo" })
+      .parentElement as HTMLElement;
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["common.undo", "common.redo"]);
+    expect(
+      within(
+        screen.getByRole("button", { name: "hamburger" }).parentElement!,
+      ).queryAllByRole("button", { name: "materials.notes.addAria" }),
+    ).toHaveLength(0);
+  });
+
+  it("pins one full-width create button under the list and the templates", () => {
+    renderWithTopBar();
+
+    const button = createButton();
+    expect(button.textContent).toBe("materials.notes.addAria");
+    expect(button.classList.contains("w-full")).toBe(true);
+    const bar = button.parentElement as HTMLElement;
+    expect(bar.className.split(" ")).toEqual(
+      expect.arrayContaining([
+        "sticky",
+        "bottom-0",
+        "border-t",
+        "bg-lumen-bg-subsidebar",
+      ]),
+    );
+    // Last in the list column, so it sits below the templates slot.
+    expect(bar.nextElementSibling).toBeNull();
+    // Not in the note's column.
+    expect(mainColumn().contains(button)).toBe(false);
   });
 
   it("makes a note in one press and gets the drawer out of the way", () => {
@@ -1248,30 +1265,16 @@ describe("NotesView — the create button in the narrow top bar (#2795)", () => 
     expect(state.close).toHaveBeenCalled();
   });
 
-  it("is there with nothing selected and no notes at all", () => {
+  it("keeps the empty-state button as it was when there are no notes", () => {
     state.notes = [];
     renderWithTopBar();
 
-    const plus = createButton();
-    expect(screen.getByTestId("narrow-header-action-slot").contains(plus)).toBe(
-      true,
-    );
-    fireEvent.click(plus);
+    const buttons = screen.getAllByRole("button", {
+      name: "materials.notes.addAria",
+    });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
     expect(state.createNote).toHaveBeenCalled();
-  });
-
-  it("is a 40px square icon button with the action as its name", () => {
-    renderWithTopBar();
-
-    const plus = createButton();
-    expect(plus.textContent).toBe("");
-    for (const c of [
-      "size-8",
-      "min-h-lumen-tap-touch",
-      "min-w-lumen-tap-touch",
-    ]) {
-      expect(plus.classList.contains(c)).toBe(true);
-    }
   });
 
   it("leaves only the #2291 top gap in the column, on no scroller padding", () => {
@@ -1286,35 +1289,17 @@ describe("NotesView — the create button in the narrow top bar (#2795)", () => 
     );
   });
 
-  it("goes away with the Notes tab", () => {
-    const { rerender } = renderWithTopBar();
-    createButton();
-
-    // Switching to the Daily tab unmounts NotesView; the bar stays.
-    rerender(
-      <NarrowHeaderRow
-        shape="tabs+hamburger"
-        tabs={<div className="flex-1" />}
-        hamburger={<button type="button">hamburger</button>}
-        actions={<button type="button">common.redo</button>}
-      />,
-    );
-    expect(
-      screen.queryByRole("button", { name: "materials.notes.addAria" }),
-    ).toBeNull();
-  });
-
-  // Desktop keeps the pill at the column's top right (#302): even with a
-  // narrow bar's slot on the page, the wide branch draws the pill in place.
-  it("leaves the Desktop pill where it was", () => {
+  // Desktop keeps the pill at the column's top right (#302) and draws no
+  // button under the list.
+  it("leaves the Desktop pill where it was and draws no bar under the list", () => {
     state.isWide = true;
     renderWithTopBar();
 
     const pill = createButton();
     expect(pill.textContent).toBe("materials.notes.addCta");
     expect(
-      screen.getByTestId("narrow-header-action-slot").childElementCount,
-    ).toBe(0);
+      screen.getAllByRole("button", { name: "materials.notes.addAria" }),
+    ).toHaveLength(1);
     const band = pill.closest(".justify-end") as HTMLElement;
     expect(band.className.split(" ")).toEqual(
       expect.arrayContaining(["px-1", "pb-3"]),

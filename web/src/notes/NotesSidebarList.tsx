@@ -7,8 +7,16 @@ import {
   type ReactNode,
 } from "react";
 import { DndContext, DragOverlay, pointerWithin } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, FileText, Pin, Search } from "lucide-react";
 import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Pin,
+  Plus,
+  Search,
+} from "lucide-react";
+import {
+  Button,
   EmptyState,
   SidebarListControls,
   NoticePanel,
@@ -242,6 +250,12 @@ export interface NotesSidebarListProps {
    * Trash — both are collections this tab keeps out of the main list.
    */
   templatesSlot?: ReactNode;
+
+  /**
+   * Pins a full-width create button under the list (#2933). The narrow drawer
+   * turns it on; the wide sidebar keeps its create button in the main column.
+   */
+  pinnedCreate?: boolean;
 }
 
 export function NotesSidebarList({
@@ -286,6 +300,7 @@ export function NotesSidebarList({
   onCreateNote,
   dnd,
   templatesSlot,
+  pinnedCreate = false,
 }: NotesSidebarListProps) {
   /*
    * #2581: the default list draws the note "+" just made on its own, above
@@ -855,6 +870,22 @@ export function NotesSidebarList({
       )}
 
       {templatesSlot}
+
+      {pinnedCreate && (
+        // Sticky inside the drawer's scrolling well, which has p-3: the
+        // negative margins run the bar to the well's edges, and the opaque
+        // fill keeps the rows from showing through as they scroll under it.
+        <div className="sticky bottom-0 z-[1] -mx-3 -mb-3 border-t border-lumen-border bg-lumen-bg-subsidebar p-3">
+          <Button
+            size="lg"
+            className="w-full"
+            leadingIcon={<Plus aria-hidden className="size-4" />}
+            onClick={onCreateNote}
+          >
+            {labels.addAria}
+          </Button>
+        </div>
+      )}
 
       {/*
        * The Notes-local tag edit entry (#310) was removed in #409: the tag

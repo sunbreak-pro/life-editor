@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import type { Editor } from "@tiptap/core";
-import { FileText, Plus } from "lucide-react";
+import { FileText } from "lucide-react";
 import {
   useNotesUnifiedContext,
   useWikiTagsUnifiedContext,
@@ -57,15 +57,6 @@ import { TemplateEditHost } from "./TemplateEditHost";
 import { useElementWidth } from "./hooks/useElementWidth";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { formatNoteUpdated } from "./formatNoteUpdated";
-import { NarrowHeaderActionPortal } from "../NarrowHeaderRow";
-
-/*
- * The narrow top bar's "+" (#2795). It sits flush against Redo, so it takes
- * the same outlined 40px box as that pair (UndoRedoButtons' BTN). The floor is
- * unprefixed because only the narrow branch renders it.
- */
-const NARROW_CREATE_BUTTON =
-  "flex size-8 min-h-lumen-tap-touch min-w-lumen-tap-touch shrink-0 items-center justify-center rounded-lumen-md border border-lumen-border-strong text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
 
 /*
  * Web Notes tab (life-tags unification S1). The former folder tree is gone:
@@ -810,6 +801,7 @@ export function NotesView({
       offlineReason={offlineReason}
       rowDetails={rowDetails}
       onCreateNote={handleAddNote}
+      pinnedCreate={!isWide}
       dnd={dnd}
       // #1180 — only with a DataService, which is what templates are read and
       // written through (the same condition the "[[" pool has).
@@ -856,10 +848,10 @@ export function NotesView({
   // same accent pill + position sense as the Todos board toolbar. Always
   // present so a new note can be made with nothing selected.
   //
-  // Narrow (#2795, ユーザー決定 2026-11-22 = 案 A): the pill's band took 62px
-  // above every note on a phone, so the entry is a 40px "+" in the top bar
-  // beside Redo instead. Still one press, and still there with nothing
-  // selected. What stays in the column is the #2291 top gap alone.
+  // Narrow (#2933): the pill's band took 62px above every note on a phone, so
+  // the entry is a full-width button pinned under the drawer's list instead
+  // (#2795 had it in the top bar). Still there with nothing selected. What
+  // stays in the column is the #2291 top gap alone.
   //
   // #2582: while the notes load, and when the first read failed, the column
   // holds only the skeleton or the failed-load card. The narrow column has the
@@ -889,12 +881,13 @@ export function NotesView({
           // #2291: the narrow column's top gap lives here, not as the
           // scroller's padding. A sticky box stops at the scroller's padding
           // edge, so a `pt-2` there left 9px of scrolled body showing above
-          // the stuck note header. With the "+" up in the top bar this box is
-          // empty, and its two paddings are the whole gap.
+          // the stuck note header. On narrow this box is empty (the create
+          // button sits under the drawer's list, #2933), and its two paddings
+          // are the whole gap.
           isWide ? "pb-3" : "pt-2 pb-2",
         )}
       >
-        {isWide ? (
+        {isWide && (
           <span className="inline-flex">
             <AddPill
               onClick={handleAddNote}
@@ -911,18 +904,6 @@ export function NotesView({
               className="max-md:min-h-11"
             />
           </span>
-        ) : (
-          <NarrowHeaderActionPortal>
-            <button
-              type="button"
-              onClick={handleAddNote}
-              aria-label={t("materials.notes.addAria")}
-              title={t("materials.notes.addAria")}
-              className={NARROW_CREATE_BUTTON}
-            >
-              <Plus aria-hidden className="size-4" />
-            </button>
-          </NarrowHeaderActionPortal>
         )}
       </div>
       {selected ? (
