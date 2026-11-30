@@ -1191,6 +1191,7 @@
         "filteringBy": "絞り込み中",
         "filteringByLine": "絞り込み中：{{filters}}",
         "periodSeparator": "・",
+        "periodMin": "期間は 1 つ以上選びます。",
         "reset": "リセット",
         "resetAll": "条件をリセット",
         "noMatch": "条件に合う目標はありません。"

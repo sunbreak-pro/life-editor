@@ -24,6 +24,7 @@ const LABELS: GoalTreeArrangeLabels = {
   all: "All",
   periods: { year: "This year", month: "This month", week: "This week" },
   periodSeparator: ", ",
+  periodMin: "Choose at least one period.",
   statusLabel: "Status",
   statuses: { inProgress: "In progress", achieved: "Achieved" },
   hideDoneTodos: "Hide done todos",
@@ -94,6 +95,40 @@ describe("GoalTreeArrangePanel (#2410, #2610)", () => {
     const { onChange } = renderPanel(withFilter({ periods: ["month"] }));
     fireEvent.click(chip("This month"));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("hints that one period is required, and marks the last chip, only while one is on", () => {
+    const { unmount } = render(
+      <GoalTreeArrangePanel
+        arrangement={withFilter({ periods: ["month"] })}
+        onChange={vi.fn()}
+        labels={LABELS}
+      />,
+    );
+    const hint = screen.getByText("Choose at least one period.");
+    expect(
+      screen
+        .getByRole("group", { name: "Period" })
+        .getAttribute("aria-describedby"),
+    ).toBe(hint.id);
+    const last = chip("This month");
+    expect(last.getAttribute("aria-disabled")).toBe("true");
+    expect(last.hasAttribute("disabled")).toBe(false);
+    expect(last.className).toContain("border-dashed");
+    expect(chip("This year").hasAttribute("aria-disabled")).toBe(false);
+    unmount();
+
+    renderPanel(withFilter({ periods: ["year", "month"] }));
+    expect(screen.queryByText("Choose at least one period.")).toBeNull();
+    expect(
+      screen
+        .getByRole("group", { name: "Period" })
+        .hasAttribute("aria-describedby"),
+    ).toBe(false);
+    for (const name of ["This year", "This month", "This week"]) {
+      expect(chip(name).hasAttribute("aria-disabled")).toBe(false);
+      expect(chip(name).className).not.toContain("border-dashed");
+    }
   });
 
   it("keeps the other filters when one changes", () => {

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Check } from "lucide-react";
 import { cn } from "../cn";
 import { SegmentedControl } from "../SegmentedControl";
@@ -39,6 +40,8 @@ export interface GoalTreeArrangeLabels {
   periods: Record<GoalPeriodKind, string>;
   /** Joins the periods left on in the filter line: "This year, This month". */
   periodSeparator: string;
+  /** Hint under the chips while one period is left on and cannot be turned off. */
+  periodMin: string;
   statusLabel: string;
   statuses: Record<GoalTreeStatus, string>;
   hideDoneTodos: string;
@@ -105,6 +108,8 @@ export function GoalTreeArrangePanel({
       ),
     });
   };
+  const periodHintId = useId();
+  const onlyOnePeriod = filter.periods.length === 1;
   const isSet =
     sort !== DEFAULT_GOAL_TREE_ARRANGEMENT.sort ||
     describeGoalTreeFilter(filter, labels).length > 0;
@@ -128,18 +133,24 @@ export function GoalTreeArrangePanel({
         <div
           role="group"
           aria-label={labels.periodLabel}
+          aria-describedby={onlyOnePeriod ? periodHintId : undefined}
           className="flex flex-wrap gap-2 max-md:[&>button]:min-h-11"
         >
           {GOAL_PERIOD_KINDS.map((kind) => {
             const isOn = filter.periods.includes(kind);
+            // aria-disabled, not disabled: the chip stays focusable so a screen
+            // reader can say why it does not turn off.
+            const isLast = isOn && onlyOnePeriod;
             return (
               <button
                 key={kind}
                 type="button"
                 aria-pressed={isOn}
+                aria-disabled={isLast ? true : undefined}
                 onClick={() => togglePeriod(kind)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lumen-full border px-3 py-1 text-sm transition-colors",
+                  isLast && "border-dashed",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
                   isOn
                     ? "border-lumen-accent bg-lumen-accent-subtle font-semibold text-lumen-accent"
@@ -152,6 +163,11 @@ export function GoalTreeArrangePanel({
             );
           })}
         </div>
+        {onlyOnePeriod && (
+          <p id={periodHintId} className="text-xs text-lumen-text-tertiary">
+            {labels.periodMin}
+          </p>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <span className={FIELD_LABEL}>{labels.statusLabel}</span>
