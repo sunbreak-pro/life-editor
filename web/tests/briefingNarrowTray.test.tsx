@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  beforeEach,
+  afterEach,
+} from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import {
   RightSidebarContext,
@@ -64,7 +72,24 @@ function setWidth(wide: boolean) {
   });
 }
 
-function renderWithPanel(wide: boolean, tab: "morning" | "evening" = "evening") {
+/*
+ * #2917 — warm the lazy chart chunk before any test starts its clock.
+ *
+ * BriefingVizPanel loads TodoCompletionTrend (recharts) through lazy(). The
+ * first test to reach it paid the transform + import inside its own 5s test
+ * limit, and on a full web run that import is starved by the other workers
+ * (measured 5.7s on a first test with three full runs sharing the CPU, where
+ * a quiet run takes 1.2s). Awaiting it here, under the hook timeout, leaves
+ * lazy() to resolve from the module registry. The assertions are unchanged.
+ */
+beforeAll(async () => {
+  await import("../../shared/src/components/briefing/TodoCompletionTrend");
+}, 60_000);
+
+function renderWithPanel(
+  wide: boolean,
+  tab: "morning" | "evening" = "evening",
+) {
   setWidth(wide);
   const panelBody = document.createElement("div");
   panelBody.setAttribute("data-testid", "panel-body");
@@ -87,11 +112,7 @@ function renderWithPanel(wide: boolean, tab: "morning" | "evening" = "evening") 
   render(
     <SyncContext.Provider value={value}>
       <RightSidebarContext.Provider value={sidebar}>
-        <BriefingScreen
-          dataService={makeDS()}
-          onNavigate={vi.fn()}
-          tab={tab}
-        />
+        <BriefingScreen dataService={makeDS()} onNavigate={vi.fn()} tab={tab} />
       </RightSidebarContext.Provider>
     </SyncContext.Provider>,
   );

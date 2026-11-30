@@ -51,6 +51,17 @@ export default mergeConfig(
        * it changes that matters here is the timezone — see the note above.
        */
       pool: "threads",
+      /*
+       * #2917 — 5s is the default, and it is wall-clock. With 130+ files on the
+       * threads pool (or a second full run beside this one) a single test that
+       * is merely starved of CPU crossed it: the briefing suites failed with
+       * 6-10s durations in a run where the same tests take about 1s alone, and
+       * no assertion was wrong. The limit only has to stay finite so a render
+       * that truly never settles still fails, and each waitFor keeps its own
+       * 1s window.
+       */
+      testTimeout: 20_000,
+      hookTimeout: 60_000,
       include: ["tests/**/*.test.{ts,tsx}"],
       environment: "jsdom",
       globals: true,
