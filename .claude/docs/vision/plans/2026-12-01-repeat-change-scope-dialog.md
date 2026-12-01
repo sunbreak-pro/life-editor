@@ -213,7 +213,7 @@ onSeriesSave?: (press: {
 
 ### 7. 文書
 
-- 決定の記録 `.claude/decisions/2026-12-01-ask-scope-on-repeat-change.md` を足します。中身は main の checkout の `.git/wf-run/2026-12-01-ask-scope-on-repeat-change.md` にあるので、そのまま写します。`D-20260916-sched-2.md` の frontmatter の `superseded-by` に新しい記録の ID を入れます（本文は変えません）。
+- 決定の記録 `.claude/decisions/2026-11-30-ask-scope-on-repeat-change.md` は、この PR ではなく、記録用の PR #2947 で先に main に入れます（`D-20260916-sched-2.md` の `superseded-by` と、回答の一覧表の行も同じ PR です）。回答の一覧表は記録用のブランチだけが書く決まりで、実装のブランチに決定の記録を載せると文書の検査を通せないためです。
 - `tier-1-core.md` の Schedule の節で、3 択の対象の説明に、繰り返しの設定の変更と「なし」を足します。「掃除と再生成は表示中の範囲に閉じる」の文は、繰り返しの設定を変えたときの掃除が繰り返し全体に広がったことに合わせて直します。
 
 ---
@@ -301,8 +301,7 @@ Issue の完了条件を写し、テストの置き場を添えます。
 - 新しい繰り返しを作れなかったとき（「以降」と「この予定のみ」）は、`attach` ではなく新しい種類 `split-partial` で知らせます。元の繰り返しはすでに分かれていて、「この予定は変更されていません」が成り立たないためです。分けた分は取り消しの履歴に 1 件で積みます。
 - 取り消しの前の確認（`useRepeatUndoGate.ts`）は、今ある `this` / `future` / `all` の文言で足りたので、触っていません。
 - 新しい文言のキーは `repeatOffScopeTitle` / `repeatChangeScopeTitle` / `repeatScopeAll` / `repeatScopeConfirm` / `repeatSplitPartialFailed` です（ja と en）。
-- 決定の記録 `2026-12-01-ask-scope-on-repeat-change.md` は写したうえで、frontmatter の `supersedes` だけを `["decisions/D-20260916-sched-2.md"]` から `["D-20260916-sched-2"]` に直しました。docs-lint（`records.mjs`）が置き換えの双方向を ID で突き合わせ、パスの形では落ちるためです。本文は変えていません。
-- docs-lint には、もう 1 つ落ちる点が残っています。`status: answered` の決定には `.claude/comm/decisions/ANSWERS.md` の行が要りますが、このファイルは Scope の外なので足していません。
+- 決定の記録は、この PR から外しました。実装役は計画どおり `.claude/decisions/` に写しましたが、回答済みの決定には回答の一覧表（`.claude/comm/decisions/ANSWERS.md`）の行が要り、そのファイルは記録用のブランチだけが書く決まりです。全体確認が、行が無いと docs-lint で、行を足すと scope-overlap で落ちました。メインのチャットが、決定の記録・`D-20260916-sched-2.md` の `superseded-by`・一覧表の行を PR #2947 で先に main に入れ、このブランチからは外しました。ファイル名の日付は、決めた日の 2026-11-30 に直しています。
 
 **直した古いテスト**
 
