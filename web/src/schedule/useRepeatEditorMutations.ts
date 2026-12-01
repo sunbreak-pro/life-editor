@@ -1,13 +1,25 @@
 import { useCallback } from "react";
 import {
+  isRoutineSplitPartial,
   seedFrequencyPatch,
+  seriesPropagatableFields,
   useInFlightGuard,
   type FrequencyEditorValue,
+  type RepeatScopePlan,
   type RoutineNode,
   type ScheduleItem,
 } from "@life-editor/shared";
 import type { UseRepeatMutationsArgs } from "./useRepeatMutations";
 import { detachRepeatSeries, type SeriesReversal } from "./repeatSeriesWrites";
+import type { RepeatFailureReason } from "./useScheduleWriteErrors";
+
+/** #2924: the six answers to a repeat change or "none" (see the planner). */
+export type RepeatPressPlan = Extract<
+  RepeatScopePlan,
+  { kind: `repeat-${string}` }
+>;
+type RepeatOffPressPlan = Exclude<RepeatPressPlan, { repeat: unknown }>;
+type RepeatChangePressPlan = Extract<RepeatPressPlan, { repeat: unknown }>;
 
 /** #2406: turn a just-saved row into a series; resolves its reversal. */
 export type ConvertSavedToRepeat = (
@@ -47,9 +59,13 @@ export type RepeatEditorMutationsArgs = Pick<
   | "convertEventToRoutine"
   | "updateRoutine"
   | "detachRoutine"
+  | "endRoutineSeries"
+  | "releaseRoutineOccurrence"
+  | "updateFutureOccurrences"
   | "ensureRoutineItemsForDateRange"
   | "reconcileRoutineScheduleItems"
   | "onRepeatConvertFailed"
+  | "applyOccurrencePatch"
   | "push"
 >;
 
@@ -138,6 +154,65 @@ function optimisticSeedRoutine(
   };
 }
 
+/** The values `patch` is about to replace on `item` — what an undo puts back. */
+function previousValues(
+  item: ScheduleItem,
+  patch: Partial<ScheduleItem>,
+): Partial<ScheduleItem> {
+  const previous: Partial<ScheduleItem> = {};
+  for (const key of Object.keys(patch) as Array<keyof ScheduleItem>) {
+    (previous as Record<string, unknown>)[key] = item[key];
+  }
+  return previous;
+}
+
+/**
+ * The row a new series is grown from when one is split off (#2924, "this and
+ * following" / "this one only"). The series it leaves is the template — its
+ * title, times and reminder, not whatever this one row was hand-edited to —
+ * with the same press's field edits on top.
+ */
+function seedForNewSeries(
+  item: ScheduleItem,
+  routine: RoutineNode | undefined,
+  fields: RepeatSaveFields,
+): ScheduleItem {
+  const fromSeries: Partial<ScheduleItem> = routine
+    ? {
+        title: routine.title,
+        startTime: routine.startTime ?? item.startTime,
+        endTime: routine.endTime ?? item.endTime,
+        reminderOffset: routine.reminderEnabled
+          ? routine.reminderOffset
+          : undefined,
+      }
+    : {};
+  return { ...item, ...fromSeries, ...definedSeedFields(fields) };
+}
+
+/**
+ * The new series' rhythm: the old one with the press's changes on top. The
+ * start date is left to the conversion (the seed's own day, #2098) unless the
+ * press set one; the end date carries over unless the press changed it.
+ */
+function frequencyForNewSeries(
+  routine: RoutineNode | undefined,
+  repeat: Partial<FrequencyEditorValue>,
+): Partial<FrequencyEditorValue> {
+  return {
+    ...(routine
+      ? {
+          frequencyType: routine.frequencyType,
+          frequencyDays: routine.frequencyDays,
+          frequencyInterval: routine.frequencyInterval,
+          frequencyEndDate: routine.frequencyEndDate ?? null,
+        }
+      : {}),
+    frequencyStartDate: null,
+    ...repeat,
+  };
+}
+
 export function useRepeatEditorMutations({
   setRangeItems,
   patchRange,
@@ -150,9 +225,13 @@ export function useRepeatEditorMutations({
   convertEventToRoutine,
   updateRoutine,
   detachRoutine,
+  endRoutineSeries,
+  releaseRoutineOccurrence,
+  updateFutureOccurrences,
   ensureRoutineItemsForDateRange,
   reconcileRoutineScheduleItems,
   onRepeatConvertFailed,
+  applyOccurrencePatch,
   push,
 }: RepeatEditorMutationsArgs) {
   // #407: seed ids whose Event→Repeats conversion is still in flight. The
@@ -277,6 +356,9 @@ export function useRepeatEditorMutations({
       seed: ScheduleItem,
       type: NonNullable<FrequencyEditorValue["frequencyType"]>,
       patch: Partial<FrequencyEditorValue>,
+      // #2924: a series split off an old one has already ended or skipped
+      // the old one, so "nothing changed" would no longer be true.
+      attachFailure: RepeatFailureReason = "attach",
     ): Promise<{
       /** The routine the seed belongs to now — a redo replaces it. */
       liveRoutineId: () => string;
@@ -320,7 +402,7 @@ export function useRepeatEditorMutations({
         // already owned by a routine: the #407 conditional attach). Say so
         // (#434): the snap-back the caller's reload() causes is
         // indistinguishable from "the click did nothing".
-        onRepeatConvertFailed("attach");
+        onRepeatConvertFailed(attachFailure);
         return null;
       }
       patchRange(seed.id, { routineId, sourceDate: seed.date });
@@ -490,8 +572,19 @@ export function useRepeatEditorMutations({
     [beginConversion, endConversion, convertSeed, setRangeItems, reload],
   );
 
+  /** Write the press's field edits onto the open row, outside the history. */
+  const applyFields = useCallback(
+    (id: string, patch: Partial<ScheduleItem>) => {
+      if (Object.keys(patch).length > 0) {
+        applyOccurrencePatch(id, patch, { skipUndo: true });
+      }
+    },
+    [applyOccurrencePatch],
+  );
+
   /**
-   * Patch an EXISTING series' rhythm.
+   * A new rhythm for the WHOLE series — the editor's rhythm change on a row
+   * that already repeats, and the scope dialog's "all" for it (#2924).
    *
    * A bare type switch carries none of the new type's own fields, so it would
    * read as "fires never" (weekdays with no day, and since #407 also interval
@@ -504,72 +597,89 @@ export function useRepeatEditorMutations({
    * awaited write + the finally-reload are what #504 added — a fire-and-forget
    * failure put the OLD frequency back in the editor, which reads as the
    * control being broken rather than the save having failed.
+   *
+   * #2924: the reconcile keeps the open row and sweeps the whole series, so the
+   * result no longer depends on which window the editor was opened over, and
+   * the same press's title / times go to the template and the untouched rows
+   * as an "all" title edit does — after the reconcile, which still has to
+   * recognise the untouched rows by their OLD values.
    */
-  const runSeriesFrequencyEdit = useCallback(
+  const runChangeAll = useCallback(
     (
-      routineId: string,
-      patch: Partial<FrequencyEditorValue>,
-      sourceDate: string,
+      item: ScheduleItem,
+      repeat: Partial<FrequencyEditorValue>,
+      fields: Partial<ScheduleItem>,
     ) => {
+      const routineId = item.routineId;
+      if (routineId == null) return;
       const routine = routines.find((r) => r.id === routineId);
       const seededPatch = seedFrequencyPatch(
-        patch,
+        repeat,
         routine ?? UNSEEDED_FREQUENCY,
-        sourceDate,
+        item.date,
       );
+      const updates = seriesPropagatableFields(fields);
+      const template = routine
+        ? {
+            title: routine.title,
+            startTime: routine.startTime,
+            endTime: routine.endTime,
+          }
+        : null;
+      const keep = { keepItemIds: [item.id], sweepWholeSeries: true };
       /*
        * #1638 (A-06 / B-07): the rhythm change and the re-shaping of the days
        * already on the calendar are ONE act, so they go on the stack as one
-       * command. Before this the template write pushed its own entry and the
-       * reconcile pushed nothing: Ctrl+Z put the old rhythm back and left the
-       * days the new rhythm had created or removed exactly as they were.
+       * command — with the same press's fields on the open row (#2924).
        *
-       * #1642 P4 (N-05): the body throws when either half did not land. It
-       * used to return false for a lost template write and ignore the
-       * reconcile entirely, and the undo / redo around it read neither — so
-       * the manager called both a success and the host said "Undid: ...".
+       * #1642 P4 (N-05): the body throws when either half did not land, so
+       * the manager keeps the command and the host says it once.
        */
-      const applyFrequency = async (
-        updates: Partial<FrequencyEditorValue>,
+      const apply = async (
+        frequency: Partial<FrequencyEditorValue>,
+        seriesFields: typeof updates,
         base: RoutineNode,
+        yardstick: NonNullable<typeof template>,
+        occurrencePatch: Partial<ScheduleItem>,
       ): Promise<void> => {
-        const landed = await updateRoutine(routineId, updates, {
-          skipUndo: true,
-        });
+        const landed = await updateRoutine(
+          routineId,
+          { ...frequency, ...seriesFields },
+          { skipUndo: true },
+        );
         if (!landed) {
           throw new Error(`repeat rhythm write did not land (${routineId})`);
         }
         const reshaped = await reconcileRoutineScheduleItems(
-          { ...base, ...updates },
+          { ...base, ...frequency, ...seriesFields },
           { startDate: rangeStart, endDate: rangeEnd },
-          {
-            title: base.title,
-            startTime: base.startTime,
-            endTime: base.endTime,
-          },
+          yardstick,
+          keep,
         );
         if (!reshaped) {
           throw new Error(`repeat days were not re-shaped (${routineId})`);
         }
+        if (Object.keys(seriesFields).length > 0) {
+          await updateFutureOccurrences(
+            routineId,
+            seriesFields,
+            "0000-01-01",
+            yardstick,
+          );
+        }
+        applyFields(item.id, occurrencePatch);
       };
-      const previousFrequency = routine
-        ? {
-            frequencyType: routine.frequencyType,
-            frequencyDays: routine.frequencyDays,
-            frequencyInterval: routine.frequencyInterval,
-            frequencyStartDate: routine.frequencyStartDate,
-            frequencyEndDate: routine.frequencyEndDate ?? null,
-          }
-        : null;
       void (async () => {
         try {
           // Sequenced, not fired in parallel: reshaping occurrences to a
           // frequency the routine itself never took would leave template and
           // series contradicting each other, and the always-on generators would
           // then fight over every day.
-          const landed = await updateRoutine(routineId, seededPatch, {
-            skipUndo: true,
-          });
+          const landed = await updateRoutine(
+            routineId,
+            { ...seededPatch, ...updates },
+            { skipUndo: true },
+          );
           if (!landed) {
             // #469 小粒: reconcile is skipped on purpose, and the editor
             // snaps back to the OLD frequency — not because of the
@@ -581,43 +691,80 @@ export function useRepeatEditorMutations({
             onRepeatConvertFailed("update");
             return;
           }
-          if (!routine) return;
+          if (!routine || !template) {
+            applyFields(item.id, fields);
+            return;
+          }
           // #352 Step 4: the template update alone only steers FUTURE
           // generation — occurrences already materialised keep the old rhythm
           // (rows on days that no longer fire, gaps on days that now do).
-          // Reconcile re-shapes them across the visible range, skipping done /
-          // dismissed / hand-edited rows (tier-1 §Schedule 競合解決ルール 1-3).
-          // The routine as it exists BEFORE this patch is the rule-2 template.
-          await reconcileRoutineScheduleItems(
-            { ...routine, ...seededPatch },
+          // Reconcile re-shapes them, skipping done / dismissed / hand-edited
+          // rows (tier-1 §Schedule 競合解決ルール 1-3). The routine as it
+          // exists BEFORE this patch is the rule-2 template.
+          const reshaped = await reconcileRoutineScheduleItems(
+            { ...routine, ...seededPatch, ...updates },
             { startDate: rangeStart, endDate: rangeEnd },
-            {
-              title: routine.title,
-              startTime: routine.startTime,
-              endTime: routine.endTime,
-            },
+            template,
+            keep,
           );
-          if (previousFrequency) {
-            const edited = { ...routine, ...seededPatch };
-            push?.("routine", {
-              label: "updateRoutine",
-              confirm: { kind: "repeat", scope: "all" },
-              undo: async () => {
-                try {
-                  await applyFrequency(previousFrequency, edited);
-                } finally {
-                  reload();
-                }
-              },
-              redo: async () => {
-                try {
-                  await applyFrequency(seededPatch, routine);
-                } finally {
-                  reload();
-                }
-              },
-            });
+          let propagated = true;
+          if (Object.keys(updates).length > 0) {
+            try {
+              await updateFutureOccurrences(
+                routineId,
+                updates,
+                "0000-01-01",
+                template,
+              );
+            } catch {
+              propagated = false;
+            }
           }
+          applyFields(item.id, fields);
+          // The rhythm is in; the days already on the calendar are not all
+          // in line with it. Same words as a series edit that half landed.
+          if (!reshaped || !propagated) onRepeatConvertFailed("series-partial");
+          const previousFrequency = {
+            frequencyType: routine.frequencyType,
+            frequencyDays: routine.frequencyDays,
+            frequencyInterval: routine.frequencyInterval,
+            frequencyStartDate: routine.frequencyStartDate,
+            frequencyEndDate: routine.frequencyEndDate ?? null,
+          };
+          const previousUpdates: typeof updates = {};
+          for (const key of Object.keys(updates) as Array<
+            keyof typeof updates
+          >) {
+            const value = template[key];
+            if (value != null) previousUpdates[key] = value;
+          }
+          const edited = { ...routine, ...seededPatch, ...updates };
+          const editedTemplate = { ...template, ...updates };
+          const previousPatch = previousValues(item, fields);
+          push?.("routine", {
+            label: "updateRoutine",
+            confirm: { kind: "repeat", scope: "all" },
+            undo: async () => {
+              try {
+                await apply(
+                  previousFrequency,
+                  previousUpdates,
+                  edited,
+                  editedTemplate,
+                  previousPatch,
+                );
+              } finally {
+                reload();
+              }
+            },
+            redo: async () => {
+              try {
+                await apply(seededPatch, updates, routine, template, fields);
+              } finally {
+                reload();
+              }
+            },
+          });
         } finally {
           reload();
         }
@@ -627,6 +774,8 @@ export function useRepeatEditorMutations({
       routines,
       updateRoutine,
       reconcileRoutineScheduleItems,
+      updateFutureOccurrences,
+      applyFields,
       rangeStart,
       rangeEnd,
       push,
@@ -638,13 +787,15 @@ export function useRepeatEditorMutations({
   // Frequency change from the editor. A routine occurrence is a series edit
   // (patch the source routine); a manual event converts IN PLACE (#296). The
   // dispatcher owns neither chain — it only decides which one the selection is
-  // asking for, and refuses the two no-ops (#1642 W7).
+  // asking for, and refuses the two no-ops (#1642 W7). Since #2924 the editor
+  // sends a series' change through the scope dialog (`runRepeatPlan`); this
+  // entry stays for a host that does not wire it.
   const handleChangeRepeat = useCallback(
     (patch: Partial<FrequencyEditorValue>, fields?: RepeatSaveFields) => {
       if (!selected) return;
       if (selected.routineId != null) {
         if (Object.keys(patch).length === 0) return;
-        runSeriesFrequencyEdit(selected.routineId, patch, selected.date);
+        runChangeAll(selected, patch, {});
         return;
       }
       // Only a concrete daily/weekdays/interval type can reach the manual
@@ -663,106 +814,359 @@ export function useRepeatEditorMutations({
         patch,
       );
     },
-    [selected, runSeriesFrequencyEdit, runRepeatConversion],
+    [selected, runChangeAll, runRepeatConversion],
   );
 
-  // "なし" selected → turn the repeat off (detach the series from today on).
-  // #296: the occurrence the user is editing is PINNED as a survivor
-  // (keepItemIds) — it stays on the calendar as a detached one-off and the
-  // selection stays on it. Only the OTHER today/future incomplete generated
-  // rows are trashed. Pre-fix, the detach deleted the very item the user
-  // had open, so a repeat ON→OFF round-trip erased everything.
-  const handleDetachRepeat = useCallback(() => {
-    if (!selected || selected.routineId == null) return; // manual = no-op
-    const routineId = selected.routineId;
-    const occurrenceId = selected.id;
-    // Captured BEFORE the detach: the routine leaves the live list as its
-    // first step, so an undo reading it afterwards would find nothing to
-    // rebuild the rhythm from.
-    const previous = routines.find((r) => r.id === routineId);
-    const survivor = selected;
-    /*
-     * #1638 (A-04): turning the repeat OFF is undoable — it is the other half
-     * of the ON above, and the pair being half-reversible was the worst shape
-     * of all (the user cannot tell which way is safe).
-     *
-     * The inverse is a fresh conversion of the survivor the detach pinned,
-     * with the rhythm the routine had. What it does NOT bring back are the
-     * occurrences that were trashed (they are restorable from Trash) or the
-     * past rows the detach unlinked — the undo re-materialises the future from
-     * the rhythm instead, which is the same series by every rule the generator
-     * follows, but not the same rows.
-     *
-     * Built here, pushed by detachRepeatSeries (#1642 P5, M-03) — the one
-     * place either split records its undo, and only once the split landed.
-     */
-    let reconvert: SeriesReversal | null = null;
-    if (previous) {
-      const frequency = {
-        frequencyType: previous.frequencyType,
-        frequencyDays: previous.frequencyDays,
-        frequencyInterval: previous.frequencyInterval,
-        frequencyStartDate: previous.frequencyStartDate,
-        frequencyEndDate: previous.frequencyEndDate ?? null,
-      };
-      // #1642 P7: the series this undo rebuilds had a reminder of its own, and
-      // the template and the range fill must both get it.
-      const reminderOffset = previous.reminderEnabled
-        ? (previous.reminderOffset ?? null)
-        : null;
-      let liveRoutineId = routineId;
-      reconvert = {
-        undo: async () => {
-          liveRoutineId = await convertEventToRoutine(occurrenceId, {
-            title: previous.title,
-            startTime: previous.startTime ?? undefined,
-            endTime: previous.endTime ?? undefined,
-            ...frequency,
-            reminderOffset,
-            sourceDate: survivor.date,
-          });
-          await materialiseOrThrow(
-            optimisticSeedRoutine(
-              liveRoutineId,
-              { ...survivor, reminderOffset },
-              frequency,
-            ),
-            survivor.date,
-          );
-        },
-        redo: async () => {
-          await detachRoutine(liveRoutineId, undefined, {
-            keepItemIds: [occurrenceId],
-          });
-        },
-      };
-    }
-    void detachRepeatSeries({
-      routineId,
-      keepItemIds: [occurrenceId],
+  /*
+   * Turn the repeat off for the WHOLE series — the editor's "なし", and the
+   * scope dialog's "all" for it (#2924): detach the series from today on.
+   * #296: the occurrence the user is editing is PINNED as a survivor
+   * (keepItemIds) — it stays on the calendar as a detached one-off and the
+   * selection stays on it. Only the OTHER today/future incomplete generated
+   * rows are trashed. Pre-fix, the detach deleted the very item the user
+   * had open, so a repeat ON→OFF round-trip erased everything.
+   */
+  const runOffAll = useCallback(
+    (item: ScheduleItem, fields: Partial<ScheduleItem>) => {
+      if (item.routineId == null) return; // manual = no-op
+      const routineId = item.routineId;
+      const occurrenceId = item.id;
+      // Captured BEFORE the detach: the routine leaves the live list as its
+      // first step, so an undo reading it afterwards would find nothing to
+      // rebuild the rhythm from.
+      const previous = routines.find((r) => r.id === routineId);
+      const survivor = item;
+      const previousPatch = previousValues(item, fields);
+      /*
+       * #1638 (A-04): turning the repeat OFF is undoable — it is the other
+       * half of the ON above, and the pair being half-reversible was the
+       * worst shape of all (the user cannot tell which way is safe).
+       *
+       * The inverse is a fresh conversion of the survivor the detach pinned,
+       * with the rhythm the routine had. What it does NOT bring back are the
+       * occurrences that were trashed (they are restorable from Trash) or the
+       * past rows the detach unlinked — the undo re-materialises the future
+       * from the rhythm instead, which is the same series by every rule the
+       * generator follows, but not the same rows.
+       *
+       * Built here, pushed by detachRepeatSeries (#1642 P5, M-03) — the one
+       * place either split records its undo, and only once the split landed.
+       */
+      let reconvert: SeriesReversal | null = null;
+      if (previous) {
+        const frequency = {
+          frequencyType: previous.frequencyType,
+          frequencyDays: previous.frequencyDays,
+          frequencyInterval: previous.frequencyInterval,
+          frequencyStartDate: previous.frequencyStartDate,
+          frequencyEndDate: previous.frequencyEndDate ?? null,
+        };
+        // #1642 P7: the series this undo rebuilds had a reminder of its own,
+        // and the template and the range fill must both get it.
+        const reminderOffset = previous.reminderEnabled
+          ? (previous.reminderOffset ?? null)
+          : null;
+        let liveRoutineId = routineId;
+        reconvert = {
+          undo: async () => {
+            liveRoutineId = await convertEventToRoutine(occurrenceId, {
+              title: previous.title,
+              startTime: previous.startTime ?? undefined,
+              endTime: previous.endTime ?? undefined,
+              ...frequency,
+              reminderOffset,
+              sourceDate: survivor.date,
+            });
+            await materialiseOrThrow(
+              optimisticSeedRoutine(
+                liveRoutineId,
+                { ...survivor, reminderOffset },
+                frequency,
+              ),
+              survivor.date,
+            );
+            applyFields(occurrenceId, previousPatch);
+          },
+          redo: async () => {
+            await detachRoutine(liveRoutineId, undefined, {
+              keepItemIds: [occurrenceId],
+            });
+            applyFields(occurrenceId, fields);
+          },
+        };
+      }
+      void (async () => {
+        const landed = await detachRepeatSeries({
+          routineId,
+          keepItemIds: [occurrenceId],
+          detachRoutine,
+          setRangeItems,
+          reload,
+          onFailed: () => onRepeatConvertFailed("detach"),
+          push,
+          inverse: reconvert,
+        });
+        if (landed) applyFields(occurrenceId, fields);
+      })();
+    },
+    [
+      routines,
+      convertEventToRoutine,
       detachRoutine,
+      materialiseOrThrow,
+      applyFields,
+      push,
       setRangeItems,
       reload,
-      onFailed: () => onRepeatConvertFailed("detach"),
-      push,
-      inverse: reconvert,
-    });
-  }, [
-    selected,
-    routines,
-    convertEventToRoutine,
-    detachRoutine,
-    materialiseOrThrow,
-    push,
-    setRangeItems,
-    reload,
-    onRepeatConvertFailed,
-  ]);
+      onRepeatConvertFailed,
+    ],
+  );
+
+  const handleDetachRepeat = useCallback(() => {
+    if (selected) runOffAll(selected, {});
+  }, [selected, runOffAll]);
+
+  /*
+   * #2924 — the other four answers. Each one writes the structure first and
+   * the press's field edits after it, so a first write that does not land
+   * leaves everything as it was and the toast can say so. Each records ONE
+   * command, whose undo runs the parts backwards.
+   */
+
+  /** Take the rows a split trashed or unlinked off / out of the range. */
+  const reshapeRange = useCallback(
+    (removed: readonly string[], unlinked: readonly string[]) => {
+      const gone = new Set(removed);
+      const loose = new Set(unlinked);
+      setRangeItems((prev) =>
+        prev
+          .filter((i) => !gone.has(i.id))
+          .map((i) =>
+            loose.has(i.id) ? { ...i, routineId: null, sourceDate: null } : i,
+          ),
+      );
+    },
+    [setRangeItems],
+  );
+
+  /** One history entry over the parts that landed, re-read after each body. */
+  const pushSplit = useCallback(
+    (
+      label: "detachRoutine" | "updateRoutine",
+      scope: "this" | "future",
+      parts: SeriesReversal[],
+      item: ScheduleItem,
+      fields: Partial<ScheduleItem>,
+    ) => {
+      const previousPatch = previousValues(item, fields);
+      push?.("routine", {
+        label,
+        confirm: { kind: "repeat", scope },
+        undo: async () => {
+          try {
+            for (const part of [...parts].reverse()) await part.undo();
+            applyFields(item.id, previousPatch);
+          } finally {
+            reload();
+          }
+        },
+        redo: async () => {
+          try {
+            for (const part of parts) await part.redo();
+            applyFields(item.id, fields);
+          } finally {
+            reload();
+          }
+        },
+      });
+    },
+    [push, applyFields, reload],
+  );
+
+  /**
+   * End the old series before `anchor` ("this and following") or take the
+   * open row out of it ("this one only"). Resolves the reversal, or null when
+   * nothing landed — reported with `failure` by then.
+   */
+  const splitOff = useCallback(
+    async (
+      plan: Pick<RepeatPressPlan, "kind" | "routineId" | "id" | "anchor">,
+      failure: RepeatFailureReason,
+    ): Promise<SeriesReversal | null> => {
+      try {
+        if (plan.kind.endsWith("-future")) {
+          const ended = await endRoutineSeries(plan.routineId, plan.anchor, {
+            keepItemIds: [plan.id],
+          });
+          reshapeRange(
+            ended.deletedScheduleItemIds,
+            ended.detachedItems.map((d) => d.id),
+          );
+          return ended.reversal;
+        }
+        const released = await releaseRoutineOccurrence(plan.id);
+        // A row already out of its series has nothing to take back.
+        if (!released) return { undo: async () => {}, redo: async () => {} };
+        reshapeRange([], [plan.id]);
+        return released.reversal;
+      } catch (e) {
+        // A split that half landed and could not be put back is not "nothing
+        // changed", whatever the act was.
+        onRepeatConvertFailed(
+          isRoutineSplitPartial(e) ? "split-rollback-failed" : failure,
+        );
+        return null;
+      }
+    },
+    [
+      endRoutineSeries,
+      releaseRoutineOccurrence,
+      reshapeRange,
+      onRepeatConvertFailed,
+    ],
+  );
+
+  /** "なし" for this one only, or for it and the following days. */
+  const runOffSplit = useCallback(
+    (plan: RepeatOffPressPlan, item: ScheduleItem) => {
+      void (async () => {
+        try {
+          const split = await splitOff(plan, "detach");
+          if (!split) return;
+          applyFields(item.id, plan.patch);
+          pushSplit(
+            "detachRoutine",
+            plan.kind === "repeat-off-future" ? "future" : "this",
+            [split],
+            item,
+            plan.patch,
+          );
+        } finally {
+          reload();
+        }
+      })();
+    },
+    [splitOff, applyFields, pushSplit, reload],
+  );
+
+  /**
+   * A new rhythm for this one only, or for it and the following days: split
+   * the old series off as "なし" would, then grow a new series out of the
+   * open row. The conversion holds the #407 guard on that row meanwhile, so
+   * the editor reads as busy rather than starting a second one.
+   */
+  const runChangeSplit = useCallback(
+    (plan: RepeatChangePressPlan, item: ScheduleItem) => {
+      // The row is still converting from an earlier press; dropping this one
+      // without a word would read as the save having gone through.
+      if (!beginConversion(item.id)) {
+        onRepeatConvertFailed("update");
+        return;
+      }
+      const routine = routines.find((r) => r.id === plan.routineId);
+      void (async () => {
+        try {
+          const split = await splitOff(plan, "update");
+          if (!split) return;
+          const frequency = frequencyForNewSeries(routine, plan.repeat);
+          const type = frequency.frequencyType;
+          const converted = type
+            ? await convertSeed(
+                seedForNewSeries(item, routine, plan.patch),
+                type,
+                frequency,
+                "split-partial",
+              )
+            : null;
+          if (!type) onRepeatConvertFailed("split-partial");
+          applyFields(item.id, plan.patch);
+          // What landed is recorded either way: a split whose new series did
+          // not start can still be undone back to the old series.
+          // A new rhythm, not a repeat turned off: the undo toast names it so.
+          pushSplit(
+            "updateRoutine",
+            plan.kind === "repeat-change-future" ? "future" : "this",
+            converted ? [split, converted.reversal] : [split],
+            item,
+            plan.patch,
+          );
+        } finally {
+          reload();
+          endConversion(item.id);
+        }
+      })();
+    },
+    [
+      beginConversion,
+      endConversion,
+      routines,
+      splitOff,
+      convertSeed,
+      onRepeatConvertFailed,
+      applyFields,
+      pushSplit,
+      reload,
+    ],
+  );
+
+  /**
+   * #2924: carry out the scope the user picked for a repeat change or "なし".
+   * The staged tags go first, once the question is answered, and the structure
+   * waits for their writes to finish — the splits copy the series' tags onto
+   * the rows they cut loose, so those rows get the tags as the press left them.
+   *
+   * A tag write that fails does not stop the split. The tag layer has already
+   * said so in its own words, and the repeat answer is a separate act: holding
+   * it back would leave the user told only about the tags while the repeat
+   * they changed quietly stayed as it was. The rows cut loose then copy the
+   * tags the server actually has.
+   */
+  const runRepeatPlan = useCallback(
+    (
+      plan: RepeatPressPlan,
+      item: ScheduleItem,
+      commitTags?: () => Promise<void> | void,
+    ) => {
+      const run = () => {
+        switch (plan.kind) {
+          case "repeat-off-all":
+            runOffAll(item, plan.patch);
+            return;
+          case "repeat-change-all":
+            runChangeAll(item, plan.repeat, plan.patch);
+            return;
+          case "repeat-off-future":
+          case "repeat-off-this":
+            runOffSplit(plan, item);
+            return;
+          case "repeat-change-future":
+          case "repeat-change-this":
+            runChangeSplit(plan, item);
+            return;
+        }
+      };
+      if (!commitTags) {
+        run();
+        return;
+      }
+      void (async () => {
+        try {
+          await commitTags();
+        } catch {
+          // The tag layer reports its own failures; see above for why the
+          // split still runs.
+        }
+        run();
+      })();
+    },
+    [runOffAll, runChangeAll, runOffSplit, runChangeSplit],
+  );
 
   return {
     handleChangeRepeat,
     handleDetachRepeat,
     convertSavedToRepeat,
+    runRepeatPlan,
     // #434: the selected item's Event→Repeats conversion is still in flight,
     // so the repeat editor should read as busy rather than swallow clicks.
     repeatConverting:

@@ -181,6 +181,7 @@ describe("ItemPanelHost — the same writes as the Schedule screen", () => {
     return {
       update: harness.mutations.handleUpdate.mock.calls,
       remove: harness.mutations.handleDelete.mock.calls,
+      series: harness.mutations.handleSeriesSave.mock.calls,
     };
   }
   const fromSchedule = (press: (p: ReturnType<typeof overlays>) => void) =>
@@ -203,6 +204,21 @@ describe("ItemPanelHost — the same writes as the Schedule screen", () => {
       [EVENT.id, { title: "改名", startTime: "10:30" }],
     ]);
     expect(here.update).toEqual(schedule.update);
+  });
+
+  /*
+   * #2924: a series' repeat change goes to the one writer that parks it for
+   * the scope dialog. What that writer then does is the same hook in both
+   * hosts — only the window it fills differs (useRepeatMutations.test).
+   */
+  it("hands a series' repeat change to the writer the Schedule's editor uses", () => {
+    const press = { repeat: null, fields: { title: "改名" } };
+    const save = (p: ReturnType<typeof overlays>) =>
+      p.editor.repeat.onSeriesSave?.(press);
+    const schedule = fromSchedule(save);
+    const here = fromPanel(save);
+    expect(here.series).toEqual([[press]]);
+    expect(here.series).toEqual(schedule.series);
   });
 
   it("deletes through the writer the Schedule's editor deletes through", () => {

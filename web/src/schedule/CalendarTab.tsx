@@ -166,6 +166,8 @@ export function CalendarTab({
     updateRoutine,
     deleteRoutine,
     detachRoutine,
+    endRoutineSeries,
+    releaseRoutineOccurrence,
     updateFutureOccurrences,
   } = useRoutineContext();
   // Realtime change cursor: rows written outside the visible-range store
@@ -606,6 +608,7 @@ export function CalendarTab({
     handleDuplicateOnto,
     handleChangeRepeat,
     handleDetachRepeat,
+    handleSeriesSave,
     convertSavedToRepeat,
     repeatConverting,
   } = useScheduleMutations({
@@ -629,6 +632,8 @@ export function CalendarTab({
     updateRoutine,
     deleteRoutine,
     detachRoutine,
+    endRoutineSeries,
+    releaseRoutineOccurrence,
     updateFutureOccurrences,
     ensureRoutineItemsForDateRange,
     reconcileRoutineScheduleItems,
@@ -1067,6 +1072,8 @@ export function CalendarTab({
           pending: repeatConverting,
           onChange: handleChangeRepeat,
           onDetach: handleDetachRepeat,
+          // #2924: a series' repeat change asks this / following / all.
+          onSeriesSave: handleSeriesSave,
         },
         onConvertToTodo: handleConvertToTodo,
         // #2031: the narrow sheet's Duplicate — the bubble's handler, and

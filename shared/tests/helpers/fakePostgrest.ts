@@ -1,0 +1,248 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/*
+ * An in-memory PostgREST for the routine and schedule services (#2924).
+ *
+ * The per-suite builder mocks each answer the one query shape their subject
+ * issues. The repeat split needs two services to meet on the SAME rows — the
+ * routine service writes a skip, and the generator's insert has to find it —
+ * so this one keeps real tables and runs every query against them.
+ *
+ * What it reproduces, because the services lean on it:
+ *   - `eq` / `in` / `is` / `gte` / `lte` filters, `range` paging, `single`,
+ *     and `update(...).select()` / `insert(...)` returning the rows written;
+ *   - the 0008 trigger that mirrors `items_meta.is_deleted` into
+ *     `events_payload.is_deleted_cache`;
+ *   - the Issue-011 partial UNIQUE `uq_events_payload_routine_date`
+ *     (routine_item_id, source_date) WHERE routine_item_id IS NOT NULL AND
+ *     NOT is_deleted_cache, raised as 23505 on insert and update.
+ *
+ * `order` is accepted and ignored: rows come back in insertion order, which
+ * is stable across the pages of one read.
+ */
+
+export type Row = Record<string, unknown>;
+
+export interface FakeTables {
+  items_meta: Row[];
+  events_payload: Row[];
+  routines_payload: Row[];
+  wiki_tag_assignments: Row[];
+}
+
+export interface FakePostgrest {
+  client: SupabaseClient;
+  tables: FakeTables;
+  /** Runs before every INSERT into `table` — a test's way in for a race. */
+  beforeInsert: { current: ((table: string) => void) | null };
+  /**
+   * Asked before every write; an error returned fails that write with it and
+   * changes nothing — a test's way in for a write lost part-way (#2924).
+   * `values` is the patch of an UPDATE, or the first row of an INSERT.
+   */
+  failWrite: {
+    current:
+      | ((
+          table: string,
+          op: "insert" | "update" | "delete",
+          values: Row,
+        ) => { code?: string; message: string } | null)
+      | null;
+  };
+}
+
+const PAIR_VIOLATION = {
+  code: "23505",
+  message:
+    'duplicate key value violates unique constraint "uq_events_payload_routine_date"',
+};
+
+function pairTaken(rows: Row[]): boolean {
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.routine_item_id == null || r.is_deleted_cache === true) continue;
+    const key = `${String(r.routine_item_id)}|${String(r.source_date)}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
+}
+
+class Query implements PromiseLike<{ data: unknown; error: unknown }> {
+  private op: "select" | "insert" | "update" | "delete" = "select";
+  private filters: Array<(r: Row) => boolean> = [];
+  private values: Row[] = [];
+  private patch: Row = {};
+  private window: [number, number] | null = null;
+  private one = false;
+
+  constructor(
+    private readonly name: keyof FakeTables,
+    private readonly fake: FakePostgrest,
+  ) {}
+
+  select(): this {
+    return this;
+  }
+  insert(rows: Row | Row[]): this {
+    this.op = "insert";
+    this.values = Array.isArray(rows) ? rows : [rows];
+    return this;
+  }
+  update(patch: Row): this {
+    this.op = "update";
+    this.patch = patch;
+    return this;
+  }
+  delete(): this {
+    this.op = "delete";
+    return this;
+  }
+  eq(col: string, val: unknown): this {
+    this.filters.push((r) => r[col] === val);
+    return this;
+  }
+  in(col: string, vals: unknown[]): this {
+    this.filters.push((r) => vals.includes(r[col]));
+    return this;
+  }
+  is(col: string, val: unknown): this {
+    this.filters.push((r) => (r[col] ?? null) === val);
+    return this;
+  }
+  gte(col: string, val: string): this {
+    this.filters.push((r) => r[col] != null && String(r[col]) >= val);
+    return this;
+  }
+  lte(col: string, val: string): this {
+    this.filters.push((r) => r[col] != null && String(r[col]) <= val);
+    return this;
+  }
+  order(): this {
+    return this;
+  }
+  range(from: number, to: number): this {
+    this.window = [from, to];
+    return this;
+  }
+  single(): this {
+    this.one = true;
+    return this;
+  }
+
+  private get table(): Row[] {
+    return this.fake.tables[this.name];
+  }
+
+  private matching(): Row[] {
+    return this.table.filter((r) => this.filters.every((f) => f(r)));
+  }
+
+  private mirrorDeleted(ids: Set<unknown>): void {
+    for (const meta of this.fake.tables.items_meta) {
+      if (!ids.has(meta.id)) continue;
+      for (const p of this.fake.tables.events_payload) {
+        if (p.item_id === meta.id)
+          p.is_deleted_cache = meta.is_deleted === true;
+      }
+    }
+  }
+
+  private run(): { data: unknown; error: unknown } {
+    if (this.op !== "select") {
+      const values = this.op === "update" ? this.patch : (this.values[0] ?? {});
+      const refused = this.fake.failWrite.current?.(this.name, this.op, values);
+      if (refused) return { data: null, error: refused };
+    }
+    if (this.op === "insert") {
+      this.fake.beforeInsert.current?.(this.name);
+      const copies = this.values.map((v) => ({ ...v }));
+      if (this.name === "events_payload") {
+        for (const c of copies) {
+          const meta = this.fake.tables.items_meta.find(
+            (m) => m.id === c.item_id,
+          );
+          c.is_deleted_cache = meta?.is_deleted === true;
+        }
+        if (pairTaken([...this.table, ...copies])) {
+          return { data: null, error: PAIR_VIOLATION };
+        }
+      }
+      this.table.push(...copies);
+      return { data: copies.map((c) => ({ ...c })), error: null };
+    }
+    if (this.op === "update") {
+      const hit = this.matching();
+      const before = hit.map((r) => ({ ...r }));
+      for (const r of hit) Object.assign(r, this.patch);
+      if (this.name === "items_meta" && "is_deleted" in this.patch) {
+        this.mirrorDeleted(new Set(hit.map((r) => r.id)));
+      }
+      if (this.name === "events_payload" && pairTaken(this.table)) {
+        hit.forEach((r, i) => {
+          for (const key of Object.keys(r)) delete r[key];
+          Object.assign(r, before[i]);
+        });
+        return { data: null, error: PAIR_VIOLATION };
+      }
+      return { data: hit.map((r) => ({ ...r })), error: null };
+    }
+    if (this.op === "delete") {
+      const hit = new Set(this.matching());
+      const kept = this.table.filter((r) => !hit.has(r));
+      this.table.length = 0;
+      this.table.push(...kept);
+      if (this.name === "items_meta") {
+        const ids = new Set([...hit].map((r) => r.id));
+        const payloads = this.fake.tables.events_payload.filter(
+          (p) => !ids.has(p.item_id),
+        );
+        this.fake.tables.events_payload.length = 0;
+        this.fake.tables.events_payload.push(...payloads);
+      }
+      return { data: [...hit].map((r) => ({ ...r })), error: null };
+    }
+    let rows = this.matching().map((r) => ({ ...r }));
+    if (this.window) rows = rows.slice(this.window[0], this.window[1] + 1);
+    if (this.one) {
+      return rows.length === 1
+        ? { data: rows[0], error: null }
+        : {
+            data: null,
+            error: { message: `expected one row, got ${rows.length}` },
+          };
+    }
+    return { data: rows, error: null };
+  }
+
+  then<A = { data: unknown; error: unknown }, B = never>(
+    onfulfilled?:
+      ((value: { data: unknown; error: unknown }) => A | PromiseLike<A>) | null,
+    onrejected?: ((reason: unknown) => B | PromiseLike<B>) | null,
+  ): PromiseLike<A | B> {
+    return Promise.resolve()
+      .then(() => this.run())
+      .then(onfulfilled, onrejected);
+  }
+}
+
+export function makeFakePostgrest(userId = "user-1"): FakePostgrest {
+  const fake: FakePostgrest = {
+    client: null as unknown as SupabaseClient,
+    tables: {
+      items_meta: [],
+      events_payload: [],
+      routines_payload: [],
+      wiki_tag_assignments: [],
+    },
+    beforeInsert: { current: null },
+    failWrite: { current: null },
+  };
+  fake.client = {
+    from: (table: keyof FakeTables) => new Query(table, fake),
+    auth: {
+      getUser: async () => ({ data: { user: { id: userId } }, error: null }),
+    },
+  } as unknown as SupabaseClient;
+  return fake;
+}

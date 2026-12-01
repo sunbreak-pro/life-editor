@@ -1402,6 +1402,39 @@ describe("ScheduleOverlays — the repeat scope dialog (#279)", () => {
     expect(props.scope.onChoose).toHaveBeenCalledTimes(1);
     expect(props.scope.onChoose).toHaveBeenCalledWith("future");
   });
+
+
+  /*
+   * #2924: a repeat change or "none" names what it does, says "all" without
+   * "including past" (the past days stay), and applies rather than saves.
+   */
+  it.each([
+    [null, "scheduleScreen.repeatOffScopeTitle"],
+    [{ frequencyType: "daily" }, "scheduleScreen.repeatChangeScopeTitle"],
+  ] as const)("titles a repeat request by what it does (%o)", (repeat, key) => {
+    renderOverlays({ scope: { request: { mode: "repeat", repeat } } });
+    expect(screen.getByText(key)).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "scheduleScreen.repeatScopeAll" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "scheduleScreen.repeatScopeConfirm" }),
+    ).toBeTruthy();
+  });
+
+  it("offers the two choices a repeat request names on the first day of a series", () => {
+    renderOverlays({
+      scope: {
+        request: { mode: "repeat", repeat: null, scopes: ["this", "all"] },
+      },
+    });
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(
+      screen.queryByRole("radio", {
+        name: "scheduleScreen.scopeThisAndFuture",
+      }),
+    ).toBeNull();
+  });
 });
 
 /*

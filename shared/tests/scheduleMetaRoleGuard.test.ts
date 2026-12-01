@@ -1066,6 +1066,10 @@ const EXPECTED: Record<(typeof CENSUS_FILES)[number], string[]> = {
     "convertEventToRoutine → routine",
     "createRoutine → routine",
     "deleteRoutine → routine",
+    // #2924: the R2 cleanup of a skip row whose payload INSERT was refused —
+    // the meta the same call inserted a moment before. Written by the skip
+    // half of releaseRoutineOccurrence.
+    "holdSkippedDay → event",
     "permanentDeleteRoutine → event",
     "permanentDeleteRoutine → routine",
   ],

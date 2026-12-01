@@ -331,6 +331,8 @@ describe("a series delete that did not land, from both entries (#1642 P5)", () =
           updateRoutine: vi.fn(),
           deleteRoutine: api.deleteRoutine,
           detachRoutine: api.detachRoutine,
+          endRoutineSeries: api.endRoutineSeries,
+          releaseRoutineOccurrence: api.releaseRoutineOccurrence,
           updateFutureOccurrences: vi.fn(),
           ensureRoutineItemsForDateRange: vi.fn(() => Promise.resolve(true)),
           reconcileRoutineScheduleItems: vi.fn(() => Promise.resolve(true)),

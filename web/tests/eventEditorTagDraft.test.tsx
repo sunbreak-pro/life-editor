@@ -3,9 +3,11 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import {
   ToastProvider,
   WikiTagsUnifiedProvider,
@@ -17,6 +19,7 @@ import {
   ScheduleEventEditor,
   type ScheduleEventEditorProps,
 } from "../src/schedule/ScheduleEventEditor";
+import { useEventTagDraft } from "../src/schedule/useEventTagDraft";
 
 /*
  * #2447 — 「キャンセル」 on the event editor kept the tag changes.
@@ -187,5 +190,73 @@ describe("event editor tags wait for Save (#2447)", () => {
 
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     expect(saveButton().disabled).toBe(true);
+  });
+});
+
+/*
+ * #2924 — a series' repeat change runs this save, then splits the series and
+ * copies its tags onto the rows it cuts loose. The split waits on what save()
+ * returns, so that has to settle only once the writes have.
+ */
+describe("the tag save resolves when its writes are done (#2924)", () => {
+  function draft(assign: (itemId: string, tagId: string) => Promise<void>) {
+    const ds = stubDataService({
+      listAllWikiTagsUnified: async () => [{ ...WORK }, { ...HOME }],
+      listAllTagConnections: async () => [],
+      listAllTagAssignments: async () => [],
+      assignTagToItem: vi.fn(async (id: string, itemId: string, tagId: string) => {
+        await assign(itemId, tagId);
+        return { ...assignment(id, tagId), itemId } as WikiTagAssignment;
+      }),
+    }) as DataService;
+    const onWriteFailed = vi.fn();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <SyncWrapper>
+        <WikiTagsUnifiedProvider dataService={ds}>{children}</WikiTagsUnifiedProvider>
+      </SyncWrapper>
+    );
+    const hook = renderHook(() => useEventTagDraft(onWriteFailed), { wrapper });
+    return { hook, onWriteFailed };
+  }
+
+  it("settles only after the staged writes have landed", async () => {
+    let finish: () => void = () => {};
+    const { hook } = draft(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    act(() => hook.result.current.stagedFor("event-1")?.onChange(["tag-work"]));
+    await waitFor(() => expect(hook.result.current.dirty).toBe(true));
+
+    let settled = false;
+    let saving: Promise<void> = Promise.resolve();
+    act(() => {
+      saving = hook.result.current.save().then(() => {
+        settled = true;
+      });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(settled).toBe(false);
+    await act(async () => {
+      finish();
+      await saving;
+    });
+    expect(settled).toBe(true);
+  });
+
+  it("resolves rather than rejects when a write fails, having said so itself", async () => {
+    const { hook, onWriteFailed } = draft(async () => {
+      throw new Error("offline");
+    });
+    act(() => hook.result.current.stagedFor("event-1")?.onChange(["tag-work"]));
+    await waitFor(() => expect(hook.result.current.dirty).toBe(true));
+    await act(async () => {
+      await hook.result.current.save();
+    });
+    expect(onWriteFailed).toHaveBeenCalledTimes(1);
   });
 });

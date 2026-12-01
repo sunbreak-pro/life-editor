@@ -85,12 +85,21 @@ const weeklyRepeat: FrequencyEditorValue = {
 function renderPane(
   item: EventEditorItem,
   repeat: FrequencyEditorValue | null,
-  props?: { repeatPending?: boolean },
+  props?: {
+    repeatPending?: boolean;
+    /**
+     * #2924: wire `onSeriesSave` the way both Schedule hosts do. Off, the
+     * pane keeps the #712 order for a host that has not wired it.
+     */
+    seriesSave?: boolean;
+    tagDraft?: { dirty: boolean; onSave: () => void };
+  },
 ) {
   const fns = {
     onSave: vi.fn(),
     onChangeRepeat: vi.fn(),
     onDetachRepeat: vi.fn(),
+    onSeriesSave: vi.fn(),
   };
   const view = render(
     <EventEditorPane
@@ -104,7 +113,9 @@ function renderPane(
         pending: props?.repeatPending,
         onChange: fns.onChangeRepeat,
         onDetach: fns.onDetachRepeat,
+        ...(props?.seriesSave ? { onSeriesSave: fns.onSeriesSave } : {}),
       }}
+      tagDraft={props?.tagDraft}
     />,
   );
   return { ...fns, ...view };
@@ -140,7 +151,31 @@ describe("EventEditorPane — repeat draft (#712)", () => {
     expect(onChangeRepeat).not.toHaveBeenCalled();
   });
 
-  it("commits the repeat and the fields in one press", () => {
+  // #2924 rewrote this case: it used to pin the series' new rhythm being
+  // written on the press with no question asked (D-20260916-sched-2). A
+  // series' press now goes to the host whole, as ONE call, and the pane
+  // writes nothing of its own.
+  it("hands a series' repeat and the fields over in one call, writing nothing itself", () => {
+    const { onChangeRepeat, onDetachRepeat, onSave, onSeriesSave } =
+      renderPane(routineItem, weeklyRepeat, { seriesSave: true });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Gym (long)" },
+    });
+    pickType("Daily");
+    fireEvent.click(saveButton());
+    expect(onSeriesSave).toHaveBeenCalledTimes(1);
+    expect(onSeriesSave).toHaveBeenCalledWith({
+      repeat: { frequencyType: "daily" },
+      fields: { title: "Gym (long)" },
+    });
+    expect(onChangeRepeat).not.toHaveBeenCalled();
+    expect(onDetachRepeat).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    // The draft stays: a cancelled question leaves the pane as it was.
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("keeps the #712 order for a host that wires no onSeriesSave", () => {
     const { onChangeRepeat, onSave } = renderPane(routineItem, weeklyRepeat);
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Gym (long)" },
@@ -185,11 +220,20 @@ describe("EventEditorPane — repeat draft (#712)", () => {
   it("sends no field patch when only the repeat moved", () => {
     // An empty patch would still raise the this/future/all scope dialog
     // (#279) on a routine occurrence — a question about an edit that is not
-    // there.
-    const { onChangeRepeat, onSave } = renderPane(routineItem, weeklyRepeat);
+    // there. #2924: the one call carries an empty field patch instead, and
+    // the host's single question covers the repeat alone.
+    const { onChangeRepeat, onSave, onSeriesSave } = renderPane(
+      routineItem,
+      weeklyRepeat,
+      { seriesSave: true },
+    );
     pickType("Daily");
     fireEvent.click(saveButton());
-    expect(onChangeRepeat).toHaveBeenCalledTimes(1);
+    expect(onSeriesSave).toHaveBeenCalledWith({
+      repeat: { frequencyType: "daily" },
+      fields: {},
+    });
+    expect(onChangeRepeat).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -231,13 +275,47 @@ describe("EventEditorPane — repeat draft (#712)", () => {
     );
   });
 
-  it("defers the detach to the button too", () => {
-    const { onDetachRepeat } = renderPane(routineItem, weeklyRepeat);
+  // #2924 rewrote this case: "none" used to detach on the press. It is
+  // still deferred to the button, and the press now hands it to the host as
+  // `repeat: null` for the scope question.
+  it("defers 'none' to the button and hands it over as repeat: null", () => {
+    const { onDetachRepeat, onSeriesSave } = renderPane(
+      routineItem,
+      weeklyRepeat,
+      { seriesSave: true },
+    );
     pickType("None");
-    expect(onDetachRepeat).not.toHaveBeenCalled();
+    expect(onSeriesSave).not.toHaveBeenCalled();
     expect(saveButton()).toBeEnabled();
     fireEvent.click(saveButton());
-    expect(onDetachRepeat).toHaveBeenCalledTimes(1);
+    expect(onSeriesSave).toHaveBeenCalledWith({ repeat: null, fields: {} });
+    expect(onDetachRepeat).not.toHaveBeenCalled();
+  });
+
+  it("passes the staged tags along for the host to write, and writes none itself", () => {
+    const tagSave = vi.fn();
+    const { onSeriesSave } = renderPane(routineItem, weeklyRepeat, {
+      seriesSave: true,
+      tagDraft: { dirty: true, onSave: tagSave },
+    });
+    pickType("None");
+    fireEvent.click(saveButton());
+    expect(tagSave).not.toHaveBeenCalled();
+    expect(onSeriesSave).toHaveBeenCalledWith({
+      repeat: null,
+      fields: {},
+      commitTags: tagSave,
+    });
+  });
+
+  it("still turns a repeat ON unasked for a row with no series", () => {
+    const { onChangeRepeat, onSeriesSave } = renderPane(manualItem, null, {
+      seriesSave: true,
+    });
+    pickType("Daily");
+    fireEvent.click(saveButton());
+    expect(onChangeRepeat).toHaveBeenCalledTimes(1);
+    expect(onSeriesSave).not.toHaveBeenCalled();
   });
 
   it("stays clean when the choice matches what the item already has", () => {

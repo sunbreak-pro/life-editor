@@ -350,6 +350,15 @@ export function useScheduleItemsRoutineSync(
    * Omitting the range keeps the whole-series behaviour for a caller that
    * genuinely means "everything".
    *
+   * `opts.sweepWholeSeries` (#2924) lifts that bound from the DELETE half
+   * only. A rhythm change applied to "all" must not depend on which window
+   * the editor happened to be opened over (the Desktop week, the narrow
+   * month, a one-day panel), and since #2081 the days past the window that
+   * are left without a row are made on demand by
+   * `fillRoutineItemsForDateRange`, so sweeping them leaves no hole.
+   * `opts.keepItemIds` are never deleted: the occurrence the user has open
+   * stays even when the new rhythm no longer fires on its day.
+   *
    * Regeneration is delegated to `collectRoutineItemsForDates`, so a
    * deleted / archived / hidden routine cannot spawn rows here either.
    * Dismissed days are absent from `existingSet` (see rule 1), so they
@@ -369,22 +378,26 @@ export function useScheduleItemsRoutineSync(
         startTime: string | null;
         endTime: string | null;
       },
+      opts?: { keepItemIds?: string[]; sweepWholeSeries?: boolean },
     ): Promise<boolean> => {
       try {
         const allItems = await ds.fetchScheduleItemsByRoutineId(routine.id);
         const today = todayDateKey();
+        const keep = new Set(opts?.keepItemIds ?? []);
 
         const templateStart = template?.startTime ?? DEFAULT_ROUTINE_START_TIME;
         const templateEnd = template?.endTime ?? DEFAULT_ROUTINE_END_TIME;
 
         const toDeleteIds = allItems
           .filter((item) => {
+            if (keep.has(item.id)) return false;
             // rule 1: the life record is untouchable.
             if (item.completed || item.isDismissed) return false;
             if (item.date < today) return false;
             // Stay inside the window this pass can also refill.
             if (
               dateRange &&
+              !opts?.sweepWholeSeries &&
               (item.date < dateRange.startDate || item.date > dateRange.endDate)
             )
               return false;

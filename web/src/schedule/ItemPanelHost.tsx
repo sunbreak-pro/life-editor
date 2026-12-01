@@ -127,6 +127,8 @@ function ItemPanelSurface({
     updateRoutine,
     deleteRoutine,
     detachRoutine,
+    endRoutineSeries,
+    releaseRoutineOccurrence,
     updateFutureOccurrences,
   } = useRoutineContext();
   const syncVersion = useSyncDomains("schedule");
@@ -283,6 +285,7 @@ function ItemPanelSurface({
     handleDuplicate,
     handleChangeRepeat,
     handleDetachRepeat,
+    handleSeriesSave,
     convertSavedToRepeat,
     repeatConverting,
   } = useScheduleMutations({
@@ -306,6 +309,8 @@ function ItemPanelSurface({
     updateRoutine,
     deleteRoutine,
     detachRoutine,
+    endRoutineSeries,
+    releaseRoutineOccurrence,
     updateFutureOccurrences,
     ensureRoutineItemsForDateRange,
     reconcileRoutineScheduleItems,
@@ -482,6 +487,8 @@ function ItemPanelSurface({
           pending: repeatConverting,
           onChange: handleChangeRepeat,
           onDetach: handleDetachRepeat,
+          // #2924: a series' repeat change asks this / following / all.
+          onSeriesSave: handleSeriesSave,
         },
         onConvertToTodo: handleConvertToTodo,
         onDuplicate: handleDuplicate,

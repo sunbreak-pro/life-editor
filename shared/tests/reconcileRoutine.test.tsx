@@ -401,3 +401,76 @@ describe("reconcileRoutineScheduleItems — change signal", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * #2924: a rhythm change applied to "all" from the scope dialog. Before it,
+ * the row the user had open could be swept by their own change, and how far
+ * the sweep reached depended on the window the editor was opened over.
+ */
+describe("reconcileRoutineScheduleItems — the open row and the whole series (#2924)", () => {
+  it("never deletes a kept row, even on a day the new rhythm no longer fires", async () => {
+    // Every Tuesday moved to Wednesday, with a Tuesday open in the editor.
+    const routine = makeRoutine({ frequencyDays: [(dow(T1) + 1) % 7] });
+    const rows = [
+      makeItem({ id: "open-row", date: T1 }),
+      makeItem({ id: "other-row", date: addDays(T1, 7) }),
+    ];
+    const { ds, bulkSoftDeleteScheduleItems } = makeDS(rows);
+    const gen = renderGenerator(ds);
+
+    await gen.reconcileRoutineScheduleItems(routine, undefined, TEMPLATE, {
+      keepItemIds: ["open-row"],
+    });
+
+    expect(deletedIds(bulkSoftDeleteScheduleItems)).toEqual(["other-row"]);
+  });
+
+  it("sweeps past the window when asked, and still fills only inside it", async () => {
+    const routine = makeRoutine(); // fires on nothing
+    const far = addDays(T, 60);
+    const rows = [
+      makeItem({ id: "in-window", date: T1 }),
+      makeItem({ id: "far-away", date: far }),
+    ];
+    const window = { startDate: T, endDate: T3 };
+
+    const bounded = makeDS(rows);
+    await renderGenerator(bounded.ds).reconcileRoutineScheduleItems(
+      routine,
+      window,
+      TEMPLATE,
+    );
+    // Without the flag the window bounds the delete (the pre-#2924 rule).
+    expect(deletedIds(bounded.bulkSoftDeleteScheduleItems)).toEqual([
+      "in-window",
+    ]);
+
+    const swept = makeDS(rows);
+    await renderGenerator(swept.ds).reconcileRoutineScheduleItems(
+      makeRoutine({ frequencyType: "daily" }),
+      window,
+      TEMPLATE,
+      { sweepWholeSeries: true },
+    );
+    // A daily rhythm fires everywhere, so nothing is stale: the sweep only
+    // widens what MAY go, it does not invent reasons.
+    expect(swept.bulkSoftDeleteScheduleItems).not.toHaveBeenCalled();
+
+    const sweptStale = makeDS(rows);
+    await renderGenerator(sweptStale.ds).reconcileRoutineScheduleItems(
+      routine,
+      window,
+      TEMPLATE,
+      { sweepWholeSeries: true },
+    );
+    expect(deletedIds(sweptStale.bulkSoftDeleteScheduleItems).sort()).toEqual([
+      "far-away",
+      "in-window",
+    ]);
+    // The create side stays in the window: nothing is made on `far`.
+    const created = sweptStale.bulkCreateScheduleItems.mock.calls.flatMap((c) =>
+      c[0].map((i) => i.date),
+    );
+    expect(created.every((d) => d >= T && d <= T3)).toBe(true);
+  });
+});

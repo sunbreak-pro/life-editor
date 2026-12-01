@@ -264,6 +264,25 @@ export interface EventEditorRepeat {
   /** "なし" selected — host turns the repeat off (detach the series). Also
    *  deferred to the save button (#712). Omit to hide the "なし" choice. */
   onDetach?: () => void;
+  /**
+   * A repeat change, or "none", on an item that ALREADY belongs to a series
+   * (#2924). One call carries the whole save press, and when it is wired the
+   * pane calls nothing else for that press: the host asks this / following /
+   * all once and writes nothing until it is answered, so a cancelled question
+   * leaves the series, the row and the tags as they were. Omitted, the press
+   * keeps the order above.
+   */
+  onSeriesSave?: (press: {
+    /** null = "none" was picked. */
+    repeat: Partial<FrequencyEditorValue> | null;
+    /** The same press's field patch; empty when only the repeat moved. */
+    fields: EventEditorPatch;
+    /**
+     * The staged tag write, for the host to run once the scope is chosen. It
+     * resolves when the writes are done, so the host can hold the split.
+     */
+    commitTags?: () => Promise<void> | void;
+  }) => void;
 }
 
 /**
@@ -332,7 +351,8 @@ export interface EventEditorCancel {
  */
 export interface EventEditorTagDraft {
   dirty: boolean;
-  onSave: () => void;
+  /** May resolve once the writes land; the pane itself never waits. */
+  onSave: () => Promise<void> | void;
 }
 
 export interface EventEditorPaneProps {
@@ -624,6 +644,18 @@ function EventEditorFields({
 
   const save = () => {
     if (!dirty) return;
+    // #2924: a series' repeat changed — the host takes the whole press, and
+    // the question it asks covers the fields and the tags too, so nothing is
+    // written here (the three calls below are what asked twice and half-saved
+    // on a cancel). A row with no series still turns its repeat ON unasked.
+    if (repeatDirty && liveRepeat !== null && repeat?.onSeriesSave) {
+      repeat.onSeriesSave({
+        repeat: repeatEdits ?? null,
+        fields: patch,
+        ...(tagsDirty && tagDraft ? { commitTags: tagDraft.onSave } : {}),
+      });
+      return;
+    }
     // The repeat goes first: it edits the SERIES — a different row, through the
     // host's own in-flight guard (#407 / #434) — and sending it ahead keeps the
     // order this pane had before #712, when a frequency click wrote on the
@@ -639,7 +671,7 @@ function EventEditorFields({
     // #2447: the staged tags, before the field patch, which can stop on the
     // scope dialog (#279) — that dialog is about the row's fields, and tags are
     // written against their own target.
-    if (tagsDirty) tagDraft?.onSave();
+    if (tagsDirty) void tagDraft?.onSave();
     // Last, and skipped when only the repeat moved: an empty patch would still
     // raise the this/future/all scope dialog (#279) on a routine occurrence,
     // asking about an edit that does not exist.

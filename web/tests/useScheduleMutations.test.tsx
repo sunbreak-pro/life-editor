@@ -196,6 +196,9 @@ function setup(over?: {
       deletedScheduleItemIds: [] as string[],
       reversal: null,
     })),
+    // #2924: the two splits a repeat change can ask for (unused here).
+    endRoutineSeries: vi.fn(),
+    releaseRoutineOccurrence: vi.fn(),
     updateFutureOccurrences: vi.fn(async () => 0),
     ensureRoutineItemsForDateRange: vi.fn(async () => true),
     reconcileRoutineScheduleItems: vi.fn(async () => true),

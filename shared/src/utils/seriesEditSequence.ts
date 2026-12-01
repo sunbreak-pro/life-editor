@@ -26,6 +26,7 @@
  */
 
 import type { ScheduleItem } from "../types/schedule";
+import type { RoutineNode } from "../types/routine";
 import {
   seriesPropagatableFields,
   type SeriesUpdates,
@@ -118,18 +119,59 @@ export function fillRangeUpToAnchor(
   return { startDate: today, endDate };
 }
 
+/** A drafted repeat, as the event editor hands it over (#2924). */
+export type RepeatFrequencyPatch = Partial<
+  Pick<
+    RoutineNode,
+    | "frequencyType"
+    | "frequencyDays"
+    | "frequencyInterval"
+    | "frequencyStartDate"
+    | "frequencyEndDate"
+  >
+>;
+
 /** The parked this/future/all question, as the planner reads it. */
-export interface RepeatScopeRequest {
-  mode: "edit" | "delete";
-  item: { id: string; date: string; routineId?: string | null };
-  patch?: Partial<ScheduleItem>;
-}
+export type RepeatScopeRequest =
+  | {
+      mode: "edit" | "delete";
+      item: { id: string; date: string; routineId?: string | null };
+      patch?: Partial<ScheduleItem>;
+    }
+  /**
+   * #2924: one save press that changed the repeat of an occurrence ALREADY in
+   * a series, or set it to "none" (`repeat: null`). `patch` is the same
+   * press's field edits; `item.date` is the day BEFORE any move in that patch,
+   * which is where the series is split.
+   */
+  | {
+      mode: "repeat";
+      item: { id: string; date: string; routineId?: string | null };
+      patch: Partial<ScheduleItem>;
+      repeat: RepeatFrequencyPatch | null;
+    };
 
 /** The routine values an edit propagates from — its PRE-edit title / times. */
 export interface SeriesTemplateValues {
   title: string;
   startTime: string | null;
   endTime: string | null;
+  /** Read by the repeat plans only (#2924): where the series begins. */
+  frequencyStartDate?: string | null;
+}
+
+/**
+ * Would "this and following" reach every day the series has (#2924)? It
+ * does when the open occurrence is the series' first day or earlier, so the
+ * dialog drops the choice and the planner reads it as "all". A series with no
+ * start date (made before #2098) cannot tell, and keeps all three.
+ */
+function futureIsWholeSeries(
+  anchor: string,
+  routine: SeriesTemplateValues | undefined,
+): boolean {
+  const start = routine?.frequencyStartDate;
+  return start != null && start !== "" && anchor <= start;
 }
 
 /**
@@ -171,7 +213,48 @@ export type RepeatScopePlan =
       reloadAfterFill: boolean;
     }
   /** "delete / all": soft-delete the routine with its cascade. */
-  | { kind: "delete-series"; routineId: string; id: string };
+  | { kind: "delete-series"; routineId: string; id: string }
+  /*
+   * #2924: the six answers to a repeat change ("change") or "none" ("off").
+   * Each carries the open occurrence (`id`), the split day (`anchor`, its day
+   * before the press) and the same press's field edits (`patch`). The open
+   * occurrence survives every one of them.
+   *
+   *   off-all     — the series goes; past days and the open one stay as
+   *                 one-offs, the other days from today on are trashed
+   *   off-future  — the series ends the day before `anchor`; the open one is
+   *                 a one-off, the later incomplete days are trashed
+   *   off-this    — only the open one leaves; the series skips its day
+   *   change-all  — new rhythm for the whole series (`template` null: the
+   *                 routine is not loaded, so only the rhythm is written)
+   *   change-future — end the series as off-future does, then start a new
+   *                 one from the open occurrence
+   *   change-this — take the open one out as off-this does, then start a new
+   *                 one from it
+   */
+  | RepeatOffPlan
+  | RepeatChangePlan;
+
+export interface RepeatOffPlan {
+  kind: "repeat-off-all" | "repeat-off-future" | "repeat-off-this";
+  routineId: string;
+  id: string;
+  anchor: string;
+  patch: Partial<ScheduleItem>;
+}
+
+export interface RepeatChangePlan {
+  kind: "repeat-change-all" | "repeat-change-future" | "repeat-change-this";
+  routineId: string;
+  id: string;
+  anchor: string;
+  patch: Partial<ScheduleItem>;
+  repeat: RepeatFrequencyPatch;
+  /** The routine's PRE-edit title / times, or null when it is not loaded. */
+  template: SeriesTemplateValues | null;
+  /** The part of `patch` the template also holds (title / times). */
+  updates: SeriesUpdates;
+}
 
 export function planRepeatScopeChoice(input: {
   request: RepeatScopeRequest;
@@ -184,6 +267,45 @@ export function planRepeatScopeChoice(input: {
   const routineId = request.item.routineId;
   if (!routineId) return { kind: "none" };
   const id = request.item.id;
+
+  if (request.mode === "repeat") {
+    const anchor = request.item.date;
+    const effective =
+      scope === "future" && futureIsWholeSeries(anchor, routine)
+        ? "all"
+        : scope;
+    const base = { routineId, id, anchor, patch: request.patch };
+    if (request.repeat === null) {
+      // Without the routine there is no series left to keep a part of.
+      const kind = !routine
+        ? "repeat-off-all"
+        : effective === "all"
+          ? "repeat-off-all"
+          : effective === "future"
+            ? "repeat-off-future"
+            : "repeat-off-this";
+      return { kind, ...base };
+    }
+    return {
+      kind: !routine
+        ? "repeat-change-all"
+        : effective === "all"
+          ? "repeat-change-all"
+          : effective === "future"
+            ? "repeat-change-future"
+            : "repeat-change-this",
+      ...base,
+      repeat: request.repeat,
+      template: routine
+        ? {
+            title: routine.title,
+            startTime: routine.startTime,
+            endTime: routine.endTime,
+          }
+        : null,
+      updates: seriesPropagatableFields(request.patch),
+    };
+  }
 
   if (request.mode === "edit") {
     const patch = request.patch ?? {};
