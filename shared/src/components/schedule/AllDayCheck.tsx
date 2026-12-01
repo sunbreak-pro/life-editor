@@ -12,9 +12,9 @@ import { FOCUS_RING_TIGHT } from "../styleTokens";
  * it says what the item IS, not which items a bulk action will take.
  *
  * Deliberately a part of its own rather than a variant of <AllDaySwitch>: the
- * editing side (EventEditorPane) keeps its switch until #2407 brings the edit
- * panel to the proposal, and one part with two looks would make that change
- * reach both screens at once.
+ * editing side keeps the switch — both edit panels, the event's and, since
+ * #2936, the todo's — and one part with two looks would make a change to one
+ * side reach the other.
  *
  * A `role="checkbox"` button carrying a visible label, so the label is both
  * the accessible name and part of the target. Space toggles on keydown with

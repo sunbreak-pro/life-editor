@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import {
   EventEditorPane,
+  ResponsiveDetailFrame,
   type EventEditorItem,
   type EventEditorLabels,
 } from "../src/components";
@@ -136,7 +137,9 @@ describe("EventEditorPane — Delete sits in the save row (#2080)", () => {
     expect(del.parentElement).toBe(footer);
     expect(footer.firstElementChild).toBe(del);
     expect(footer.lastElementChild).toBe(saveButton());
-    expect(del.className).toContain("mr-auto");
+    // #2936: the right-hand group is pushed by its first button, not by an
+    // `mr-auto` on Delete — the convert now sits beside Delete.
+    expect(saveButton().className).toContain("ml-auto");
   });
 
   it("keeps the routine path on the same button and the same handler", () => {
@@ -260,6 +263,115 @@ describe("EventEditorPane — Event -> Todo entry (#998)", () => {
     expect(convertButton()).toBeEnabled();
     fireEvent.click(convertButton());
     expect(onConvert).toHaveBeenCalledWith("r1");
+  });
+
+  /*
+   * #2936: the convert left its full-width outlined row under the columns for
+   * the footer, beside Delete — the row stretched one secondary action across
+   * the whole Desktop panel.
+   */
+  it("sits in the footer beside Delete, with no row of its own (#2936)", () => {
+    const { container } = render(
+      <EventEditorPane
+        item={manualItem}
+        labels={{ ...LABELS, heading: "Edit event" }}
+        handlers={{ onSave: vi.fn(), onDelete: vi.fn() }}
+        convert={{ label: CONVERT_LABEL, onConvert: vi.fn() }}
+        cancel={{ label: "Cancel", onCancel: vi.fn() }}
+        twoColumn
+      />,
+    );
+    const footer = container.querySelector("[data-editor-footer]");
+    expect(convertButton().parentElement).toBe(footer);
+    expect(
+      Array.from(footer!.children).map((el) => el.textContent),
+    ).toEqual(["Delete", CONVERT_LABEL, "Cancel", "Save"]);
+    expect(convertButton().className).not.toContain("w-full");
+    // Band, the two columns, the footer — nothing full width in between.
+    const fields = footer!.parentElement!;
+    expect(Array.from(fields.children)).toEqual([
+      screen.getByRole("heading", { name: "Edit event" }),
+      container.querySelector('[data-editor-column="identity"]')!
+        .parentElement,
+      footer,
+    ]);
+  });
+});
+
+/*
+ * #2936 — the kind band and the uncaptioned name. The band names the dialog
+ * inside the frame, so a screen reader hears 「予定の編集」 once rather than
+ * the frame's 「予定の詳細」 as well.
+ */
+describe("EventEditorPane — the kind band (#2936)", () => {
+  it("opens on a band that names the kind, with its icon hidden", () => {
+    renderPane(manualItem, { labels: { ...LABELS, heading: "Edit event" } });
+    const band = screen.getByRole("heading", { name: "Edit event" });
+    expect(band.tagName).toBe("H2");
+    expect(band).toHaveAttribute("data-detail-kind", "event");
+    expect(band.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(band.className).toContain("bg-lumen-chip-event-bg");
+    // Above everything else in the pane.
+    expect(band.parentElement!.firstElementChild).toBe(band);
+    expect(
+      band.compareDocumentPosition(screen.getByLabelText("Title")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("draws no band unless the host names it", () => {
+    renderPane(manualItem);
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
+
+  it("draws no 「タイトル」 caption over the name", () => {
+    renderPane(manualItem);
+    expect(screen.getByLabelText("Title").tagName).toBe("INPUT");
+    expect(screen.queryByText("Title")).toBeNull();
+  });
+
+  it.each([
+    ["Desktop", true],
+    ["Mobile", false],
+  ])("names the dialog by the band alone on %s", (_name, wide) => {
+    render(
+      <ResponsiveDetailFrame
+        wide={wide}
+        open
+        title="Event details"
+        closeLabel="Close"
+        onClose={() => {}}
+      >
+        <EventEditorPane
+          item={manualItem}
+          labels={{ ...LABELS, heading: "Edit event" }}
+          handlers={{ onSave: vi.fn() }}
+          cancel={{ label: "Cancel", onCancel: vi.fn() }}
+        />
+      </ResponsiveDetailFrame>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Edit event" });
+    expect(within(dialog).queryByText("Event details")).toBeNull();
+    expect(within(dialog).getAllByRole("heading")).toHaveLength(1);
+  });
+
+  it("keeps the frame's own name for a body without a band", () => {
+    render(
+      <ResponsiveDetailFrame
+        wide
+        open
+        title="Event details"
+        closeLabel="Close"
+        onClose={() => {}}
+      >
+        <EventEditorPane
+          item={manualItem}
+          labels={LABELS}
+          handlers={{ onSave: vi.fn() }}
+        />
+      </ResponsiveDetailFrame>,
+    );
+    screen.getByRole("dialog", { name: "Event details" });
   });
 });
 
@@ -832,8 +944,9 @@ describe("EventEditorPane — two columns (#1664)", () => {
     );
     const cols = columns(container);
     expect(cols).toHaveLength(2);
-    // What the row IS on the left; what is attached to it on the right.
-    expect(cols[0].textContent).toContain("Title");
+    // What the row IS on the left; what is attached to it on the right. The
+    // name has no caption since #2936, so the field itself is looked up.
+    expect(cols[0].contains(screen.getByLabelText("Title"))).toBe(true);
     expect(cols[1].textContent).toContain("TAG SLOT");
     expect(cols[1].textContent).toContain("Memo");
     // The footer commits the whole row, so it belongs to neither column.

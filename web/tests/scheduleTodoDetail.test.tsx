@@ -176,13 +176,22 @@ function renderDetail(
   };
 }
 
-describe("ScheduleTodoDetail — no heading (#2219, was the #1044 kind cue)", () => {
+/*
+ * #2219 took the heading out; #2936 puts the kind back as a band at the top of
+ * the panel, which is also the dialog's one name — the frame's own
+ * 「Todo の詳細」 is not read as well.
+ */
+describe("ScheduleTodoDetail — the kind band names the dialog (#2936)", () => {
   it.each([
     ["Desktop", true],
     ["Mobile", false],
-  ])("names the dialog but draws no heading or glyph on %s", (_name, isWide) => {
+  ])("names the dialog by the band alone on %s", (_name, isWide) => {
     renderDetail({ isWide });
-    screen.getByRole("dialog", { name: "materials.todos.detailTitle" });
+    const dialog = screen.getByRole("dialog", {
+      name: "todoDetail.editHeading",
+    });
+    screen.getByRole("heading", { name: "todoDetail.editHeading" });
+    expect(dialog.textContent).not.toContain("materials.todos.detailTitle");
     expect(screen.queryByRole("img", { name: "itemRole.task" })).toBeNull();
     // The tag row still does not caption itself with the kind.
     expect(
@@ -318,7 +327,8 @@ describe("ScheduleTodoDetail — the body", () => {
   // and the close all belong to the host's handler.
   it("hands the delete straight through", () => {
     const { onDelete, askConfirm } = renderDetail();
-    fireEvent.click(screen.getByText("todoDetail.todoDelete"));
+    // #2936: the event editor's word, 「削除」.
+    fireEvent.click(screen.getByText("scheduleScreen.delete"));
     expect(onDelete).toHaveBeenCalledWith(TODO.id);
     expect(askConfirm).not.toHaveBeenCalled();
   });
@@ -562,7 +572,8 @@ describe("ScheduleTodoDetail — the date and time (#2401)", () => {
     ["Mobile", false],
   ])("reads the row from the todo's slot on %s", (_name, isWide) => {
     renderDetail({ todoNodes: [TIMED], isWide });
-    screen.getByText("todoDetail.schedule");
+    // #2936: captioned 「日付」, the event editor's word.
+    screen.getByText("scheduleScreen.date");
     expect(dateField().value).toBe("2026-08-15");
     expect(
       (
@@ -665,7 +676,7 @@ describe("ScheduleTodoDetail — the date and time (#2401)", () => {
     it("has nothing to save after all-day on and off", () => {
       const { updateNode } = renderDetail({ todoNodes: [OVERNIGHT] });
       const allDay = () =>
-        screen.getByRole("checkbox", { name: "scheduleScreen.allDay" });
+        screen.getByRole("switch", { name: "scheduleScreen.allDay" });
       fireEvent.click(allDay());
       fireEvent.click(allDay());
       expect(startField().value).toBe("22:00");

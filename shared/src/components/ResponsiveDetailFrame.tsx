@@ -4,11 +4,19 @@ import {
   useContext,
   useId,
   useLayoutEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { ItemDetailOverlay } from "./itemActions";
 import { BottomSheet } from "./BottomSheet";
+import { cn } from "./cn";
+import { ITEM_ROLE_ICON } from "./items/itemRole";
+import {
+  DISABLED_FILLED_BTN,
+  FOCUS_RING_ON_ACCENT,
+  FOCUS_RING_TIGHT,
+} from "./styleTokens";
 
 /*
  * One detail body, whichever frame the width calls for (#889).
@@ -49,6 +57,12 @@ import { BottomSheet } from "./BottomSheet";
  * Briefing goal panel uses this same frame with a body that has no Cancel, and
  * on a phone a full-height sheet without its × would have no exit at all — so
  * the × only goes away when the body itself says it carries one.
+ *
+ * #2936: the two editors open on a kind band (<DetailKindBand>) — 「予定の編集」
+ * / 「Todo の編集」 — so a todo and an event laid out alike can still be told
+ * apart. The band IS the dialog's heading: it claims the frame's name, and the
+ * frame drops its own hidden heading, so a screen reader hears one name rather
+ * than 「予定の詳細」 followed by 「予定の編集」.
  */
 
 /**
@@ -76,13 +90,122 @@ export function useDetailFrameBody(hasCancel: boolean): boolean {
   }, [claim, framed]);
   return framed;
 }
+
+/**
+ * The id the band must carry and the call that makes it the dialog's name
+ * (#2936). Null outside a frame: the band is then an ordinary heading.
+ */
+interface DetailFrameHeading {
+  id: string;
+  claim: (text: string) => () => void;
+}
+const DetailFrameHeadingContext = createContext<DetailFrameHeading | null>(
+  null,
+);
+
+/** Which editor the band announces — the `items_meta.role` values (#2936). */
+export type DetailKind = "event" | "task";
+
+/*
+ * The month chips' and the click bubble's colour pairs (BubbleKindBadge), so a
+ * kind reads as the same colour in the editor as on the grid it was opened
+ * from. Both pairs are opaque tokens.
+ */
+const KIND_BAND_FACE: Record<DetailKind, string> = {
+  event: "bg-lumen-chip-event-bg text-lumen-chip-event-fg",
+  task: "bg-lumen-chip-task-bg text-lumen-chip-task-fg",
+};
+
+export interface DetailKindBandProps {
+  kind: DetailKind;
+  /** Already-translated — 「予定の編集」 / 「Todo の編集」 (§6.4). */
+  label: string;
+}
+
+/**
+ * The kind band at the top of the event and todo editors (#2936). The icon is
+ * the one the kind wears in tag lists (ITEM_ROLE_ICON) and is hidden from
+ * assistive tech: the words already say the kind.
+ *
+ * Inside a ResponsiveDetailFrame the band names the dialog. A layout effect, so
+ * the frame swaps its hidden heading out before the first paint.
+ */
+export function DetailKindBand({
+  kind,
+  label,
+}: DetailKindBandProps): React.JSX.Element {
+  const heading = useContext(DetailFrameHeadingContext);
+  useLayoutEffect(() => heading?.claim(label), [heading, label]);
+  const Icon = ITEM_ROLE_ICON[kind];
+  return (
+    <h2
+      id={heading?.id}
+      data-detail-kind={kind}
+      className={cn(
+        "flex items-center gap-2 rounded-lumen-md px-3 py-1.5 text-sm font-semibold",
+        KIND_BAND_FACE[kind],
+      )}
+    >
+      <Icon aria-hidden className="size-4 shrink-0" />
+      {label}
+    </h2>
+  );
+}
+
+/**
+ * The item's name field in both editors (#2936): no caption above it — the
+ * band already says what is being edited — and set a size up from the fields
+ * under it so it reads as the name. Built from FIELD_MULTILINE's parts rather
+ * than appended to FIELD, because `cn` is a plain join and a second text size
+ * would race `text-sm` instead of replacing it.
+ */
+export const DETAIL_TITLE_FIELD =
+  "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-base font-semibold text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
+
+/*
+ * The footer row both editors share (#2936): Delete and the convert action at
+ * the left, Cancel and Save at the right, one look on both. On a phone the row
+ * is tighter than its four labels, so each button keeps its label on one line
+ * and the ROW wraps instead (#2476) — a flex item that may shrink folds its own
+ * text (「キャンセ / ル」).
+ */
+const NARROW_NO_FOLD = "max-md:shrink-0 max-md:whitespace-nowrap";
+
+/** Footer row container: `max-md:flex-wrap` pairs with NARROW_NO_FOLD. */
+export const DETAIL_FOOTER =
+  "flex items-center gap-3 border-t border-lumen-border pt-3 max-md:flex-wrap";
+
+/**
+ * Danger text, no fill. min-h-lumen-tap-min is the hit-area floor (tokens.css)
+ * — the CSS `:has()` rule that applies it for free only reaches icon-ONLY
+ * buttons, and this one carries a label too.
+ */
+export const DETAIL_FOOTER_DELETE_BTN = `flex min-h-lumen-tap-min items-center gap-1.5 rounded-sm text-sm font-medium text-lumen-danger max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+
+/**
+ * The convert action: text, not the full-width outlined row it was, beside
+ * Delete. Accent and underlined so it reads as an action without competing
+ * with the filled Save.
+ */
+export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-accent underline underline-offset-2 transition-colors hover:text-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+
+/** Outlined beside the filled Save, so the commit stays the one accent. */
+export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md border border-lumen-border-strong px-4 py-2 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+
+/**
+ * Disabled whenever there is nothing to save, which is most of the time the
+ * panel is open — so the filled recess (#1803), not a faded accent.
+ */
+export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
+
 export interface ResponsiveDetailFrameProps {
   /** True on Desktop widths: the overlay. False: the sheet. */
   wide: boolean;
   open: boolean;
   /**
    * Already-translated name of the dialog (§6.4). Read by assistive tech
-   * only since #2219 — the frame draws no heading.
+   * only since #2219 — the frame draws no heading. A body that draws a
+   * <DetailKindBand> replaces it with the band's words (#2936).
    */
   title: string;
   /**
@@ -111,6 +234,7 @@ export function ResponsiveDetailFrame({
   children,
 }: ResponsiveDetailFrameProps) {
   const headingId = useId();
+  const bandId = useId();
   const [claims, setClaims] = useState(0);
   const claim = useCallback(() => {
     setClaims((n) => n + 1);
@@ -118,9 +242,23 @@ export function ResponsiveDetailFrame({
   }, []);
   // #2660: the body carries its own exit, so the frame is the card.
   const single = claims > 0;
+  // #2936: the body's kind band, when it draws one, names the dialog instead.
+  const [bandText, setBandText] = useState<string | null>(null);
+  const heading = useMemo<DetailFrameHeading>(
+    () => ({
+      id: bandId,
+      claim: (text) => {
+        setBandText(text);
+        return () => setBandText(null);
+      },
+    }),
+    [bandId],
+  );
   const body = (
     <DetailFrameClaimContext.Provider value={claim}>
-      {children}
+      <DetailFrameHeadingContext.Provider value={heading}>
+        {children}
+      </DetailFrameHeadingContext.Provider>
     </DetailFrameClaimContext.Provider>
   );
   if (wide) {
@@ -128,8 +266,10 @@ export function ResponsiveDetailFrame({
       <ItemDetailOverlay
         open={open}
         // #2219: named by a heading only a screen reader sees, so the panel
-        // opens on the body's title field rather than on a caption.
-        labelledBy={headingId}
+        // opens on the body's title field rather than on a caption. #2936: a
+        // body with a kind band is named by the band, and the hidden heading
+        // goes — two headings would announce two names.
+        labelledBy={bandText !== null ? bandId : headingId}
         closeLabel={single ? undefined : closeLabel}
         surface={single ? "secondary" : undefined}
         size={wideOverlay ? "panel" : undefined}
@@ -148,9 +288,11 @@ export function ResponsiveDetailFrame({
          */
         fitViewport
       >
-        <h2 id={headingId} className="sr-only">
-          {title}
-        </h2>
+        {bandText === null && (
+          <h2 id={headingId} className="sr-only">
+            {title}
+          </h2>
+        )}
         {/* Clears the corner close button, which sits over the panel's
             padding rather than in a header row of its own. Without the
             button there is nothing to clear, and the body's first row starts
@@ -167,7 +309,9 @@ export function ResponsiveDetailFrame({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title={title}
+      // The sheet takes its name as a label rather than by reference, so the
+      // band's words are handed over as that label (#2936).
+      title={bandText ?? title}
       hideTitle
       closeLabel={closeLabel}
       hideClose={single}

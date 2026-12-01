@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Tag as TagIcon } from "lucide-react";
 import {
   EventEditorPane,
   ItemNoteAttach,
@@ -143,6 +144,8 @@ export function ScheduleEventEditor({
 
   const editorLabels = {
     title: t("scheduleScreen.title"),
+    // #2936: the kind band, which also names the dialog.
+    heading: t("scheduleScreen.editEventHeading"),
     date: t("scheduleScreen.date"),
     allDay: t("scheduleScreen.allDay"),
     startTime: t("scheduleScreen.startTime"),
@@ -290,13 +293,22 @@ export function ScheduleEventEditor({
             data-event-tag-row=""
             className="flex items-start gap-2 max-md:flex-wrap"
           >
+            {/* #2936: 「タグ ＋ タグを付ける」, the todo panel's row. The
+                caption is drawn here rather than by the picker's `showLabel`,
+                which turns into the kind badge whenever `itemRole` is set —
+                and the role has to stay, see the note above. */}
             <div
               data-event-tag-picker=""
-              className="min-w-0 flex-1 max-md:basis-full"
+              className="flex min-w-0 flex-1 flex-wrap items-center gap-1 max-md:basis-full"
             >
+              <span className="inline-flex items-center gap-1 text-xs text-lumen-text-secondary">
+                <TagIcon size={14} aria-hidden />
+                {t("materials.tags.pickerLabel")}
+              </span>
               <TagPicker
                 itemId={tagTargetId}
                 itemRole={tagTargetRole}
+                addLabel={t("todoDetail.addTag")}
                 staged={tagDraft.stagedFor(tagTargetId)}
               />
             </div>
