@@ -22,7 +22,12 @@ export type RepeatFailureReason =
   | "series-partial"
   | "delete"
   | "delete-future"
-  | "detach";
+  | "detach"
+  /**
+   * #2924: the old series was split off (ended or skipped for the day), but
+   * the new one could not be started from the open row.
+   */
+  | "split-partial";
 
 /*
  * What each repeat-write failure says (#434 → #469 → #504). A table rather
@@ -51,6 +56,8 @@ const REPEAT_FAILURE_COPY_KEY: Record<RepeatFailureReason, TranslationKey> = {
   delete: "scheduleScreen.repeatDeleteFailed",
   "delete-future": "scheduleScreen.repeatDeleteFutureFailed",
   detach: "scheduleScreen.repeatDetachFailed",
+  // Not "attach": that one says nothing changed, and the old series has.
+  "split-partial": "scheduleScreen.repeatSplitPartialFailed",
 };
 
 export interface ScheduleWriteErrors {

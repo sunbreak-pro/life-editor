@@ -24,6 +24,13 @@ import { getAuthedUserId } from "./supabaseServiceHelpers";
 import { logServiceError } from "../utils/logError";
 import { generateId } from "../utils/generateId";
 import { todayDateKey } from "../utils/dateKey";
+import { addDaysKey } from "../utils/scheduleGridLayout";
+import {
+  DEFAULT_ROUTINE_END_TIME,
+  DEFAULT_ROUTINE_START_TIME,
+} from "../utils/routineScheduleSync";
+import { scheduleItemToRows } from "./scheduleItemMapper";
+import type { ScheduleItem } from "../types/schedule";
 
 /*
  * DU-C-3: SupabaseRoutinesService over items_meta (role='routine') +
@@ -507,6 +514,12 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     fromItemId: string,
     toItemIds: readonly string[],
     context: string,
+    /*
+     * #2924: the series stays live when it is only ended or skipped for a
+     * day, and it still shows its tags on every day it keeps — so the source
+     * rows are copied and left where they are.
+     */
+    opts?: { keepSource?: boolean },
   ): Promise<void> {
     try {
       if (toItemIds.length === 0) return;
@@ -577,6 +590,7 @@ export class SupabaseRoutinesService implements RoutinesDataService {
         if (error) throw new Error(error.message);
       }
 
+      if (opts?.keepSource) return;
       // Last, and only once the copies are in: a source row dropped first
       // would take the tag with it if an insert then failed.
       const now = new Date().toISOString();
@@ -970,6 +984,271 @@ export class SupabaseRoutinesService implements RoutinesDataService {
   }
 
   /**
+   * End a series the day before `fromDate` (#2924, "this and following" for a
+   * repeat change or "none"). Unlike detachRoutine the routine stays live, so
+   * every day before `fromDate` keeps being that series — both the rows
+   * already there and the ones generated on demand later (#2081).
+   *
+   * The end date is written FIRST: from then on no generator pass creates a
+   * day on or after `fromDate`, so the rows trashed below cannot be made
+   * again in between. A lost end-date write therefore leaves nothing else
+   * changed. An end date that already falls earlier is kept, never extended.
+   *
+   * Rows on or after `fromDate`: incomplete ones not in `keepItemIds` are
+   * soft-deleted; completed ones and the kept ones are unlinked, with their
+   * meta bumped (DB-Q2), and given a COPY of the series' tags — the series
+   * goes on showing its tags on the days it keeps. Rows before `fromDate`
+   * are not touched.
+   *
+   * `previousEndDate` is what an undo writes back.
+   */
+  async endRoutineSeries(
+    id: string,
+    fromDate: string,
+    opts?: { keepItemIds?: string[] },
+  ): Promise<{
+    deletedScheduleItemIds: string[];
+    detachedItems: DetachedOccurrence[];
+    previousEndDate: string | null;
+  }> {
+    const keep = new Set(opts?.keepItemIds ?? []);
+    const { data: current, error: readErr } = await this.client
+      .from("routines_payload")
+      .select("frequency_end_date")
+      .eq("item_id", id);
+    if (readErr) throw new Error(`endRoutineSeries read: ${readErr.message}`);
+    const currentRow = (
+      (current ?? []) as Array<{
+        frequency_end_date: string | null;
+      }>
+    )[0];
+    if (!currentRow) throw new Error(`endRoutineSeries: routine ${id} missing`);
+    const previousEndDate = currentRow.frequency_end_date ?? null;
+    const lastDay = addDaysKey(fromDate, -1);
+    if (previousEndDate === null || previousEndDate > lastDay) {
+      await this.updateRoutine(id, { frequencyEndDate: lastDay });
+    }
+
+    const rows = await fetchAllPages<{
+      item_id: string;
+      start_at: string;
+      done: boolean;
+      source_date?: string | null;
+    }>(
+      (from, to) =>
+        this.client
+          .from("events_payload")
+          .select("item_id, start_at, done, source_date")
+          .eq("routine_item_id", id)
+          .eq("is_deleted_cache", false)
+          .gte("start_at", fromDate)
+          .order("item_id")
+          .range(from, to),
+      "endRoutineSeries find events",
+    );
+    const trashed = (r: { item_id: string; done: boolean }) =>
+      !r.done && !keep.has(r.item_id);
+    const deleteIds = rows.filter(trashed).map((r) => r.item_id);
+    const detachedItems: DetachedOccurrence[] = rows
+      .filter((r) => !trashed(r))
+      .map((r) => ({ id: r.item_id, sourceDate: r.source_date ?? null }));
+
+    const now = new Date().toISOString();
+    if (deleteIds.length > 0) {
+      await forEachIdChunk(
+        deleteIds,
+        (chunk) =>
+          this.client
+            .from("items_meta")
+            .update({ is_deleted: true, deleted_at: now, updated_at: now })
+            .in("id", chunk)
+            .eq("role", "event"),
+        "endRoutineSeries events",
+      );
+    }
+    await this.unlinkOccurrences(
+      id,
+      detachedItems.map((r) => r.id),
+      now,
+      "endRoutineSeries",
+    );
+    return {
+      deletedScheduleItemIds: deleteIds,
+      detachedItems,
+      previousEndDate,
+    };
+  }
+
+  /**
+   * "This one only" for a repeat change or "none" (#2924): take one row out of
+   * its series and keep the series from making that day again.
+   *
+   * There is no "skipped days" column (no DDL for #2924). The generator makes
+   * a day only where no live row of the series holds (routine, source_date),
+   * and a DISMISSED row still holds it (see bulkCreateScheduleItems'
+   * pre-check) — so the skip is one dismissed row for that pair, carrying the
+   * series' title and times. Dismissed rows stay off the calendar.
+   *
+   * The unlink lands before the placeholder, so the always-on generator can
+   * slip a fresh row for the same day in between. The placeholder INSERT then
+   * hits the partial UNIQUE, and the row that won is dismissed instead.
+   *
+   * Resolves null when the row belongs to no series.
+   */
+  async releaseRoutineOccurrence(itemId: string): Promise<{
+    routineId: string;
+    sourceDate: string;
+    placeholderId: string;
+  } | null> {
+    const { data, error } = await this.client
+      .from("events_payload")
+      .select("item_id, routine_item_id, source_date, start_at")
+      .eq("item_id", itemId);
+    if (error)
+      throw new Error(`releaseRoutineOccurrence read: ${error.message}`);
+    const row = (
+      (data ?? []) as Array<{
+        routine_item_id: string | null;
+        source_date: string | null;
+        start_at: string | null;
+      }>
+    )[0];
+    const routineId = row?.routine_item_id ?? null;
+    const sourceDate = row?.source_date ?? row?.start_at ?? null;
+    if (routineId === null || sourceDate === null) return null;
+
+    const [metaRow, payloadRow] = await requireRowPair<
+      ItemsMetaRoutineRow,
+      RoutinesPayloadRow
+    >(
+      this.client
+        .from("items_meta")
+        .select(ITEMS_META_ROUTINE_COLUMNS)
+        .eq("id", routineId)
+        .single(),
+      "releaseRoutineOccurrence read items_meta",
+      this.client
+        .from("routines_payload")
+        .select(ROUTINES_PAYLOAD_COLUMNS)
+        .eq("item_id", routineId)
+        .single(),
+      "releaseRoutineOccurrence read routines_payload",
+    );
+    const routine = rowsToRoutineNode(metaRow, payloadRow);
+
+    const now = new Date().toISOString();
+    await this.unlinkOccurrences(
+      routineId,
+      [itemId],
+      now,
+      "releaseRoutineOccurrence",
+    );
+
+    const userId = await getAuthedUserId(this.client);
+    const placeholder: ScheduleItem = {
+      id: generateId("si"),
+      date: sourceDate,
+      title: routine.title,
+      startTime: routine.startTime ?? DEFAULT_ROUTINE_START_TIME,
+      endTime: routine.endTime ?? DEFAULT_ROUTINE_END_TIME,
+      completed: false,
+      completedAt: null,
+      routineId,
+      templateId: null,
+      memo: null,
+      noteId: null,
+      content: null,
+      isDeleted: false,
+      isDismissed: true,
+      isAllDay: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const { meta, payload } = scheduleItemToRows(placeholder, userId);
+    const { error: metaErr } = await this.client
+      .from("items_meta")
+      .insert(meta);
+    if (metaErr)
+      throw new Error(`releaseRoutineOccurrence meta: ${metaErr.message}`);
+    const { error: payloadErr } = await this.client
+      .from("events_payload")
+      .insert({ ...payload, source_date: sourceDate });
+    if (!payloadErr) {
+      return { routineId, sourceDate, placeholderId: placeholder.id };
+    }
+    // R2: never leave the meta without its payload.
+    await this.client
+      .from("items_meta")
+      .delete()
+      .eq("id", placeholder.id)
+      .eq("role", "event");
+    if (!isRoutinePairViolation(payloadErr)) {
+      throw new Error(
+        `releaseRoutineOccurrence payload: ${payloadErr.message}`,
+      );
+    }
+    const { data: holders, error: holderErr } = await this.client
+      .from("events_payload")
+      .update({ is_dismissed: true })
+      .eq("routine_item_id", routineId)
+      .eq("source_date", sourceDate)
+      .eq("is_deleted_cache", false)
+      .select("item_id");
+    if (holderErr)
+      throw new Error(`releaseRoutineOccurrence skip: ${holderErr.message}`);
+    const holderId = ((holders ?? []) as Array<{ item_id: string }>)[0]
+      ?.item_id;
+    if (!holderId)
+      throw new Error(
+        `releaseRoutineOccurrence skip: no row holds ${routineId} on ${sourceDate}`,
+      );
+    await this.client
+      .from("items_meta")
+      .update({ updated_at: now })
+      .eq("id", holderId)
+      .eq("role", "event");
+    return { routineId, sourceDate, placeholderId: holderId };
+  }
+
+  /**
+   * Cut rows loose from a series that STAYS live (#2924): NULL the link, bump
+   * the meta (DB-Q2), and copy the series' tags onto them.
+   */
+  private async unlinkOccurrences(
+    routineId: string,
+    itemIds: readonly string[],
+    now: string,
+    context: string,
+  ): Promise<void> {
+    if (itemIds.length === 0) return;
+    await forEachIdChunk(
+      itemIds,
+      (chunk) =>
+        this.client
+          .from("events_payload")
+          .update({ routine_item_id: null, source_date: null })
+          .in("item_id", chunk),
+      `${context} unlink payload`,
+    );
+    await forEachIdChunk(
+      itemIds,
+      (chunk) =>
+        this.client
+          .from("items_meta")
+          .update({ updated_at: now })
+          .in("id", chunk)
+          .eq("role", "event"),
+      `${context} unlink meta`,
+    );
+    await this.handOverTagAssignments(
+      routineId,
+      itemIds,
+      `${context} tags (${routineId})`,
+      { keepSource: true },
+    );
+  }
+
+  /**
    * Inverse of softDeleteRoutine. Restores the routine; the events
    * are intentionally NOT restored — the Schedule generator
    * (RoutineScheduleSync) will re-generate them on the next sync cycle
@@ -1128,6 +1407,8 @@ export const PHASE2_ROUTINES_METHOD_NAMES = [
   "softDeleteRoutine",
   "detachRoutine",
   "reattachRoutineOccurrences",
+  "endRoutineSeries",
+  "releaseRoutineOccurrence",
   "restoreRoutine",
   "permanentDeleteRoutine",
 ] as const;

@@ -153,6 +153,8 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     updateRoutine,
     deleteRoutine,
     detachRoutine,
+    endRoutineSeries,
+    releaseRoutineOccurrence,
     updateFutureOccurrences,
     ensureRoutineItemsForDateRange,
     reconcileRoutineScheduleItems,
@@ -224,6 +226,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     handleScopeChoose,
     handleChangeRepeat,
     handleDetachRepeat,
+    handleSeriesSave,
     convertSavedToRepeat,
     repeatConverting,
   } = useRepeatMutations({
@@ -240,6 +243,8 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     updateRoutine,
     deleteRoutine,
     detachRoutine,
+    endRoutineSeries,
+    releaseRoutineOccurrence,
     updateFutureOccurrences,
     ensureRoutineItemsForDateRange,
     reconcileRoutineScheduleItems,
@@ -590,6 +595,8 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     // Repeat section (#185 Step 3 / #279 → useRepeatMutations)
     handleChangeRepeat,
     handleDetachRepeat,
+    // #2924: a series' repeat change, parked for the scope dialog
+    handleSeriesSave,
     // #2406: the creation panel's repeat (→ useRepeatEditorMutations)
     convertSavedToRepeat,
     repeatConverting,

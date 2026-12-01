@@ -208,3 +208,22 @@ describe("RepeatScopeDialog", () => {
     });
   });
 });
+
+/*
+ * #2924: on the first occurrence of a series, "this and following" reaches
+ * exactly what "all" does, so the host hands the dialog two choices.
+ */
+describe("RepeatScopeDialog — a host's own list of choices (#2924)", () => {
+  it("offers only the scopes it is handed, in order, and answers with them", () => {
+    const { onChoose } = renderDialog({ scopes: ["this", "all"] });
+    expect(
+      screen.getAllByRole<HTMLInputElement>("radio").map((r) => r.value),
+    ).toEqual(["this", "all"]);
+    expect(screen.queryByRole("radio", { name: FUTURE })).toBeNull();
+    // Still opens on the safe choice.
+    expect(radio(THIS)).toBeChecked();
+    fireEvent.click(radio(ALL));
+    fireEvent.click(confirmButton());
+    expect(onChoose).toHaveBeenCalledWith("all");
+  });
+});

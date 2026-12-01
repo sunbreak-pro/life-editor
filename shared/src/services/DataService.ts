@@ -377,6 +377,35 @@ export interface RoutinesDataService {
     items: DetachedOccurrence[],
   ): Promise<{ reattachedIds: string[]; conflictedIds: string[] }>;
   /**
+   * "This and following" for a repeat change or "none" (#2924): the routine
+   * STAYS live and ends the day before `fromDate` (an earlier end date is
+   * kept). From `fromDate` on, incomplete rows not in `keepItemIds` are
+   * soft-deleted; completed and kept rows are unlinked and get a copy of the
+   * series' tags. Rows before `fromDate` are untouched. `previousEndDate` is
+   * what an undo writes back with updateRoutine.
+   */
+  endRoutineSeries(
+    id: string,
+    fromDate: string,
+    opts?: { keepItemIds?: string[] },
+  ): Promise<{
+    deletedScheduleItemIds: string[];
+    detachedItems: DetachedOccurrence[];
+    previousEndDate: string | null;
+  }>;
+  /**
+   * "This one only" for a repeat change or "none" (#2924): unlink one row
+   * from its series (copying the series' tags onto it) and keep the series
+   * from making that day again with a dismissed row for the same (routine,
+   * source_date). Resolves null when the row belongs to no series. An undo
+   * soft-deletes `placeholderId`, then reattaches the row.
+   */
+  releaseRoutineOccurrence(itemId: string): Promise<{
+    routineId: string;
+    sourceDate: string;
+    placeholderId: string;
+  } | null>;
+  /**
    * Event→Repeats conversion (#185 / #296): create the routine, then attach
    * the EXISTING seed event to it (events_payload.routine_item_id +
    * source_date = the seed's own day) as its first materialised occurrence.

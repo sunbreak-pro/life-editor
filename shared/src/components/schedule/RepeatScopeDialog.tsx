@@ -24,6 +24,8 @@ import { Modal } from "../Modal";
 
 export type RepeatScope = "this" | "future" | "all";
 
+const ALL_SCOPES: readonly RepeatScope[] = ["this", "future", "all"];
+
 export interface RepeatScopeDialogLabels {
   /** Dialog heading, already resolved per mode by the host. */
   title: string;
@@ -58,6 +60,12 @@ export interface RepeatScopeDialogProps {
   /** Colors the confirm button: "delete" paints it as destructive. */
   mode: "edit" | "delete";
   labels: RepeatScopeDialogLabels;
+  /**
+   * The choices to offer, in this order (#2924). Omitted, all three. A host
+   * drops "future" where it would reach exactly what "all" does — the first
+   * occurrence of a series — rather than offer two names for one write.
+   */
+  scopes?: readonly RepeatScope[];
   /** Fires on the confirm press only, with the radio chosen by then. */
   onChoose: (scope: RepeatScope) => void;
   onClose: () => void;
@@ -76,22 +84,29 @@ export interface RepeatScopeDialogProps {
 function RepeatScopeForm({
   mode,
   labels,
+  scopes = ALL_SCOPES,
   onChoose,
   onClose,
-}: Pick<RepeatScopeDialogProps, "mode" | "labels" | "onChoose" | "onClose">) {
+}: Pick<
+  RepeatScopeDialogProps,
+  "mode" | "labels" | "scopes" | "onChoose" | "onClose"
+>) {
   const groupName = useId();
   const descriptionId = useId();
   const noteId = useId();
-  const [selected, setSelected] = useState<RepeatScope>("this");
   const options: Array<{ scope: RepeatScope; label: string; note?: string }> = [
-    { scope: "this", label: labels.thisOnly },
+    { scope: "this" as const, label: labels.thisOnly },
     {
-      scope: "future",
+      scope: "future" as const,
       label: labels.thisAndFuture,
       note: labels.thisAndFutureNote,
     },
-    { scope: "all", label: labels.all },
-  ];
+    { scope: "all" as const, label: labels.all },
+  ].filter((option) => scopes.includes(option.scope));
+  // "this" is the safe default; a list without it opens on its first entry.
+  const [selected, setSelected] = useState<RepeatScope>(
+    scopes.includes("this") ? "this" : (options[0]?.scope ?? "this"),
+  );
   // Plain buttons rather than a <form>: a form submits on Enter from a radio,
   // and the focus opens on one, so a stray Enter would run the delete.
   return (
@@ -169,6 +184,7 @@ export function RepeatScopeDialog({
   open,
   mode,
   labels,
+  scopes,
   onChoose,
   onClose,
   closeLabel,
@@ -184,6 +200,7 @@ export function RepeatScopeDialog({
       <RepeatScopeForm
         mode={mode}
         labels={labels}
+        scopes={scopes}
         onChoose={onChoose}
         onClose={onClose}
       />

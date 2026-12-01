@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import {
   runSeriesEdit,
   planRepeatScopeChoice,
+  type FrequencyEditorValue,
   type RepeatScope,
   type RepeatScopePlan,
   type RoutineNode,
@@ -10,7 +11,10 @@ import {
   type SeriesFillRange,
   type UndoRedoLike,
 } from "@life-editor/shared";
-import { useRepeatEditorMutations } from "./useRepeatEditorMutations";
+import {
+  useRepeatEditorMutations,
+  type RepeatPressPlan,
+} from "./useRepeatEditorMutations";
 import {
   deleteRepeatSeries,
   detachRepeatSeries,
@@ -114,6 +118,29 @@ export interface UseRepeatMutationsArgs {
   // `reversible` (#1801): opt-in, because the two detach entries want
   // different inverses — see detachRepeatSeries (repeatSeriesWrites).
   detachRoutine: DetachRepeatSeriesArgs["detachRoutine"];
+  /*
+   * #2924: the two splits a repeat change or "none" can ask for. Each resolves
+   * its reversal instead of recording one: one press may write the split, the
+   * row and a new series, and this layer records them as ONE command. Both
+   * reject when the write did not land.
+   */
+  /** End the series the day before `fromDate`; the series stays live. */
+  endRoutineSeries: (
+    id: string,
+    fromDate: string,
+    opts?: { keepItemIds?: string[] },
+  ) => Promise<{
+    deletedScheduleItemIds: string[];
+    detachedItems: Array<{ id: string; sourceDate: string | null }>;
+    reversal: { undo: () => Promise<void>; redo: () => Promise<void> };
+  }>;
+  /** Take one row out of its series; the series skips that day. */
+  releaseRoutineOccurrence: (itemId: string) => Promise<{
+    routineId: string;
+    sourceDate: string;
+    placeholderId: string;
+    reversal: { undo: () => Promise<void>; redo: () => Promise<void> };
+  } | null>;
   updateFutureOccurrences: (
     routineId: string,
     updates: { title?: string; startTime?: string; endTime?: string },
@@ -145,6 +172,9 @@ export interface UseRepeatMutationsArgs {
       startTime: string | null;
       endTime: string | null;
     },
+    // #2924: keep the open row, and sweep the whole series rather than the
+    // visible window (the delete half only).
+    opts?: { keepItemIds?: string[]; sweepWholeSeries?: boolean },
   ) => Promise<boolean>;
   // #434: an Event→Repeats conversion did not fully land. The editor snaps
   // back on reload(), which on its own looks like the click did nothing, so
@@ -200,11 +230,39 @@ export interface UseRepeatMutationsArgs {
   push?: UndoRedoLike["push"];
 }
 
+/**
+ * #2924: one save press of the editor on a row that already repeats, whose
+ * repeat moved (`repeat` null = "none"). Parked whole until the user answers.
+ */
+export interface RepeatSeriesPress {
+  repeat: Partial<FrequencyEditorValue> | null;
+  fields: Partial<ScheduleItem>;
+  commitTags?: () => void;
+}
+
+/** What waits on the this / following / all dialog. */
+export type ParkedScopeRequest =
+  | {
+      mode: "edit" | "delete";
+      item: ScheduleItem;
+      patch?: Partial<ScheduleItem>;
+    }
+  | {
+      mode: "repeat";
+      item: ScheduleItem;
+      patch: Partial<ScheduleItem>;
+      repeat: Partial<FrequencyEditorValue> | null;
+      commitTags?: () => void;
+      /** The choices the dialog offers — "future" is dropped where it is "all". */
+      scopes: RepeatScope[];
+    };
+
 export function useRepeatMutations(args: UseRepeatMutationsArgs) {
   const {
     setRangeItems,
     reload,
     today,
+    selected,
     setSelectedId,
     routines,
     updateRoutine,
@@ -219,18 +277,18 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
   } = args;
   // #279: pending this/future/all chooser. Edits/deletes of a routine-derived
   // occurrence are parked here until the user picks a scope in the dialog.
-  const [scopeRequest, setScopeRequest] = useState<{
-    mode: "edit" | "delete";
-    item: ScheduleItem;
-    patch?: Partial<ScheduleItem>;
-  } | null>(null);
+  const [scopeRequest, setScopeRequest] = useState<ParkedScopeRequest | null>(
+    null,
+  );
 
   // The editor's repeat field (turn on / rhythm / turn off) — #1642 P3.
   // #2406: and the creation panel's repeat, applied to the row it saved.
+  // #2924: and the runners for a series' repeat change, once it is answered.
   const {
     handleChangeRepeat,
     handleDetachRepeat,
     convertSavedToRepeat,
+    runRepeatPlan,
     repeatConverting,
   } = useRepeatEditorMutations(args);
 
@@ -512,6 +570,18 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
       const req = scopeRequest;
       setScopeRequest(null);
       if (!req) return;
+      if (req.mode === "repeat") {
+        const plan = planRepeatScopeChoice({
+          request: req,
+          scope,
+          routine: routines.find((r) => r.id === req.item.routineId),
+          today,
+        });
+        if (plan.kind.startsWith("repeat-")) {
+          runRepeatPlan(plan as RepeatPressPlan, req.item, req.commitTags);
+        }
+        return;
+      }
       const plan = planRepeatScopeChoice({
         request: req,
         scope,
@@ -530,12 +600,17 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
         case "edit-series":
           runSeriesScopeEdit(plan, req.item);
           return;
-        default:
+        case "detach-series":
+        case "delete-series":
           // Both destructive scopes drop the selection first: the row the
           // dialog was opened on is about to leave the calendar.
           setSelectedId((cur) => (cur === plan.id ? null : cur));
           if (plan.kind === "detach-series") runSeriesDetach(plan);
           else runSeriesDelete(plan);
+          return;
+        default:
+          // The repeat plans answer a "repeat" request only (above).
+          return;
       }
     },
     [
@@ -548,7 +623,41 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
       runSeriesScopeEdit,
       runSeriesDetach,
       runSeriesDelete,
+      runRepeatPlan,
     ],
+  );
+
+  /**
+   * #2924: the editor's save press on a row that already repeats, with its
+   * repeat changed or set to "none". Parked whole — the fields and the staged
+   * tags with it — so the question is asked once and a cancel writes nothing.
+   * The dialog leaves "this and following" out where the planner reads it as
+   * "all" (the series' first day), so the two cannot disagree.
+   */
+  const handleSeriesSave = useCallback(
+    (press: RepeatSeriesPress) => {
+      if (!selected || selected.routineId == null) return;
+      const request = {
+        mode: "repeat" as const,
+        item: selected,
+        patch: press.fields,
+        repeat: press.repeat,
+        commitTags: press.commitTags,
+      };
+      const future = planRepeatScopeChoice({
+        request,
+        scope: "future",
+        routine: routines.find((r) => r.id === selected.routineId),
+        today,
+      });
+      const futureIsAll =
+        future.kind === "repeat-off-all" || future.kind === "repeat-change-all";
+      setScopeRequest({
+        ...request,
+        scopes: futureIsAll ? ["this", "all"] : ["this", "future", "all"],
+      });
+    },
+    [selected, routines, today],
   );
 
   const closeScopeRequest = useCallback(() => setScopeRequest(null), []);
@@ -573,6 +682,7 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
     handleScopeChoose,
     handleChangeRepeat,
     handleDetachRepeat,
+    handleSeriesSave,
     convertSavedToRepeat,
     repeatConverting,
   };

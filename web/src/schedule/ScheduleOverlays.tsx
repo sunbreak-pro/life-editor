@@ -24,6 +24,7 @@ import {
   Modal,
   QuickCaptureSheet,
   RepeatScopeDialog,
+  type RepeatScope,
   TagFilterPanel,
   TagPill,
   useTranslation,
@@ -273,7 +274,15 @@ export interface ScheduleOverlaysProps {
     panel: TagFilterPanelProps;
   };
   scope: {
-    request: { mode: "edit" | "delete" } | null;
+    /**
+     * #2924: a "repeat" request names what the press did to the repeat
+     * (`repeat` null = "none") and the choices to offer.
+     */
+    request: {
+      mode: "edit" | "delete" | "repeat";
+      repeat?: unknown;
+      scopes?: readonly RepeatScope[];
+    } | null;
     onChoose: ComponentProps<typeof RepeatScopeDialog>["onChoose"];
     onClose: () => void;
   };
@@ -765,21 +774,34 @@ export function ScheduleOverlays({
       {/* #279: this/future/all chooser — centered on every layout per the issue. */}
       <RepeatScopeDialog
         open={!!scope.request}
-        mode={scope.request?.mode ?? "edit"}
+        mode={scope.request?.mode === "delete" ? "delete" : "edit"}
+        // #2924: the series' first day has no "this and following" of its own.
+        scopes={scope.request?.scopes}
         labels={{
           title:
             scope.request?.mode === "delete"
               ? t("scheduleScreen.deleteScopeTitle")
-              : t("scheduleScreen.editScopeTitle"),
+              : scope.request?.mode === "repeat"
+                ? scope.request.repeat === null
+                  ? t("scheduleScreen.repeatOffScopeTitle")
+                  : t("scheduleScreen.repeatChangeScopeTitle")
+                : t("scheduleScreen.editScopeTitle"),
           description: t("scheduleScreen.scopeDescription"),
           thisOnly: t("scheduleScreen.scopeThisOnly"),
           thisAndFuture: t("scheduleScreen.scopeThisAndFuture"),
-          all: t("scheduleScreen.scopeAll"),
+          // #2924: "all" here keeps the past days (2026-11-30), so it does
+          // not say "including past" as the edit and delete dialogs do.
+          all:
+            scope.request?.mode === "repeat"
+              ? t("scheduleScreen.repeatScopeAll")
+              : t("scheduleScreen.scopeAll"),
           cancel: t("scheduleScreen.scopeCancel"),
           confirm:
             scope.request?.mode === "delete"
               ? t("scheduleScreen.delete")
-              : t("scheduleScreen.save"),
+              : scope.request?.mode === "repeat"
+                ? t("scheduleScreen.repeatScopeConfirm")
+                : t("scheduleScreen.save"),
           // #1801: only the DELETE side splits the series and hands its tags
           // to the survivors. The edit side propagates a patch and takes
           // nothing away, so the warning would be false there.

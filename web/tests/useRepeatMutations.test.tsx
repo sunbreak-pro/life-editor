@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import type {
+  FrequencyEditorValue,
   RepeatScope,
   RoutineNode,
   ScheduleItem,
@@ -87,8 +88,20 @@ function renderRepeat(
     propagateThrows?: boolean;
     /** Whether the pre-anchor materialise pass lands (#296). */
     fillLands?: boolean;
+    /** #2924: the window the host shows (ItemPanelHost loads one day). */
+    range?: { start: string; end: string };
   } = {},
 ) {
+  // #2924: the two splits' reversals, as spies, so a case can watch the one
+  // command run them backwards.
+  const endReversal = {
+    undo: vi.fn(() => Promise.resolve()),
+    redo: vi.fn(() => Promise.resolve()),
+  };
+  const releaseReversal = {
+    undo: vi.fn(() => Promise.resolve()),
+    redo: vi.fn(() => Promise.resolve()),
+  };
   const restoreReversal = {
     undo: vi.fn(() => Promise.resolve()),
     redo: vi.fn(() => Promise.resolve()),
@@ -136,6 +149,38 @@ function renderRepeat(
         reversal: detachOpts?.reversible ? restoreReversal : null,
       }),
     ),
+    endRoutineSeries: vi.fn<
+      (
+        id: string,
+        fromDate: string,
+        opts?: { keepItemIds?: string[] },
+      ) => Promise<{
+        deletedScheduleItemIds: string[];
+        detachedItems: Array<{ id: string; sourceDate: string | null }>;
+        reversal: typeof endReversal;
+      }>
+    >(() =>
+      Promise.resolve({
+        deletedScheduleItemIds: ["occ-later"],
+        detachedItems: [{ id: "occ-1", sourceDate: TODAY }],
+        reversal: endReversal,
+      }),
+    ),
+    releaseRoutineOccurrence: vi.fn<
+      (itemId: string) => Promise<{
+        routineId: string;
+        sourceDate: string;
+        placeholderId: string;
+        reversal: typeof releaseReversal;
+      } | null>
+    >(() =>
+      Promise.resolve({
+        routineId: ROUTINE_ID,
+        sourceDate: TODAY,
+        placeholderId: "si-skip",
+        reversal: releaseReversal,
+      }),
+    ),
     updateFutureOccurrences: vi.fn(() =>
       opts.propagateThrows
         ? Promise.reject(new Error("propagate failed"))
@@ -176,8 +221,8 @@ function renderRepeat(
       setRangeItems: setRangeItems as never,
       patchRange,
       reload,
-      rangeStart: RANGE_START,
-      rangeEnd: RANGE_END,
+      rangeStart: opts.range?.start ?? RANGE_START,
+      rangeEnd: opts.range?.end ?? RANGE_END,
       today: TODAY,
       selected: opts.selected ?? occurrence(),
       setSelectedId: vi.fn(),
@@ -193,6 +238,8 @@ function renderRepeat(
     hook,
     ...ds,
     restoreReversal,
+    endReversal,
+    releaseReversal,
     applyOccurrencePatch,
     dismissOccurrence,
     onRepeatConvertFailed,
@@ -216,6 +263,29 @@ function choose(
 ) {
   act(() => h.hook.result.current.requestScope(request));
   act(() => h.hook.result.current.handleScopeChoose(scope));
+}
+
+/**
+ * #2924: the editor's save press on a row that already repeats — parked for
+ * the scope dialog — and, when `scope` is given, the answer to it.
+ */
+function pressSeries(
+  h: ReturnType<typeof renderRepeat>,
+  press: {
+    repeat: Partial<FrequencyEditorValue> | null;
+    fields?: Partial<ScheduleItem>;
+    commitTags?: () => void;
+  },
+  scope?: RepeatScope,
+) {
+  act(() =>
+    h.hook.result.current.handleSeriesSave({
+      repeat: press.repeat,
+      fields: press.fields ?? {},
+      commitTags: press.commitTags,
+    }),
+  );
+  if (scope) act(() => h.hook.result.current.handleScopeChoose(scope));
 }
 
 afterEach(() => {
@@ -491,13 +561,21 @@ describe("delete scopes", () => {
   });
 });
 
+/*
+ * #2924 rewrote these four: "none" used to detach the moment it was saved
+ * (D-20260916-sched-2). It now waits for the scope dialog, and "all" is the
+ * answer that runs the detach these cases pin.
+ */
 describe("turning a repeat off", () => {
   // #296: the occurrence the user has OPEN is pinned as a survivor. Pre-fix
   // the detach deleted the very row being edited, so a repeat ON→OFF
   // round-trip erased everything.
   it("keeps the open occurrence when detaching the series", async () => {
     const h = renderRepeat();
-    act(() => h.hook.result.current.handleDetachRepeat());
+    pressSeries(h, { repeat: null });
+    // Nothing moves until the question is answered.
+    expect(h.detachRoutine).not.toHaveBeenCalled();
+    act(() => h.hook.result.current.handleScopeChoose("all"));
     await waitFor(() => expect(h.detachRoutine).toHaveBeenCalled());
     expect(h.detachRoutine).toHaveBeenCalledWith(ROUTINE_ID, undefined, {
       keepItemIds: ["occ-1"],
@@ -510,7 +588,7 @@ describe("turning a repeat off", () => {
   it("N-04: says so and records nothing when the split did not land", async () => {
     const h = renderRepeat();
     h.detachRoutine.mockRejectedValueOnce(new Error("offline"));
-    act(() => h.hook.result.current.handleDetachRepeat());
+    pressSeries(h, { repeat: null }, "all");
     await waitFor(() =>
       expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("detach"),
     );
@@ -522,7 +600,7 @@ describe("turning a repeat off", () => {
   // not, so the optimistic unlink stood until something else refetched.
   it("K-09: re-reads the range once the split has landed", async () => {
     const h = renderRepeat();
-    act(() => h.hook.result.current.handleDetachRepeat());
+    pressSeries(h, { repeat: null }, "all");
     await waitFor(() => expect(h.pushed).toHaveLength(1));
     expect(h.reload).toHaveBeenCalledTimes(1);
     expect(h.onRepeatConvertFailed).not.toHaveBeenCalled();
@@ -530,6 +608,9 @@ describe("turning a repeat off", () => {
 
   it("does nothing for a manual event, which has no series to detach", () => {
     const h = renderRepeat({ selected: occurrence({ routineId: null }) });
+    pressSeries(h, { repeat: null });
+    // No question is parked for a row with nothing to split.
+    expect(h.hook.result.current.scopeRequest).toBeNull();
     act(() => h.hook.result.current.handleDetachRepeat());
     expect(h.detachRoutine).not.toHaveBeenCalled();
   });
@@ -801,15 +882,23 @@ describe("turning a repeat on", () => {
   });
 
   // An existing series takes the template path instead: patch the routine,
-  // then re-shape the days already materialised.
+  // then re-shape the days already materialised. #2924 rewrote this case: it
+  // used to write on the press; now "all" from the scope dialog does.
   it("edits the template and reconciles for a row that already repeats", async () => {
     const h = renderRepeat();
-    act(() =>
-      h.hook.result.current.handleChangeRepeat({ frequencyType: "weekdays" }),
-    );
+    pressSeries(h, { repeat: { frequencyType: "weekdays" } });
+    expect(h.updateRoutine).not.toHaveBeenCalled();
+    act(() => h.hook.result.current.handleScopeChoose("all"));
     await waitFor(() =>
       expect(h.reconcileRoutineScheduleItems).toHaveBeenCalled(),
     );
+    // The open row is kept, and the sweep is the whole series (#2924).
+    expect(
+      (h.reconcileRoutineScheduleItems.mock.calls[0] as unknown[])[3],
+    ).toEqual({
+      keepItemIds: ["occ-1"],
+      sweepWholeSeries: true,
+    });
     expect(h.updateRoutine).toHaveBeenCalledWith(
       ROUTINE_ID,
       expect.objectContaining({ frequencyType: "weekdays" }),
@@ -821,11 +910,7 @@ describe("turning a repeat on", () => {
     // Reshaping to a rhythm the template never took would leave the two
     // contradicting each other, so a lost template write skips reconcile.
     const lost = renderRepeat({ templateLands: false });
-    act(() =>
-      lost.hook.result.current.handleChangeRepeat({
-        frequencyType: "weekdays",
-      }),
-    );
+    pressSeries(lost, { repeat: { frequencyType: "weekdays" } }, "all");
     await waitFor(() =>
       expect(lost.onRepeatConvertFailed).toHaveBeenCalledWith("update"),
     );
@@ -874,9 +959,7 @@ describe("what lands on the undo history", () => {
   it("records turning a repeat OFF as one command that converts back on undo", async () => {
     const h = renderRepeat();
 
-    await act(async () => {
-      h.hook.result.current.handleDetachRepeat();
-    });
+    pressSeries(h, { repeat: null }, "all");
     await waitFor(() => expect(h.pushed).toHaveLength(1));
     expect(h.pushed[0].command.confirm).toEqual({
       kind: "repeat",
@@ -897,9 +980,7 @@ describe("what lands on the undo history", () => {
   it("records a rhythm change as one command covering the reconcile", async () => {
     const h = renderRepeat();
 
-    await act(async () => {
-      h.hook.result.current.handleChangeRepeat({ frequencyType: "weekdays" });
-    });
+    pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "all");
     await waitFor(() => expect(h.pushed).toHaveLength(1));
     // The template write itself no longer pushes (skipUndo), so this is the
     // only entry and it owns the reconcile as well.
@@ -1055,9 +1136,7 @@ describe("a failing undo / redo (#1642 P4)", () => {
 
   it("N-05: keeps a rhythm undo whose reconcile did not land", async () => {
     const h = renderRepeat();
-    act(() =>
-      h.hook.result.current.handleChangeRepeat({ frequencyType: "weekdays" }),
-    );
+    pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "all");
     const manager = await managed(h);
     h.reconcileRoutineScheduleItems.mockResolvedValueOnce(false);
 
@@ -1066,9 +1145,7 @@ describe("a failing undo / redo (#1642 P4)", () => {
 
   it("N-05: keeps a rhythm undo whose template write is lost, and skips the reconcile", async () => {
     const h = renderRepeat();
-    act(() =>
-      h.hook.result.current.handleChangeRepeat({ frequencyType: "weekdays" }),
-    );
+    pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "all");
     const manager = await managed(h);
     h.reconcileRoutineScheduleItems.mockClear();
     h.updateRoutine.mockResolvedValueOnce(false);
@@ -1080,7 +1157,7 @@ describe("a failing undo / redo (#1642 P4)", () => {
   it("N-14: keeps a repeat-OFF undo whose fill did not land", async () => {
     // Both passes fail: the second exists to retry the first (#1771).
     const h = renderRepeat({ fillLands: false });
-    act(() => h.hook.result.current.handleDetachRepeat());
+    pressSeries(h, { repeat: null }, "all");
     const manager = await managed(h);
 
     await expectKept(h, manager, "undo");
@@ -1257,5 +1334,321 @@ describe("a repeat picked while creating (#2406)", () => {
     });
     expect(reversal).toBeNull();
     expect(h.convertEventToRoutine).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * #2924 — a repeat change or "none" on a row that already repeats asks this /
+ * following / all, once per save press, and writes nothing until it is
+ * answered. The six answers are the Issue's table; the open occurrence
+ * survives every one of them.
+ */
+describe("a series' repeat change asks first (#2924)", () => {
+  const NEXT_MONTH = "2026-09-14";
+
+  it("parks the whole press and writes nothing before the answer", () => {
+    const h = renderRepeat();
+    const commitTags = vi.fn();
+    pressSeries(h, {
+      repeat: { frequencyType: "weekdays" },
+      fields: { title: "Evening run" },
+      commitTags,
+    });
+    expect(h.hook.result.current.scopeRequest).toMatchObject({
+      mode: "repeat",
+      repeat: { frequencyType: "weekdays" },
+      patch: { title: "Evening run" },
+      scopes: ["this", "future", "all"],
+    });
+    for (const write of [
+      h.updateRoutine,
+      h.detachRoutine,
+      h.endRoutineSeries,
+      h.releaseRoutineOccurrence,
+      h.convertEventToRoutine,
+      h.reconcileRoutineScheduleItems,
+      h.updateFutureOccurrences,
+      h.applyOccurrencePatch,
+      commitTags,
+    ]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it("writes nothing at all when the question is cancelled", () => {
+    const h = renderRepeat();
+    const commitTags = vi.fn();
+    pressSeries(h, {
+      repeat: null,
+      fields: { title: "Evening run" },
+      commitTags,
+    });
+    act(() => h.hook.result.current.closeScopeRequest());
+    expect(h.hook.result.current.scopeRequest).toBeNull();
+    expect(h.detachRoutine).not.toHaveBeenCalled();
+    expect(h.applyOccurrencePatch).not.toHaveBeenCalled();
+    expect(commitTags).not.toHaveBeenCalled();
+    expect(h.pushed).toHaveLength(0);
+  });
+
+  it("asks once for a rhythm change and a title in one press, and applies the answer to both", async () => {
+    const h = renderRepeat();
+    pressSeries(
+      h,
+      {
+        repeat: { frequencyType: "weekdays" },
+        fields: { title: "Evening run" },
+      },
+      "this",
+    );
+    await waitFor(() => expect(h.convertEventToRoutine).toHaveBeenCalled());
+    // The answer took the question away; no second one was parked.
+    expect(h.hook.result.current.scopeRequest).toBeNull();
+    expect(h.applyOccurrencePatch).toHaveBeenCalledWith(
+      "occ-1",
+      { title: "Evening run" },
+      { skipUndo: true },
+    );
+    // The new series is templated on the same press's title.
+    expect(h.convertEventToRoutine).toHaveBeenCalledWith(
+      "occ-1",
+      expect.objectContaining({ title: "Evening run" }),
+    );
+  });
+
+  it("offers two choices on the first day of the series, where following is all", () => {
+    const h = renderRepeat({
+      routines: [routine({ frequencyStartDate: TODAY })],
+    });
+    pressSeries(h, { repeat: null });
+    expect(h.hook.result.current.scopeRequest).toMatchObject({
+      scopes: ["this", "all"],
+    });
+  });
+
+  describe("none", () => {
+    it("all: detaches from today, keeping the open row, and writes its fields after", async () => {
+      const h = renderRepeat();
+      pressSeries(h, { repeat: null, fields: { memo: "moved" } }, "all");
+      await waitFor(() =>
+        expect(h.applyOccurrencePatch).toHaveBeenCalledWith(
+          "occ-1",
+          { memo: "moved" },
+          { skipUndo: true },
+        ),
+      );
+      // `undefined` = the service's own (day-start-aware) today: the days
+      // before it stay as one-offs (detachRoutine.test pins the service side).
+      expect(h.detachRoutine).toHaveBeenCalledWith(ROUTINE_ID, undefined, {
+        keepItemIds: ["occ-1"],
+      });
+    });
+
+    it("following: ends the series before the OPEN day, not before today", async () => {
+      const h = renderRepeat({
+        selected: occurrence({ date: NEXT_MONTH, sourceDate: NEXT_MONTH }),
+      });
+      pressSeries(h, { repeat: null }, "future");
+      await waitFor(() => expect(h.endRoutineSeries).toHaveBeenCalled());
+      expect(h.endRoutineSeries).toHaveBeenCalledWith(ROUTINE_ID, NEXT_MONTH, {
+        keepItemIds: ["occ-1"],
+      });
+      // The days from today up to it are left to the series: no detach, no
+      // fill ahead of a destructive write.
+      expect(h.detachRoutine).not.toHaveBeenCalled();
+      expect(h.ensureRoutineItemsForDateRange).not.toHaveBeenCalled();
+      // The range drops what the split trashed and unlinks what it kept.
+      await waitFor(() => expect(h.setRangeItems).toHaveBeenCalled());
+      const update = h.setRangeItems.mock.calls[0][0];
+      expect(update([occurrence(), occurrence({ id: "occ-later" })])).toEqual([
+        occurrence({ routineId: null, sourceDate: null }),
+      ]);
+    });
+
+    it("this: takes only the open row out of the series", async () => {
+      const h = renderRepeat();
+      pressSeries(h, { repeat: null }, "this");
+      await waitFor(() =>
+        expect(h.releaseRoutineOccurrence).toHaveBeenCalledWith("occ-1"),
+      );
+      expect(h.detachRoutine).not.toHaveBeenCalled();
+      expect(h.endRoutineSeries).not.toHaveBeenCalled();
+      await waitFor(() => expect(h.pushed).toHaveLength(1));
+      expect(h.pushed[0].command.confirm).toEqual({
+        kind: "repeat",
+        scope: "this",
+      });
+    });
+
+    it("says so and records nothing when the split did not land", async () => {
+      const h = renderRepeat();
+      h.endRoutineSeries.mockRejectedValueOnce(new Error("offline"));
+      pressSeries(h, { repeat: null, fields: { title: "X" } }, "future");
+      await waitFor(() =>
+        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("detach"),
+      );
+      expect(h.applyOccurrencePatch).not.toHaveBeenCalled();
+      expect(h.pushed).toHaveLength(0);
+      expect(h.reload).toHaveBeenCalled();
+    });
+  });
+
+  describe("a rhythm change", () => {
+    it("all: sends the same title to the template and the untouched rows after the reconcile", async () => {
+      const h = renderRepeat();
+      pressSeries(
+        h,
+        {
+          repeat: { frequencyType: "weekdays" },
+          fields: { title: "Evening run" },
+        },
+        "all",
+      );
+      await waitFor(() =>
+        expect(h.updateFutureOccurrences).toHaveBeenCalled(),
+      );
+      expect(h.updateRoutine).toHaveBeenCalledWith(
+        ROUTINE_ID,
+        expect.objectContaining({
+          frequencyType: "weekdays",
+          title: "Evening run",
+        }),
+        { skipUndo: true },
+      );
+      expect(h.updateFutureOccurrences).toHaveBeenCalledWith(
+        ROUTINE_ID,
+        { title: "Evening run" },
+        "0000-01-01",
+        { title: "Morning run", startTime: "07:00", endTime: "07:30" },
+      );
+      // The reconcile still knows the untouched rows by their OLD title.
+      expect(
+        h.reconcileRoutineScheduleItems.mock.invocationCallOrder[0],
+      ).toBeLessThan(h.updateFutureOccurrences.mock.invocationCallOrder[0]);
+    });
+
+    it("following: ends the old series on the open day, then grows the new one from that row", async () => {
+      const h = renderRepeat({
+        selected: occurrence({ date: NEXT_MONTH, sourceDate: NEXT_MONTH }),
+      });
+      pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "future");
+      await waitFor(() => expect(h.convertEventToRoutine).toHaveBeenCalled());
+      expect(h.endRoutineSeries).toHaveBeenCalledWith(ROUTINE_ID, NEXT_MONTH, {
+        keepItemIds: ["occ-1"],
+      });
+      expect(h.endRoutineSeries.mock.invocationCallOrder[0]).toBeLessThan(
+        h.convertEventToRoutine.mock.invocationCallOrder[0],
+      );
+      expect(h.convertEventToRoutine).toHaveBeenCalledWith(
+        "occ-1",
+        expect.objectContaining({
+          title: "Morning run",
+          frequencyType: "weekdays",
+          sourceDate: NEXT_MONTH,
+        }),
+      );
+    });
+
+    it("this: takes the open row out, then grows the new series from it", async () => {
+      const h = renderRepeat();
+      pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "this");
+      await waitFor(() => expect(h.convertEventToRoutine).toHaveBeenCalled());
+      expect(h.releaseRoutineOccurrence).toHaveBeenCalledWith("occ-1");
+      expect(
+        h.releaseRoutineOccurrence.mock.invocationCallOrder[0],
+      ).toBeLessThan(h.convertEventToRoutine.mock.invocationCallOrder[0]);
+      expect(h.endRoutineSeries).not.toHaveBeenCalled();
+    });
+
+    it("names the half that landed when the new series does not start", async () => {
+      const h = renderRepeat();
+      h.convertEventToRoutine.mockRejectedValueOnce(new Error("offline"));
+      pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "this");
+      await waitFor(() =>
+        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-partial"),
+      );
+      // The skip that did land can still be undone.
+      await waitFor(() => expect(h.pushed).toHaveLength(1));
+      await act(async () => {
+        await h.pushed[0].command.undo();
+      });
+      expect(h.releaseReversal.undo).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("records one press as one command, undone backwards, fields included", async () => {
+    const h = renderRepeat();
+    pressSeries(
+      h,
+      {
+        repeat: { frequencyType: "weekdays" },
+        fields: { title: "Evening run" },
+      },
+      "future",
+    );
+    await waitFor(() => expect(h.pushed).toHaveLength(1));
+    expect(h.pushed[0].command.confirm).toEqual({
+      kind: "repeat",
+      scope: "future",
+    });
+    await act(async () => {
+      await h.pushed[0].command.undo();
+    });
+    // The new series goes first (its seed kept), then the old one comes back.
+    expect(h.detachRoutine).toHaveBeenCalledWith("routine-new", undefined, {
+      keepItemIds: ["occ-1"],
+    });
+    expect(h.detachRoutine.mock.invocationCallOrder[0]).toBeLessThan(
+      h.endReversal.undo.mock.invocationCallOrder[0],
+    );
+    expect(h.applyOccurrencePatch).toHaveBeenLastCalledWith(
+      "occ-1",
+      { title: "Morning run" },
+      { skipUndo: true },
+    );
+  });
+
+  it("writes the staged tags once, after the answer and before the split", async () => {
+    const h = renderRepeat();
+    const commitTags = vi.fn();
+    pressSeries(h, { repeat: null, commitTags }, "this");
+    await waitFor(() => expect(h.releaseRoutineOccurrence).toHaveBeenCalled());
+    expect(commitTags).toHaveBeenCalledTimes(1);
+    expect(commitTags.mock.invocationCallOrder[0]).toBeLessThan(
+      h.releaseRoutineOccurrence.mock.invocationCallOrder[0],
+    );
+  });
+
+  /*
+   * ItemPanelHost loads one day where the calendar shows a week (or a month on
+   * narrow), and the result used to follow that window. Only the fill — what
+   * is drawn — may still differ; every write that decides the series is the
+   * same.
+   */
+  it("decides the same writes whatever window the host shows", async () => {
+    const run = async (range?: { start: string; end: string }) => {
+      const h = renderRepeat({ range });
+      pressSeries(
+        h,
+        {
+          repeat: { frequencyType: "weekdays" },
+          fields: { title: "Evening run" },
+        },
+        "all",
+      );
+      await waitFor(() => expect(h.pushed).toHaveLength(1));
+      return {
+        routine: h.updateRoutine.mock.calls,
+        // [routine, window, template, opts]: the window is the drawn part.
+        reconcile: h.reconcileRoutineScheduleItems.mock.calls.map(
+          (c: unknown[]) => [c[0], c[2], c[3]],
+        ),
+        rows: h.updateFutureOccurrences.mock.calls,
+        row: h.applyOccurrencePatch.mock.calls,
+      };
+    };
+    const calendar = await run();
+    const panel = await run({ start: TODAY, end: TODAY });
+    expect(panel).toEqual(calendar);
   });
 });

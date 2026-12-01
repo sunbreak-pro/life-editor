@@ -301,3 +301,97 @@ describe("planRepeatScopeChoice", () => {
     });
   });
 });
+
+/*
+ * #2924 — a repeat change or "none" on a row already in a series. Three scopes
+ * by two acts, each a plan the Schedule runs as it stands. The anchor is the
+ * open occurrence's day before the press, whatever the press did to the day.
+ */
+describe("planRepeatScopeChoice — a repeat change or 'none' (#2924)", () => {
+  const series = { ...template, frequencyStartDate: "2026-09-01" };
+
+  function repeatRequest(
+    repeat: { frequencyType: "daily" } | null,
+    patch: Partial<NonNullable<RepeatScopeRequest["patch"]>> = {},
+  ): RepeatScopeRequest {
+    return {
+      mode: "repeat",
+      item: { id: "occ-1", date: "2026-09-20", routineId: "r-1" },
+      patch,
+      repeat,
+    };
+  }
+  const plan = (
+    request: RepeatScopeRequest,
+    scope: "this" | "future" | "all",
+    // null = the routine is not loaded (undefined would take the default).
+    routine:
+      | (typeof template & { frequencyStartDate?: string | null })
+      | null = series,
+  ) =>
+    planRepeatScopeChoice({
+      request,
+      scope,
+      routine: routine ?? undefined,
+      today: TODAY,
+    });
+
+  it("maps the three scopes of 'none' onto the three off plans, split on the open day", () => {
+    const off = repeatRequest(null, { title: "Evening run" });
+    for (const [scope, kind] of [
+      ["all", "repeat-off-all"],
+      ["future", "repeat-off-future"],
+      ["this", "repeat-off-this"],
+    ] as const) {
+      expect(plan(off, scope)).toEqual({
+        kind,
+        routineId: "r-1",
+        id: "occ-1",
+        anchor: "2026-09-20",
+        patch: { title: "Evening run" },
+      });
+    }
+  });
+
+  it("maps the three scopes of a rhythm change onto the change plans, with the old template", () => {
+    const change = repeatRequest(
+      { frequencyType: "daily" },
+      { title: "Evening run", memo: "bring water" },
+    );
+    expect(plan(change, "future")).toEqual({
+      kind: "repeat-change-future",
+      routineId: "r-1",
+      id: "occ-1",
+      anchor: "2026-09-20",
+      patch: { title: "Evening run", memo: "bring water" },
+      repeat: { frequencyType: "daily" },
+      template,
+      // The template takes the title; the memo is the one row's.
+      updates: { title: "Evening run" },
+    });
+    expect(plan(change, "all").kind).toBe("repeat-change-all");
+    expect(plan(change, "this").kind).toBe("repeat-change-this");
+  });
+
+  it("reads 'this and following' on the series' first day as 'all'", () => {
+    const first = {
+      ...repeatRequest(null),
+      item: { id: "occ-1", date: "2026-09-01", routineId: "r-1" },
+    };
+    expect(plan(first, "future").kind).toBe("repeat-off-all");
+    // A series made before #2098 has no start day to compare with.
+    expect(
+      plan(first, "future", { ...template, frequencyStartDate: null }).kind,
+    ).toBe("repeat-off-future");
+  });
+
+  it("falls back to 'all' when the routine is not loaded", () => {
+    expect(plan(repeatRequest(null), "this", null).kind).toBe("repeat-off-all");
+    const change = plan(
+      repeatRequest({ frequencyType: "daily" }),
+      "future",
+      null,
+    );
+    expect(change).toMatchObject({ kind: "repeat-change-all", template: null });
+  });
+});

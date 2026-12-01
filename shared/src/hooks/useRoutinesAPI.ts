@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import type { RoutineNode, FrequencyType } from "../types/routine";
-import type { DataService } from "../services/DataService";
+import type { DataService, DetachedOccurrence } from "../services/DataService";
+import { addDaysKey } from "../utils/scheduleGridLayout";
 import { logServiceError } from "../utils/logError";
 import type { UndoConfirmSpec } from "../utils/undoRedo/UndoRedoManager";
 import { generateId } from "../utils/generateId";
@@ -551,6 +552,146 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
     [ds],
   );
 
+  /*
+   * #2924: "this and following" for a repeat change or "none" — the series
+   * ends the day before `fromDate` and stays live. The end date is painted
+   * at once, so the generators reading this list stop at it before the
+   * server has answered; a write that does not land paints it back and
+   * re-throws, like detachRoutine.
+   *
+   * The reversal is returned rather than pushed: one save press writes this
+   * AND the occurrence AND maybe a new series, and the Schedule runner
+   * records them as one command. Its undo goes rows → links → end date, the
+   * detach undo's order: the trashed rows first, then the unlinked ones
+   * relinked with the source_date each had, and the end date last.
+   */
+  const endRoutineSeries = useCallback(
+    async (
+      id: string,
+      fromDate: string,
+      opts?: { keepItemIds?: string[] },
+    ): Promise<{
+      deletedScheduleItemIds: string[];
+      detachedItems: DetachedOccurrence[];
+      reversal: { undo: () => Promise<void>; redo: () => Promise<void> };
+    }> => {
+      const target = routinesRef.current.find((r) => r.id === id);
+      const paintEnd = (frequencyEndDate: string | null | undefined) =>
+        setRoutines((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, frequencyEndDate } : r)),
+        );
+      const lastDay = addDaysKey(fromDate, -1);
+      const endsAt = (end: string | null | undefined) =>
+        end != null && end <= lastDay ? end : lastDay;
+      const run = async () => {
+        paintEnd(endsAt(target?.frequencyEndDate));
+        try {
+          return await ds.endRoutineSeries(id, fromDate, opts);
+        } catch (e) {
+          logServiceError("Routines", "endSeries", e);
+          if (target) paintEnd(target.frequencyEndDate);
+          throw e;
+        }
+      };
+      const result = await run();
+      let cascade = result.deletedScheduleItemIds;
+      let survivors = result.detachedItems;
+      const previousEndDate = result.previousEndDate;
+      return {
+        deletedScheduleItemIds: result.deletedScheduleItemIds,
+        detachedItems: result.detachedItems,
+        reversal: {
+          undo: async () => {
+            const { conflictedIds } =
+              await ds.bulkRestoreScheduleItems(cascade);
+            if (conflictedIds.length > 0) {
+              logServiceError(
+                "Routines",
+                "undoEndSeriesCascade",
+                new Error(
+                  `${conflictedIds.length} occurrence(s) stayed in the trash: a live row already holds their (routine, date) pair`,
+                ),
+              );
+            }
+            const relinked = await ds.reattachRoutineOccurrences(id, survivors);
+            if (relinked.conflictedIds.length > 0) {
+              logServiceError(
+                "Routines",
+                "undoEndSeriesRelink",
+                new Error(
+                  `${relinked.conflictedIds.length} occurrence(s) stayed unlinked: a live row already holds their (routine, date) pair`,
+                ),
+              );
+            }
+            await ds.updateRoutine(id, { frequencyEndDate: previousEndDate });
+            paintEnd(previousEndDate);
+          },
+          redo: async () => {
+            const again = await run();
+            cascade = again.deletedScheduleItemIds;
+            survivors = again.detachedItems;
+          },
+        },
+      };
+    },
+    [ds],
+  );
+
+  /*
+   * #2924: "this one only" for a repeat change or "none" — the row leaves its
+   * series and the series skips that day (a dismissed row holds it). The list
+   * does not change: the routine itself is not written. The reversal is
+   * returned for the Schedule runner to record, as endRoutineSeries' is; its
+   * undo drops the skip BEFORE relinking, because the two rows cannot hold
+   * the same (routine, source_date) at once.
+   */
+  const releaseRoutineOccurrence = useCallback(
+    async (
+      itemId: string,
+    ): Promise<{
+      routineId: string;
+      sourceDate: string;
+      placeholderId: string;
+      reversal: { undo: () => Promise<void>; redo: () => Promise<void> };
+    } | null> => {
+      let result: Awaited<ReturnType<DataService["releaseRoutineOccurrence"]>>;
+      try {
+        result = await ds.releaseRoutineOccurrence(itemId);
+      } catch (e) {
+        logServiceError("Routines", "releaseOccurrence", e);
+        throw e;
+      }
+      if (!result) return null;
+      const { routineId, sourceDate } = result;
+      let placeholderId = result.placeholderId;
+      return {
+        ...result,
+        reversal: {
+          undo: async () => {
+            await ds.bulkSoftDeleteScheduleItems([placeholderId]);
+            const { conflictedIds } = await ds.reattachRoutineOccurrences(
+              routineId,
+              [{ id: itemId, sourceDate }],
+            );
+            if (conflictedIds.length > 0) {
+              throw new Error(
+                `undoRelease: ${itemId} stayed unlinked — a live row already holds (${routineId}, ${sourceDate})`,
+              );
+            }
+          },
+          redo: async () => {
+            const again = await ds.releaseRoutineOccurrence(itemId);
+            if (!again) {
+              throw new Error(`redoRelease: ${itemId} is in no series`);
+            }
+            placeholderId = again.placeholderId;
+          },
+        },
+      };
+    },
+    [ds],
+  );
+
   // Event→Repeats conversion (#296). AWAITED: the
   // seed event is attached to the routine inside the same service call, so
   // the caller must know whether the conversion actually landed before it
@@ -664,6 +805,8 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
       updateRoutine,
       deleteRoutine,
       detachRoutine,
+      endRoutineSeries,
+      releaseRoutineOccurrence,
       updateFutureOccurrences,
       loadDeletedRoutines,
     }),
@@ -676,6 +819,8 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
       updateRoutine,
       deleteRoutine,
       detachRoutine,
+      endRoutineSeries,
+      releaseRoutineOccurrence,
       updateFutureOccurrences,
       loadDeletedRoutines,
     ],
