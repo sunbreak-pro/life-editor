@@ -117,18 +117,14 @@ export interface ItemActionPopoverProps {
   onClose: () => void;
   /** Already-translated a11y label for the popover. */
   label?: string;
-  /** Popover width in px (default 248). */
-  width?: number;
   /**
-   * How the three blocks are arranged (#1625). "stack" (default) puts summary,
-   * actions and the edit-detail button in one column — what every other
-   * caller keeps. "columns" puts the summary on the left and the actions
-   * on the right, with the edit-detail button across both underneath (#2564),
-   * so a wide panel spends its width instead of its height. A prop rather
-   * than a className override because
-   * `cn` is a plain join, not tailwind-merge (rules/frontend.md §Gotchas).
+   * Popover width in px (default 248). The blocks always stack — summary,
+   * actions, edit-detail — so a caller that wants more room for its summary
+   * widens the column rather than splitting it. #2935 retired the two-column
+   * arrangement #1625 had added for Schedule: its only caller went back to a
+   * narrow, tall panel.
    */
-  layout?: "stack" | "columns";
+  width?: number;
   /**
    * Move focus into the panel when it opens (#2049) — its first action, or the
    * edit-detail button when there are none. For a panel opened from the
@@ -172,7 +168,6 @@ export function ItemActionPopover({
   onClose,
   label,
   width = DEFAULT_WIDTH,
-  layout = "stack",
   autoFocus = false,
   quickEdit,
   hostsDialogs = false,
@@ -320,8 +315,6 @@ export function ItemActionPopover({
     }
   };
 
-  const columns = layout === "columns";
-
   const quickEditForm =
     quickEdit && editDraft ? (
       <div
@@ -426,9 +419,7 @@ export function ItemActionPopover({
       <div className="px-3 py-2 text-xs text-lumen-text">{summary}</div>
     ));
 
-  // In columns the blocks sit side by side, so the rule that separates them
-  // is the column's left border rather than each block's top border.
-  const blockRule = columns ? "" : "border-t border-lumen-border";
+  const blockRule = "border-t border-lumen-border";
 
   // #1664: the time pair, in the same slot the rename input uses. The field
   // commits both halves in one payload (it owns start < end), so the panel can
@@ -492,30 +483,16 @@ export function ItemActionPopover({
     ) : null;
 
   // Hidden while the inline input is up, so Enter has exactly one meaning.
-  // #2564: in columns it is the outlined full-width row under both columns,
-  // as the Claude Design proposal draws the schedule bubble. The stacked
-  // panel keeps the filled accent button the other callers use.
   const editDetailBlock =
     onEditDetail && !inlineBlock && !inlineTimeBlock && !editing ? (
-      <div
-        data-item-panel-edit-detail=""
-        className={cn(
-          "border-t border-lumen-border",
-          columns ? "px-3 py-2" : "p-2",
-        )}
-      >
+      <div data-item-panel-edit-detail="" className={cn(blockRule, "p-2")}>
         <button
           type="button"
           onClick={() => {
             onEditDetail();
             onClose();
           }}
-          className={cn(
-            "flex w-full items-center justify-center gap-1.5 rounded-lumen-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-            columns
-              ? "border border-lumen-border bg-lumen-bg text-lumen-text transition-colors hover:bg-lumen-hover"
-              : "bg-lumen-accent text-lumen-on-accent transition-opacity hover:opacity-90",
-          )}
+          className="flex w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
         >
           <Pencil aria-hidden className="size-3.5 shrink-0" />
           {editDetailLabel}
@@ -543,39 +520,11 @@ export function ItemActionPopover({
         overflowY: maxHeight != null ? "auto" : undefined,
       }}
     >
-      {columns ? (
-        // #1625: what the item IS on the left, what you can DO on the right.
-        // The panel's height becomes the taller column instead of the sum of
-        // all three blocks. #2564: the left column gets the larger share
-        // (1.2 : 1, the proposal's split) because the summary carries the
-        // title, the tags and the memo, and the hand-off to the detail spans
-        // both columns underneath.
+      {summaryBlock}
+      {inlineBlock ?? inlineTimeBlock ?? (
         <>
-          <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-            <div
-              data-item-panel-column="summary"
-              className="flex min-w-0 flex-col"
-            >
-              {summaryBlock}
-            </div>
-            <div
-              data-item-panel-column="actions"
-              className="min-w-0 border-l border-lumen-border"
-            >
-              {inlineBlock ?? inlineTimeBlock ?? actionsBlock}
-            </div>
-          </div>
+          {actionsBlock}
           {editDetailBlock}
-        </>
-      ) : (
-        <>
-          {summaryBlock}
-          {inlineBlock ?? inlineTimeBlock ?? (
-            <>
-              {actionsBlock}
-              {editDetailBlock}
-            </>
-          )}
         </>
       )}
     </div>,

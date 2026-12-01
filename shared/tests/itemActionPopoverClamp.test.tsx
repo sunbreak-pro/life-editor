@@ -115,28 +115,46 @@ describe("ItemActionPopover viewport clamping (#826)", () => {
   });
 });
 
-describe("ItemActionPopover at Schedule's two-column width (#1625)", () => {
-  it("keeps a 520px panel inside the right and bottom edges", () => {
-    window.innerWidth = 1280;
-    window.innerHeight = 800;
-    stubPanelHeight(160);
+/*
+ * #2935: Schedule's bubbles stack at 300px (web's SCHEDULE_ITEM_PANEL_WIDTH).
+ * Stacked, the same four actions make a taller panel than #1625's two columns
+ * did, so the bottom edge is the one with less slack now.
+ */
+describe("ItemActionPopover at Schedule's stacked width (#2935)", () => {
+  function renderSchedulePanel(x: number, y: number) {
     render(
       <ItemActionPopover
-        position={{ x: 1270, y: 790 }}
+        position={{ x, y }}
         summary={<p>Gym · 19:00–23:00</p>}
         actions={actions(4)}
         onEditDetail={vi.fn()}
         editDetailLabel="Edit detail"
-        label="Wide actions"
+        label="Schedule actions"
         onClose={vi.fn()}
-        width={520}
-        layout="columns"
+        width={300}
       />,
     );
-    const panel = screen.getByRole("dialog", { name: "Wide actions" });
-    expect(panel.style.width).toBe("520px");
-    expect(panel.style.left).toBe(`${1280 - 520 - GAP}px`);
-    expect(panel.style.top).toBe(`${800 - 160 - GAP}px`);
+    return screen.getByRole("dialog", { name: "Schedule actions" });
+  }
+
+  it("keeps a 300px panel inside the right and bottom edges", () => {
+    window.innerWidth = 1280;
+    window.innerHeight = 800;
+    stubPanelHeight(320);
+    const panel = renderSchedulePanel(1270, 790);
+    expect(panel.style.width).toBe("300px");
+    expect(panel.style.left).toBe(`${1280 - 300 - GAP}px`);
+    expect(panel.style.top).toBe(`${800 - 320 - GAP}px`);
+    expect(panel.style.maxHeight).toBe("");
+  });
+
+  it("leaves a panel that fits at the click point where it was clicked", () => {
+    window.innerWidth = 1280;
+    window.innerHeight = 800;
+    stubPanelHeight(320);
+    const panel = renderSchedulePanel(400, 200);
+    expect(panel.style.left).toBe("400px");
+    expect(panel.style.top).toBe("200px");
   });
 });
 
