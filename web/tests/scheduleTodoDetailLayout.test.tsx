@@ -1,8 +1,16 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import type { TodoNode } from "@life-editor/shared";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import type { EventEditorItem, TodoNode } from "@life-editor/shared";
 import { ScheduleTodoDetail } from "../src/schedule/ScheduleTodoDetail";
 import type { ScheduleTodoDetailProps } from "../src/schedule/ScheduleTodoDetail";
+import { ScheduleEventEditor } from "../src/schedule/ScheduleEventEditor";
+import type { ScheduleEventEditorProps } from "../src/schedule/ScheduleEventEditor";
 
 /*
  * #2553 — the todo detail takes the event editor's two columns, and the status
@@ -22,9 +30,14 @@ vi.mock("@life-editor/shared", async (importOriginal) => ({
 vi.mock("../src/notes/LazyRichTextEditor", () => ({
   LazyRichTextEditor: () => <div data-testid="editor" />,
 }));
+// `showLabel` echoes the caption the real picker draws for it (no `itemRole`),
+// so the #2936 wording case can see the todo's 「タグ」.
 vi.mock("../src/wikitag/TagPicker", () => ({
-  TagPicker: ({ itemId }: { itemId: string }) => (
-    <div data-testid="tag-picker">{itemId}</div>
+  TagPicker: ({ itemId, showLabel }: { itemId: string; showLabel?: boolean }) => (
+    <div data-testid="tag-picker">
+      {showLabel && <span>materials.tags.pickerLabel</span>}
+      {itemId}
+    </div>
   ),
 }));
 vi.mock("../src/wikitag/TagColorControls", () => ({
@@ -104,14 +117,51 @@ describe("ScheduleTodoDetail — the event editor's layout (#2553)", () => {
     expect(setStatus).toHaveBeenCalledWith(TODO.id, "DONE");
   });
 
-  it("puts 予定に変換 above the footer, under both columns", () => {
-    renderDetail({ isWide: true });
+  // #2936: no longer a full-width row above the footer — a text button in
+  // the footer, right after Delete, on both widths.
+  it.each([
+    ["Desktop", true],
+    ["Mobile", false],
+  ])("puts 予定に変換 in the footer beside Delete on %s", (_name, isWide) => {
+    renderDetail({ isWide });
     const convert = screen.getByRole("button", { name: "itemConvert.toEvent" });
+    const footer = saveButton().parentElement as HTMLElement;
+    expect(convert.parentElement).toBe(footer);
     expect(convert.closest("[data-editor-column]")).toBeNull();
+    expect(convert.className).not.toContain("w-full");
     expect(
-      convert.compareDocumentPosition(saveButton()) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      Array.from(footer.children).map((el) => el.textContent),
+    ).toEqual([
+      "scheduleScreen.delete",
+      "itemConvert.toEvent",
+      "common.cancel",
+      "todoDetail.save",
+    ]);
+  });
+
+  it("asks about a pending draft before converting from the footer", async () => {
+    const onConvertToEvent = vi.fn();
+    const askConfirm = vi.fn(() => Promise.resolve(true));
+    renderDetail({ onConvertToEvent, askConfirm });
+    fireEvent.change(screen.getByLabelText("todoDetail.titleLabel"), {
+      target: { value: "書き換えた" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "itemConvert.toEvent" }),
+    );
+    await waitFor(() =>
+      expect(onConvertToEvent).toHaveBeenCalledWith(TODO.id),
+    );
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the status in the right-hand column on Desktop", () => {
+    renderDetail({ isWide: true });
+    const right = document.querySelector('[data-editor-column="attachments"]');
+    const status = screen.getByRole("group", {
+      name: "materials.todos.statusGroupLabel",
+    });
+    expect(right!.contains(status)).toBe(true);
   });
 
   // #2718: the logged-time field is gone from the todo on both widths.
@@ -122,5 +172,83 @@ describe("ScheduleTodoDetail — the event editor's layout (#2553)", () => {
     renderDetail({ isWide });
     expect(screen.queryByLabelText("scheduleScreen.workTime")).toBeNull();
     expect(screen.queryByText("scheduleScreen.workTime")).toBeNull();
+  });
+});
+
+/*
+ * #2936 — the two Schedule panels say the same thing in the same place. The
+ * words are the hosts' (§6.4), so this is where "same wording" is decidable:
+ * with `t` echoing its key, the same key reads as the same text.
+ */
+describe("the todo detail and the event editor share their wording (#2936)", () => {
+  const EVENT: EventEditorItem = {
+    id: "event-1",
+    title: "打ち合わせ",
+    date: "2026-08-20",
+    startTime: "10:00",
+    endTime: "11:00",
+    isAllDay: false,
+    memo: "",
+    isRoutine: false,
+  };
+  const TIMED_TODO: TodoNode = {
+    ...TODO,
+    scheduledAt: new Date(2026, 7, 20, 10, 0).toISOString(),
+    scheduledEndAt: new Date(2026, 7, 20, 11, 0).toISOString(),
+    isAllDay: false,
+  };
+
+  function renderEvent() {
+    const props: ScheduleEventEditorProps = {
+      item: EVENT,
+      isWide: true,
+      handlers: { onSave: vi.fn(), onDelete: vi.fn() },
+      options: { canEditDate: true, canEditAllDay: true },
+      repeat: {
+        value: null,
+        weekdayLabels: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        labels: {
+          frequency: "frequency",
+          frequencyDaily: "frequencyDaily",
+          frequencyWeekdays: "frequencyWeekdays",
+          frequencyInterval: "frequencyInterval",
+          intervalEvery: "intervalEvery",
+          intervalDays: "intervalDays",
+          startDate: "startDate",
+        },
+        onChange: vi.fn(),
+      },
+      onConvertToTodo: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    return within(render(<ScheduleEventEditor {...props} />).container);
+  }
+
+  function renderTodo() {
+    renderDetail({ todoNodes: [TIMED_TODO] });
+    // The todo detail sits in a portalled dialog.
+    return within(screen.getByRole("dialog"));
+  }
+
+  it.each([
+    ["the date caption", "scheduleScreen.date"],
+    ["the memo caption", "scheduleScreen.memo"],
+    ["the delete", "scheduleScreen.delete"],
+    ["the tag caption", "materials.tags.pickerLabel"],
+  ])("both say %s with the same key", (_what, key) => {
+    renderEvent().getByText(key);
+    renderTodo().getByText(key);
+  });
+
+  it("both use the all-day switch", () => {
+    renderEvent().getByRole("switch", { name: "scheduleScreen.allDay" });
+    renderTodo().getByRole("switch", { name: "scheduleScreen.allDay" });
+  });
+
+  it("open on their own kind band", () => {
+    renderEvent().getByRole("heading", {
+      name: "scheduleScreen.editEventHeading",
+    });
+    renderTodo().getByRole("heading", { name: "todoDetail.editHeading" });
   });
 });

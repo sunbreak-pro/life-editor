@@ -268,7 +268,8 @@
     "statusDone": "Done",
     "content": "Notes",
     "save": "Save",
-    "addTag": "Add tag"
+    "addTag": "Add tag",
+    "editHeading": "Edit todo"
   },
   "goalLink": {
     "connected": "Connected goals",
@@ -739,6 +740,7 @@
     "quickAddTitle": "Quick add",
     "openFullForm": "More details",
     "detailTitle": "Event details",
+    "editEventHeading": "Edit event",
     "detailPanelLabel": "Detail panel",
     "editDetail": "Edit details",
     "itemActionsLabel": "Event actions",

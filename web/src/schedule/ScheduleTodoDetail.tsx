@@ -392,9 +392,13 @@ export function ScheduleTodoDetail({
                   statusNotStarted: t("todoDetail.statusNotStarted"),
                   statusDone: t("todoDetail.statusDone"),
                 }}
-                contentLabel={t("todoDetail.content")}
+                // #2936: the event editor's words for the memo and Delete, so
+                // the two panels say the same thing in the same place.
+                contentLabel={t("scheduleScreen.memo")}
                 saveLabel={t("todoDetail.save")}
-                deleteLabel={t("todoDetail.todoDelete")}
+                deleteLabel={t("scheduleScreen.delete")}
+                // #2936: the kind band, which also names the dialog.
+                heading={t("todoDetail.editHeading")}
                 // #2401: every exit asks first, Cancel included.
                 onCancel={() => {
                   void requestClose(onClose);
@@ -405,7 +409,6 @@ export function ScheduleTodoDetail({
                 // chip cannot disagree. #2401 made it editable.
                 schedule={todoScheduleSlot(todo)}
                 scheduleLabels={{
-                  caption: t("todoDetail.schedule"),
                   date: t("scheduleScreen.date"),
                   allDay: t("scheduleScreen.allDay"),
                   start: t("scheduleScreen.startTime"),
@@ -419,8 +422,8 @@ export function ScheduleTodoDetail({
                 onDirtyChange={(dirty) => {
                   dirtyRef.current = dirty;
                 }}
-                // #1044: the kind is named ONCE, by the glyph in the frame's
-                // header, so the tag row goes back to captioning itself 「タグ」.
+                // #1044: the kind is named ONCE — by the band at the top since
+                // #2936 — so the tag row captions itself 「タグ」.
                 tagsSlot={
                   <TagPicker
                     itemId={todo.id}
@@ -442,38 +445,31 @@ export function ScheduleTodoDetail({
                   )
                 }
                 colorSlot={<TagColorControls itemId={todo.id} />}
-                // #2553: above the footer's rule and full width, where the
-                // event editor keeps its convert.
+                // #625: the panel is the surface a user reaches for when the
+                // todo turns out to be an appointment, so the action has to be
+                // here too — and this one closes the frame itself, since the
+                // row it is showing changes role out from under it. #736:
+                // which is why a pending draft has to be asked about FIRST —
+                // the conversion unmounts the panel, and the typing would go
+                // with it without a word. #2936: in the footer beside Delete,
+                // where the event editor draws its own convert.
+                convert={{
+                  label: t("itemConvert.toEvent"),
+                  onConvert: (id) => {
+                    void requestClose(() => onConvertToEvent(id));
+                  },
+                }}
+                // #2218: asks about a pending draft first, like the convert —
+                // the panel closes before the Schedule opens.
                 actions={
-                  <>
-                    {/* #625: the panel is the surface a user reaches for when
-                        the todo turns out to be an appointment, so the action
-                        has to be here too — and this one closes the frame
-                        itself, since the row it is showing changes role out
-                        from under it. #736: which is why a pending draft has to
-                        be asked about FIRST — the conversion unmounts the
-                        panel, and the typing would go with it without a word. */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void requestClose(() => onConvertToEvent(todo.id));
+                  onOpenInSchedule && (
+                    <OpenInScheduleButton
+                      label={t("scheduleScreen.openInSchedule")}
+                      onPress={() => {
+                        void requestClose(() => onOpenInSchedule(todo.id));
                       }}
-                      className="w-full rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
-                    >
-                      {t("itemConvert.toEvent")}
-                    </button>
-                    {/* #2218: asks about a pending draft first, like the
-                        convert above — the panel closes before the Schedule
-                        opens. */}
-                    {onOpenInSchedule && (
-                      <OpenInScheduleButton
-                        label={t("scheduleScreen.openInSchedule")}
-                        onPress={() => {
-                          void requestClose(() => onOpenInSchedule(todo.id));
-                        }}
-                      />
-                    )}
-                  </>
+                    />
+                  )
                 }
                 contentEditor={
                   <LazyRichTextEditor

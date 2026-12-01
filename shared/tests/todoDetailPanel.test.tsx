@@ -6,10 +6,15 @@ import {
   renderHook,
   act,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
-import { TodoDetailPanel } from "../src/components";
+import {
+  EventEditorPane,
+  ResponsiveDetailFrame,
+  TodoDetailPanel,
+} from "../src/components";
 import { useTodoTreeAPI } from "../src/hooks/useTodoTreeAPI";
 import { SyncContext } from "../src/context/SyncContextValue";
 import { uniformDomainVersions } from "../src/context/syncDomains";
@@ -598,7 +603,6 @@ describe("TodoDetailPanel — save button (#713)", () => {
  */
 describe("TodoDetailPanel — the date and time row (#2401)", () => {
   const SCHEDULE_LABELS = {
-    caption: "Date and time",
     date: "Date",
     allDay: "All day",
     start: "Start",
@@ -635,7 +639,8 @@ describe("TodoDetailPanel — the date and time row (#2401)", () => {
   }
 
   const dateField = () => screen.getByLabelText("Date") as HTMLInputElement;
-  const allDay = () => screen.queryByRole("checkbox", { name: "All day" });
+  // #2936: the event editor's switch, no longer the round check.
+  const allDay = () => screen.queryByRole("switch", { name: "All day" });
   const startField = () =>
     screen.queryByRole("combobox", { name: "Start" }) as HTMLInputElement | null;
   const endField = () =>
@@ -652,13 +657,14 @@ describe("TodoDetailPanel — the date and time row (#2401)", () => {
         {...LABELS}
       />,
     );
-    expect(screen.queryByText("Date and time")).toBeNull();
+    expect(screen.queryByText("Date")).toBeNull();
     expect(screen.queryByLabelText("Date")).toBeNull();
   });
 
   it("shows a timed todo's day and times", () => {
     renderRow(TIMED);
-    expect(screen.getByText("Date and time")).toBeInTheDocument();
+    // #2936: captioned 「日付」 like the event editor's date, not 「日時」.
+    expect(screen.getByText("Date")).toBeInTheDocument();
     expect(dateField().value).toBe("2026-08-15");
     expect(allDay()).toHaveAttribute("aria-checked", "false");
     expect(startField()?.value).toBe("13:00");
@@ -842,7 +848,9 @@ describe("TodoDetailPanel — the date and time row (#2401)", () => {
 });
 
 describe("TodoDetailPanel — the design's order and footer (#2401)", () => {
-  it("lists name, status, date and time, goals, tags and memo in that order", () => {
+  // #2936 changed the #2401 order: the event editor's, read left column first
+  // — name and date, then tags, memo, goals and status.
+  it("lists name, date, tags, memo, goals and status in that order", () => {
     render(
       <TodoDetailPanel
         todoId="task-a"
@@ -851,7 +859,6 @@ describe("TodoDetailPanel — the design's order and footer (#2401)", () => {
         onSave={() => {}}
         schedule={null}
         scheduleLabels={{
-          caption: "Date and time",
           date: "Date",
           allDay: "All day",
           start: "Start",
@@ -867,11 +874,11 @@ describe("TodoDetailPanel — the design's order and footer (#2401)", () => {
     );
     const order = [
       screen.getByLabelText("Todo title"),
-      screen.getByText("Status"),
-      screen.getByText("Date and time"),
-      screen.getByText("Connected goals"),
+      screen.getByText("Date"),
       screen.getByText("tag chips"),
       screen.getByText("memo"),
+      screen.getByText("Connected goals"),
+      screen.getByText("Status"),
       saveButton(),
     ];
     for (let i = 1; i < order.length; i += 1) {
@@ -966,7 +973,6 @@ describe("TodoDetailPanel — the design's order and footer (#2401)", () => {
  */
 describe("TodoDetailPanel — two columns (#2553)", () => {
   const SCHEDULE_LABELS = {
-    caption: "Date and time",
     date: "Date",
     allDay: "All day",
     start: "Start",
@@ -995,7 +1001,7 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
         colorSlot={<span>colour row</span>}
         contentEditor={<div>memo</div>}
         statusControl={<span>status choices</span>}
-        actions={<button type="button">Convert to event</button>}
+        actions={<button type="button">Open in schedule</button>}
         {...LABELS}
         {...props}
       />,
@@ -1010,7 +1016,7 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
     expect(left).not.toBeNull();
     expect(right).not.toBeNull();
     expect(left!.contains(screen.getByLabelText("Todo title"))).toBe(true);
-    expect(left!.contains(screen.getByText("Date and time"))).toBe(true);
+    expect(left!.contains(screen.getByText("Date"))).toBe(true);
     const rightOrder = [
       screen.getByText("tag chips"),
       screen.getByText("colour row"),
@@ -1026,25 +1032,28 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
       ).toBeTruthy();
     }
     // The actions and the footer belong to the whole todo, not a column.
-    const convert = screen.getByRole("button", { name: "Convert to event" });
-    expect(left!.contains(convert) || right!.contains(convert)).toBe(false);
+    const open = screen.getByRole("button", { name: "Open in schedule" });
+    expect(left!.contains(open) || right!.contains(open)).toBe(false);
     expect(
-      convert.compareDocumentPosition(saveButton()) &
+      open.compareDocumentPosition(saveButton()) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
-  it("keeps one column, in the #2401 order, unless asked for two", () => {
+  // #2936: one column reads the two columns left first, as the event editor's
+  // sheet does — no longer the #2401 order with the status under the name.
+  it("keeps one column, in the left-then-right order, unless asked for two", () => {
     renderFull({});
     expect(document.querySelector("[data-editor-column]")).toBeNull();
     const order = [
       screen.getByLabelText("Todo title"),
-      screen.getByText("status choices"),
-      screen.getByText("Date and time"),
-      screen.getByText("Connected goals"),
+      screen.getByText("Date"),
       screen.getByText("tag chips"),
+      screen.getByText("colour row"),
       screen.getByText("memo"),
-      screen.getByRole("button", { name: "Convert to event" }),
+      screen.getByText("Connected goals"),
+      screen.getByText("status choices"),
+      screen.getByRole("button", { name: "Open in schedule" }),
       saveButton(),
     ];
     for (let i = 1; i < order.length; i += 1) {
@@ -1067,5 +1076,247 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
     });
     // Pending but not savable (#2401): no ring on a button that will not press.
     expect(saveButton().className).not.toContain("ring-lumen-accent");
+  });
+});
+
+/*
+ * #2936 — the todo panel and the event editor share their parts, open on a
+ * kind band, and carry the convert in the footer instead of a full-width row.
+ * Asserted on structure and classes: jsdom has no layout, so the look itself
+ * is the real-browser step in the Issue's done list.
+ */
+describe("TodoDetailPanel — the kind band and the footer (#2936)", () => {
+  const SCHEDULE_LABELS = {
+    date: "Date",
+    allDay: "All day",
+    start: "Start",
+    end: "End",
+  };
+
+  function renderPanel(
+    props: Partial<Parameters<typeof TodoDetailPanel>[0]> = {},
+  ) {
+    const onConvert = vi.fn();
+    const utils = render(
+      <TodoDetailPanel
+        todoId="task-a"
+        title="Buy milk"
+        status="NOT_STARTED"
+        onSave={() => {}}
+        schedule={{
+          date: "2026-11-03",
+          startTime: "10:00",
+          endTime: "11:00",
+          isAllDay: false,
+        }}
+        scheduleLabels={SCHEDULE_LABELS}
+        statusControl={<span>status choices</span>}
+        onDelete={() => {}}
+        deleteLabel="Delete"
+        onCancel={() => {}}
+        cancelLabel="Cancel"
+        heading="Edit todo"
+        convert={{ label: "Convert to event", onConvert }}
+        twoColumn
+        {...LABELS}
+        {...props}
+      />,
+    );
+    const root = utils.container.firstElementChild as HTMLElement;
+    return { onConvert, root };
+  }
+
+  const footer = () =>
+    document.querySelector("[data-editor-footer]") as HTMLElement;
+
+  it("opens on a band that names the kind, with its icon hidden", () => {
+    const { root } = renderPanel();
+    const band = screen.getByRole("heading", { name: "Edit todo" });
+    // First thing in the panel, above both columns.
+    expect(root.firstElementChild).toBe(band);
+    expect(band).toHaveAttribute("data-detail-kind", "task");
+    const icon = band.querySelector("svg");
+    expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    // Colour from the kind's own lumen-* pair, as the grid chips use.
+    expect(band.className).toContain("bg-lumen-chip-task-bg");
+  });
+
+  it("draws no band unless the host names it", () => {
+    renderPanel({ heading: undefined });
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
+
+  it("puts the convert in the footer beside Delete, with no row of its own", () => {
+    const { onConvert, root } = renderPanel();
+    const convert = screen.getByRole("button", { name: "Convert to event" });
+    expect(convert.parentElement).toBe(footer());
+    expect(
+      Array.from(footer().children).map((el) => el.textContent),
+    ).toEqual(["Delete", "Convert to event", "Cancel", "Save"]);
+    expect(convert.className).not.toContain("w-full");
+    // Band, the two columns, the footer — nothing full width in between.
+    expect(Array.from(root.children)).toEqual([
+      screen.getByRole("heading", { name: "Edit todo" }),
+      document.querySelector('[data-editor-column="identity"]')!.parentElement,
+      footer(),
+    ]);
+    fireEvent.click(convert);
+    expect(onConvert).toHaveBeenCalledExactlyOnceWith("task-a");
+  });
+
+  it("keeps the status in the right-hand column", () => {
+    renderPanel();
+    const right = document.querySelector('[data-editor-column="attachments"]');
+    expect(right!.contains(screen.getByText("status choices"))).toBe(true);
+  });
+
+  it("captions the date and draws no caption over the name", () => {
+    renderPanel();
+    expect(screen.getByText("Date").tagName).toBe("SPAN");
+    expect(screen.getByRole("switch", { name: "All day" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "All day" })).toBeNull();
+    expect(screen.queryByText("Todo title")).toBeNull();
+  });
+
+  it.each([
+    ["Desktop", true],
+    ["Mobile", false],
+  ])("names the dialog by the band alone on %s", (_name, wide) => {
+    render(
+      <ResponsiveDetailFrame
+        wide={wide}
+        open
+        title="Todo details"
+        closeLabel="Close"
+        onClose={() => {}}
+      >
+        <TodoDetailPanel
+          todoId="task-a"
+          title="Buy milk"
+          onSave={() => {}}
+          onCancel={() => {}}
+          cancelLabel="Cancel"
+          heading="Edit todo"
+          {...LABELS}
+        />
+      </ResponsiveDetailFrame>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Edit todo" });
+    // The frame's own hidden heading is gone, so nothing reads a second name.
+    expect(within(dialog).queryByText("Todo details")).toBeNull();
+    expect(within(dialog).getAllByRole("heading")).toHaveLength(1);
+  });
+});
+
+/*
+ * #2936 — "the same parts": the two panels draw the name, the date row, the
+ * all-day control and the footer with the same classes. A class that drifts on
+ * one side fails here rather than on a screenshot.
+ */
+describe("the event editor and the todo panel share their parts (#2936)", () => {
+  function renderBoth() {
+    const event = render(
+      <EventEditorPane
+        item={{
+          id: "m1",
+          title: "Dentist",
+          date: "2026-11-03",
+          isAllDay: false,
+          startTime: "10:00",
+          endTime: "11:00",
+          memo: "",
+          isRoutine: false,
+        }}
+        labels={{
+          title: "Event title",
+          heading: "Edit event",
+          date: "Date",
+          allDay: "All day",
+          startTime: "Start",
+          endTime: "End",
+          memo: "Memo",
+          save: "Save",
+          originRoutine: "Generated from routine",
+          skipThisDay: "Skip this day",
+          delete: "Delete",
+        }}
+        handlers={{ onSave: () => {}, onDelete: () => {} }}
+        options={{ canEditDate: true, canEditAllDay: true }}
+        convert={{ label: "Convert to todo", onConvert: () => {} }}
+        cancel={{ label: "Cancel", onCancel: () => {} }}
+        twoColumn
+      />,
+    );
+    const todo = render(
+      <TodoDetailPanel
+        todoId="task-a"
+        title="Buy milk"
+        onSave={() => {}}
+        schedule={{
+          date: "2026-11-03",
+          startTime: "10:00",
+          endTime: "11:00",
+          isAllDay: false,
+        }}
+        scheduleLabels={{
+          date: "Date",
+          allDay: "All day",
+          start: "Start",
+          end: "End",
+        }}
+        onDelete={() => {}}
+        deleteLabel="Delete"
+        onCancel={() => {}}
+        cancelLabel="Cancel"
+        heading="Edit todo"
+        convert={{ label: "Convert to event", onConvert: () => {} }}
+        twoColumn
+        {...LABELS}
+      />,
+    );
+    return {
+      event: within(event.container),
+      todo: within(todo.container),
+    };
+  }
+
+  it("uses one class for each shared part", () => {
+    const { event, todo } = renderBoth();
+    const same = (pick: (q: typeof event) => HTMLElement) =>
+      expect(pick(todo).className).toBe(pick(event).className);
+    same((q) => q.getByRole("switch", { name: "All day" }));
+    same((q) => q.getByText("Date"));
+    same((q) => q.getByRole("button", { name: "Delete" }));
+    same((q) => q.getByRole("button", { name: "Cancel" }));
+    same((q) => q.getByRole("button", { name: "Save" }));
+    same((q) => q.getByRole("button", { name: /^Convert to/ }));
+    same(
+      (q) =>
+        q.getByRole("button", { name: "Save" }).parentElement as HTMLElement,
+    );
+    same(
+      (q) => q.getAllByRole("textbox").find((el) => el.tagName === "INPUT")!,
+    );
+    // The two columns, gap included.
+    for (const column of ["identity", "attachments"]) {
+      const pick = (q: typeof event) =>
+        q
+          .getByRole("button", { name: "Save" })
+          .closest("div")!
+          .parentElement!.querySelector(`[data-editor-column="${column}"]`)!;
+      expect(pick(todo).className).toBe(pick(event).className);
+    }
+  });
+
+  it("orders the footer the same way", () => {
+    const { event, todo } = renderBoth();
+    const order = (q: typeof event) =>
+      Array.from(
+        (q.getByRole("button", { name: "Save" }).parentElement as HTMLElement)
+          .children,
+      ).map((el) => (el.textContent?.startsWith("Convert") ? "Convert" : el.textContent));
+    expect(order(todo)).toEqual(order(event));
+    expect(order(event)).toEqual(["Delete", "Convert", "Cancel", "Save"]);
   });
 });

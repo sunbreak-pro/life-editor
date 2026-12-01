@@ -7,7 +7,16 @@ import {
 } from "react";
 import { Repeat, Trash2 } from "lucide-react";
 import { cn } from "../cn";
-import { useDetailFrameBody } from "../ResponsiveDetailFrame";
+import {
+  DETAIL_FOOTER,
+  DETAIL_FOOTER_CANCEL_BTN,
+  DETAIL_FOOTER_DELETE_BTN,
+  DETAIL_FOOTER_SAVE_BTN,
+  DETAIL_FOOTER_TEXT_BTN,
+  DETAIL_TITLE_FIELD,
+  DetailKindBand,
+  useDetailFrameBody,
+} from "../ResponsiveDetailFrame";
 import { TimeRangeField } from "../TimeRangeField";
 import { AllDaySwitch } from "./AllDaySwitch";
 import {
@@ -19,11 +28,9 @@ import { timedSpanForAllDayOff } from "../../utils/scheduleAllDay";
 import { seedFrequencyPatch } from "../../utils/routineFrequency";
 import { isImeComposing } from "../../utils/imeGuard";
 import {
-  DISABLED_FILLED_BTN,
   FIELD,
   FIELD_MULTILINE,
   FIELD_LABEL,
-  FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
 } from "../styleTokens";
 
@@ -126,7 +133,13 @@ export interface EventEditorPatch {
 }
 
 export interface EventEditorLabels {
+  /** The title field's accessible name; no caption is drawn since #2936. */
   title: string;
+  /**
+   * The kind band at the top — 「予定の編集」 (#2936). Omit to draw no band.
+   * Inside a ResponsiveDetailFrame it also names the dialog.
+   */
+  heading?: string;
   /** Caption for the date picker (#469). */
   date: string;
   /** Caption for the all-day switch (#469). */
@@ -495,30 +508,10 @@ function sameRepeat(
   );
 }
 
-// The pane's one filled action, so its dead state is the shared recess
-// (#1803) rather than a faded accent. DISABLED_FILLED_BTN carries the hover
-// pin as well, which is what the hand-written `disabled:hover:bg-lumen-accent`
-// it replaces was there for.
-const SAVE_BTN = cn(
-  "rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover",
-  FOCUS_RING_ON_ACCENT,
-  DISABLED_FILLED_BTN,
-);
-
 /**
- * The footer's Cancel (#2407): outlined beside the filled Save, so the commit
- * stays the one accent on the row. Same padding as Save so the two read as a
- * pair; the 44px floor is narrow-only, like Delete beside it.
- */
-const CANCEL_BTN = cn(
-  "rounded-lumen-md border border-lumen-border-strong px-4 py-2 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11 max-md:min-w-11",
-  FOCUS_RING_TIGHT,
-);
-
-/**
- * Secondary full-width action inside the pane (skip-this-day, convert).
+ * Secondary full-width action inside the pane (skip-this-day, duplicate).
  * Outline rather than accent: neither is the pane's primary act — the save
- * button is (#628).
+ * button is (#628). The convert left this style for the footer in #2936.
  */
 const SECONDARY_BTN = cn(
   "rounded-lumen-md border border-lumen-border-strong py-2 text-center text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover",
@@ -718,17 +711,15 @@ function EventEditorFields({
    */
   const identityFields = (
     <>
-      {/* Title */}
-      <label className="flex flex-col gap-1.5">
-        <span className={FIELD_LABEL}>{labels.title}</span>
-        <input
-          value={draft.title}
-          onChange={(e) => edit({ title: e.target.value })}
-          onKeyDown={saveOnEnter}
-          aria-label={labels.title}
-          className={FIELD}
-        />
-      </label>
+      {/* Title. #2936: no caption, as on the todo — the band above says what
+          is being edited, and the field is the item's own name. */}
+      <input
+        value={draft.title}
+        onChange={(e) => edit({ title: e.target.value })}
+        onKeyDown={saveOnEnter}
+        aria-label={labels.title}
+        className={DETAIL_TITLE_FIELD}
+      />
 
       {/* Date + all-day (#469). Before this the day could only be changed by
           dragging the item across the grid, which is impossible for a day the
@@ -854,7 +845,8 @@ function EventEditorFields({
           onChange={(e) => edit({ memo: e.target.value })}
           placeholder={labels.memoPlaceholder}
           aria-label={labels.memo}
-          className={cn(FIELD_MULTILINE, "min-h-[72px] resize-y")}
+          // #2936: the height the todo's memo is drawn at in the agreed design.
+          className={cn(FIELD_MULTILINE, "min-h-[120px] resize-y")}
         />
       </label>
 
@@ -895,6 +887,9 @@ function EventEditorFields({
 
   return (
     <div className="flex flex-col gap-3.5">
+      {/* #2936: the kind band, first on both widths and on the todo panel too,
+          so the two editors can be laid out alike and still told apart. */}
+      {labels.heading && <DetailKindBand kind="event" label={labels.heading} />}
       {twoColumn ? (
         <div className="flex items-start gap-4">
           {/* Named in the DOM so a suite can ask which column a field landed
@@ -919,21 +914,7 @@ function EventEditorFields({
           {attachmentFields}
         </>
       )}
-      {/* #998: Event → Todo. Narrow's ONLY entry — the Desktop single-click
-          bubble (#625) is not drawn on this layout (ScheduleOverlays gates it
-          on isWide), so without this the sheet is a dead end for "this turned
-          out to be a task".
-
-          Not inside the save footer: that footer is the pane's one commit
-          (#628) and is a pinned strip (#995 / #1728), and an action that tears
-          the pane down for a conversion has no business riding it. (Delete
-          does ride it since #2080 — the user asked for it beside Save, and it
-          sits at the opposite end.)
-
-          Never disabled on a routine occurrence — the host answers with the
-          reason instead (D-20260810-sched-5). */}
-      {/* #2031: Duplicate, in the same column as the convert action below —
-          the narrow sheet is the only place a phone can
+      {/* #2031: Duplicate — the narrow sheet is the only place a phone can
           reach it (the Desktop bubble is not drawn on that width). Two
           entries sit side by side when the event has tags (#2005). The
           44px floor is narrow-only: the pane also renders in the Desktop
@@ -953,16 +934,6 @@ function EventEditorFields({
         </div>
       )}
 
-      {convert && (
-        <button
-          type="button"
-          onClick={() => convert.onConvert(item.id)}
-          className={SECONDARY_BTN}
-        >
-          {convert.label}
-        </button>
-      )}
-
       {/* Save footer (#628) — the only commit. Disabled while there is nothing
           to write (#434 S-1: a control that is pressable and does nothing is
           worse than one that is visibly off). #2219 took the 「保存済み /
@@ -977,10 +948,18 @@ function EventEditorFields({
 
           #2407: Cancel sits just before Save, as in the prototype. It is the
           host's guarded close (see EventEditorCancel), so it stays enabled
-          whether or not anything is pending. */}
+          whether or not anything is pending.
+
+          #2936: the convert joins Delete at the left end, as text. It was a
+          full-width outlined row of its own above the footer, which on Desktop
+          stretched one secondary action across the whole panel. It tears the
+          pane down rather than committing it, so it sits on the destructive
+          side, away from Save; the host still asks about a pending draft
+          first. The row is the same one the todo panel draws. */}
       <div
+        data-editor-footer=""
         className={cn(
-          "flex items-center justify-end gap-3 border-t border-lumen-border pt-3",
+          DETAIL_FOOTER,
           // Opaque, and the CARD's own token, so the fields scroll UNDER the
           // pinned row rather than showing through it (§5 bans transparency on
           // a primary surface anyway).
@@ -1001,24 +980,35 @@ function EventEditorFields({
         {/* Manual: plain single-item delete. Routine (#279): the host opens
             the this/future/all scope dialog instead of deleting directly —
             "this only" maps to Dismiss there, so the Issue 017 ghost-revival
-            guard (a deleted occurrence would be regenerated) still holds.
-            `mr-auto` pushes the status and Save to the right end. The 44px
-            floor is narrow-only, like the duplicate buttons above. */}
+            guard (a deleted occurrence would be regenerated) still holds. */}
         {onDelete && (
           <button
             type="button"
             onClick={() => onDelete(item.id)}
-            className="mr-auto flex items-center gap-1.5 rounded-sm text-sm font-medium text-lumen-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:min-w-11"
+            className={DETAIL_FOOTER_DELETE_BTN}
           >
             <Trash2 aria-hidden className="size-3.5" />
             {labels.delete}
           </button>
         )}
+        {/* #998 / #1405: Event → Todo. Never disabled on a routine occurrence
+            — the host answers with the reason instead (D-20260810-sched-5). */}
+        {convert && (
+          <button
+            type="button"
+            onClick={() => convert.onConvert(item.id)}
+            className={DETAIL_FOOTER_TEXT_BTN}
+          >
+            {convert.label}
+          </button>
+        )}
+        {/* `ml-auto` on the first right-hand button rather than a spacer, so a
+            row that wraps on a phone still puts Cancel and Save at the right. */}
         {cancel && (
           <button
             type="button"
             onClick={cancel.onCancel}
-            className={CANCEL_BTN}
+            className={cn(DETAIL_FOOTER_CANCEL_BTN, "ml-auto")}
           >
             {cancel.label}
           </button>
@@ -1027,7 +1017,7 @@ function EventEditorFields({
           type="button"
           onClick={save}
           disabled={!dirty}
-          className={SAVE_BTN}
+          className={cn(DETAIL_FOOTER_SAVE_BTN, !cancel && "ml-auto")}
         >
           {labels.save}
         </button>

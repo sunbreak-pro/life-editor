@@ -341,12 +341,12 @@ describe("the floor on the other screens FIELD reaches (#2427)", () => {
       />,
     );
 
-  it("keeps the edit panel's memo at its own 72px on a phone", () => {
-    // A `max-md:min-h-11` beside `min-h-[72px]` would win below 768px and
-    // shrink the memo there.
+  it("keeps the edit panel's memo at its own 120px on a phone", () => {
+    // A `max-md:min-h-11` beside `min-h-[120px]` would win below 768px and
+    // shrink the memo there. (#2936 raised it from 72px.)
     renderEditor();
     const memo = screen.getByRole("textbox", { name: "Memo" });
-    expect(memo).toHaveClass("min-h-[72px]");
+    expect(memo).toHaveClass("min-h-[120px]");
     expect(memo).not.toHaveClass("max-md:min-h-11");
   });
 

@@ -2,10 +2,11 @@ import { cn } from "../cn";
 import { FOCUS_RING_TIGHT } from "../styleTokens";
 
 /*
- * The "all day" switch of EventEditorPane (#469, editing an existing row).
- * ItemCreatePanel shared it from #940 until #2406 gave the creating side the
- * round <AllDayCheck> of the Claude Design proposal; the editor keeps this
- * one until #2407 brings the edit panel to the same proposal.
+ * The "all day" switch of the edit panels (#469, editing an existing row):
+ * EventEditorPane, and TodoDetailPanel since #2936, which had the round check
+ * until the two panels were given the same parts. ItemCreatePanel shared it
+ * from #940 until #2406 gave the creating side the round <AllDayCheck> of the
+ * Claude Design proposal.
  *
  * A `role="switch"` button rather than a checkbox because it reads as one
  * state, not a form value to submit, and because it has to sit on the same

@@ -2268,11 +2268,12 @@ describe("Editing a todo over the tab (#2401)", () => {
     fireEvent.change(panel.getByLabelText("Todo title"), {
       target: { value: "Pick up the new certificate" },
     });
-    // Date, then time: a first date is all-day until unticked.
+    // Date, then time: a first date is all-day until switched off. (#2936:
+    // the event editor's switch, no longer a round check.)
     fireEvent.change(panel.getByLabelText("Date"), {
       target: { value: "2026-10-02" },
     });
-    fireEvent.click(panel.getByRole("checkbox", { name: "All-day" }));
+    fireEvent.click(panel.getByRole("switch", { name: "All-day" }));
     const start = panel.getByRole("combobox", { name: "Start" });
     fireEvent.change(start, { target: { value: "11:00" } });
     fireEvent.blur(start);
