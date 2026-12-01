@@ -869,22 +869,27 @@ export function NotesSidebarList({
         </OtherNotesFlyout>
       )}
 
-      {templatesSlot}
-
-      {pinnedCreate && (
-        // Sticky inside the drawer's scrolling well, which has p-3: the
-        // negative margins run the bar to the well's edges, and the opaque
-        // fill keeps the rows from showing through as they scroll under it.
-        <div className="sticky bottom-0 z-[1] -mx-3 -mb-3 border-t border-lumen-border bg-lumen-bg-subsidebar p-3">
-          <Button
-            size="lg"
-            className="w-full"
-            leadingIcon={<Plus aria-hidden className="size-4" />}
-            onClick={onCreateNote}
-          >
-            {labels.addAria}
-          </Button>
+      {pinnedCreate ? (
+        // One sticky box for both: the templates row and the create bar used
+        // to pin separately to the same edge, and the row's higher z-index
+        // painted over the button (#2940). The well has p-3, so the negative
+        // margins run the box to its edges, and the opaque fill keeps the rows
+        // from showing through as they scroll under it.
+        <div className="sticky bottom-0 z-10 -mx-3 -mb-3 bg-lumen-bg-subsidebar">
+          {templatesSlot && <div className="px-3">{templatesSlot}</div>}
+          <div className="border-t border-lumen-border p-3">
+            <Button
+              size="lg"
+              className="w-full"
+              leadingIcon={<Plus aria-hidden className="size-4" />}
+              onClick={onCreateNote}
+            >
+              {labels.addAria}
+            </Button>
+          </div>
         </div>
+      ) : (
+        templatesSlot
       )}
 
       {/*
