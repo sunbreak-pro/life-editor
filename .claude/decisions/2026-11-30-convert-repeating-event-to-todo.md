@@ -1,5 +1,5 @@
 ---
-id: 2026-12-01-convert-repeating-event-to-todo
+id: 2026-11-30-convert-repeating-event-to-todo
 type: decision
 status: answered
 asked: 2026-11-30
@@ -7,7 +7,7 @@ answered: 2026-11-30
 chat: main
 answer: 繰り返しの予定も Todo に変換でき、変換のときに 3 択を聞く
 topics: [schedule, role-conversion, routine, scope-dialog]
-refs: ["#2934", "#2924", "#2674", "https://claude.ai/artifact/UahRKo1yuk73JAFnZ6Mfm8", "decisions/2026-12-01-ask-scope-on-repeat-change.md"]
+refs: ["#2934", "#2924", "#2674", "https://claude.ai/artifact/UahRKo1yuk73JAFnZ6Mfm8", "decisions/2026-11-30-ask-scope-on-repeat-change.md"]
 supersedes: ["D-20260810-sched-5"]
 superseded-by: []
 implemented-by: []
@@ -24,7 +24,7 @@ promoted-to: null
 
 ## 選択肢と裁定
 
-2026-11-30 に、認識合わせのモックアップ（https://claude.ai/artifact/UahRKo1yuk73JAFnZ6Mfm8）でこうだいさんが決めました。
+2026-11-30 に、認識合わせのモックアップ（https://claude.ai/artifact/UahRKo1yuk73JAFnZ6Mfm8）でこうだいさんが決めました。却下した案とその理由は、モックアップの判断のカードに書いてあった文です。
 
 - **3 択の土台（#2924）が入ったあとに、変換できるようにします（採用）。** 繰り返しの予定で「Todo に変換」を押すと 3 択を出します。Todo には繰り返しが無いので、どの選択肢でも Todo になるのは開いている 1 件です。
   - この予定のみ: 開いている予定だけが Todo になります。元の繰り返しは、その日を飛ばして続きます。
