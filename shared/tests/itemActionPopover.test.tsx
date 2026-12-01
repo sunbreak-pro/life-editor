@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ItemActionPopover } from "../src/components";
@@ -14,8 +15,8 @@ import type { ItemAction } from "../src/components";
 function renderPopover(overrides?: {
   onRename?: (v: string) => void;
   onEditDetail?: () => void;
-  layout?: "stack" | "columns";
   autoFocus?: boolean;
+  summary?: ReactNode;
 }) {
   const onRename = overrides?.onRename ?? vi.fn();
   const onDuplicate = vi.fn();
@@ -34,13 +35,12 @@ function renderPopover(overrides?: {
   render(
     <ItemActionPopover
       position={{ x: 100, y: 100 }}
-      summary={<p>Gym · 09:00–10:00</p>}
+      summary={overrides?.summary ?? <p>Gym · 09:00–10:00</p>}
       actions={actions}
       onEditDetail={onEditDetail}
       editDetailLabel="Edit detail"
       label="Item actions"
       onClose={onClose}
-      layout={overrides?.layout}
       autoFocus={overrides?.autoFocus}
     />,
   );
@@ -139,94 +139,65 @@ describe("ItemActionPopover unified panel (#551)", () => {
   });
 });
 
-/*
- * #1625 — the two-column arrangement Schedule opts into. The stacked default
- * above is what every other caller keeps, so these cases pin the
- * split itself: the item on the left with its detail hand-off, the actions on
- * the right, and the rename swap staying inside the actions column.
- */
-describe("ItemActionPopover columns layout (#1625)", () => {
-  function column(name: "summary" | "actions"): HTMLElement {
-    const el = screen
-      .getByRole("dialog", { name: "Item actions" })
-      .querySelector(`[data-item-panel-column="${name}"]`);
-    expect(el).not.toBeNull();
-    return el as HTMLElement;
-  }
+/** True when `b` comes after `a` in document order. */
+function follows(a: Node, b: Node): boolean {
+  return (
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  );
+}
 
-  it("puts the summary left and the actions right", () => {
-    renderPopover({ layout: "columns" });
-    const summary = column("summary");
-    const actions = column("actions");
-    expect(summary).toHaveTextContent("Gym · 09:00–10:00");
-    for (const name of ["Rename", "Duplicate", "Delete"]) {
-      expect(actions).toContainElement(
-        screen.getByRole("menuitem", { name }),
-      );
-    }
+/*
+ * #2935 — one arrangement for every caller: summary, then the action rows,
+ * then the edit-detail button, top to bottom. #1625's two columns (summary
+ * left, actions right) were Schedule's only other shape and are gone, so
+ * these cases pin the order and that no column split comes back.
+ */
+describe("ItemActionPopover stacked order (#2935)", () => {
+  const panel = () => screen.getByRole("dialog", { name: "Item actions" });
+
+  it("stacks summary, the action rows and edit-detail in that order", () => {
+    renderPopover();
+    const summary = screen.getByText("Gym · 09:00–10:00");
+    const rows = screen.getAllByRole("menuitem");
+    const button = screen.getByRole("button", { name: "Edit detail" });
+
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Rename",
+      "Duplicate",
+      "Delete",
+    ]);
+    expect(follows(summary, rows[0])).toBe(true);
+    expect(follows(rows[rows.length - 1], button)).toBe(true);
   });
 
-  /*
-   * #2564: the proposal's frame — the hand-off to the detail is an outlined
-   * button across both columns underneath, and the summary column is the
-   * wider one (1.2 : 1).
-   */
-  it("puts edit-detail under both columns as an outlined full-width button", () => {
-    const { onEditDetail } = renderPopover({ layout: "columns" });
+  it("draws edit-detail as the filled full-width button at the bottom", () => {
+    const { onEditDetail } = renderPopover();
     const button = screen.getByRole("button", { name: "Edit detail" });
-    expect(column("summary")).not.toContainElement(button);
-    expect(column("actions")).not.toContainElement(button);
-
     const row = button.closest("[data-item-panel-edit-detail]") as HTMLElement;
     expect(row).not.toBeNull();
-    // A sibling of the two-column grid, so it comes after both and spans them.
-    const grid = column("summary").parentElement as HTMLElement;
-    expect(row.parentElement).toBe(grid.parentElement);
-    expect(
-      grid.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(row.parentElement).toBe(panel());
+    expect(panel().lastElementChild).toBe(row);
     expect(button.className).toContain("w-full");
-    expect(button.className).toContain("border-lumen-border");
-    expect(button.className).not.toContain("bg-lumen-accent");
+    expect(button.className).toContain("bg-lumen-accent");
 
     fireEvent.click(button);
     expect(onEditDetail).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the summary column the larger share, 1.2 : 1", () => {
-    renderPopover({ layout: "columns" });
-    const grid = column("summary").parentElement as HTMLElement;
-    expect(grid.className).toContain(
-      "grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]",
-    );
-    expect(column("actions").parentElement).toBe(grid);
-  });
-
-  it("keeps the filled edit-detail button in the stacked default", () => {
+  it("splits the panel into no columns", () => {
     renderPopover();
-    expect(
-      screen.getByRole("button", { name: "Edit detail" }).className,
-    ).toContain("bg-lumen-accent");
+    expect(panel().querySelector("[data-item-panel-column]")).toBeNull();
+    expect(panel().querySelector('[class*="grid-cols-"]')).toBeNull();
   });
 
-  it("keeps the rename input in the actions column and hides edit-detail", () => {
-    renderPopover({ layout: "columns" });
+  it("puts the rename input under the summary, in place of the rows", () => {
+    renderPopover();
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
-    expect(column("actions")).toContainElement(
-      screen.getByRole("textbox", { name: "Rename" }),
-    );
+    const input = screen.getByRole("textbox", { name: "Rename" });
+    // The summary still says which item is being renamed, above the input.
+    expect(follows(screen.getByText("Gym · 09:00–10:00"), input)).toBe(true);
+    expect(screen.queryAllByRole("menuitem")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Edit detail" })).toBeNull();
-    // The summary still says which item is being renamed.
-    expect(column("summary")).toHaveTextContent("Gym · 09:00–10:00");
-  });
-
-  it("draws no columns for the stacked default", () => {
-    renderPopover();
-    expect(
-      screen
-        .getByRole("dialog", { name: "Item actions" })
-        .querySelector("[data-item-panel-column]"),
-    ).toBeNull();
   });
 });
 
@@ -241,9 +212,16 @@ describe("ItemActionPopover autoFocus (#2049)", () => {
     expect(screen.getByRole("menuitem", { name: "Rename" })).toHaveFocus();
   });
 
-  it("lands on the first action in columns too, not on edit-detail", () => {
+  it("lands on the first action, not on a button inside the summary", () => {
     // Not just the first button in the panel: a summary can hold buttons too.
-    renderPopover({ autoFocus: true, layout: "columns" });
+    renderPopover({
+      autoFocus: true,
+      summary: (
+        <p>
+          Gym <button type="button">Pick icon</button>
+        </p>
+      ),
+    });
     expect(screen.getByRole("menuitem", { name: "Rename" })).toHaveFocus();
   });
 

@@ -69,13 +69,15 @@ export function itemTapRoute(
 }
 
 /**
- * Width of Schedule's click bubble, for the event AND the todo chip (#1625).
- * More than twice the popover's 248px default: the panel is two columns now
- * (what the item is / what you can do with it), so it spends width instead of
- * stacking three blocks into a tall strip. Viewport clamping still keeps it on
- * screen at a right or bottom edge (floating.ts).
+ * Width of Schedule's click bubbles — the event, the todo chip, the holiday
+ * and the repeat row (#2935). A little over the popover's 248px default: the
+ * summary carries the kind, the title, the day, the tags and the memo, and the
+ * extra room keeps a two-line title and a tag row from wrapping into a strip.
+ * The panel stacks summary, actions and edit-detail (the 2026-11-30 pick over
+ * #1625's two 520px columns). Viewport clamping keeps it on screen at a right
+ * or bottom edge (floating.ts).
  */
-export const SCHEDULE_ITEM_PANEL_WIDTH = 520;
+export const SCHEDULE_ITEM_PANEL_WIDTH = 300;
 
 /** One tag chip in a bubble's summary (#2397 / #2574). */
 export type ScheduleBubbleTag = Pick<

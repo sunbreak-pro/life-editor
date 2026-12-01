@@ -369,7 +369,7 @@ export function ScheduleOverlays({
     : null;
 
   // #299 single-click bubble (Desktop): summary + quick actions + "詳細を編集".
-  // #1625: both variants open two columns wide (SCHEDULE_ITEM_PANEL_WIDTH).
+  // #2935: every bubble here stacks those three at SCHEDULE_ITEM_PANEL_WIDTH.
   // `selected` is the popover's item (activate sets selectedId + popover to the
   // same id); guard against a transient mismatch. Portalled to body → does not
   // touch the rightSidebar contentCount invariant.
@@ -433,7 +433,6 @@ export function ScheduleOverlays({
           label={t("scheduleScreen.holidayActionsLabel")}
           onClose={popover.onClose}
           width={SCHEDULE_ITEM_PANEL_WIDTH}
-          layout="columns"
         />
       ) : null
     ) : todoChipPanel ? (
@@ -468,7 +467,6 @@ export function ScheduleOverlays({
         label={t("scheduleScreen.todoActionsLabel")}
         onClose={popover.onClose}
         width={SCHEDULE_ITEM_PANEL_WIDTH}
-        layout="columns"
       />
     ) : popover.selected && popover.selected.id === popover.state.id ? (
       <ItemActionPopover
@@ -574,7 +572,6 @@ export function ScheduleOverlays({
         label={t("scheduleScreen.itemActionsLabel")}
         onClose={popover.onClose}
         width={SCHEDULE_ITEM_PANEL_WIDTH}
-        layout="columns"
       />
     ) : null;
 
@@ -655,7 +652,6 @@ export function ScheduleOverlays({
         label={t("scheduleScreen.repeatPanelLabel")}
         onClose={repeatPanel.onClose}
         width={SCHEDULE_ITEM_PANEL_WIDTH}
-        layout="columns"
       />
     );
 

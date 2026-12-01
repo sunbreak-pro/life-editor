@@ -543,39 +543,6 @@ describe("ScheduleOverlays — the single-click bubble", () => {
    * row's title above another row's actions.
    */
   /*
-   * #1625: both variants open as the two-column panel, at least twice the
-   * popover's 248px default. Checked on each variant because they are two
-   * separate <ItemActionPopover> call sites that could drift apart.
-   */
-  it("opens both variants two columns and at least twice as wide (#1625)", () => {
-    expect(SCHEDULE_ITEM_PANEL_WIDTH).toBeGreaterThanOrEqual(248 * 2);
-
-    const first = renderOverlays({
-      popover: { state: POPOVER, selected: ITEM },
-    });
-    const eventPanel = screen.getByRole("dialog", {
-      name: "scheduleScreen.itemActionsLabel",
-    });
-    expect(eventPanel.style.width).toBe(`${SCHEDULE_ITEM_PANEL_WIDTH}px`);
-    expect(
-      eventPanel.querySelector('[data-item-panel-column="actions"]'),
-    ).not.toBeNull();
-    first.unmount();
-
-    renderOverlays({
-      popover: { state: { ...POPOVER, id: CHIP.id }, todoChip: CHIP },
-    });
-    // #1834: the todo variant names itself after a todo.
-    const todoPanel = screen.getByRole("dialog", {
-      name: "scheduleScreen.todoActionsLabel",
-    });
-    expect(todoPanel.style.width).toBe(`${SCHEDULE_ITEM_PANEL_WIDTH}px`);
-    expect(
-      todoPanel.querySelector('[data-item-panel-column="summary"]'),
-    ).not.toBeNull();
-  });
-
-  /*
    * #1834: the two variants are two <ItemActionPopover> call sites and they
    * shared one accessible name. A screen reader on a todo chip heard "Event
    * actions" over a panel holding "Convert to event" and "Delete todo".
@@ -868,7 +835,7 @@ describe("ScheduleOverlays — the bubble's frame (#2564)", () => {
     });
   });
 
-  it("puts 詳細を編集 under both columns, outlined", () => {
+  it("puts 詳細を編集 at the bottom as the filled button", () => {
     renderOverlays({ popover: { state: POPOVER, selected: ITEM } });
     const panel = screen.getByRole("dialog", {
       name: "scheduleScreen.itemActionsLabel",
@@ -876,9 +843,137 @@ describe("ScheduleOverlays — the bubble's frame (#2564)", () => {
     const button = within(panel).getByRole("button", {
       name: "scheduleScreen.editDetail",
     });
-    expect(button.closest("[data-item-panel-column]")).toBeNull();
-    expect(button.closest("[data-item-panel-edit-detail]")).not.toBeNull();
-    expect(button.className).not.toContain("bg-lumen-accent");
+    const row = button.closest("[data-item-panel-edit-detail]");
+    expect(row).not.toBeNull();
+    expect(panel.lastElementChild).toBe(row);
+    expect(button.className).toContain("bg-lumen-accent");
+  });
+});
+
+/*
+ * #2935 — every Desktop bubble on the Schedule is one narrow, tall column:
+ * the summary, then the action rows, then 詳細を編集. Checked on each of the
+ * four because they are four separate <ItemActionPopover> call sites, and the
+ * one that drifts back to #1625's 520px two columns would be the one not
+ * looked at.
+ */
+describe("ScheduleOverlays — the bubbles stack in one column (#2935)", () => {
+  const AT = { x: 10, y: 20 };
+
+  const PANELS: {
+    name: string;
+    label: string;
+    title: string;
+    editDetail: boolean;
+    open: () => ReturnType<typeof renderOverlays>;
+  }[] = [
+    {
+      name: "event",
+      label: "scheduleScreen.itemActionsLabel",
+      title: ITEM.title,
+      editDetail: true,
+      open: () =>
+        renderOverlays({
+          popover: { state: { ...AT, id: ITEM.id }, selected: ITEM },
+        }),
+    },
+    {
+      name: "todo",
+      label: "scheduleScreen.todoActionsLabel",
+      title: CHIP.title,
+      editDetail: true,
+      open: () =>
+        renderOverlays({
+          popover: { state: { ...AT, id: CHIP.id }, todoChip: CHIP },
+        }),
+    },
+    {
+      // 2026-11-03 文化の日. A holiday is the law's, so it has no 詳細を編集.
+      name: "holiday",
+      label: "scheduleScreen.holidayActionsLabel",
+      title: "文化の日",
+      editDetail: false,
+      open: () =>
+        renderOverlays({
+          popover: {
+            state: { ...AT, id: "holiday-2026-11-03" },
+            onHideHolidays: vi.fn(),
+          },
+        }),
+    },
+    {
+      name: "repeat row",
+      label: "scheduleScreen.repeatPanelLabel",
+      title: "Morning run",
+      editDetail: true,
+      open: () =>
+        renderOverlays({
+          repeatPanel: {
+            state: { ...AT, id: "r-1" },
+            row: {
+              title: "Morning run",
+              cycleLabel: "Daily",
+              timeLabel: "7:00",
+              endTimeLabel: "7:30",
+              nextLabel: "x",
+            },
+          },
+        }),
+    },
+  ];
+
+  /** True when `b` comes after `a` in document order. */
+  const follows = (a: Node, b: Node): boolean =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it("keeps the shared width near 300px, well under the old 520px", () => {
+    expect(SCHEDULE_ITEM_PANEL_WIDTH).toBeGreaterThanOrEqual(280);
+    expect(SCHEDULE_ITEM_PANEL_WIDTH).toBeLessThanOrEqual(320);
+  });
+
+  it.each(PANELS)(
+    "opens the $name bubble at that width, with no column split",
+    ({ label, open }) => {
+      open();
+      const panel = screen.getByRole("dialog", { name: label });
+      expect(panel.style.width).toBe(`${SCHEDULE_ITEM_PANEL_WIDTH}px`);
+      expect(panel.querySelector("[data-item-panel-column]")).toBeNull();
+      expect(panel.querySelector('[class*="grid-cols-"]')).toBeNull();
+    },
+  );
+
+  it.each(PANELS)(
+    "stacks the $name bubble's summary, actions and 詳細を編集 in that order",
+    ({ label, title, editDetail, open }) => {
+      open();
+      const panel = screen.getByRole("dialog", { name: label });
+      const summary = within(panel).getByText(title);
+      const rows = within(panel).getAllByRole("menuitem");
+      expect(rows.length).toBeGreaterThan(0);
+      expect(follows(summary, rows[0])).toBe(true);
+
+      const button = within(panel).queryByRole("button", {
+        name: "scheduleScreen.editDetail",
+      });
+      if (!editDetail) {
+        expect(button).toBeNull();
+        return;
+      }
+      expect(button).not.toBeNull();
+      expect(follows(rows[rows.length - 1], button!)).toBe(true);
+    },
+  );
+
+  it("keeps the in-place edit on a double-click of the summary (#2222)", () => {
+    const { itemActions } = PANELS[0].open();
+    fireEvent.doubleClick(screen.getByText(ITEM.title));
+    fireEvent.change(screen.getByLabelText("scheduleScreen.title"), {
+      target: { value: "定例" },
+    });
+    fireEvent.click(screen.getByText("scheduleScreen.save"));
+    expect(itemActions.onQuickEdit).toHaveBeenCalledWith(ITEM.id, {
+      title: "定例",
+    });
   });
 });
 
