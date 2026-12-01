@@ -30,6 +30,12 @@ export {
   ScheduleRestoreConflictError,
   isScheduleRestoreConflict,
 } from "./services/scheduleRestoreConflict";
+// #2924: a series split that half landed and could not be put back, which the
+// Schedule host words differently from one that changed nothing.
+export {
+  RoutineSplitPartialError,
+  isRoutineSplitPartial,
+} from "./services/routineSplitPartial";
 export { logServiceError } from "./utils/logError";
 // Build-time MCP tool catalog (#1210) — generated from mcp-server's registry
 // by `cd mcp-server && npm run catalog`, never hand-edited. shared/ cannot

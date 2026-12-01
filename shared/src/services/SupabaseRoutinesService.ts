@@ -1,6 +1,7 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
 import type { DetachedOccurrence, RoutinesDataService } from "./DataService";
 import { isRoutinePairViolation } from "./scheduleRestoreConflict";
+import { RoutineSplitPartialError } from "./routineSplitPartial";
 import type { RoutineNode } from "../types/routine";
 import {
   // DU-C-3: 2-row API (items_meta + routines_payload)
@@ -992,7 +993,9 @@ export class SupabaseRoutinesService implements RoutinesDataService {
    * The end date is written FIRST: from then on no generator pass creates a
    * day on or after `fromDate`, so the rows trashed below cannot be made
    * again in between. A lost end-date write therefore leaves nothing else
-   * changed. An end date that already falls earlier is kept, never extended.
+   * changed, and a later write that is lost is rolled back, end date
+   * included, before the throw (rollBackEndSeries). An end date that already
+   * falls earlier is kept, never extended.
    *
    * Rows on or after `fromDate`: incomplete ones not in `keepItemIds` are
    * soft-deleted; completed ones and the kept ones are unlinked, with their
@@ -1025,58 +1028,134 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     if (!currentRow) throw new Error(`endRoutineSeries: routine ${id} missing`);
     const previousEndDate = currentRow.frequency_end_date ?? null;
     const lastDay = addDaysKey(fromDate, -1);
-    if (previousEndDate === null || previousEndDate > lastDay) {
+    const movesEnd = previousEndDate === null || previousEndDate > lastDay;
+    if (movesEnd) {
       await this.updateRoutine(id, { frequencyEndDate: lastDay });
     }
 
-    const rows = await fetchAllPages<{
-      item_id: string;
-      start_at: string;
-      done: boolean;
-      source_date?: string | null;
-    }>(
-      (from, to) =>
-        this.client
-          .from("events_payload")
-          .select("item_id, start_at, done, source_date")
-          .eq("routine_item_id", id)
-          .eq("is_deleted_cache", false)
-          .gte("start_at", fromDate)
-          .order("item_id")
-          .range(from, to),
-      "endRoutineSeries find events",
-    );
-    const trashed = (r: { item_id: string; done: boolean }) =>
-      !r.done && !keep.has(r.item_id);
-    const deleteIds = rows.filter(trashed).map((r) => r.item_id);
-    const detachedItems: DetachedOccurrence[] = rows
-      .filter((r) => !trashed(r))
-      .map((r) => ({ id: r.item_id, sourceDate: r.source_date ?? null }));
-
+    let deleteIds: string[] = [];
+    let detachedItems: DetachedOccurrence[] = [];
     const now = new Date().toISOString();
-    if (deleteIds.length > 0) {
-      await forEachIdChunk(
-        deleteIds,
-        (chunk) =>
+    try {
+      const rows = await fetchAllPages<{
+        item_id: string;
+        start_at: string;
+        done: boolean;
+        source_date?: string | null;
+      }>(
+        (from, to) =>
           this.client
-            .from("items_meta")
-            .update({ is_deleted: true, deleted_at: now, updated_at: now })
-            .in("id", chunk)
-            .eq("role", "event"),
-        "endRoutineSeries events",
+            .from("events_payload")
+            .select("item_id, start_at, done, source_date")
+            .eq("routine_item_id", id)
+            .eq("is_deleted_cache", false)
+            .gte("start_at", fromDate)
+            .order("item_id")
+            .range(from, to),
+        "endRoutineSeries find events",
       );
+      const trashed = (r: { item_id: string; done: boolean }) =>
+        !r.done && !keep.has(r.item_id);
+      deleteIds = rows.filter(trashed).map((r) => r.item_id);
+      detachedItems = rows
+        .filter((r) => !trashed(r))
+        .map((r) => ({ id: r.item_id, sourceDate: r.source_date ?? null }));
+
+      if (deleteIds.length > 0) {
+        await forEachIdChunk(
+          deleteIds,
+          (chunk) =>
+            this.client
+              .from("items_meta")
+              .update({ is_deleted: true, deleted_at: now, updated_at: now })
+              .in("id", chunk)
+              .eq("role", "event"),
+          "endRoutineSeries events",
+        );
+      }
+      await this.unlinkOccurrences(
+        id,
+        detachedItems.map((r) => r.id),
+        now,
+        "endRoutineSeries",
+      );
+    } catch (cause) {
+      await this.rollBackEndSeries(id, {
+        endDate: movesEnd ? previousEndDate : undefined,
+        trashedIds: deleteIds,
+        unlinked: detachedItems,
+        cause,
+      });
     }
-    await this.unlinkOccurrences(
-      id,
-      detachedItems.map((r) => r.id),
-      now,
-      "endRoutineSeries",
-    );
     return {
       deletedScheduleItemIds: deleteIds,
       detachedItems,
       previousEndDate,
     };
+  }
+
+  /**
+   * Put a failed endRoutineSeries back to where it started, then throw — so a
+   * plain throw from it still means "nothing changed" and the hook's repaint
+   * of the old end date is true.
+   *
+   * Rows → links → end date, the order the hook's undo takes: while the new
+   * end date is still in place the generator cannot fill the days being put
+   * back, so restoring or relinking them cannot collide with a fresh row.
+   * Every row the split meant to touch is put back, not only the ones known to
+   * have landed: a chunk can land before a later one fails, and the restore
+   * and the relink are no-ops on a row that was never changed. The tag copies
+   * stay on the rows, as they do after the hook's undo.
+   *
+   * When any of it does not land, the end date is left as the split wrote it
+   * and RoutineSplitPartialError is thrown, so the caller can keep showing it.
+   */
+  private async rollBackEndSeries(
+    id: string,
+    state: {
+      /** The end date to write back; undefined when the split did not move it. */
+      endDate: string | null | undefined;
+      trashedIds: string[];
+      unlinked: DetachedOccurrence[];
+      cause: unknown;
+    },
+  ): Promise<never> {
+    try {
+      if (state.trashedIds.length > 0) {
+        await forEachIdChunk(
+          state.trashedIds,
+          (chunk) =>
+            this.client
+              .from("items_meta")
+              .update({
+                is_deleted: false,
+                deleted_at: null,
+                updated_at: new Date().toISOString(),
+              })
+              .in("id", chunk)
+              .eq("role", "event"),
+          "endRoutineSeries rollback rows",
+        );
+      }
+      if (state.unlinked.length > 0) {
+        const { conflictedIds } = await this.reattachRoutineOccurrences(
+          id,
+          state.unlinked,
+        );
+        if (conflictedIds.length > 0) {
+          throw new Error(
+            `${conflictedIds.length} row(s) stayed unlinked: their day is held by another row`,
+          );
+        }
+      }
+      if (state.endDate !== undefined) {
+        await this.updateRoutine(id, { frequencyEndDate: state.endDate });
+      }
+    } catch (rollbackErr) {
+      logServiceError("Routines", "endRoutineSeries rollback", rollbackErr);
+      throw new RoutineSplitPartialError("endRoutineSeries", state.cause);
+    }
+    throw state.cause;
   }
 
   /**
@@ -1092,6 +1171,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
    * The unlink lands before the placeholder, so the always-on generator can
    * slip a fresh row for the same day in between. The placeholder INSERT then
    * hits the partial UNIQUE, and the row that won is dismissed instead.
+   *
+   * When the skip cannot be written the row is linked back before the throw:
+   * a one-off with no skip would let the next generator pass make that day
+   * again beside it, while the caller tells the user the repeat is unchanged.
+   * A link that cannot be put back either throws RoutineSplitPartialError.
    *
    * Resolves null when the row belongs to no series.
    */
@@ -1116,6 +1200,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     const routineId = row?.routine_item_id ?? null;
     const sourceDate = row?.source_date ?? row?.start_at ?? null;
     if (routineId === null || sourceDate === null) return null;
+    // The link exactly as it was, for the roll-back below.
+    const linked: DetachedOccurrence = {
+      id: itemId,
+      sourceDate: row?.source_date ?? null,
+    };
 
     const [metaRow, payloadRow] = await requireRowPair<
       ItemsMetaRoutineRow,
@@ -1135,16 +1224,61 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       "releaseRoutineOccurrence read routines_payload",
     );
     const routine = rowsToRoutineNode(metaRow, payloadRow);
+    // Before the unlink: a session that has lapsed fails here with nothing
+    // written yet.
+    const userId = await getAuthedUserId(this.client);
 
     const now = new Date().toISOString();
-    await this.unlinkOccurrences(
-      routineId,
-      [itemId],
-      now,
-      "releaseRoutineOccurrence",
-    );
+    try {
+      await this.unlinkOccurrences(
+        routineId,
+        [itemId],
+        now,
+        "releaseRoutineOccurrence",
+      );
+      const placeholderId = await this.holdSkippedDay(
+        routine,
+        sourceDate,
+        userId,
+        now,
+      );
+      return { routineId, sourceDate, placeholderId };
+    } catch (cause) {
+      let relinked = false;
+      try {
+        // Also a no-op when the unlink itself never landed: the reattach only
+        // takes a row whose link is NULL.
+        const { conflictedIds } = await this.reattachRoutineOccurrences(
+          routineId,
+          [linked],
+        );
+        relinked = conflictedIds.length === 0;
+      } catch (rollbackErr) {
+        logServiceError(
+          "Routines",
+          "releaseRoutineOccurrence rollback",
+          rollbackErr,
+        );
+      }
+      if (!relinked) {
+        throw new RoutineSplitPartialError("releaseRoutineOccurrence", cause);
+      }
+      throw cause;
+    }
+  }
 
-    const userId = await getAuthedUserId(this.client);
+  /**
+   * The skip half of releaseRoutineOccurrence: one dismissed row of the series
+   * on `sourceDate`, or the live row a generator slipped in first, dismissed.
+   * Resolves the id of the row that now holds the day.
+   */
+  private async holdSkippedDay(
+    routine: RoutineNode,
+    sourceDate: string,
+    userId: string,
+    now: string,
+  ): Promise<string> {
+    const routineId = routine.id;
     const placeholder: ScheduleItem = {
       id: generateId("si"),
       date: sourceDate,
@@ -1173,9 +1307,7 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     const { error: payloadErr } = await this.client
       .from("events_payload")
       .insert({ ...payload, source_date: sourceDate });
-    if (!payloadErr) {
-      return { routineId, sourceDate, placeholderId: placeholder.id };
-    }
+    if (!payloadErr) return placeholder.id;
     // R2: never leave the meta without its payload.
     await this.client
       .from("items_meta")
@@ -1207,7 +1339,7 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       .update({ updated_at: now })
       .eq("id", holderId)
       .eq("role", "event");
-    return { routineId, sourceDate, placeholderId: holderId };
+    return holderId;
   }
 
   /**

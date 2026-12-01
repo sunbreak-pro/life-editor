@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   SupabaseRoutinesService,
   SupabaseScheduleItemsService,
@@ -13,6 +13,10 @@ import type { ScheduleItem } from "../src/types/schedule";
 import { stubDataService } from "./helpers/dataServiceStub";
 import { createBumpableSync } from "./helpers/bumpableSync";
 import { makeFakePostgrest, type FakePostgrest } from "./helpers/fakePostgrest";
+import {
+  RoutineSplitPartialError,
+  isRoutineSplitPartial,
+} from "../src/services/routineSplitPartial";
 
 /*
  * #2924 — the two series splits a repeat change or "none" asks for.
@@ -115,6 +119,23 @@ const liveTags = (fake: FakePostgrest, itemId: string) =>
   fake.tables.wiki_tag_assignments
     .filter((t) => t.item_id === itemId && t.is_deleted === false)
     .map((t) => t.tag_id);
+const orphanMetas = (fake: FakePostgrest) =>
+  fake.tables.items_meta.filter(
+    (m) =>
+      m.role === "event" &&
+      !fake.tables.events_payload.some((p) => p.item_id === m.id),
+  );
+const OFFLINE = { code: "08006", message: "connection lost" };
+
+/** Settle a promise into its rejection, failing the case if it resolved. */
+async function rejection(p: Promise<unknown>): Promise<unknown> {
+  try {
+    await p;
+  } catch (e) {
+    return e;
+  }
+  throw new Error("expected a rejection");
+}
 
 describe("endRoutineSeries — 'this and following' (#2924)", () => {
   function fixture() {
@@ -172,6 +193,53 @@ describe("endRoutineSeries — 'this and following' (#2924)", () => {
       "2026-12-20",
     );
     expect(result.previousEndDate).toBe("2026-12-20");
+  });
+
+  /*
+   * The rows fail after the end date is in. Left there, the server would hold
+   * the new end date while the hook painted the old one back and the toast
+   * said nothing changed.
+   */
+  it("puts the rows, the links and the end date back when the rows fail, then throws", async () => {
+    const { fake, svc } = fixture();
+    // The unlink comes after the trash, so the trash has landed by then.
+    fake.failWrite.current = (table, op, values) =>
+      table === "events_payload" &&
+      op === "update" &&
+      values.routine_item_id === null
+        ? OFFLINE
+        : null;
+    const err = await rejection(
+      svc.endRoutineSeries(ROUTINE, "2027-01-10", { keepItemIds: ["e-open"] }),
+    );
+    expect(isRoutineSplitPartial(err)).toBe(false);
+    expect(fake.tables.routines_payload[0].frequency_end_date).toBeNull();
+    expect(meta(fake, "e-after")?.is_deleted).toBe(false);
+    expect(payload(fake, "e-after")?.is_deleted_cache).toBe(false);
+    expect(payload(fake, "e-open")).toMatchObject({
+      routine_item_id: ROUTINE,
+      source_date: "2027-01-10",
+    });
+  });
+
+  it("throws RoutineSplitPartialError, keeping the new end date, when the end date cannot be put back", async () => {
+    const { fake, svc } = fixture();
+    fake.failWrite.current = (table, op, values) => {
+      if (op !== "update") return null;
+      if (table === "events_payload" && values.routine_item_id === null)
+        return OFFLINE;
+      // The roll-back's end-date write.
+      if (table === "routines_payload" && values.frequency_end_date === null)
+        return OFFLINE;
+      return null;
+    };
+    const err = await rejection(
+      svc.endRoutineSeries(ROUTINE, "2027-01-10", { keepItemIds: ["e-open"] }),
+    );
+    expect(isRoutineSplitPartial(err)).toBe(true);
+    expect(fake.tables.routines_payload[0].frequency_end_date).toBe(
+      "2027-01-09",
+    );
   });
 });
 
@@ -232,6 +300,51 @@ describe("releaseRoutineOccurrence — 'this one only' (#2924)", () => {
         !fake.tables.events_payload.some((p) => p.item_id === m.id),
     );
     expect(orphans).toEqual([]);
+  });
+
+  /*
+   * The skip cannot be written. A one-off with no skip would have the next
+   * generator pass make the day again beside it, while the toast said the
+   * repeat was unchanged - so the link goes back first.
+   */
+  it.each([
+    ["the skip's meta INSERT", "items_meta"],
+    ["the skip's payload INSERT (not 23505)", "events_payload"],
+  ])(
+    "links the row back and throws a plain error when %s fails",
+    async (_label, failing) => {
+      const { fake, svc } = fixture();
+      fake.failWrite.current = (table, op) =>
+        table === failing && op === "insert" ? OFFLINE : null;
+      const err = await rejection(svc.releaseRoutineOccurrence("e-open"));
+      expect(isRoutineSplitPartial(err)).toBe(false);
+      expect(payload(fake, "e-open")).toMatchObject({
+        routine_item_id: ROUTINE,
+        source_date: "2026-12-03",
+      });
+      expect(fake.tables.events_payload).toHaveLength(1);
+      // R2 still holds on this path: no meta without its payload.
+      expect(orphanMetas(fake)).toEqual([]);
+    },
+  );
+
+  it("throws RoutineSplitPartialError when the link cannot be put back either", async () => {
+    const { fake, svc } = fixture();
+    fake.failWrite.current = (table, op, values) => {
+      if (table === "events_payload" && op === "insert") return OFFLINE;
+      // The roll-back's relink.
+      if (
+        table === "events_payload" &&
+        op === "update" &&
+        values.routine_item_id === ROUTINE
+      )
+        return OFFLINE;
+      return null;
+    };
+    const err = await rejection(svc.releaseRoutineOccurrence("e-open"));
+    expect(isRoutineSplitPartial(err)).toBe(true);
+    expect(payload(fake, "e-open")?.routine_item_id).toBeNull();
+    expect(orphanMetas(fake)).toEqual([]);
   });
 
   it("keeps the series from making that day again", async () => {
@@ -337,6 +450,59 @@ describe("useRoutinesAPI — the reversals the splits hand back (#2924)", () => 
     expect(calls).toEqual(["end", "restore", "relink", "end-date"]);
     expect(ds.updateRoutine).toHaveBeenCalledWith(ROUTINE, {
       frequencyEndDate: null,
+    });
+  });
+
+  describe("the end date the list shows when the split fails", () => {
+    const ROUTINE_NODE: RoutineNode = {
+      id: ROUTINE,
+      title: "Morning run",
+      startTime: "07:00",
+      endTime: "07:30",
+      isArchived: false,
+      isVisible: true,
+      isDeleted: false,
+      deletedAt: null,
+      order: 0,
+      frequencyType: "daily",
+      frequencyDays: [],
+      frequencyInterval: null,
+      frequencyStartDate: "2026-11-01",
+      frequencyEndDate: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    async function endAndFail(failure: Error) {
+      const ds = stubDataService({
+        fetchAllRoutines: vi.fn(async () => [ROUTINE_NODE]),
+        endRoutineSeries: vi.fn(async () => {
+          throw failure;
+        }),
+      });
+      const { result } = hook(ds);
+      await waitFor(() => expect(result.current.routines).toHaveLength(1));
+      let thrown: unknown = null;
+      await act(async () => {
+        thrown = await rejection(
+          result.current.endRoutineSeries(ROUTINE, "2027-01-10"),
+        );
+      });
+      return { thrown, end: result.current.routines[0].frequencyEndDate };
+    }
+
+    it("paints the old end date back when the service rolled the split back", async () => {
+      const { thrown, end } = await endAndFail(new Error("offline"));
+      expect(thrown).toBeInstanceOf(Error);
+      expect(end).toBeNull();
+    });
+
+    it("keeps the new end date when the split half landed, as the server does", async () => {
+      const { thrown, end } = await endAndFail(
+        new RoutineSplitPartialError("endRoutineSeries", new Error("offline")),
+      );
+      expect(isRoutineSplitPartial(thrown)).toBe(true);
+      expect(end).toBe("2027-01-09");
     });
   });
 

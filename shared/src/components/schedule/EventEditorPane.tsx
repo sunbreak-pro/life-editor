@@ -277,8 +277,11 @@ export interface EventEditorRepeat {
     repeat: Partial<FrequencyEditorValue> | null;
     /** The same press's field patch; empty when only the repeat moved. */
     fields: EventEditorPatch;
-    /** The staged tag write, for the host to run once the scope is chosen. */
-    commitTags?: () => void;
+    /**
+     * The staged tag write, for the host to run once the scope is chosen. It
+     * resolves when the writes are done, so the host can hold the split.
+     */
+    commitTags?: () => Promise<void> | void;
   }) => void;
 }
 
@@ -348,7 +351,8 @@ export interface EventEditorCancel {
  */
 export interface EventEditorTagDraft {
   dirty: boolean;
-  onSave: () => void;
+  /** May resolve once the writes land; the pane itself never waits. */
+  onSave: () => Promise<void> | void;
 }
 
 export interface EventEditorPaneProps {
@@ -667,7 +671,7 @@ function EventEditorFields({
     // #2447: the staged tags, before the field patch, which can stop on the
     // scope dialog (#279) — that dialog is about the row's fields, and tags are
     // written against their own target.
-    if (tagsDirty) tagDraft?.onSave();
+    if (tagsDirty) void tagDraft?.onSave();
     // Last, and skipped when only the repeat moved: an empty patch would still
     // raise the this/future/all scope dialog (#279) on a routine occurrence,
     // asking about an edit that does not exist.

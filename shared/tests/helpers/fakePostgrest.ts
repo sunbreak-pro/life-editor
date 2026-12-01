@@ -35,6 +35,20 @@ export interface FakePostgrest {
   tables: FakeTables;
   /** Runs before every INSERT into `table` — a test's way in for a race. */
   beforeInsert: { current: ((table: string) => void) | null };
+  /**
+   * Asked before every write; an error returned fails that write with it and
+   * changes nothing — a test's way in for a write lost part-way (#2924).
+   * `values` is the patch of an UPDATE, or the first row of an INSERT.
+   */
+  failWrite: {
+    current:
+      | ((
+          table: string,
+          op: "insert" | "update" | "delete",
+          values: Row,
+        ) => { code?: string; message: string } | null)
+      | null;
+  };
 }
 
 const PAIR_VIOLATION = {
@@ -135,6 +149,11 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   }
 
   private run(): { data: unknown; error: unknown } {
+    if (this.op !== "select") {
+      const values = this.op === "update" ? this.patch : (this.values[0] ?? {});
+      const refused = this.fake.failWrite.current?.(this.name, this.op, values);
+      if (refused) return { data: null, error: refused };
+    }
     if (this.op === "insert") {
       this.fake.beforeInsert.current?.(this.name);
       const copies = this.values.map((v) => ({ ...v }));
@@ -217,6 +236,7 @@ export function makeFakePostgrest(userId = "user-1"): FakePostgrest {
       wiki_tag_assignments: [],
     },
     beforeInsert: { current: null },
+    failWrite: { current: null },
   };
   fake.client = {
     from: (table: keyof FakeTables) => new Query(table, fake),

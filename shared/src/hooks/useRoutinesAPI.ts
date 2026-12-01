@@ -3,6 +3,7 @@ import type { RoutineNode, FrequencyType } from "../types/routine";
 import type { DataService, DetachedOccurrence } from "../services/DataService";
 import { addDaysKey } from "../utils/scheduleGridLayout";
 import { logServiceError } from "../utils/logError";
+import { isRoutineSplitPartial } from "../services/routineSplitPartial";
 import type { UndoConfirmSpec } from "../utils/undoRedo/UndoRedoManager";
 import { generateId } from "../utils/generateId";
 import { createNoopUndoRedo, type UndoRedoLike } from "./useTodoTreeHistory";
@@ -557,7 +558,9 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
    * ends the day before `fromDate` and stays live. The end date is painted
    * at once, so the generators reading this list stop at it before the
    * server has answered; a write that does not land paints it back and
-   * re-throws, like detachRoutine.
+   * re-throws, like detachRoutine. The service has rolled the server back by
+   * then — except on RoutineSplitPartialError, where the new end date stayed
+   * on the server and so stays painted here.
    *
    * The reversal is returned rather than pushed: one save press writes this
    * AND the occurrence AND maybe a new series, and the Schedule runner
@@ -589,7 +592,12 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
           return await ds.endRoutineSeries(id, fromDate, opts);
         } catch (e) {
           logServiceError("Routines", "endSeries", e);
-          if (target) paintEnd(target.frequencyEndDate);
+          // A partial split left the new end date on the server; painting the
+          // old one back would let the generators reading this list fill days
+          // the series no longer has.
+          if (target && !isRoutineSplitPartial(e)) {
+            paintEnd(target.frequencyEndDate);
+          }
           throw e;
         }
       };

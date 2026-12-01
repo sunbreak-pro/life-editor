@@ -383,6 +383,10 @@ export interface RoutinesDataService {
    * soft-deleted; completed and kept rows are unlinked and get a copy of the
    * series' tags. Rows before `fromDate` are untouched. `previousEndDate` is
    * what an undo writes back with updateRoutine.
+   *
+   * A failure after the end date was written is rolled back, end date
+   * included, before the throw. Throws RoutineSplitPartialError instead when
+   * that roll-back does not land either; the new end date then stays.
    */
   endRoutineSeries(
     id: string,
@@ -399,6 +403,9 @@ export interface RoutinesDataService {
    * from making that day again with a dismissed row for the same (routine,
    * source_date). Resolves null when the row belongs to no series. An undo
    * soft-deletes `placeholderId`, then reattaches the row.
+   *
+   * When the skip cannot be written the row is linked back before the throw;
+   * RoutineSplitPartialError means that link could not be put back.
    */
   releaseRoutineOccurrence(itemId: string): Promise<{
     routineId: string;

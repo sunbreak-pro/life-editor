@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import {
+  isRoutineSplitPartial,
   seedFrequencyPatch,
   seriesPropagatableFields,
   useInFlightGuard,
@@ -951,6 +952,7 @@ export function useRepeatEditorMutations({
   /** One history entry over the parts that landed, re-read after each body. */
   const pushSplit = useCallback(
     (
+      label: "detachRoutine" | "updateRoutine",
       scope: "this" | "future",
       parts: SeriesReversal[],
       item: ScheduleItem,
@@ -958,7 +960,7 @@ export function useRepeatEditorMutations({
     ) => {
       const previousPatch = previousValues(item, fields);
       push?.("routine", {
-        label: "detachRoutine",
+        label,
         confirm: { kind: "repeat", scope },
         undo: async () => {
           try {
@@ -1007,8 +1009,12 @@ export function useRepeatEditorMutations({
         if (!released) return { undo: async () => {}, redo: async () => {} };
         reshapeRange([], [plan.id]);
         return released.reversal;
-      } catch {
-        onRepeatConvertFailed(failure);
+      } catch (e) {
+        // A split that half landed and could not be put back is not "nothing
+        // changed", whatever the act was.
+        onRepeatConvertFailed(
+          isRoutineSplitPartial(e) ? "split-partial" : failure,
+        );
         return null;
       }
     },
@@ -1029,6 +1035,7 @@ export function useRepeatEditorMutations({
           if (!split) return;
           applyFields(item.id, plan.patch);
           pushSplit(
+            "detachRoutine",
             plan.kind === "repeat-off-future" ? "future" : "this",
             [split],
             item,
@@ -1050,7 +1057,12 @@ export function useRepeatEditorMutations({
    */
   const runChangeSplit = useCallback(
     (plan: RepeatChangePressPlan, item: ScheduleItem) => {
-      if (!beginConversion(item.id)) return;
+      // The row is still converting from an earlier press; dropping this one
+      // without a word would read as the save having gone through.
+      if (!beginConversion(item.id)) {
+        onRepeatConvertFailed("update");
+        return;
+      }
       const routine = routines.find((r) => r.id === plan.routineId);
       void (async () => {
         try {
@@ -1070,7 +1082,9 @@ export function useRepeatEditorMutations({
           applyFields(item.id, plan.patch);
           // What landed is recorded either way: a split whose new series did
           // not start can still be undone back to the old series.
+          // A new rhythm, not a repeat turned off: the undo toast names it so.
           pushSplit(
+            "updateRoutine",
             plan.kind === "repeat-change-future" ? "future" : "this",
             converted ? [split, converted.reversal] : [split],
             item,
@@ -1097,29 +1111,53 @@ export function useRepeatEditorMutations({
 
   /**
    * #2924: carry out the scope the user picked for a repeat change or "なし".
-   * The staged tags go first, once the question is answered and before any
-   * structure moves — the splits copy the series' tags onto the rows they cut
-   * loose, so those rows get the tags as the press left them.
+   * The staged tags go first, once the question is answered, and the structure
+   * waits for their writes to finish — the splits copy the series' tags onto
+   * the rows they cut loose, so those rows get the tags as the press left them.
+   *
+   * A tag write that fails does not stop the split. The tag layer has already
+   * said so in its own words, and the repeat answer is a separate act: holding
+   * it back would leave the user told only about the tags while the repeat
+   * they changed quietly stayed as it was. The rows cut loose then copy the
+   * tags the server actually has.
    */
   const runRepeatPlan = useCallback(
-    (plan: RepeatPressPlan, item: ScheduleItem, commitTags?: () => void) => {
-      commitTags?.();
-      switch (plan.kind) {
-        case "repeat-off-all":
-          runOffAll(item, plan.patch);
-          return;
-        case "repeat-change-all":
-          runChangeAll(item, plan.repeat, plan.patch);
-          return;
-        case "repeat-off-future":
-        case "repeat-off-this":
-          runOffSplit(plan, item);
-          return;
-        case "repeat-change-future":
-        case "repeat-change-this":
-          runChangeSplit(plan, item);
-          return;
+    (
+      plan: RepeatPressPlan,
+      item: ScheduleItem,
+      commitTags?: () => Promise<void> | void,
+    ) => {
+      const run = () => {
+        switch (plan.kind) {
+          case "repeat-off-all":
+            runOffAll(item, plan.patch);
+            return;
+          case "repeat-change-all":
+            runChangeAll(item, plan.repeat, plan.patch);
+            return;
+          case "repeat-off-future":
+          case "repeat-off-this":
+            runOffSplit(plan, item);
+            return;
+          case "repeat-change-future":
+          case "repeat-change-this":
+            runChangeSplit(plan, item);
+            return;
+        }
+      };
+      if (!commitTags) {
+        run();
+        return;
       }
+      void (async () => {
+        try {
+          await commitTags();
+        } catch {
+          // The tag layer reports its own failures; see above for why the
+          // split still runs.
+        }
+        run();
+      })();
     },
     [runOffAll, runChangeAll, runOffSplit, runChangeSplit],
   );

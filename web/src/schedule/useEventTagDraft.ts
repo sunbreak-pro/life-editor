@@ -24,8 +24,10 @@ export function useEventTagDraft(onWriteFailed: () => void) {
   const wiki = useContext(WikiTagsUnifiedContext);
   const [edits, setEdits] = useState<Record<string, string[]>>({});
   // One save at a time: the edits stay staged until the writes land, so a
-  // second press in between would send the same diff twice.
-  const savingRef = useRef(false);
+  // second press in between would send the same diff twice. The second press
+  // gets the running save instead, so whoever waits on it waits for the
+  // writes that are actually going.
+  const savingRef = useRef<Promise<void> | null>(null);
 
   const liveTagIds = useCallback(
     (targetId: string) =>
@@ -55,35 +57,46 @@ export function useEventTagDraft(onWriteFailed: () => void) {
   /** Drop everything staged — the panel moved to another row. */
   const reset = useCallback(() => setEdits({}), []);
 
-  const save = () => {
-    if (!wiki || savingRef.current) return;
-    savingRef.current = true;
+  /**
+   * Write the staged diff. Resolves once every write has finished, landed or
+   * not, and never rejects: a failure is reported here, through
+   * `onWriteFailed`, so a caller waiting on it only needs the "done".
+   */
+  const save = (): Promise<void> => {
+    if (!wiki) return Promise.resolve();
+    if (savingRef.current) return savingRef.current;
     const pending = Object.entries(edits);
-    void (async () => {
-      try {
-        for (const [targetId, staged] of pending) {
-          const live = wiki.getTagsForItem(targetId);
-          for (const a of live) {
-            if (!staged.includes(a.tagId)) await wiki.unassignTagFromItem(a.id);
-          }
-          // In the staged order, one at a time: the earliest-assigned tag is
-          // the one that colours the event until someone picks (#1580).
-          for (const tagId of staged) {
-            if (!live.some((a) => a.tagId === tagId))
-              await wiki.assignTagToItem(targetId, tagId);
-          }
+    const writeAll = async (): Promise<void> => {
+      for (const [targetId, staged] of pending) {
+        const live = wiki.getTagsForItem(targetId);
+        for (const a of live) {
+          if (!staged.includes(a.tagId)) await wiki.unassignTagFromItem(a.id);
         }
-      } catch (err) {
+        // In the staged order, one at a time: the earliest-assigned tag is
+        // the one that colours the event until someone picks (#1580).
+        for (const tagId of staged) {
+          if (!live.some((a) => a.tagId === tagId))
+            await wiki.assignTagToItem(targetId, tagId);
+        }
+      }
+    };
+    // Chained rather than try/finally inside one async body: with nothing to
+    // write that body finishes synchronously, and its finally would clear the
+    // ref before the line below sets it, pinning a settled promise there.
+    const running = writeAll()
+      .catch((err: unknown) => {
         console.error("event tag save failed", err);
         onWriteFailed();
-      } finally {
-        savingRef.current = false;
+      })
+      .finally(() => {
+        savingRef.current = null;
         // Cleared after the writes, not before: the cache the picker falls
         // back to only holds the new tags once they have landed, and clearing
         // early would flash the old chips back for the length of the request.
         setEdits({});
-      }
-    })();
+      });
+    savingRef.current = running;
+    return running;
   };
 
   return { dirty, stagedFor, reset, save };

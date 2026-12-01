@@ -6,7 +6,11 @@ import type {
   RoutineNode,
   ScheduleItem,
 } from "@life-editor/shared";
-import { UndoRedoManager, type UndoCommand } from "@life-editor/shared";
+import {
+  RoutineSplitPartialError,
+  UndoRedoManager,
+  type UndoCommand,
+} from "@life-editor/shared";
 import { useRepeatMutations } from "../src/schedule/useRepeatMutations";
 
 /*
@@ -274,7 +278,7 @@ function pressSeries(
   press: {
     repeat: Partial<FrequencyEditorValue> | null;
     fields?: Partial<ScheduleItem>;
-    commitTags?: () => void;
+    commitTags?: () => Promise<void> | void;
   },
   scope?: RepeatScope,
 ) {
@@ -1480,6 +1484,23 @@ describe("a series' repeat change asks first (#2924)", () => {
       });
     });
 
+    it("says the split half landed when it could not be put back", async () => {
+      const h = renderRepeat();
+      h.releaseRoutineOccurrence.mockRejectedValueOnce(
+        new RoutineSplitPartialError(
+          "releaseRoutineOccurrence",
+          new Error("offline"),
+        ),
+      );
+      pressSeries(h, { repeat: null }, "this");
+      await waitFor(() =>
+        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-partial"),
+      );
+      // Not "this event still repeats": the row may already be a one-off.
+      expect(h.onRepeatConvertFailed).not.toHaveBeenCalledWith("detach");
+      expect(h.pushed).toHaveLength(0);
+    });
+
     it("says so and records nothing when the split did not land", async () => {
       const h = renderRepeat();
       h.endRoutineSeries.mockRejectedValueOnce(new Error("offline"));
@@ -1560,6 +1581,40 @@ describe("a series' repeat change asks first (#2924)", () => {
       expect(h.endRoutineSeries).not.toHaveBeenCalled();
     });
 
+    it("says the split half landed when ending the series could not be put back", async () => {
+      const h = renderRepeat({
+        selected: occurrence({ date: NEXT_MONTH, sourceDate: NEXT_MONTH }),
+      });
+      h.endRoutineSeries.mockRejectedValueOnce(
+        new RoutineSplitPartialError("endRoutineSeries", new Error("offline")),
+      );
+      pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "future");
+      await waitFor(() =>
+        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-partial"),
+      );
+      expect(h.onRepeatConvertFailed).not.toHaveBeenCalledWith("update");
+      expect(h.convertEventToRoutine).not.toHaveBeenCalled();
+    });
+
+    it("says the rhythm stayed when the row is still converting from an earlier press", async () => {
+      const h = renderRepeat();
+      let finishRelease: () => void = () => {};
+      h.releaseRoutineOccurrence.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRelease = () => resolve(null);
+          }),
+      );
+      pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "this");
+      await waitFor(() =>
+        expect(h.releaseRoutineOccurrence).toHaveBeenCalledTimes(1),
+      );
+      pressSeries(h, { repeat: { frequencyType: "daily" } }, "this");
+      expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("update");
+      expect(h.releaseRoutineOccurrence).toHaveBeenCalledTimes(1);
+      await act(async () => finishRelease());
+    });
+
     it("names the half that landed when the new series does not start", async () => {
       const h = renderRepeat();
       h.convertEventToRoutine.mockRejectedValueOnce(new Error("offline"));
@@ -1620,35 +1675,109 @@ describe("a series' repeat change asks first (#2924)", () => {
   });
 
   /*
+   * The split copies the series' tags onto the row it cuts loose, so it must
+   * read them after the staged writes are done, not merely after they began.
+   */
+  it("holds the split until the staged tag writes have finished", async () => {
+    const h = renderRepeat();
+    let finishTags: () => void = () => {};
+    const commitTags = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishTags = resolve;
+        }),
+    );
+    pressSeries(h, { repeat: null, commitTags }, "this");
+    expect(commitTags).toHaveBeenCalledTimes(1);
+    // Several turns of the event loop with the writes still out.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(h.releaseRoutineOccurrence).not.toHaveBeenCalled();
+    await act(async () => finishTags());
+    await waitFor(() =>
+      expect(h.releaseRoutineOccurrence).toHaveBeenCalledWith("occ-1"),
+    );
+  });
+
+  it("still runs the split when the tag writes failed, which the tag layer reports itself", async () => {
+    const h = renderRepeat();
+    const commitTags = vi.fn(() => Promise.reject(new Error("tags offline")));
+    pressSeries(h, { repeat: null, commitTags }, "this");
+    await waitFor(() =>
+      expect(h.releaseRoutineOccurrence).toHaveBeenCalledWith("occ-1"),
+    );
+    expect(h.onRepeatConvertFailed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, "detachRoutine"],
+    [{ frequencyType: "weekdays" as const }, "updateRoutine"],
+  ])(
+    "labels the undo of a split by what the press did (%o)",
+    async (repeat, label) => {
+      const h = renderRepeat();
+      pressSeries(h, { repeat }, "this");
+      await waitFor(() => expect(h.pushed).toHaveLength(1));
+      expect(h.pushed[0].command.label).toBe(label);
+    },
+  );
+
+  it("says the press did not land when the row has left its series since", () => {
+    const h = renderRepeat({ selected: occurrence({ routineId: null }) });
+    pressSeries(h, { repeat: { frequencyType: "weekdays" } });
+    expect(h.hook.result.current.scopeRequest).toBeNull();
+    expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("update");
+  });
+
+  /*
    * ItemPanelHost loads one day where the calendar shows a week (or a month on
    * narrow), and the result used to follow that window. Only the fill — what
    * is drawn — may still differ; every write that decides the series is the
    * same.
    */
-  it("decides the same writes whatever window the host shows", async () => {
-    const run = async (range?: { start: string; end: string }) => {
-      const h = renderRepeat({ range });
-      pressSeries(
-        h,
-        {
-          repeat: { frequencyType: "weekdays" },
-          fields: { title: "Evening run" },
-        },
-        "all",
-      );
-      await waitFor(() => expect(h.pushed).toHaveLength(1));
-      return {
-        routine: h.updateRoutine.mock.calls,
-        // [routine, window, template, opts]: the window is the drawn part.
-        reconcile: h.reconcileRoutineScheduleItems.mock.calls.map(
-          (c: unknown[]) => [c[0], c[2], c[3]],
-        ),
-        rows: h.updateFutureOccurrences.mock.calls,
-        row: h.applyOccurrencePatch.mock.calls,
+  const PRESSES: Array<
+    [string, Partial<FrequencyEditorValue> | null, RepeatScope]
+  > = [
+    ["none / all", null, "all"],
+    ["none / following", null, "future"],
+    ["none / this", null, "this"],
+    ["rhythm / all", { frequencyType: "weekdays" }, "all"],
+    ["rhythm / following", { frequencyType: "weekdays" }, "future"],
+    ["rhythm / this", { frequencyType: "weekdays" }, "this"],
+  ];
+  it.each(PRESSES)(
+    "decides the same writes whatever window the host shows (%s)",
+    async (_name, repeat, scope) => {
+      const run = async (range?: { start: string; end: string }) => {
+        // A day ahead of today, so "following" stays its own answer.
+        const h = renderRepeat({
+          range,
+          selected: occurrence({ date: NEXT_MONTH, sourceDate: NEXT_MONTH }),
+        });
+        pressSeries(h, { repeat, fields: { title: "Evening run" } }, scope);
+        await waitFor(() => {
+          expect(h.pushed).toHaveLength(1);
+          expect(h.applyOccurrencePatch).toHaveBeenCalled();
+        });
+        return {
+          routine: h.updateRoutine.mock.calls,
+          // [routine, window, template, opts]: the window is the drawn part.
+          reconcile: h.reconcileRoutineScheduleItems.mock.calls.map(
+            (c: unknown[]) => [c[0], c[2], c[3]],
+          ),
+          rows: h.updateFutureOccurrences.mock.calls,
+          row: h.applyOccurrencePatch.mock.calls,
+          detach: h.detachRoutine.mock.calls,
+          end: h.endRoutineSeries.mock.calls,
+          release: h.releaseRoutineOccurrence.mock.calls,
+          convert: h.convertEventToRoutine.mock.calls,
+          label: h.pushed[0].command.label,
+        };
       };
-    };
-    const calendar = await run();
-    const panel = await run({ start: TODAY, end: TODAY });
-    expect(panel).toEqual(calendar);
-  });
+      const calendar = await run();
+      const panel = await run({ start: TODAY, end: TODAY });
+      expect(panel).toEqual(calendar);
+    },
+  );
 });

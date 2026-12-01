@@ -303,6 +303,13 @@ Issue の完了条件を写し、テストの置き場を添えます。
 - 新しい文言のキーは `repeatOffScopeTitle` / `repeatChangeScopeTitle` / `repeatScopeAll` / `repeatScopeConfirm` / `repeatSplitPartialFailed` です（ja と en）。
 - 決定の記録は、この PR から外しました。実装役は計画どおり `.claude/decisions/` に写しましたが、回答済みの決定には回答の一覧表（`.claude/comm/decisions/ANSWERS.md`）の行が要り、そのファイルは記録用のブランチだけが書く決まりです。全体確認が、行が無いと docs-lint で、行を足すと scope-overlap で落ちました。メインのチャットが、決定の記録・`D-20260916-sched-2.md` の `superseded-by`・一覧表の行を PR #2947 で先に main に入れ、このブランチからは外しました。ファイル名の日付は、決めた日の 2026-11-30 に直しています。
 
+#### 2026-12-01 別の目での確認（role-qa）を受けた直し
+
+- `releaseRoutineOccurrence` は、その日を飛ばす印を書けなかったとき、外した結び付きを戻してから投げます。`endRoutineSeries` は、行の処理に失敗したとき、ゴミ箱へ送った行・外した結び付き・終了日の順に戻してから投げます。どちらも戻せたときは「変更されていません」の文言が事実になります。
+- 戻す書き込みも失敗したときは、新しい `RoutineSplitPartialError` を投げます。フックは新しい終了日を塗ったままにし、実行役は `split-partial` で知らせます。web から判定の関数を読むため、`shared/src/index.ts` に 1 つの export を足しました（計画の Scope の外です）。印を書く部分は `holdSkippedDay` に分けたので、`scheduleMetaRoleGuard.test.ts` の一覧の行も `holdSkippedDay → event` に変わりました。
+- タグの保存（`useEventTagDraft` の `save`）は、書き込みが終わると解決する Promise を返します。`runRepeatPlan` はそれを待ってから分割に進みます。タグの保存が失敗しても分割は続けます。タグの層が自分で知らせ、繰り返しの変更は別の操作だからです。
+- 小さな直しを 3 つ足しました。変換中の行への 2 回目の保存と、繰り返しから外れた行への保存は、黙って捨てずに `update` で知らせます。設定の変更の分割の取り消しのラベルは `updateRoutine` にしました。「どの画面でも同じ書き込み」のテストは 6 通りすべてを表で回します。
+
 **直した古いテスト**
 
 - `shared/tests/eventEditorRepeatDraft.test.tsx`: 「commits the repeat and the fields in one press」「sends no field patch when only the repeat moved」「defers the detach to the button too」の 3 本を、`onSeriesSave` に 1 回で渡す形に書き直しました。`onSeriesSave` を配線しないホストの順を確かめる 1 本を足し、元の 1 本目の中身はそこに移しました。

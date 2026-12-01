@@ -237,7 +237,8 @@ export interface UseRepeatMutationsArgs {
 export interface RepeatSeriesPress {
   repeat: Partial<FrequencyEditorValue> | null;
   fields: Partial<ScheduleItem>;
-  commitTags?: () => void;
+  /** Resolves once the tag writes are done; the split waits for it. */
+  commitTags?: () => Promise<void> | void;
 }
 
 /** What waits on the this / following / all dialog. */
@@ -252,7 +253,7 @@ export type ParkedScopeRequest =
       item: ScheduleItem;
       patch: Partial<ScheduleItem>;
       repeat: Partial<FrequencyEditorValue> | null;
-      commitTags?: () => void;
+      commitTags?: () => Promise<void> | void;
       /** The choices the dialog offers — "future" is dropped where it is "all". */
       scopes: RepeatScope[];
     };
@@ -636,7 +637,12 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
    */
   const handleSeriesSave = useCallback(
     (press: RepeatSeriesPress) => {
-      if (!selected || selected.routineId == null) return;
+      // The row left its series (or the panel its row) after the press: the
+      // repeat is as it was, and a silent return would read as saved.
+      if (!selected || selected.routineId == null) {
+        onRepeatConvertFailed("update");
+        return;
+      }
       const request = {
         mode: "repeat" as const,
         item: selected,
@@ -657,7 +663,7 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
         scopes: futureIsAll ? ["this", "all"] : ["this", "future", "all"],
       });
     },
-    [selected, routines, today],
+    [selected, routines, today, onRepeatConvertFailed],
   );
 
   const closeScopeRequest = useCallback(() => setScopeRequest(null), []);
