@@ -1242,18 +1242,40 @@ describe("NotesView — the create button under the drawer's list (#2933)", () =
     expect(button.textContent).toBe("materials.notes.addAria");
     expect(button.classList.contains("w-full")).toBe(true);
     const bar = button.parentElement as HTMLElement;
-    expect(bar.className.split(" ")).toEqual(
-      expect.arrayContaining([
-        "sticky",
-        "bottom-0",
-        "border-t",
-        "bg-lumen-bg-subsidebar",
-      ]),
+    // The bar itself no longer pins: the box around it does, and holds the
+    // templates row too, so the two cannot paint over each other (#2940).
+    expect(bar.className.split(" ")).not.toContain("sticky");
+    expect(bar.className.split(" ")).toContain("border-t");
+    const box = bar.parentElement as HTMLElement;
+    expect(box.className.split(" ")).toEqual(
+      expect.arrayContaining(["sticky", "bottom-0", "bg-lumen-bg-subsidebar"]),
     );
-    // Last in the list column, so it sits below the templates slot.
+    // Last in the box, so it sits below the templates slot.
     expect(bar.nextElementSibling).toBeNull();
+    expect(box.nextElementSibling?.className ?? "").not.toContain("sticky");
     // Not in the note's column.
     expect(mainColumn().contains(button)).toBe(false);
+  });
+
+  it("pins the templates row and the button in one box, row first (#2940)", async () => {
+    render(
+      <NotesView
+        dataService={stubDataService({
+          listNoteTemplatesUnified: async () => [
+            note({ id: "note-t1", type: "template", title: "Weekly" }),
+          ],
+        })}
+      />,
+    );
+
+    const row = await screen.findByTestId("template-list-panel");
+    const box = createButton().parentElement!.parentElement as HTMLElement;
+    expect(box.className.split(" ")).toContain("sticky");
+    expect(box.contains(row)).toBe(true);
+    expect(
+      row.compareDocumentPosition(createButton()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("makes a note in one press and gets the drawer out of the way", () => {
