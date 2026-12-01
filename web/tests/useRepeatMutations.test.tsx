@@ -1494,7 +1494,7 @@ describe("a series' repeat change asks first (#2924)", () => {
       );
       pressSeries(h, { repeat: null }, "this");
       await waitFor(() =>
-        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-partial"),
+        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-rollback-failed"),
       );
       // Not "this event still repeats": the row may already be a one-off.
       expect(h.onRepeatConvertFailed).not.toHaveBeenCalledWith("detach");
@@ -1590,7 +1590,7 @@ describe("a series' repeat change asks first (#2924)", () => {
       );
       pressSeries(h, { repeat: { frequencyType: "weekdays" } }, "future");
       await waitFor(() =>
-        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-partial"),
+        expect(h.onRepeatConvertFailed).toHaveBeenCalledWith("split-rollback-failed"),
       );
       expect(h.onRepeatConvertFailed).not.toHaveBeenCalledWith("update");
       expect(h.convertEventToRoutine).not.toHaveBeenCalled();

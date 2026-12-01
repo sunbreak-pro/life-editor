@@ -306,9 +306,10 @@ Issue の完了条件を写し、テストの置き場を添えます。
 #### 2026-12-01 別の目での確認（role-qa）を受けた直し
 
 - `releaseRoutineOccurrence` は、その日を飛ばす印を書けなかったとき、外した結び付きを戻してから投げます。`endRoutineSeries` は、行の処理に失敗したとき、ゴミ箱へ送った行・外した結び付き・終了日の順に戻してから投げます。どちらも戻せたときは「変更されていません」の文言が事実になります。
-- 戻す書き込みも失敗したときは、新しい `RoutineSplitPartialError` を投げます。フックは新しい終了日を塗ったままにし、実行役は `split-partial` で知らせます。web から判定の関数を読むため、`shared/src/index.ts` に 1 つの export を足しました（計画の Scope の外です）。印を書く部分は `holdSkippedDay` に分けたので、`scheduleMetaRoleGuard.test.ts` の一覧の行も `holdSkippedDay → event` に変わりました。
+- 戻す書き込みも失敗したときは、新しい `RoutineSplitPartialError` を投げます。フックは新しい終了日を塗ったままにし、実行役は下の新しい種類で知らせます。web から判定の関数を読むため、`shared/src/index.ts` に 1 つの export を足しました（計画の Scope の外です）。印を書く部分は `holdSkippedDay` に分けたので、`scheduleMetaRoleGuard.test.ts` の一覧の行も `holdSkippedDay → event` に変わりました。
 - タグの保存（`useEventTagDraft` の `save`）は、書き込みが終わると解決する Promise を返します。`runRepeatPlan` はそれを待ってから分割に進みます。タグの保存が失敗しても分割は続けます。タグの層が自分で知らせ、繰り返しの変更は別の操作だからです。
 - 小さな直しを 3 つ足しました。変換中の行への 2 回目の保存と、繰り返しから外れた行への保存は、黙って捨てずに `update` で知らせます。設定の変更の分割の取り消しのラベルは `updateRoutine` にしました。「どの画面でも同じ書き込み」のテストは 6 通りすべてを表で回します。
+- 戻す書き込みも失敗したときの知らせは、新しい種類 `split-rollback-failed`（文言のキー `repeatSplitRollbackFailed`、「繰り返しの変更を途中までしか保存できませんでした。画面を読み込み直して、予定を確かめてください。」）にしました。`split-partial` の文は新しい繰り返しを作れなかったときの文で、「なし」の経路では事実と合わないためです。`split-partial` は、その場合のために今のまま残しています。
 
 **直した古いテスト**
 

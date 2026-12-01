@@ -1013,7 +1013,7 @@ export function useRepeatEditorMutations({
         // A split that half landed and could not be put back is not "nothing
         // changed", whatever the act was.
         onRepeatConvertFailed(
-          isRoutineSplitPartial(e) ? "split-partial" : failure,
+          isRoutineSplitPartial(e) ? "split-rollback-failed" : failure,
         );
         return null;
       }

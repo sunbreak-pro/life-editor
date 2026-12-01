@@ -27,7 +27,12 @@ export type RepeatFailureReason =
    * #2924: the old series was split off (ended or skipped for the day), but
    * the new one could not be started from the open row.
    */
-  | "split-partial";
+  | "split-partial"
+  /**
+   * #2924: a split failed part-way and could not be put back, so what is on
+   * the server is neither the old series nor the one asked for.
+   */
+  | "split-rollback-failed";
 
 /*
  * What each repeat-write failure says (#434 → #469 → #504). A table rather
@@ -58,6 +63,9 @@ const REPEAT_FAILURE_COPY_KEY: Record<RepeatFailureReason, TranslationKey> = {
   detach: "scheduleScreen.repeatDetachFailed",
   // Not "attach": that one says nothing changed, and the old series has.
   "split-partial": "scheduleScreen.repeatSplitPartialFailed",
+  // Neither "unchanged" nor "a new series is missing" can be promised: which
+  // writes landed is not known, so the words send the user to look.
+  "split-rollback-failed": "scheduleScreen.repeatSplitRollbackFailed",
 };
 
 export interface ScheduleWriteErrors {

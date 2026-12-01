@@ -711,6 +711,7 @@
     "repeatDeleteFutureFailed": "Couldn't delete this and the following events. They're unchanged — try again.",
     "repeatDetachFailed": "Couldn't turn off repeat. This event still repeats — try again.",
     "repeatSplitPartialFailed": "Split the repeat, but couldn't start the new one. This event is now a one-off — set its repeat again.",
+    "repeatSplitRollbackFailed": "The repeat change was only partly saved. Reload and check your events.",
     "repeatJumpFailed": "Couldn't add the next occurrence to the calendar. Try again.",
     "duplicateFailed": "Couldn't duplicate this event. Nothing was added — try again.",
     "duplicateTagsFailed": "The event was duplicated, but some of its tags couldn't be added to the copy.",
