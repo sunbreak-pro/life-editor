@@ -12,9 +12,10 @@ import { useItemConversion } from "../src/schedule/useItemConversion";
 /*
  * #2934 — Event → Todo on an occurrence of a series.
  *
- * The two hooks are wired the way CalendarTab and ItemPanelHost wire them:
- * the repeat layer's `seriesConversion` goes into the conversion hook. So the
- * question is the Schedule's one scope request, and the split is the #2924
+ * The two hooks are called the way CalendarTab and ItemPanelHost call them:
+ * side by side with the same `reload`, which is how the conversion hook finds
+ * the repeat layer's half (`useOfferSeriesConversion`). So the question is
+ * the Schedule's one scope request, and the split is the #2924
  * runner — what this suite watches is the order of the writes, what a cancel
  * leaves, and what one undo puts back.
  */
@@ -217,7 +218,6 @@ function setup(
       closeTodoDetail: vi.fn(),
       push,
       closeEditor,
-      seriesConversion: mutations.seriesConversion,
     });
     return { ...mutations, ...conversion };
   });

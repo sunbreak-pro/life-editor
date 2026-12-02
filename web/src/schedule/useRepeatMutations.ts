@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
   runSeriesEdit,
@@ -288,6 +288,41 @@ export interface SeriesConversion {
     item: ScheduleItem,
     scope: RepeatScope,
   ) => Promise<SeriesReversal | null>;
+}
+
+/*
+ * #2934: how the conversion hook reaches this layer. Each host (CalendarTab,
+ * the app-wide ItemPanelHost) calls the repeat layer and the conversion hook
+ * side by side with its own `reload`, so that callback names the host. Keyed
+ * on it, two hosts mounted at once each reach their own scope dialog, and the
+ * hosts do not hand the pair across themselves.
+ */
+const seriesConversions = new WeakMap<() => void, SeriesConversion>();
+
+/**
+ * Offer `conversion` to the conversion hook of the host whose `reload` this
+ * is. Registered in an effect, so it is in place before a press can read it.
+ */
+export function useOfferSeriesConversion(
+  reload: () => void,
+  conversion: SeriesConversion,
+): void {
+  useEffect(() => {
+    seriesConversions.set(reload, conversion);
+    return () => {
+      // A newer offer for the same host may already have replaced this one.
+      if (seriesConversions.get(reload) === conversion) {
+        seriesConversions.delete(reload);
+      }
+    };
+  }, [reload, conversion]);
+}
+
+/** The repeat layer's half for the host whose `reload` this is, if mounted. */
+export function seriesConversionFor(
+  reload: () => void,
+): SeriesConversion | undefined {
+  return seriesConversions.get(reload);
 }
 
 export function useRepeatMutations(args: UseRepeatMutationsArgs) {
@@ -793,6 +828,7 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
     () => ({ askScope: askConvertScope, release: releaseForConversion }),
     [askConvertScope, releaseForConversion],
   );
+  useOfferSeriesConversion(reload, seriesConversion);
 
   return {
     scopeRequest,
@@ -803,7 +839,6 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
     handleDetachRepeat,
     handleSeriesSave,
     convertSavedToRepeat,
-    seriesConversion,
     repeatConverting,
   };
 }

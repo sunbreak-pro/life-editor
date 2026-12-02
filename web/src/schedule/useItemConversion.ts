@@ -18,7 +18,10 @@ import {
 } from "@life-editor/shared";
 import { scheduleItemById } from "./scheduleSelectionSurface";
 import type { SeriesReversal } from "./repeatSeriesWrites";
-import type { SeriesConversion } from "./useRepeatMutations";
+import {
+  seriesConversionFor,
+  type SeriesConversion,
+} from "./useRepeatMutations";
 
 /*
  * #625: Event <-> Todo conversion, lifted out of CalendarTab (#889).
@@ -85,7 +88,11 @@ export interface UseItemConversionArgs {
   todoNodes: TodoNode[];
   /** The day a converted todo lands on when it has no slot of its own. */
   listDate: string;
-  /** Re-read the schedule range after the role moved. */
+  /**
+   * Re-read the schedule range after the role moved. #2934: also the key the
+   * host's repeat layer offers its half of a series conversion under
+   * (`useOfferSeriesConversion`), so pass the same `reload` the host gives it.
+   */
   reload: () => void;
   /** Re-read the todo tree after the role moved. */
   refetchTodos: () => Promise<unknown> | void;
@@ -113,12 +120,6 @@ export interface UseItemConversionArgs {
    * as it was.
    */
   closeEditor: () => void;
-  /**
-   * #2934: the repeat layer's half of converting an occurrence of a series —
-   * the this / following / all question and the split. From the host's
-   * mutation layer, so the question is the Schedule's one scope dialog.
-   */
-  seriesConversion: SeriesConversion;
 }
 
 export function useItemConversion({
@@ -135,7 +136,6 @@ export function useItemConversion({
   closeTodoDetail,
   push,
   closeEditor,
-  seriesConversion,
 }: UseItemConversionArgs) {
   const { t } = useTranslation();
   const { begin: beginConvert, end: endConvert } = useInFlightGuard();
@@ -296,9 +296,13 @@ export function useItemConversion({
    * repeat is not as it was rather than claiming nothing happened.
    */
   const convertOutOfSeries = useCallback(
-    async (item: ScheduleItem, scope: RepeatScope): Promise<void> => {
+    async (
+      series: SeriesConversion,
+      item: ScheduleItem,
+      scope: RepeatScope,
+    ): Promise<void> => {
       const id = item.id;
-      const reversal = await seriesConversion.release(item, scope);
+      const reversal = await series.release(item, scope);
       if (!reversal) {
         // Nothing was split; the repeat layer has said so. The re-read takes
         // back the bubble and the editor this press closed over a live row.
@@ -329,15 +333,7 @@ export function useItemConversion({
       void refetchTodos();
       showToast("success", t("itemConvert.toTodoDone"));
     },
-    [
-      seriesConversion,
-      dataService,
-      reload,
-      refetchTodos,
-      showToast,
-      pushEventToTodoUndo,
-      t,
-    ],
+    [dataService, reload, refetchTodos, showToast, pushEventToTodoUndo, t],
   );
 
   const handleConvertToTodo = useCallback(
@@ -348,13 +344,24 @@ export function useItemConversion({
       // with it, once, and writes nothing until it is answered. The Todo is
       // always the one open row — a Todo has no repeat (#2674).
       if (eventToTodoBlock(item)) {
-        void seriesConversion.askScope(item).then((scope) => {
+        // Read at the press, not at render: the repeat layer offers its half
+        // from an effect, after this hook has rendered.
+        const series = seriesConversionFor(reload);
+        if (!series) {
+          // A host with no repeat layer has no scope dialog to ask in, and
+          // the plain conversion refuses a linked row.
+          showToast("danger", t("itemConvert.failed"));
+          return;
+        }
+        void series.askScope(item).then((scope) => {
           if (!scope) return;
           // Claimed on the way out of the dialog, as the plain path does.
           if (!beginConvert(id)) return;
           closePopover();
           closeEditor();
-          void convertOutOfSeries(item, scope).finally(() => endConvert(id));
+          void convertOutOfSeries(series, item, scope).finally(() =>
+            endConvert(id),
+          );
         });
         return;
       }
@@ -415,7 +422,6 @@ export function useItemConversion({
       closeEditor,
       beginConvert,
       endConvert,
-      seriesConversion,
       convertOutOfSeries,
       t,
     ],

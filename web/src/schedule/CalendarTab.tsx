@@ -610,7 +610,6 @@ export function CalendarTab({
     handleDetachRepeat,
     handleSeriesSave,
     convertSavedToRepeat,
-    seriesConversion,
     repeatConverting,
   } = useScheduleMutations({
     rangeItems,
@@ -895,8 +894,6 @@ export function CalendarTab({
       setSelectedId(null);
     },
     push: undoRedo?.push,
-    // #2934: an occurrence of a series asks this / following / all first.
-    seriesConversion,
   });
 
   /*
