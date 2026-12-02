@@ -18,8 +18,17 @@ export type RepeatPressPlan = Extract<
   RepeatScopePlan,
   { kind: `repeat-${string}` }
 >;
-type RepeatOffPressPlan = Exclude<RepeatPressPlan, { repeat: unknown }>;
+export type RepeatOffPressPlan = Exclude<
+  RepeatPressPlan,
+  { repeat: unknown }
+>;
 type RepeatChangePressPlan = Extract<RepeatPressPlan, { repeat: unknown }>;
+
+/** A split that wrote nothing has nothing to take back. */
+const NO_REVERSAL: SeriesReversal = {
+  undo: async () => {},
+  redo: async () => {},
+};
 
 /** #2406: turn a just-saved row into a series; resolves its reversal. */
 export type ConvertSavedToRepeat = (
@@ -987,6 +996,12 @@ export function useRepeatEditorMutations({
    * End the old series before `anchor` ("this and following") or take the
    * open row out of it ("this one only"). Resolves the reversal, or null when
    * nothing landed — reported with `failure` by then.
+   *
+   * #2934: "all" is here too, for the Event → Todo conversion, which needs
+   * the open row out of its series whatever the scope and records the
+   * reversal in its own command. The editor's "none / all" keeps `runOffAll`,
+   * whose undo re-converts; this one asks the routine hook for the restoring
+   * undo, so the trashed days and the series come back as they were.
    */
   const splitOff = useCallback(
     async (
@@ -994,6 +1009,27 @@ export function useRepeatEditorMutations({
       failure: RepeatFailureReason,
     ): Promise<SeriesReversal | null> => {
       try {
+        if (plan.kind.endsWith("-all")) {
+          // From today, as the editor's "none" detaches: past days stay as
+          // one-offs, the other days from today on go to Trash.
+          const detached = await detachRoutine(plan.routineId, undefined, {
+            keepItemIds: [plan.id],
+            reversible: true,
+          });
+          const gone = new Set(detached.deletedScheduleItemIds);
+          setRangeItems((prev) =>
+            prev
+              .filter((i) => !gone.has(i.id))
+              .map((i) =>
+                i.routineId === plan.routineId
+                  ? { ...i, routineId: null, sourceDate: null }
+                  : i,
+              ),
+          );
+          // No routine in the list to rebuild from: the row is out of the
+          // series all the same, and the undo can only bring the row back.
+          return detached.reversal ?? NO_REVERSAL;
+        }
         if (plan.kind.endsWith("-future")) {
           const ended = await endRoutineSeries(plan.routineId, plan.anchor, {
             keepItemIds: [plan.id],
@@ -1006,7 +1042,7 @@ export function useRepeatEditorMutations({
         }
         const released = await releaseRoutineOccurrence(plan.id);
         // A row already out of its series has nothing to take back.
-        if (!released) return { undo: async () => {}, redo: async () => {} };
+        if (!released) return NO_REVERSAL;
         reshapeRange([], [plan.id]);
         return released.reversal;
       } catch (e) {
@@ -1019,8 +1055,10 @@ export function useRepeatEditorMutations({
       }
     },
     [
+      detachRoutine,
       endRoutineSeries,
       releaseRoutineOccurrence,
+      setRangeItems,
       reshapeRange,
       onRepeatConvertFailed,
     ],
@@ -1167,6 +1205,8 @@ export function useRepeatEditorMutations({
     handleDetachRepeat,
     convertSavedToRepeat,
     runRepeatPlan,
+    // #2934: the open row out of its series, for the Event → Todo conversion.
+    releaseFromSeries: splitOff,
     // #434: the selected item's Event→Repeats conversion is still in flight,
     // so the repeat editor should read as busy rather than swallow clicks.
     repeatConverting:

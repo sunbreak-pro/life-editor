@@ -19,6 +19,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *
  * `order` is accepted and ignored: rows come back in insertion order, which
  * is stable across the pages of one read.
+ *
+ * #2934 adds `tasks_payload`, `maybeSingle` and `upsert`, so the Event →
+ * Todo conversion can run on the same rows as the split and the generator.
  */
 
 export type Row = Record<string, unknown>;
@@ -28,6 +31,7 @@ export interface FakeTables {
   events_payload: Row[];
   routines_payload: Row[];
   wiki_tag_assignments: Row[];
+  tasks_payload: Row[];
 }
 
 export interface FakePostgrest {
@@ -69,7 +73,9 @@ function pairTaken(rows: Row[]): boolean {
 }
 
 class Query implements PromiseLike<{ data: unknown; error: unknown }> {
-  private op: "select" | "insert" | "update" | "delete" = "select";
+  private op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
+  private conflictKey = "id";
+  private maybe = false;
   private filters: Array<(r: Row) => boolean> = [];
   private values: Row[] = [];
   private patch: Row = {};
@@ -87,6 +93,12 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   insert(rows: Row | Row[]): this {
     this.op = "insert";
     this.values = Array.isArray(rows) ? rows : [rows];
+    return this;
+  }
+  upsert(rows: Row | Row[], opts?: { onConflict?: string }): this {
+    this.op = "upsert";
+    this.values = Array.isArray(rows) ? rows : [rows];
+    this.conflictKey = opts?.onConflict ?? "id";
     return this;
   }
   update(patch: Row): this {
@@ -129,6 +141,11 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     this.one = true;
     return this;
   }
+  maybeSingle(): this {
+    this.one = true;
+    this.maybe = true;
+    return this;
+  }
 
   private get table(): Row[] {
     return this.fake.tables[this.name];
@@ -151,8 +168,23 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   private run(): { data: unknown; error: unknown } {
     if (this.op !== "select") {
       const values = this.op === "update" ? this.patch : (this.values[0] ?? {});
-      const refused = this.fake.failWrite.current?.(this.name, this.op, values);
+      // An upsert is asked about as the insert it stands in for.
+      const op = this.op === "upsert" ? "insert" : this.op;
+      const refused = this.fake.failWrite.current?.(this.name, op, values);
       if (refused) return { data: null, error: refused };
+    }
+    if (this.op === "upsert") {
+      const key = this.conflictKey;
+      const copies = this.values.map((v) => ({ ...v }));
+      for (const c of copies) {
+        const at = this.table.findIndex((r) => r[key] === c[key]);
+        if (at >= 0) this.table[at] = c;
+        else this.table.push(c);
+      }
+      const data = copies.map((c) => ({ ...c }));
+      return this.one
+        ? { data: data[0] ?? null, error: null }
+        : { data, error: null };
     }
     if (this.op === "insert") {
       this.fake.beforeInsert.current?.(this.name);
@@ -204,6 +236,7 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     }
     let rows = this.matching().map((r) => ({ ...r }));
     if (this.window) rows = rows.slice(this.window[0], this.window[1] + 1);
+    if (this.maybe && rows.length === 0) return { data: null, error: null };
     if (this.one) {
       return rows.length === 1
         ? { data: rows[0], error: null }
@@ -234,6 +267,7 @@ export function makeFakePostgrest(userId = "user-1"): FakePostgrest {
       events_payload: [],
       routines_payload: [],
       wiki_tag_assignments: [],
+      tasks_payload: [],
     },
     beforeInsert: { current: null },
     failWrite: { current: null },

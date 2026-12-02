@@ -8,6 +8,7 @@ import {
   type UndoCommand,
 } from "@life-editor/shared";
 import { useItemConversion } from "../src/schedule/useItemConversion";
+import { useOfferSeriesConversion } from "../src/schedule/useRepeatMutations";
 
 /*
  * #625 Event <-> Todo conversion, now its own hook (#889).
@@ -19,8 +20,8 @@ import { useItemConversion } from "../src/schedule/useItemConversion";
  * layout). Pulling the path out is what made it reachable at all; before
  * this it sat 150 lines inside that screen with no test.
  *
- * What the cases pin is the part that is easy to lose in a move: the two
- * refusals happen BEFORE any write, the confirm is what gates the write, and
+ * What the cases pin is the part that is easy to lose in a move: a refusal
+ * happens BEFORE any write, the confirm is what gates the write, and
  * both stores are re-read afterwards because the row changed role rather than
  * changing value.
  */
@@ -72,6 +73,10 @@ function setup(over?: {
   confirm?: boolean;
   convertEventToTodo?: () => Promise<unknown>;
   convertTodoToEvent?: () => Promise<unknown>;
+  /** #2934: the answer to the series question; null = cancelled. */
+  scope?: "this" | "future" | "all" | null;
+  /** #2934: the `reload` the repeat layer's half is offered under. */
+  offeredUnder?: () => void;
 }) {
   const convertEventToTodo = vi.fn(
     over?.convertEventToTodo ?? (() => Promise.resolve({})),
@@ -112,8 +117,23 @@ function setup(over?: {
   const closeTodoDetail = vi.fn();
   const push = vi.fn();
   const closeEditor = vi.fn();
-  const view = renderHook(() =>
-    useItemConversion({
+  // #2934: the repeat layer's half, as spies. The real one is driven in
+  // convertRepeatingEvent.test.tsx.
+  const askScope = vi.fn(async (item: ScheduleItem) => {
+    void item;
+    return over?.scope === undefined ? "this" : over.scope;
+  });
+  const release = vi.fn(async () => ({
+    undo: async () => {},
+    redo: async () => {},
+  }));
+  const seriesConversion = { askScope, release };
+  // Offered under the host's own `reload` unless a case says otherwise, the
+  // way useRepeatMutations offers it beside the conversion hook.
+  const offeredUnder = over?.offeredUnder ?? reload;
+  const view = renderHook(() => {
+    useOfferSeriesConversion(offeredUnder, seriesConversion);
+    return useItemConversion({
       dataService,
       rangeItems: over?.items ?? [event()],
       contextItems: [],
@@ -127,10 +147,12 @@ function setup(over?: {
       closeTodoDetail,
       push,
       closeEditor,
-    }),
-  );
+    });
+  });
   return {
     view,
+    askScope,
+    release,
     convertEventToTodo,
     convertTodoToEvent,
     askConfirm,
@@ -185,19 +207,55 @@ describe("useItemConversion — Event → Todo", () => {
     expect(h.closeEditor).not.toHaveBeenCalled();
   });
 
-  it("refuses a routine occurrence before it asks anything else", async () => {
-    // D-20260810-sched-5: the action stays enabled and ANSWERS with the
-    // reason — a greyed-out row teaches nothing. One acknowledge dialog, and
-    // no write at all.
+  it("asks the series question instead of the plain confirm for a routine occurrence (#2934)", async () => {
+    // D-20260810-sched-5 refused this with an acknowledge-only dialog. Now
+    // the row converts: the repeat layer asks this / following / all, the row
+    // leaves its series, and only then does the plain conversion run.
     const h = setup({ items: [event({ routineId: "routine-1" })] });
     await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
 
+    expect(h.askConfirm).not.toHaveBeenCalled();
+    expect(h.askScope).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(h.convertEventToTodo).toHaveBeenCalledWith("s-1", { order: 0 }),
+    );
+    expect(h.release).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "s-1" }),
+      "this",
+    );
+    expect(h.release.mock.invocationCallOrder[0]).toBeLessThan(
+      h.convertEventToTodo.mock.invocationCallOrder[0],
+    );
+    expect(h.closeEditor).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes nothing and keeps the sheet open when the series question is cancelled (#2934)", async () => {
+    const h = setup({ items: [event({ routineId: "routine-1" })], scope: null });
+    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+
+    expect(h.release).not.toHaveBeenCalled();
     expect(h.convertEventToTodo).not.toHaveBeenCalled();
-    expect(h.askConfirm).toHaveBeenCalledTimes(1);
-    expect(h.askConfirm.mock.calls[0][0]).not.toHaveProperty("cancelLabel");
-    // #998: the refusal has to leave the sheet open ON the row it is talking
-    // about, or the explanation names something the user can no longer see.
+    expect(h.push).not.toHaveBeenCalled();
+    // #998: the sheet stays on the row it was asking about.
     expect(h.closeEditor).not.toHaveBeenCalled();
+  });
+
+  it("says it failed and writes nothing when only another host's repeat layer is offered (#2934)", async () => {
+    // The offer is keyed by the host's `reload`: CalendarTab and the app-wide
+    // ItemPanelHost can be mounted at once, and a press in one must not open
+    // the other's scope dialog.
+    const h = setup({
+      items: [event({ routineId: "routine-1" })],
+      offeredUnder: () => {},
+    });
+    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+
+    expect(h.askScope).not.toHaveBeenCalled();
+    expect(h.askConfirm).not.toHaveBeenCalled();
+    expect(h.release).not.toHaveBeenCalled();
+    expect(h.convertEventToTodo).not.toHaveBeenCalled();
+    expect(h.closeEditor).not.toHaveBeenCalled();
+    expect(h.showToast).toHaveBeenCalledWith("danger", expect.any(String));
   });
 
   it("does nothing for an id neither store holds", async () => {

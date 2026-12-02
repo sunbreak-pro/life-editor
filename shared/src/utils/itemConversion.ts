@@ -14,26 +14,27 @@ import { localDateTimeToISO, todosToCalendarChips } from "./todoCalendarChips";
  * layout to render, so anything decided inside them is invisible to every test
  * we can afford to run. Pinned in shared/tests/itemConversion.test.ts.
  *
- * The two blocking rules are user decisions, not implementation limits
- * (2026-08-10, D-20260810-sched-4 / -5):
+ * The two rules below are user decisions, not implementation limits:
  *
- *   - a routine-derived event cannot become a Todo, because a Todo has no
- *     repeat. The host answers the gesture with the reason rather than hiding
- *     the action — a greyed-out row explains nothing.
- *   - a Todo WITH CHILDREN cannot become an event. This one is also a DB fact:
+ *   - a routine-derived event cannot become a Todo AS IT IS, because a Todo
+ *     has no repeat. Since #2934 (superseding D-20260810-sched-5) the host
+ *     asks this / following / all and takes the row out of its series first;
+ *     the conversion itself still only takes a row in no series.
+ *   - a Todo WITH CHILDREN cannot become an event (D-20260810-sched-4). This one is also a DB fact:
  *     0009 gives tasks_payload a composite FK (parent_item_id,
  *     parent_item_role='task') -> items_meta(id, role), so flipping the
  *     parent's role to 'event' is rejected by PostgreSQL while a child row
  *     still points at it. Asking first turns a raw FK error into a sentence.
  */
 
-/** Why an Event→Todo conversion is refused. Extend as new rules land. */
+/** What has to happen before an Event→Todo conversion may run. */
 export type EventToTodoBlock = "routine";
 
 /**
- * Whether this event may become a Todo. `routineId` non-null means the row is
- * a materialised occurrence of a repeat (or a converted seed), and the repeat
- * is exactly what a Todo cannot carry.
+ * Whether this event may become a Todo as it stands. `routineId` non-null
+ * means the row is a materialised occurrence of a repeat (or a converted
+ * seed), and the repeat is exactly what a Todo cannot carry — so the row
+ * leaves its series first, with the scope the user picks (#2934).
  */
 export function eventToTodoBlock(
   item: Pick<ScheduleItem, "routineId">,
@@ -144,8 +145,7 @@ export interface TodoChipSlot {
  * `is_all_day`, which is exactly the row the calendar draws todo chips from.
  * So an 8/20 10:00 event becomes an 8/20 10:00 Todo chip: the calendar looks
  * almost unchanged and only the item's NATURE has changed. The repeat is still
- * dropped (D-20260810-sched-5 stands — a routine-derived event is refused
- * outright).
+ * dropped: an occurrence of a series leaves it before it is converted (#2934).
  *
  * LOCAL → UTC, through the same `localDateTimeToISO` the drag/resize writes
  * use, so the chip re-derives on the slot it was given rather than one time
@@ -215,7 +215,8 @@ export function eventToTodoSlot(slot: EventSlot): TodoChipSlot {
  *     (updateScheduleItem's patch type omits it and the mapper hardcodes
  *     null). No UI sets an event reminder today, so the loss is theoretical.
  *   - `events_payload.source_date` — only ever non-null on routine-derived
- *     rows, which the conversion refuses outright (D-20260810-sched-5).
+ *     rows, which the conversion refuses. An occurrence of a series leaves it
+ *     first (#2934), and that split's own reversal puts the link back.
  *   - `tasks_payload.start_at` / `due_at` / `original_parent_id` /
  *     `folder_type` — no TodoNode field maps to them, and nothing reads them.
  */

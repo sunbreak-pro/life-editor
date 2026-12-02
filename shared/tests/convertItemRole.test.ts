@@ -324,6 +324,8 @@ describe("convertEventToTodo (#625)", () => {
     expect(ops.every((o) => !o.table.startsWith("wiki_"))).toBe(true);
   });
 
+  // #2934 converts an occurrence of a series by splitting it off FIRST, so the
+  // service still refuses a row that is linked to a routine.
   it("refuses a routine-derived event before writing anything", async () => {
     const { client, ops } = makeClient({
       results: {

@@ -586,14 +586,16 @@
     "toTodo": "Todo に変換",
     "toEvent": "予定に変換",
     "toTodoConfirm": "「{{title}}」を Todo に変換します。繰り返し設定は失われます。よろしいですか？",
+    "toTodoScopeTitle": "「{{title}}」を Todo に変換します",
+    "toTodoScopeDescription": "Todo に繰り返しは付きません。繰り返しのほかの分をどうしますか？",
     "toTodoDone": "Todo に変換しました",
     "toEventDone": "予定に変換しました",
     "toEventConfirm": "「{{title}}」を予定に変換します。ステータスは失われます。よろしいですか？",
     "toEventConfirmChild": "「{{title}}」を予定に変換します。ステータスは失われ、親 Todo との関係も解除されます。よろしいですか？",
-    "routineBlocked": "Todoに繰り返しの機能はないため、変換は不可能です",
     "childrenBlocked_other": "「{{title}}」には子タスクが {{count}} 件あるため、予定に変換できません。先に子タスクを移動するか削除してください。",
     "childrenBlockedServer": "子タスクがあるため、予定に変換できません。ゴミ箱にある子 Todo も対象になります。先に移動するか、完全に削除してください。",
-    "failed": "変換に失敗しました"
+    "failed": "変換に失敗しました",
+    "failedSeriesChanged": "Todo に変換できませんでした。繰り返しを元の形に戻せなかったので、画面を読み込み直して予定を確かめてください。"
   },
   "scheduleScreen": {
     "calendar": "カレンダー",

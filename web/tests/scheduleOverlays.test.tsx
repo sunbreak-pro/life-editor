@@ -1435,6 +1435,40 @@ describe("ScheduleOverlays — the repeat scope dialog (#279)", () => {
       }),
     ).toBeNull();
   });
+
+  /*
+   * #2934: Event → Todo on an occurrence of a series names the row, asks
+   * about the rest of the series, and confirms with the conversion's word.
+   */
+  it("words a conversion request as the conversion", () => {
+    renderOverlays({
+      scope: {
+        request: {
+          mode: "convert",
+          item: { title: "Morning run" },
+          scopes: ["this", "future", "all"],
+        },
+      },
+    });
+    expect(
+      screen.getByText(
+        `itemConvert.toTodoScopeTitle ${JSON.stringify({ title: "Morning run" })}`,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("itemConvert.toTodoScopeDescription")).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "scheduleScreen.scopeThisOnly" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "scheduleScreen.scopeThisAndFuture" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "scheduleScreen.repeatScopeAll" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "itemConvert.toTodo" }),
+    ).toBeTruthy();
+  });
 });
 
 /*

@@ -32,7 +32,12 @@ export type RepeatFailureReason =
    * #2924: a split failed part-way and could not be put back, so what is on
    * the server is neither the old series nor the one asked for.
    */
-  | "split-rollback-failed";
+  | "split-rollback-failed"
+  /**
+   * #2934: an Event → Todo conversion could not take the row out of its
+   * series. Nothing was split and nothing was converted.
+   */
+  | "convert";
 
 /*
  * What each repeat-write failure says (#434 → #469 → #504). A table rather
@@ -66,6 +71,9 @@ const REPEAT_FAILURE_COPY_KEY: Record<RepeatFailureReason, TranslationKey> = {
   // Neither "unchanged" nor "a new series is missing" can be promised: which
   // writes landed is not known, so the words send the user to look.
   "split-rollback-failed": "scheduleScreen.repeatSplitRollbackFailed",
+  // The words the plain conversion says when it fails: the user asked for a
+  // Todo, and neither the Todo nor the split happened.
+  convert: "itemConvert.failed",
 };
 
 export interface ScheduleWriteErrors {

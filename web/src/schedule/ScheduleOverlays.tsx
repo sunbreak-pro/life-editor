@@ -279,9 +279,11 @@ export interface ScheduleOverlaysProps {
      * (`repeat` null = "none") and the choices to offer.
      */
     request: {
-      mode: "edit" | "delete" | "repeat";
+      mode: "edit" | "delete" | "repeat" | "convert";
       repeat?: unknown;
       scopes?: readonly RepeatScope[];
+      /** #2934: the row a "convert" request names in its title. */
+      item?: { title: string };
     } | null;
     onChoose: ComponentProps<typeof RepeatScopeDialog>["onChoose"];
     onClose: () => void;
@@ -785,14 +787,27 @@ export function ScheduleOverlays({
                 ? scope.request.repeat === null
                   ? t("scheduleScreen.repeatOffScopeTitle")
                   : t("scheduleScreen.repeatChangeScopeTitle")
-                : t("scheduleScreen.editScopeTitle"),
-          description: t("scheduleScreen.scopeDescription"),
+                : scope.request?.mode === "convert"
+                  ? t("itemConvert.toTodoScopeTitle", {
+                      title:
+                        scope.request.item?.title ||
+                        t("scheduleCalendar.newEvent"),
+                    })
+                  : t("scheduleScreen.editScopeTitle"),
+          // #2934: the conversion's question is about the rest of the
+          // series, not about where an edit lands.
+          description:
+            scope.request?.mode === "convert"
+              ? t("itemConvert.toTodoScopeDescription")
+              : t("scheduleScreen.scopeDescription"),
           thisOnly: t("scheduleScreen.scopeThisOnly"),
           thisAndFuture: t("scheduleScreen.scopeThisAndFuture"),
           // #2924: "all" here keeps the past days (2026-11-30), so it does
-          // not say "including past" as the edit and delete dialogs do.
+          // not say "including past" as the edit and delete dialogs do. The
+          // conversion's "all" keeps them too (#2934).
           all:
-            scope.request?.mode === "repeat"
+            scope.request?.mode === "repeat" ||
+            scope.request?.mode === "convert"
               ? t("scheduleScreen.repeatScopeAll")
               : t("scheduleScreen.scopeAll"),
           cancel: t("scheduleScreen.scopeCancel"),
@@ -801,7 +816,9 @@ export function ScheduleOverlays({
               ? t("scheduleScreen.delete")
               : scope.request?.mode === "repeat"
                 ? t("scheduleScreen.repeatScopeConfirm")
-                : t("scheduleScreen.save"),
+                : scope.request?.mode === "convert"
+                  ? t("itemConvert.toTodo")
+                  : t("scheduleScreen.save"),
           // #1801: only the DELETE side splits the series and hands its tags
           // to the survivors. The edit side propagates a patch and takes
           // nothing away, so the warning would be false there.
