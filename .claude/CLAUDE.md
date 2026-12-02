@@ -2,7 +2,7 @@
 
 > 設計判断・実装規約の SSOT。**「変わらない事実」だけを持ち、手順はスキル / エージェント、frontend 詳細規約は [`.claude/rules/`](./rules/) へ委譲**。各行は「消したら Claude が間違うか」基準で維持する。大きさの上限は `scripts/docs-lint.sh` の (h) が tok で見る。経緯は書かず、決定の記録へのリンクで指す。
 >
-> ⚠️ **Active Migration**: Tauri 2 + D1 + portable-pty → **Electron + Web + Supabase** へ移行中（iOS / Android のアプリの殻は作らない = #2760）。**現行スタック・Phase 状況・移行手順の SSOT は [`2026-05-04-cross-platform-migration.md`](./2026-05-04-cross-platform-migration.md) と `memory/INDEX.md`** (進捗 / 履歴は per-chat — §9 参照)。本ファイルの実装パス/コマンドはアーキ非依存に一般化済み（具体は移行 SSOT 参照）。方針: 学習ログ廃止 / 完成までコスト $0 厳守。<!-- words-ok: D1 は Cloudflare のデータベースの製品名 -->
+> ⚠️ **Active Migration**: Tauri 2 + D1 + portable-pty → **Electron + Web + Supabase** へ移行中（iOS / Android のアプリの殻は作らない = #2760）。**現行スタック・Phase 状況・移行手順の SSOT は [`2026-05-04-cross-platform-migration.md`](./2026-05-04-cross-platform-migration.md) と `memory/INDEX.md`** (進捗 / 履歴は per-chat — §9 参照)。本ファイルの実装パス/コマンドはアーキ非依存に一般化済み（具体は移行 SSOT 参照）。方針: 学習ログ廃止 / 完成までコスト $0 厳守（現金の支出。Claude API は付与クレジットの範囲 → §1）。<!-- words-ok: D1 は Cloudflare のデータベースの製品名 -->
 
 ---
 
@@ -16,7 +16,7 @@
 ## 1. Vision（詳細 → [`docs/vision/core.md`](./docs/vision/core.md)）
 
 - AI と会話しながら生活を設計・記録・運用するパーソナル OS です。**作者本人（macOS + iOS）だけが使う個人の道具**で、他人への配布とサインアップの開放はしません（[個人の道具にする決定](./decisions/D-20261022-main-1.md)）。リポジトリは参考のために公開したままで、ライセンスは All rights reserved（ルートの `LICENSE`）です。配布向けに作った機能（ツアー・ヘルプ・利用規約・サインアップ・アカウント削除）はコードから消しました（[配布向けの機能を消す決定](./decisions/2026-11-16-remove-distribution-features.md)）。git の履歴から戻せます
-- **Non-Goals**: 他人への配布 / マルチテナント（組織・共有・権限管理 — 各ユーザーは RLS で分離された個人ワークスペースのみ）/ 特化専用アプリ / Claude API 直課金 / モバイル単独起動
+- **Non-Goals**: 他人への配布 / マルチテナント（組織・共有・権限管理 — 各ユーザーは RLS で分離された個人ワークスペースのみ）/ 特化専用アプリ / Claude API への現金の支払い（プランに付く毎月の API クレジットの範囲では使う = [付与クレジットの範囲で Claude API を使う決定](./decisions/2026-12-02-use-granted-api-credits-in-app.md)）/ モバイル単独起動
 
 ## 2. Platform
 
