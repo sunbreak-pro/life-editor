@@ -15,7 +15,7 @@ Owner-chat: docs-workspace
 ## Context
 
 - **動機**: テーマが曖昧だと「便利だから足す」に戻り開発が発散する（過去に実績あり）。軸を 1 枚に書き、以後の機能の追加・改善・削除・凍結の全判断をこれに照らす
-- **制約**: コスト $0（Claude API 直課金なし・Max サブスク / Cloud Routine の範囲内）/ DDL 最小（朝刊・夕刊とも dailies_payload 内のセクション規約で表現し新テーブルを作らない）/ N=1
+- **制約**: コスト $0（現金の支出なし。Max サブスク / Cloud Routine の範囲内。2026-12-02 から、プランに付く毎月の API クレジットの範囲の Claude API も使う = [付与クレジットの範囲で Claude API を使う決定](../../../decisions/2026-12-02-use-granted-api-credits-in-app.md)）/ DDL 最小（朝刊・夕刊とも dailies_payload 内のセクション規約で表現し新テーブルを作らない）/ N=1
 - **Non-goals**: GCal 連携（凍結 — 再開条件は tier-1 / tier-3 に記載済み）・特化専用アプリ化・briefing の多人数向け配信
 
 ---
@@ -49,7 +49,7 @@ Owner-chat: docs-workspace
 2. **Claude 分析の起動 = 定時自動路線（Cloud Routine）**。書き込み経路の設計は Step 5（前提 = Step 2 の MCP Supabase 化）。経路確定までの暫定運用は手動 `claude` 起動で可
 3. **完成の定義 = ループが平日 5 日連続で回る**
 4. **本書 = briefing テーマの正本**。ステップ番号は本書が正（コード・schedule-redesign の既存参照 Step 1 / Step 2(〜3) / ④宣言 と整合済み — `extractBriefing.ts` の「Step 2/3」は本書 Step 2 = write_briefing・Step 3 = 夕刊規約に対応。それ以外の旧番号はリポジトリ外断片のため本書で再定義）
-5. **Claude 分析の起動口 = 定時自動（Step 5）を先行し、アプリ内ボタンは後続候補**（2026-07-16 ユーザー確定）。ボタンは Desktop 限定・Electron 経由でローカル `claude` 起動でのみ実現可（$0 維持。MCP は Claude → アプリ方向の口でありアプリから Claude は呼べない）。Claude API 直課金経路は Non-Goal のため不採用
+5. **Claude 分析の起動口 = 定時自動（Step 5）を先行し、アプリ内ボタンは後続候補**（2026-07-16 ユーザー確定）。ボタンは Desktop 限定・Electron 経由でローカル `claude` 起動でのみ実現可（$0 維持。MCP は Claude → アプリ方向の口でありアプリから Claude は呼べない）。~~Claude API 直課金経路は Non-Goal のため不採用~~ → 2026-12-02 に改めた。アプリ内のボタンは、付与クレジットの範囲の Claude API を Worker から呼ぶ形で作る（[付与クレジットの範囲で Claude API を使う決定](../../../decisions/2026-12-02-use-granted-api-credits-in-app.md)・#2955）
 6. **夕刊の入力 UI = Briefing 内ヘッダータブ（朝刊 / 夕刊）の専用ページ**（2026-07-16 ユーザー確定）。専用ページは「Daily の夕刊セクションの専用編集ビュー」で、保存先は決定 1 の Daily「夕刊」見出しセクションのまま（新保存先なし）。気分（五段階）はテキスト規約「気分: n/5」で夕刊セクション内に保存。仕様 = loop-friction-fixes F-6（F-1 = Daily TipTap 化に依存）
 
 ---

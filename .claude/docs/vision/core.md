@@ -45,7 +45,7 @@
 - **チームコラボレーション**: 個人利用前提。共有・コメント・権限管理は持たない
 - **Web UI**: Desktop / iOS のネイティブクライアントのみ提供（撤回済み — 公開 Web URL も配布対象 = D-20260807-main-1）
 - **特定用途特化アプリ**: 家計簿専用 / レシピ管理専用などのスペシャライズドアプリではない。Notion 的な汎用 DB で表現する
-- **Claude API 直接課金**: Max サブスクリプションの Claude Code ラッピング方式で AI コスト $0 を維持
+- **Claude API への現金の支払い**: Claude Code（サブスクリプション）を MCP 経由で使う方式と、プランに付く毎月の API クレジットの範囲の Claude API で、現金の追加の支出 $0 を維持（2026-12-02 に改めた = [付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)。それまでは「Claude API 直接課金」を丸ごと外していた）
 
 ---
 
@@ -78,7 +78,7 @@
 
 ### V1: AI が自然言語で全データを操作できる（追加コスト $0）
 
-- **根拠**: MCP Server（ツール一覧はコードが正）+ Claude Code Max サブスクのラッピング方式（要旨 = coding-principles §7）。旧根拠のアプリ内ターミナル（portable-pty）は 2026-07-05 退役決定
+- **根拠**: MCP Server（ツール一覧はコードが正）+ Claude Code Max サブスクのラッピング方式（要旨 = coding-principles §7）。2026-12-02 から、アプリの中から呼ぶ経路は、付与クレジットの範囲の Claude API を使う（[付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)）。旧根拠のアプリ内ターミナル（portable-pty）は 2026-07-05 退役決定
 - **比較**: Notion AI は UI 経由のみで内製 AI、Obsidian の AI プラグインは外部 API キー必須、Apple Reminders には AI なし
 
 ### V2: ローカル SQLite が SSOT — オフライン完全動作 + マルチデバイス同期
@@ -95,12 +95,12 @@
 
 ## 4. Non-Goals
 
-> ⚠️ **§4 反転点**: NG-2 (Web UI 提供しない) / NG-5 (モバイル単独起動サポートしない) は移行で撤回済。NG-1 / NG-3 / NG-4 / NG-6 は維持。
+> ⚠️ **§4 反転点**: NG-2 (Web UI 提供しない) / NG-5 (モバイル単独起動サポートしない) は移行で撤回済。NG-1 / NG-3 / NG-6 は維持。NG-4 は 2026-12-02 に範囲を狭めた。
 
 - **NG-1: マルチテナント / チームコラボ機能は持たない**（個人利用前提、共有・権限・コメントなし）
 - **NG-2: Web UI は提供しない**（Desktop / iOS のネイティブのみ。閲覧も含めて）（撤回済み — 公開 Web URL も配布対象 = D-20260807-main-1）
 - **NG-3: 特定用途特化アプリの直接実装はしない**（家計簿専用 UI / レシピ専用 UI などは作らず、汎用 Database で実現）
-- **NG-4: Claude API 直接課金は使わない**（Max サブスク Claude Code ラッピングで $0 を維持。将来例外検討は留保）
+- **NG-4: Claude API に現金は払わない**（支払い方法の登録・自動チャージ・クレジットの購入はしない。プランに付く毎月の API クレジットの範囲では Claude API を使う。2026-12-02 に改めた = [付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)。それまでは ~~Claude API 直接課金は使わない~~ で、「将来例外検討は留保」としていた）
 - **NG-5: モバイル単独起動（Desktop なし）はサポートしない**（Desktop が primary creation device、iOS は consumption + quick capture）
 - **NG-6: 既存サービスのフル機能代替は目指さない**（Google Calendar の予定編集など、外部サービスは参照中心 / 片方向同期から）
 

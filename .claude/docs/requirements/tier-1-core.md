@@ -37,7 +37,7 @@
   - ~~約束行の名称タップ = 完了トグル~~ → 予定から完了が無くなり、#1373 で約束行の完了の印を外した。今は表の予定と Todo のタイトルを押すと、その場で編集パネルが開く（#2223）。Todo の完了は行の先頭の丸で切り替える。タスク行への同型追加 + 各行からの移動ボタンは loop-friction-fixes F-2
   - **rightSidebar「今日の Todo」トレイ（#413）**: **#2223 から夕刊の右パネルだけに出る**。朝刊は表が今日の Todo を持つため、朝刊の右パネルは「きのうまでの自分」と「持ち越し」になった（`web/src/briefing/BriefingScreen.tsx` の `todoTrayPortal`）。夕刊ではトレイの下に「残りの Todo」「今後の予定」が並ぶ（#2285）。以下はトレイ自体の規約: 詳細パネルに配置済み / 未配置の 2 群 + 「タスクから追加」ピッカーを出し、残っているタスクをその場で今日の候補へ配置する。部品は Schedule の `TodayTodoTray`（#298）を**流用**（複製しない）・追加の書き込みは Schedule と同じ「`scheduledAt` = 今日 0:00 + 終日」。「今日」は Briefing 側の `todayDateKey()`（日付変更時刻 #373 準拠）で、紙面の「今日の Todo」と同じ基準（#413 で紙面側の日付判定を UTC 文字列スライスから `dateKeyOfInstant()` = ローカル日付に修正。JST では終日タスクが常に前日扱いになり持ち越しへ落ちていた）。ただし Schedule 側トレイは `todayCalendarKey()`（暦日）のままなので、日付変更時刻を 0 以外にすると深夜〜設定時刻の窓だけ両者の「今日」がずれる。~~wide 限定（narrow は Briefing に詳細パネルの開閉導線が無い）~~ → #609 から narrow でも帯の左端のハンバーガーからドロワーで開ける（mobile-scope.md #1）
 - やらない:
-  - Claude API 直課金の生成経路（$0 制約 — briefing-loop Context。定時自動化 Step 5 もサブスク範囲内の経路で選定）
+  - ~~Claude API 直課金の生成経路~~ → 2026-12-02 に改めた。プランに付く毎月の API クレジットの範囲では、Claude API で生成する（[付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)）。朝刊の自動化は 2026-11-20 からこの経路で動いている。現金を払う経路は、やらないまま
   - ~~朝刊・夕刊のための新テーブル / DDL~~ → 2026-10 の作り直しで撤回。目標の表（`goals_payload` / `goal_todo_links`）と `dailies_payload` の 3 列を足した（0034 / 0035・規約 = `docs/vision/db-conventions.md` §15）
   - 多人数向け配信（N=1・§1 Non-Goals）
   - 講評品質の UI 的解決（プロンプト / Routine 指示の運用領域 — briefing-loop Risks）
@@ -445,7 +445,7 @@ TodoTree を SSOT として、日次実行対象（Schedule）と長期構造（
 
 ### Purpose
 
-Claude Code に対し life-editor データを CRUD させるための MCP インターフェース（入口は stdio と Remote MCP の 2 本 — 下記 Boundary / CLAUDE.md §5。拡張アプリ用の窓口は 2026-11-16 #2720 で削除）。Claude Code Max サブスクのラッピングにより追加コスト $0 で「自然言語で全生活データを操作できる」を成立させる（§1 V1）。⚠️ 起動導線だったアプリ内ターミナルは 2026-07-05 に退役決定（→ §Terminal / CLAUDE.md §5）で、退役後の常設起動導線は生成デザイン確定後に再設計中。MCP Server 自体は存続。
+Claude Code に対し life-editor データを CRUD させるための MCP インターフェース（入口は stdio と Remote MCP の 2 本 — 下記 Boundary / CLAUDE.md §5。拡張アプリ用の窓口は 2026-11-16 #2720 で削除）。Claude Code Max サブスクのラッピングにより追加コスト $0 で「自然言語で全生活データを操作できる」を成立させる（§1 V1）。アプリの中から Claude を呼ぶ経路は、付与クレジットの範囲の Claude API を使い、MCP の道具の処理を再利用する（2026-12-02 = [付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)。実装は #2955 から）。⚠️ 起動導線だったアプリ内ターミナルは 2026-07-05 に退役決定（→ §Terminal / CLAUDE.md §5）で、退役後の常設起動導線は生成デザイン確定後に再設計中。MCP Server 自体は存続。
 
 ### Boundary
 
