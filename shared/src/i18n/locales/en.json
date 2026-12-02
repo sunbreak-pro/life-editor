@@ -588,15 +588,17 @@
     "toTodo": "Convert to Todo",
     "toEvent": "Convert to event",
     "toTodoConfirm": "Convert \"{{title}}\" to a Todo? Its repeat settings will be lost.",
+    "toTodoScopeTitle": "Convert \"{{title}}\" to a Todo",
+    "toTodoScopeDescription": "A Todo has no repeat. What should happen to the rest of the repeat?",
     "toTodoDone": "Converted to a Todo",
     "toEventDone": "Converted to an event",
     "toEventConfirm": "Convert \"{{title}}\" to an event? Its status will be lost.",
     "toEventConfirmChild": "Convert \"{{title}}\" to an event? Its status will be lost, and it will no longer belong to its parent Todo.",
-    "routineBlocked": "A Todo has no repeat, so this cannot be converted.",
     "childrenBlocked_one": "\"{{title}}\" has {{count}} subtask, so it cannot become an event. Move or delete it first.",
     "childrenBlocked_other": "\"{{title}}\" has {{count}} subtasks, so it cannot become an event. Move or delete them first.",
     "childrenBlockedServer": "This Todo still has subtasks, so it cannot become an event. Subtasks in Trash count too — move them, or delete them permanently, first.",
-    "failed": "Conversion failed"
+    "failed": "Conversion failed",
+    "failedSeriesChanged": "Couldn't convert to a Todo, and the repeat could not be put back as it was. Reload and check your events."
   },
   "scheduleScreen": {
     "calendar": "Calendar",

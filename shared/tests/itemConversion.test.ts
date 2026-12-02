@@ -56,7 +56,9 @@ describe("eventToTodoBlock (#625)", () => {
     expect(eventToTodoBlock(event())).toBeNull();
   });
 
-  it("blocks a routine-derived occurrence — a Todo has no repeat", () => {
+  // #2934: the host no longer stops here. It reads "routine" as "take the row
+  // out of its series first" and asks this / following / all.
+  it("names a routine-derived occurrence — a Todo has no repeat", () => {
     expect(eventToTodoBlock(event({ routineId: "routine-1" }))).toBe("routine");
   });
 });

@@ -36,6 +36,11 @@ import { useItemConversion } from "../src/schedule/useItemConversion";
 
 const TODAY = "2026-09-17";
 
+const NO_SERIES = {
+  askScope: async () => null,
+  release: async () => null,
+};
+
 function todo(): TodoNode {
   return {
     id: "task-1",
@@ -91,6 +96,8 @@ function setup(over?: {
       closeTodoDetail: () => {},
       push,
       closeEditor: () => {},
+      // Todo → Event never asks the series question (#2934).
+      seriesConversion: NO_SERIES,
     });
     api.convert = handleConvertToEvent;
     return null;

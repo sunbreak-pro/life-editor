@@ -287,6 +287,7 @@ function ItemPanelSurface({
     handleDetachRepeat,
     handleSeriesSave,
     convertSavedToRepeat,
+    seriesConversion,
     repeatConverting,
   } = useScheduleMutations({
     rangeItems,
@@ -383,6 +384,8 @@ function ItemPanelSurface({
       setSelectedId(null);
     },
     push: undoRedo?.push,
+    // #2934: an occurrence of a series asks this / following / all first.
+    seriesConversion,
   });
   const todoLinking = useTodoLinking({ dataService });
 

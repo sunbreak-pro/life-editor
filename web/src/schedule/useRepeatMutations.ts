@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
   runSeriesEdit,
@@ -6,6 +6,7 @@ import {
   type FrequencyEditorValue,
   type RepeatScope,
   type RepeatScopePlan,
+  type RepeatScopeRequest,
   type RoutineNode,
   type ScheduleItem,
   type SeriesFillRange,
@@ -13,6 +14,7 @@ import {
 } from "@life-editor/shared";
 import {
   useRepeatEditorMutations,
+  type RepeatOffPressPlan,
   type RepeatPressPlan,
 } from "./useRepeatEditorMutations";
 import {
@@ -20,6 +22,7 @@ import {
   detachRepeatSeries,
   type DeleteRepeatSeriesArgs,
   type DetachRepeatSeriesArgs,
+  type SeriesReversal,
 } from "./repeatSeriesWrites";
 import type { RepeatFailureReason } from "./useScheduleWriteErrors";
 
@@ -256,7 +259,36 @@ export type ParkedScopeRequest =
       commitTags?: () => Promise<void> | void;
       /** The choices the dialog offers — "future" is dropped where it is "all". */
       scopes: RepeatScope[];
+    }
+  /**
+   * #2934: an occurrence about to become a Todo. The answer goes back to the
+   * conversion, which writes; this layer only asks and, once told, splits.
+   */
+  | {
+      mode: "convert";
+      item: ScheduleItem;
+      scopes: RepeatScope[];
     };
+
+/**
+ * #2934: what the Event → Todo conversion needs from the repeat layer for an
+ * occurrence that still belongs to a series. A Todo has no repeat, so the row
+ * leaves its series first — with the scope the user picks — and only then
+ * goes through the plain conversion, which still refuses a linked row.
+ */
+export interface SeriesConversion {
+  /** Ask this / following / all once. Writes nothing; null = cancelled. */
+  askScope: (item: ScheduleItem) => Promise<RepeatScope | null>;
+  /**
+   * Take the row out of its series as "none" would for that scope. Resolves
+   * the reversal for the conversion's one history entry, or null when
+   * nothing landed — said with a toast by then.
+   */
+  release: (
+    item: ScheduleItem,
+    scope: RepeatScope,
+  ) => Promise<SeriesReversal | null>;
+}
 
 export function useRepeatMutations(args: UseRepeatMutationsArgs) {
   const {
@@ -281,6 +313,27 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
   const [scopeRequest, setScopeRequest] = useState<ParkedScopeRequest | null>(
     null,
   );
+  /*
+   * #2934: the conversion waits on its answer as a promise. Held apart from
+   * the request so every way the dialog goes away — an answer, a cancel, or
+   * another request taking its place — settles it exactly once, and a
+   * conversion is never left waiting on a dialog that is gone.
+   */
+  const convertAnswerRef = useRef<((scope: RepeatScope | null) => void) | null>(
+    null,
+  );
+  const settleConvert = useCallback((scope: RepeatScope | null) => {
+    const answer = convertAnswerRef.current;
+    convertAnswerRef.current = null;
+    answer?.(scope);
+  }, []);
+  const park = useCallback(
+    (next: ParkedScopeRequest | null) => {
+      settleConvert(null);
+      setScopeRequest(next);
+    },
+    [settleConvert],
+  );
 
   // The editor's repeat field (turn on / rhythm / turn off) — #1642 P3.
   // #2406: and the creation panel's repeat, applied to the row it saved.
@@ -290,8 +343,29 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
     handleDetachRepeat,
     convertSavedToRepeat,
     runRepeatPlan,
+    releaseFromSeries,
     repeatConverting,
   } = useRepeatEditorMutations(args);
+
+  /**
+   * The choices the dialog offers for a repeat request: "this and following"
+   * is left out where the planner reads it as "all" (the series' first day),
+   * so the two cannot disagree.
+   */
+  const scopesFor = useCallback(
+    (request: Extract<RepeatScopeRequest, { mode: "repeat" }>): RepeatScope[] => {
+      const future = planRepeatScopeChoice({
+        request,
+        scope: "future",
+        routine: routines.find((r) => r.id === request.item.routineId),
+        today,
+      });
+      const futureIsAll =
+        future.kind === "repeat-off-all" || future.kind === "repeat-change-all";
+      return futureIsAll ? ["this", "all"] : ["this", "future", "all"];
+    },
+    [routines, today],
+  );
 
   /*
    * #279: apply the scope the user picked in the RepeatScopeDialog.
@@ -571,6 +645,10 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
       const req = scopeRequest;
       setScopeRequest(null);
       if (!req) return;
+      if (req.mode === "convert") {
+        settleConvert(scope);
+        return;
+      }
       if (req.mode === "repeat") {
         const plan = planRepeatScopeChoice({
           request: req,
@@ -616,6 +694,7 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
     },
     [
       scopeRequest,
+      settleConvert,
       routines,
       today,
       applyOccurrencePatch,
@@ -650,23 +729,12 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
         repeat: press.repeat,
         commitTags: press.commitTags,
       };
-      const future = planRepeatScopeChoice({
-        request,
-        scope: "future",
-        routine: routines.find((r) => r.id === selected.routineId),
-        today,
-      });
-      const futureIsAll =
-        future.kind === "repeat-off-all" || future.kind === "repeat-change-all";
-      setScopeRequest({
-        ...request,
-        scopes: futureIsAll ? ["this", "all"] : ["this", "future", "all"],
-      });
+      park({ ...request, scopes: scopesFor(request) });
     },
-    [selected, routines, today, onRepeatConvertFailed],
+    [selected, park, scopesFor, onRepeatConvertFailed],
   );
 
-  const closeScopeRequest = useCallback(() => setScopeRequest(null), []);
+  const closeScopeRequest = useCallback(() => park(null), [park]);
   /**
    * Park a routine-derived occurrence's edit / delete until the user picks a
    * scope. Called by the CRUD layer, which decides only THAT a row belongs to
@@ -677,8 +745,53 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
       mode: "edit" | "delete";
       item: ScheduleItem;
       patch?: Partial<ScheduleItem>;
-    }) => setScopeRequest(request),
-    [],
+    }) => park(request),
+    [park],
+  );
+
+  /*
+   * #2934: Event → Todo on an occurrence of a series. The row leaves its
+   * series the way "none" would — the same three plans and the same split
+   * runner as the editor's — and the conversion does the rest. Asking and
+   * splitting are two calls because the conversion claims its in-flight
+   * guard and closes the editor in between.
+   */
+  const askConvertScope = useCallback(
+    (item: ScheduleItem): Promise<RepeatScope | null> =>
+      new Promise<RepeatScope | null>((resolve) => {
+        park({
+          mode: "convert",
+          item,
+          scopes: scopesFor(offRequest(item)),
+        });
+        convertAnswerRef.current = resolve;
+      }),
+    [park, scopesFor],
+  );
+
+  const releaseForConversion = useCallback(
+    async (
+      item: ScheduleItem,
+      scope: RepeatScope,
+    ): Promise<SeriesReversal | null> => {
+      const plan = planRepeatScopeChoice({
+        request: offRequest(item),
+        scope,
+        routine: routines.find((r) => r.id === item.routineId),
+        today,
+      });
+      // "none": the row is in no series, so there is nothing to take out.
+      if (!plan.kind.startsWith("repeat-off-")) {
+        return { undo: async () => {}, redo: async () => {} };
+      }
+      return releaseFromSeries(plan as RepeatOffPressPlan, "convert");
+    },
+    [routines, today, releaseFromSeries],
+  );
+
+  const seriesConversion = useMemo<SeriesConversion>(
+    () => ({ askScope: askConvertScope, release: releaseForConversion }),
+    [askConvertScope, releaseForConversion],
   );
 
   return {
@@ -690,6 +803,14 @@ export function useRepeatMutations(args: UseRepeatMutationsArgs) {
     handleDetachRepeat,
     handleSeriesSave,
     convertSavedToRepeat,
+    seriesConversion,
     repeatConverting,
   };
+}
+
+/** #2934: a conversion reads as "none" with no field edits. */
+function offRequest(
+  item: ScheduleItem,
+): Extract<RepeatScopeRequest, { mode: "repeat" }> {
+  return { mode: "repeat", item, patch: {}, repeat: null };
 }

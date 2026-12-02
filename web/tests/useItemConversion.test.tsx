@@ -97,6 +97,12 @@ function setup(over?: {
       closeTodoDetail: h.closeTodoDetail,
       closeEditor: h.closeEditor,
       push: over?.withPush === false ? undefined : h.push,
+      // These cases convert one-off events only; the series path is pinned in
+      // itemConversion.test.tsx and convertRepeatingEvent.test.tsx (#2934).
+      seriesConversion: {
+        askScope: async () => null,
+        release: async () => null,
+      },
     }),
   );
   return { ...h, api: () => view.result.current };

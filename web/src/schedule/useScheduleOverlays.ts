@@ -91,7 +91,7 @@ export interface UseClosePopoverOnOtherSurfaceArgs {
   createPanel: ScheduleCreatePanel | null;
   tagFilterOpen: boolean;
   /** #279's this/future/all chooser, parked until the user answers. */
-  scopeRequest: { mode: "edit" | "delete" | "repeat" } | null;
+  scopeRequest: { mode: "edit" | "delete" | "repeat" | "convert" } | null;
   /** The todo chip's own detail surface (#626), or null. */
   todoDetailId: string | null;
   /** `setPopover(null)` — a no-op when no bubble is up. */

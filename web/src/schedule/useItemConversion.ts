@@ -11,11 +11,14 @@ import {
   useTranslation,
   type DataService,
   type EventPlacement,
+  type RepeatScope,
   type ScheduleItem,
   type TodoNode,
   type UndoRedoLike,
 } from "@life-editor/shared";
 import { scheduleItemById } from "./scheduleSelectionSurface";
+import type { SeriesReversal } from "./repeatSeriesWrites";
+import type { SeriesConversion } from "./useRepeatMutations";
 
 /*
  * #625: Event <-> Todo conversion, lifted out of CalendarTab (#889).
@@ -39,9 +42,14 @@ import { scheduleItemById } from "./scheduleSelectionSurface";
  * calendar, it changes what it IS. The only loss left is the repeat, which
  * is what the dialog says and all it says.
  *
+ * #2934 (superseding D-20260810-sched-5): an occurrence of a series converts
+ * too. The repeat layer asks this / following / all once and takes the row
+ * out of its series as "none" would; the row then goes through the same
+ * conversion as a one-off, which still refuses a row linked to a routine.
+ *
  * The copy is resolved here rather than injected: the two paths pick between
- * five sentences by inspecting what the write would cost (a blocked routine,
- * a blocked parent, a child losing its parent, the item's own title), so
+ * five sentences by inspecting what the write would cost (a blocked parent,
+ * a child losing its parent, the item's own title), so
  * pre-resolving them would mean handing the whole branch over as data. This
  * is a web host hook, which is allowed to translate — §6.4 bars
  * `useTranslation` inside shared components, and `scheduleCopy.ts` next door
@@ -101,9 +109,16 @@ export interface UseItemConversionArgs {
   /**
    * #998: the event-edit surface, which is about to be showing a row that has
    * stopped being an event. Called only on a confirmed Event → Todo — a
-   * declined confirm or a refused routine leaves the sheet exactly as it was.
+   * declined confirm or a cancelled scope question leaves the sheet exactly
+   * as it was.
    */
   closeEditor: () => void;
+  /**
+   * #2934: the repeat layer's half of converting an occurrence of a series —
+   * the this / following / all question and the split. From the host's
+   * mutation layer, so the question is the Schedule's one scope dialog.
+   */
+  seriesConversion: SeriesConversion;
 }
 
 export function useItemConversion({
@@ -120,6 +135,7 @@ export function useItemConversion({
   closeTodoDetail,
   push,
   closeEditor,
+  seriesConversion,
 }: UseItemConversionArgs) {
   const { t } = useTranslation();
   const { begin: beginConvert, end: endConvert } = useInFlightGuard();
@@ -153,12 +169,27 @@ export function useItemConversion({
    * toast these catches used to add made it two danger toasts for one press.
    */
   const pushEventToTodoUndo = useCallback(
-    (before: ScheduleItem) => {
+    (
+      before: ScheduleItem,
+      /*
+       * #2934: the split that took an occurrence out of its series first. It
+       * goes in the SAME command, so one Ctrl+Z gives back the occurrence of
+       * the series: the event first — the series' relink writes the event's
+       * own row, which is not there while the row is a Todo — then the
+       * series. The redo runs the two the other way round.
+       */
+      series?: { reversal: SeriesReversal; scope: RepeatScope },
+    ) => {
       if (!push) return;
       const id = before.id;
       const { placement, dismissed } = eventRestore(before);
       push("itemConversion", {
         label: UNDO_LABEL_TO_TODO,
+        // The series part reaches days that are not on screen, so the undo
+        // asks first, as every repeat command does (#1638).
+        ...(series
+          ? { confirm: { kind: "repeat" as const, scope: series.scope } }
+          : {}),
         undo: async () => {
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
@@ -166,6 +197,7 @@ export function useItemConversion({
             // convertTodoToEvent always writes is_dismissed = false, so a
             // dismissed occurrence would come back un-dismissed without this.
             if (dismissed) await dataService.dismissScheduleItem(id);
+            if (series) await series.reversal.undo();
             reload();
             await refetchTodos();
           } catch (err) {
@@ -174,6 +206,8 @@ export function useItemConversion({
               `undo convertEventToTodo (${id})`,
               err,
             );
+            // The event may be back while the series is not: show what is.
+            if (series) reload();
             throw err;
           } finally {
             endConvert(id);
@@ -182,6 +216,7 @@ export function useItemConversion({
         redo: async () => {
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
+            if (series) await series.reversal.redo();
             await dataService.convertEventToTodo(id, {
               order: CONVERT_TODO_ORDER,
             });
@@ -193,6 +228,7 @@ export function useItemConversion({
               `redo convertEventToTodo (${id})`,
               err,
             );
+            if (series) reload();
             throw err;
           } finally {
             endConvert(id);
@@ -252,19 +288,73 @@ export function useItemConversion({
     [push, dataService, reload, refetchTodos, beginConvert, endConvert],
   );
 
+  /**
+   * #2934: the write half for an occurrence of a series, once the scope is
+   * chosen: (1) the row leaves its series, (2) the plain conversion. When (2)
+   * fails after (1) landed, (1) is undone so "conversion failed" still means
+   * nothing changed — and when that does not land either, the toast says the
+   * repeat is not as it was rather than claiming nothing happened.
+   */
+  const convertOutOfSeries = useCallback(
+    async (item: ScheduleItem, scope: RepeatScope): Promise<void> => {
+      const id = item.id;
+      const reversal = await seriesConversion.release(item, scope);
+      if (!reversal) {
+        // Nothing was split; the repeat layer has said so. The re-read takes
+        // back the bubble and the editor this press closed over a live row.
+        reload();
+        return;
+      }
+      try {
+        await dataService.convertEventToTodo(id, { order: CONVERT_TODO_ORDER });
+      } catch (err) {
+        logServiceError("ItemConversion", `convertEventToTodo (${id})`, err);
+        try {
+          await reversal.undo();
+          showToast("danger", t("itemConvert.failed"));
+        } catch (undoErr) {
+          logServiceError(
+            "ItemConversion",
+            `put the series back after a failed conversion (${id})`,
+            undoErr,
+          );
+          showToast("danger", t("itemConvert.failedSeriesChanged"));
+        }
+        reload();
+        return;
+      }
+      // First in the success branch, for the #1637 reason given below.
+      pushEventToTodoUndo(item, { reversal, scope });
+      reload();
+      void refetchTodos();
+      showToast("success", t("itemConvert.toTodoDone"));
+    },
+    [
+      seriesConversion,
+      dataService,
+      reload,
+      refetchTodos,
+      showToast,
+      pushEventToTodoUndo,
+      t,
+    ],
+  );
+
   const handleConvertToTodo = useCallback(
     (id: string) => {
       const item = scheduleItemById(id, rangeItems, contextItems);
       if (!item) return;
-      // D-20260810-sched-5, and the user asked for it in exactly this shape:
-      // the action stays enabled and ANSWERS with the reason. A greyed-out row
-      // teaches nothing.
+      // #2934: an occurrence of a series asks which of the series' days go
+      // with it, once, and writes nothing until it is answered. The Todo is
+      // always the one open row — a Todo has no repeat (#2674).
       if (eventToTodoBlock(item)) {
-        // Acknowledge-only: there is nothing to decide, so the dialog carries
-        // one button. The wording is the user's own (D-20260810-sched-5).
-        void askConfirm({
-          message: t("itemConvert.routineBlocked"),
-          confirmLabel: t("common.ok"),
+        void seriesConversion.askScope(item).then((scope) => {
+          if (!scope) return;
+          // Claimed on the way out of the dialog, as the plain path does.
+          if (!beginConvert(id)) return;
+          closePopover();
+          closeEditor();
+          void convertOutOfSeries(item, scope).finally(() => endConvert(id));
         });
         return;
       }
@@ -325,6 +415,8 @@ export function useItemConversion({
       closeEditor,
       beginConvert,
       endConvert,
+      seriesConversion,
+      convertOutOfSeries,
       t,
     ],
   );

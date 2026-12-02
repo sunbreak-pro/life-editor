@@ -169,12 +169,15 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
    * completion state (a done event becomes a DONE Todo, keeping its
    * completed_at).
    *
-   * A routine-derived event is refused (D-20260810-sched-5). The user-facing
-   * reason is that a Todo has no repeat — but the rejection is also load-
-   * bearing for this method: it is what guarantees the row never exercises
-   * the 0011 composite FK on `routine_item_id`, and it is what keeps the
-   * routine generator from simply re-creating the occurrence the next time it
-   * runs. Anyone relaxing that ruling has to solve both of those first.
+   * A routine-derived event is refused. The user-facing reason is that a Todo
+   * has no repeat — but the rejection is also load-bearing for this method: it
+   * is what guarantees the row never exercises the 0011 composite FK on
+   * `routine_item_id`, and it is what keeps the routine generator from simply
+   * re-creating the occurrence the next time it runs. #2934 converts an
+   * occurrence of a series by taking it out of its series FIRST (the host asks
+   * this / following / all; "this one only" leaves a dismissed row of the
+   * series holding the day), so the row arrives here unlinked and this check
+   * stays as it is.
    *
    * `order` comes from the host so the new row lands the way a fresh todo does
    * (top of the root group).
