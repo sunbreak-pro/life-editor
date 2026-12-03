@@ -20,13 +20,20 @@ import { RoutineScheduleSync } from "../src/schedule/RoutineScheduleSync";
 
 const ctx = vi.hoisted(() => ({
   routines: [] as RoutineNode[],
+  // #2951: the server has answered. The suites below are about what happens
+  // after that; the wait itself is covered at the end and in
+  // routineGenerationGate.test.tsx.
+  confirmed: true,
   date: "2026-10-21",
   loadDate: (): Promise<void> => Promise.resolve(),
 }));
 
 vi.mock("@life-editor/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@life-editor/shared")>()),
-  useRoutineContext: () => ({ routines: ctx.routines }),
+  useRoutineContext: () => ({
+    routines: ctx.routines,
+    routinesConfirmed: ctx.confirmed,
+  }),
   useScheduleItemsContext: () => ({
     date: ctx.date,
     loadDate: ctx.loadDate,
@@ -82,6 +89,7 @@ async function settle() {
 
 beforeEach(() => {
   ctx.routines = freshRoutines();
+  ctx.confirmed = true;
   ctx.date = "2026-10-21";
 });
 
@@ -163,5 +171,26 @@ describe("RoutineScheduleSync retries a pass that failed (#2327)", () => {
 
     expect(fetchScheduleItemsByDate).toHaveBeenCalledTimes(2);
     expect(bulkCreateScheduleItems).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("RoutineScheduleSync waits for the server's routine list (#2951)", () => {
+  it("runs no pass on the replayed list, and one once the refetch lands", async () => {
+    ctx.confirmed = false;
+    const { fetchScheduleItemsByDate, bulkCreateScheduleItems, rerender } =
+      setup();
+    await settle();
+    expect(fetchScheduleItemsByDate).not.toHaveBeenCalled();
+    expect(bulkCreateScheduleItems).not.toHaveBeenCalled();
+
+    ctx.confirmed = true;
+    ctx.routines = freshRoutines({ startTime: "07:00" });
+    await rerender();
+
+    expect(fetchScheduleItemsByDate).toHaveBeenCalledTimes(1);
+    expect(bulkCreateScheduleItems).toHaveBeenCalledTimes(1);
+    expect(bulkCreateScheduleItems).toHaveBeenCalledWith([
+      expect.objectContaining({ routineId: "r1", startTime: "07:00" }),
+    ]);
   });
 });

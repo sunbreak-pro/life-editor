@@ -25,6 +25,7 @@ function setup(overrides: Partial<UseRoutineRangeFillArgs> = {}) {
   const reload = vi.fn();
   const props: UseRoutineRangeFillArgs = {
     routines: [ROUTINE],
+    confirmed: true,
     rangeStart: "2026-10-04",
     rangeEnd: "2026-10-10",
     today: "2026-10-03",
@@ -106,6 +107,42 @@ describe("useRoutineRangeFill", () => {
     await Promise.resolve();
     expect(a.fill).not.toHaveBeenCalled();
     expect(b.fill).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * #2951 — the list the calendar mounts with can be the previous session's
+ * snapshot. A routine trashed on another device was still in it, and the fill
+ * wrote a month of its rows before the refetch took it off the list.
+ */
+describe("useRoutineRangeFill — waits for the server's list (#2951)", () => {
+  const STALE = {
+    id: "r-stale",
+    title: "Gone",
+    frequencyType: "daily",
+  } as RoutineNode;
+
+  it("fills nothing from an unconfirmed list, then once from the confirmed one", async () => {
+    const { fill, rerender, props } = setup({
+      confirmed: false,
+      routines: [STALE, ROUTINE],
+    });
+    // Navigating while unconfirmed fills nothing either.
+    rerender({ ...props, rangeStart: "2026-10-11", rangeEnd: "2026-10-17" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fill).not.toHaveBeenCalled();
+
+    rerender({
+      ...props,
+      rangeStart: "2026-10-11",
+      rangeEnd: "2026-10-17",
+      confirmed: true,
+      routines: [ROUTINE],
+    });
+    await waitFor(() => expect(fill).toHaveBeenCalledTimes(1));
+    expect(fill).toHaveBeenCalledWith("2026-10-11", "2026-10-17", [ROUTINE]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fill).toHaveBeenCalledTimes(1);
   });
 });
 

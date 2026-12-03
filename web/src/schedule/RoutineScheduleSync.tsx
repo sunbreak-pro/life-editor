@@ -59,7 +59,7 @@ export function RoutineScheduleSync({
 }: {
   dataService: DataService;
 }) {
-  const { routines } = useRoutineContext();
+  const { routines, routinesConfirmed } = useRoutineContext();
   const { date, loadDate } = useScheduleItemsContext();
 
   const generator = useScheduleItemsRoutineSync({
@@ -81,6 +81,10 @@ export function RoutineScheduleSync({
 
   useEffect(() => {
     if (!date) return;
+    // #2951: the list replayed at boot can still hold a routine another
+    // device has trashed or ended; a pass from it writes that routine's row
+    // for today. Wait for the server's answer — offline that means no pass.
+    if (!routinesConfirmed) return;
     if (routines.length === 0) return;
     const key = `${date}\u0000${JSON.stringify(routines)}`;
     if (lastPassRef.current === key) return;
@@ -93,7 +97,7 @@ export function RoutineScheduleSync({
     void ensure(date, routines).then((ok) => {
       if (!ok) forget();
     }, forget);
-  }, [date, routines, ensure]);
+  }, [date, routines, routinesConfirmed, ensure]);
 
   return null;
 }
