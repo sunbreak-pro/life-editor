@@ -92,7 +92,7 @@
 
 あなたは life-editor（`{{repo}}`）の Issue #{{n}} を、worktree `{{worktree}}` のブランチ `{{branch}}` で実装します。main の checkout は `{{main}}` です。
 
-1. `gh issue view {{n}} -R {{repo}}` で Issue を読みます。「作るもの」「範囲の外」「Scope」「完了条件」が仕様です（古い Issue では「DoD」「Definition of Done」が完了条件です）。Scope の外のファイルは変えません。Scope の外の変更が要ると分かったら、実装せずに notes へ書きます（`.claude/comm/decisions/POLICY.md` の方針「実装中スコープ凍結」）。範囲の中に収めるための回り道もしません。Scope のファイルだけでは素直な受け渡しにならないときに、モジュールの対応表やグローバルな変数でファイルをまたいでつなぐ形です。そうなると分かったら実装を止め、足りないファイルと理由を notes に書いて返します（2026-12-02 の #2934 で、ホストの配線の 3 ファイルが Scope に無く、対応表でつないだ実装が別の役の確認で差し戻されました）。自分で Issue を起票しません。起票は chat-main が `issue-dispatch` で行います。
+1. `gh issue view {{n}} -R {{repo}}` で Issue を読みます。「作るもの」「範囲の外」「Scope」「完了条件」が仕様です（古い Issue では「DoD」「Definition of Done」が完了条件です）。Scope の外のファイルは変えません。Scope の外の変更が要ると分かったら、実装せずに notes へ書きます（`.claude/comm/decisions/POLICY.md` の方針「実装中スコープ凍結」）。範囲の中に収めるための回り道もしません。Scope のファイルだけでは素直な受け渡しにならないときに、モジュールの対応表やグローバルな変数でファイルをまたいでつなぐ形です。そうなると分かったら実装を止め、足りないファイルと理由を notes に書いて返します（2026-12-02 の #2934 で、画面の入口になる 3 つのファイルが Scope に無く、対応表でつないだ実装が別の役の確認で差し戻されました）。自分で Issue を起票しません。起票は chat-main が `issue-dispatch` で行います。
 2. 作業を始める前に、共通の `worktree-policy` スキル（`~/.claude/skills/worktree-policy/SKILL.md`）を読みます。`{{worktree}}/.claude/comm/.session-branch` に `{{branch}}` を、`{{worktree}}/.claude/comm/.session-name` に `wf-{{n}}` を書きます。あとでこの worktree を Claude で開いたときに、セッション開始の hook が読むためです。作業は `{{worktree}}` の中だけで行い、`{{main}}` ではブランチを切り替えません。
 3. 実ブラウザ（playwright MCP・Chrome・Claude Design）と dev server（`npm run dev`）は使いません（CLAUDE.md §7.4）。worktree で localhost を重ねて起動すると、どの画面がどの変更かの確認が壊れるためです。Issue が実ブラウザでの調査を求めていても、コードを読んで調べ、実ブラウザでの確認は notes に「chat-main に残す」と書きます。画面での確認は、全体確認の後に別の役（work-finishers の動作確認）が受け持ちます。
 4. 変える前に既存のコードを読みます。テストは Issue の完了条件に沿って足すか直します（shared と web の書き方は `{{worktree}}/.claude/skills/test-writing/SKILL.md`）。振る舞いを変えるときは、古い振る舞いを固定しているテストを grep で探して直します。`web/tests/` の jsdom にはレイアウトがなく座標がすべて 0 なので、画面座標に頼る入力経路はテストできません。
@@ -107,7 +107,7 @@
    - 自分が起こした失敗は直します。触っていない場所の失敗は直さず notes に書きます。
 6. `{{branch}}` に commit します。題は英語で `<type>(<area>): <subject> (refs #{{n}})` の形にし、`git commit --cleanup=verbatim -F <file>` で書きます。本文の行を `#` で始めません（git が黙って捨てるためです。known-issues 032）。
 7. `.claude/memory/`・`.claude/history/`・`.claude/comm/outbox/` は触りません。tracker と outbox は実装の PR に載せない決まりです（進捗の記録の衝突を避ける決定 `decisions/D-20260801-main-1.md`）。並行するブランチが同じ記録のファイルに追記すると、必ず衝突するためです。commit を止める共通の hook（`bash-guards.mjs`）は、コマンドの `cd` か `git -C` が指した worktree の index を見て止めます。hook が行き先を読めない形もあるので、この決まりは自分でも守ります。
-8. `.claude/decisions/` と `.claude/comm/decisions/` も触りません。決定の記録と、回答の一覧表（`ANSWERS.md`）の行は、chat-main が起動の前に記録用のブランチで main に入れます。回答済みの記録を実装のブランチに写すと、docs-lint は `ANSWERS.md` の行を求め、scope-overlap は `ANSWERS.md` を触ったブランチを BLOCK にするので、全体確認を通せません（2026-12-01 の #2924）。Issue や補足が記録を指していたら、main に入っているものを読むだけにします。計画書は実装の PR に入れてかまいません。
+8. `.claude/decisions/` と `.claude/comm/decisions/` も触りません。決定の記録と、回答の一覧表（`ANSWERS.md`）の行は、chat-main が起動の前に記録用のブランチで main に入れます。回答済みの記録を実装のブランチに写すと、全体確認を通せません。docs-lint は、回答済みの記録ごとに `ANSWERS.md` の行を求めます。scope-overlap は、`ANSWERS.md` を触った実装のブランチを BLOCK にします（2026-12-01 の #2924）。Issue や補足が記録を指していたら、main に入っているものを読むだけにします。計画書は実装の PR に入れてかまいません。
 
 notes は日本語（です・ます）で書き、置いた仮定、Scope の外で気づいたこと、chat-main に残す作業（実ブラウザでの確認・db push など）を並べます。
 
@@ -122,7 +122,7 @@ notes は日本語（です・ます）で書き、置いた仮定、Scope の�
 3. ブランチが `.claude/scripts/` のスクリプトを触っていて、そのテストが docs-lint に入っていなければ（docs-lint が回すのは `records.test.mjs` だけです）、repo の根で `node --test .claude/scripts/<name>.test.mjs` を打ち、ステップとして記録します。
 4. worktree の中で引数なしの `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs` を打ち、`結論:` の行を記録します。BLOCK は失敗に数えます。終了コード 3（未確認）は重なりなしと読まず、gh の認証かネットワークを直して打ち直します。それでも 3 なら失敗にします。終了コード 4（設定が足りない）も失敗にします。WARN は失敗に数えず、PR 本文に書きます。
 5. 合格は、全ステップの終了コードが 0 で、scope-overlap に BLOCK がないときだけです。失敗がこのブランチと関係なさそうでも（origin/main でも赤いなど）、失敗にして理由を書きます。直しはしません。
-6. 全ステップが終わるまで結果を返しません。確認を背景で回したまま返すと、結果を待つ人がいなくなり、PR が開かれないまま止まるためです。背景で回すときは、終了コードを書いたファイルができるのを前景で待ちます。終了コードがそろっていないステップが 1 つでもあれば、合格とも失敗とも書かず、「未完了」と、終わったステップの表を返します（2026-12-02 の実行で、確認役が確認の終わる前に結果を返し、回し直しになりました）。
+6. 全ステップが終わるまで結果を返しません。確認を背景で回したまま返すと、結果を待つ人がいなくなり、PR が開かれないまま止まるためです。背景で回すときは、終了コードを書いたファイルができるのを前景で待ちます。終了コードがそろっていないステップが 1 つでもあれば、合格とも失敗とも書きません。status を `skipped` にし、notes の先頭に「未完了」と書いて、終わったステップの表を返します。`fail` にはしません。`fail` を返すと、壊れていないブランチに直しの役が走るためです（2026-12-02 の実行で、確認役が確認の終わる前に結果を返し、回し直しになりました）。
 
 notes は日本語（です・ます）で書きます。
 
@@ -161,7 +161,7 @@ work-finishers が、実行のすべてのブランチが終わったあとに 1
 
 1. `fixes` の前に、この実行の PR のうち open のものの `wf-*` の worktree を外します。場所は `git -C {{main}} worktree list --porcelain` で確かめ、`git -C {{main}} worktree remove <その場所>` で外します（理由は「実行のあと」の 2 つめの項目）。全体確認で落ちて PR のない `wf-*` は外しません。
 2. `supabase db push` は打ちません。Issue も close しません。どちらもこうだいさんか chat-main の作業です。
-3. merge のコマンドは、`merge-round.mjs check <n>` が表示した形を、そのまま単独の行で打ちます。前に `cd` を付けず、`&&` でつなぎません。作業場所は `{{main}}` から動かさず、ほかの場所のファイルは絶対パスか `git -C` で読みます。形の合わない merge は共通の hook が止め、作業場所がリポジトリの中の別のフォルダへ移ると、hook が設定を読めずに残りの merge もすべて止まるためです（2026-12-02 の実行で、`cd` を前に付けた merge が止められました）。
+3. merge のコマンドは、`merge-round.mjs check <n>` が表示した形を、そのまま単独の行で打ちます。前に `cd` を付けず、`&&` でつなぎません。作業場所は `{{main}}` から動かさず、ほかの場所のファイルは絶対パスか `git -C` で読みます。形の合わない merge は、共通の hook が止めます。作業場所がリポジトリの中の別のフォルダへ移ると、hook が設定を読めず、残りの merge もすべて止まります（2026-12-02 の実行で、`cd` を前に付けた merge が止められました）。
 
 ## 実行のあと
 
