@@ -110,7 +110,9 @@ Claude Design の上で余白や文字の大きさを微調整したあと、そ
 
 **7 月の `claude_design` MCP の経路**（`.claude/archive/2026-07-05-design-implementation-fanout.md`）は、デザインのファイル一式（`.dc.html`）を取り込むものでした。値を持ち帰る専用の手段はなく、実装したセッションがデザインを読んで書き直していました。今は 2 か 3 の経路で同じことができるので、新しくは使いません。
 
-**Claude Design の移行**: 単独の Claude Design（claude.ai/design）は 2026-12-14 に閉じ、Claude の中の Artifact に移ります（Anthropic のヘルプ「[Migrate from standalone Claude Design to Claude](https://support.claude.com/en/articles/17440474-migrate-from-standalone-claude-design-to-claude)」）。移ったあとのデザインを Claude Code の Artifact ツールで直接読めるかは未確認です。読めると分かったら、2 の経路の書き出しを省けます。
+**Claude Design の移行**: 単独の Claude Design（claude.ai/design）は 2026-12-14 に閉じ、Claude の中の Artifact に移ります（Anthropic のヘルプ「[Migrate from standalone Claude Design to Claude](https://support.claude.com/en/articles/17440474-migrate-from-standalone-claude-design-to-claude)」）。移したデザインは、Claude Code の Artifact ツールでファイルごとに読み書きできます（2026-12-04 に確かめました）。
+
+**今の試作の置き場**: 今の画面の試作は、2026-12-04 に Design 型の Artifact「Life Editor 現行版の試作」（https://claude.ai/artifact/5MgWBVJL57LKpU2VDUApLu）として作り直しました（#2963）。案の足し方は [`rules/design-first-planning.md`](../../rules/design-first-planning.md) に従います。新しい試作に試作パネルは無いので、上の 1 の経路は使えません。試作で変えた値は、変えたファイルを Artifact ツールで読んで取ります。2 と 3 の経路は、Claude Design が閉じる 2026-12-14 までの古い試作のためのものです。
 
 ### 書き出す JSON の形
 
