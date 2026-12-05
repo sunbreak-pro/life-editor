@@ -872,9 +872,12 @@ export function NotesSidebarList({
       {pinnedCreate ? (
         // One sticky box for both: the templates row and the create bar used
         // to pin separately to the same edge, and the row's higher z-index
-        // painted over the button (#2940). The well has p-3, so the negative
-        // margins run the box to its edges, and the opaque fill keeps the rows
-        // from showing through as they scroll under it.
+        // painted over the button (#2940). `-mx-3` runs the box across the
+        // well's side padding. The well has no bottom padding, so the stuck box
+        // already meets its bottom edge (#2966); `-mb-3` covers the portal
+        // target's 12px at the end of the list, where the box stops sticking
+        // and would otherwise sit that far above the edge. The opaque fill
+        // keeps the rows from showing through as they scroll under it.
         <div className="sticky bottom-0 z-10 -mx-3 -mb-3 bg-lumen-bg-subsidebar">
           {templatesSlot && <div className="px-3">{templatesSlot}</div>}
           <div className="border-t border-lumen-border p-3">

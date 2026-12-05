@@ -46,6 +46,14 @@ export function RightSidebarContents({
         always mounted so a RightSidebarPortal can attach; the empty state
         shows over it while no section has registered content.
 
+        Only the sides are the well's own padding; the top and bottom 12px
+        sit on the portal target instead (#2966). A sticky box stops at its
+        scroller's padding edge, so with `p-3` here every pinned row (the
+        notes drawer's create bar, the templates band, a group heading) stuck
+        12px short of the edge and the list showed through that strip. The
+        target only pads while it has content: the empty state is `h-full` of
+        the well, and 24px more under it would make an empty panel scroll.
+
         `touch-pan-y` says what this element actually does: it scrolls
         vertically and nothing else. Left at the default `auto` it advertised
         horizontal panning it cannot perform, and inside <MobileDrawer> that
@@ -55,7 +63,7 @@ export function RightSidebarContents({
         <RightSidebar>, which has no horizontal gesture either. */
     <div
       data-testid="right-sidebar-well"
-      className="min-h-0 flex-1 touch-pan-y overflow-y-auto p-3"
+      className="min-h-0 flex-1 touch-pan-y overflow-y-auto px-3"
     >
       {contentCount === 0 && (
         <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
@@ -65,7 +73,11 @@ export function RightSidebarContents({
           </span>
         </div>
       )}
-      <div ref={bodyRef} />
+      <div
+        ref={bodyRef}
+        data-testid="right-sidebar-portal-target"
+        className={contentCount > 0 ? "py-3" : undefined}
+      />
     </div>
   );
 }
