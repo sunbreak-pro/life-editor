@@ -41,8 +41,8 @@ export function RightSidebarContents({
   }, [setPortalTarget]);
 
   return (
-    /* Scrollable well, 12px on every side (#2279 — the 16px the header row
-        started its title at is gone with the row). The portal target div is
+    /* Scrollable well, 12px around its content (#2279 — the 16px the header
+        row started its title at is gone with the row). The portal target div is
         always mounted so a RightSidebarPortal can attach; the empty state
         shows over it while no section has registered content.
 

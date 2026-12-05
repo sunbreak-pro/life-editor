@@ -141,6 +141,7 @@ describe("RightSidebar (Desktop panel)", () => {
     // Content registered → empty state gone, portalled body shown.
     expect(screen.queryByText("Nothing selected yet")).not.toBeInTheDocument();
     expect(screen.getByText("todo detail body")).toBeInTheDocument();
+    const target = screen.getByTestId("right-sidebar-portal-target");
 
     // Removing the portal cleans up registerContent (contentCount → 0). The
     // Provider stays mounted (panel still open), so the empty state returns
@@ -161,6 +162,10 @@ describe("RightSidebar (Desktop panel)", () => {
     );
     expect(screen.getByText("Nothing selected yet")).toBeInTheDocument();
     expect(screen.queryByText("todo detail body")).not.toBeInTheDocument();
+    // The target's padding follows contentCount (#2966), but the node itself
+    // must survive the switch: a remounted target would drop whatever the
+    // sections had portalled into it.
+    expect(screen.getByTestId("right-sidebar-portal-target")).toBe(target);
   });
 });
 
