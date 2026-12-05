@@ -2,6 +2,15 @@
 
 ## 進行中
 
+### 🔧 スマホの隙間・試作の手直し・上の帯の案（Issue #2966）（着手日: 2026-12-05）
+
+**対象**: `shared/src/components/RightSidebarContents.tsx`・`web/src/notes/NotesSidebarList.tsx`・試作の Artifact（https://claude.ai/artifact/5MgWBVJL57LKpU2VDUApLu）・`web/src/NarrowHeaderRow.tsx`（案の段階で、まだ変えていない）
+**計画書**: Issue #2966 の本文（完了条件と Scope あり）
+
+- 前回: なし
+- 現在（2026-12-05）: 隙間の直しの PR #2967 を main に入れた（main は c3cb32d9、戻る地点は da20710e）。公開 Web への配布はしていない。main には 12/02 の予定の 4 件（#2945 #2946 #2948 #2950）も未配布で残っている。試作は、本番とのずれを全部直して発行した。上の帯の 3 つの案（帯の右を整理 / 追加を下に浮かせる / 帯を下へ移す）を試作に足し、選ぶページ「スマホの上の帯の案」（https://claude.ai/artifact/CaGnE6fMcAGYDnhS2okQu5）で回答を待っている
+- 次: (1) 配布の形をこうだいさんに聞く（隙間の直しだけを配るか、main をそのまま配るか、#2951 のあとまで待つか）。(2) 配布のあと、chat-main が本番で端の差を測り、こうだいさんが iPhone でノートの引き出しの一番下を見る。0px なら #2966・#2928・#2940 を閉じる確認を取る。(3) 上の帯のページの回答が届いたら、計画書と Issue を書く（`.claude/rules/design-first-planning.md` の手順 4）
+
 ### 🔧 共通のハーネスの取り込み（Issue #2715）（着手日: 2026-11-15）
 
 **対象**: `.claude/skills/`・`.claude/agents/`・`.claude/rules/`・`.claude/settings.json`・`.claude/CLAUDE.md`・`.claude/issue-workflow.md`
