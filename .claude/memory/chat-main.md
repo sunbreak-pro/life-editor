@@ -2,6 +2,15 @@
 
 ## 進行中
 
+### 🔧 スマホの隙間・試作の手直し・上の帯の案（Issue #2966）（着手日: 2026-12-05）
+
+**対象**: `shared/src/components/RightSidebarContents.tsx`・`web/src/notes/NotesSidebarList.tsx`・試作の Artifact（https://claude.ai/artifact/5MgWBVJL57LKpU2VDUApLu）・`web/src/NarrowHeaderRow.tsx`（案の段階で、まだ変えていない）
+**計画書**: Issue #2966 の本文（完了条件と Scope あり）
+
+- 前回: なし
+- 現在（2026-12-05）: 隙間の直しの PR #2967 を main に入れた（main は c3cb32d9、戻る地点は da20710e）。こうだいさんの承認（2026-12-05、隙間の直しだけを配る）で、配布済みの 7d3310c4 に c3cb32d9 だけを載せた一時の作業場所から公開 Web に配った（Cloudflare の版 0aefb353）。本番はいま main と違う中身で、12/02 の予定の 4 件（#2945 #2946 #2948 #2950）は未配布のまま。配布した版をスマホ幅（390px）と広い幅で測り、作成ボタンの下・見出しの上・テンプレートの帯の下の差が 0px。試作は、本番とのずれを全部直して発行した。上の帯の 3 つの案（帯の右を整理 / 追加を下に浮かせる / 帯を下へ移す）を試作に足し、選ぶページ「スマホの上の帯の案」（https://claude.ai/artifact/CaGnE6fMcAGYDnhS2okQu5）で回答を待っている
+- 次: (1) こうだいさんが iPhone で、更新の帯の「再読み込み」を押してから、ノートの引き出しの一番下を見る。隙間が無ければ #2966・#2928・#2940 を閉じる確認を取る。(2) 次に main を配るときは、予定の 4 件も一緒に出る（#2951 のあとがよい）。(3) 上の帯のページの回答が届いたら、計画書と Issue を書く（`.claude/rules/design-first-planning.md` の手順 4）
+
 ### 🔧 共通のハーネスの取り込み（Issue #2715）（着手日: 2026-11-15）
 
 **対象**: `.claude/skills/`・`.claude/agents/`・`.claude/rules/`・`.claude/settings.json`・`.claude/CLAUDE.md`・`.claude/issue-workflow.md`
@@ -28,6 +37,15 @@
 - 現在（2026-12-02）: 4 件とも main に入った（PR #2945 #2946 #2948 #2950 と、決定の記録の #2947。main は a599e69e）。公開 Web への配布はしていない。実ブラウザでは、パネルの形と種類の帯までを手元の dev server で確かめた。3 択のダイアログは書き込みを伴うので押していない。Issue は 4 件とも open のまま
 - 次: **最初に、こうだいさんの答えを待つ 4 点を片付ける。** (1) ゴミ箱の繰り返し「ワンパンマンチャレンジ」に結び付いた予定 32 件（11/30〜12/31）を消すか。(2) 3 択のダイアログ（#2924 の 6 通りと #2934 の 3 通り）を、だれがどのデータで確かめるか。(3) #2934 の配線を、モジュールの対応表から明示の配線（ホストの 3 ファイル）に戻すか。(4) `.claude/issue-workflow.md` への 3 つの追記を PR にするか。そのあと #2951（消した繰り返しの予定が作り直される不具合）を先に直す。#2924 の「この予定と今後の予定」も同じ経路で崩れうるため。配布は #2951 のあとがよい
 
+### ⏸️ アプリの中から Claude を呼ぶ土台と、朝刊の講評ボタン（Issue #2955）（着手日: 2026-12-01）
+
+**対象**: `mcp-server/src/worker.ts`・`mcp-server/src/ai/`・`shared/src/components/briefing/`・`web/src/briefing/`・`web/public/_headers`・GitHub Issues（#2953 #2955）
+**計画書**: まだ無い（画面の案の回答のあとに `.claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md` を書く）
+
+- 前回: —
+- 現在（2026-12-02）: こうだいさんが 3 つを決めた。Claude API をプランに付く毎月の API クレジットの範囲で使う（現金は払わない）。12/20 までは段階で進め、最初は土台と講評ボタン、12/13 に続きを決める。モデルは、チャットが Opus 5.5、定型の処理が Sonnet 5.5。決定の記録は `decisions/2026-12-02-use-granted-api-credits-in-app.md`。文書 9 本の直しは #2953 = PR #2956 で main に入った（main は da20710e）。#2953 は閉じた。実装の親は #2955。画面の案を見比べるページ（https://claude.ai/artifact/B7RaghMU9n9MsnkSwtfV8d）を出し、回答を待っている。試作（Claude Design）に頼むための Chrome の拡張がつながっていないので、実物の朝刊の色と並びをコードから写した HTML で代えた
+- 次: **最初に、画面の案のページの回答を読む**（`ArtifactData` の `answers`。案・講評が無い日の扱い・費用の出し方の 3 つ）。回答が付いたら計画書を書き、#2955 のコメントに確定を書いて、土台（Worker の入口・Supabase のトークンの検証と本人の ID の照合・鍵）から実装する。最初に、実際の Worker で 1 往復の外部への通信の回数を数える（無料枠は 1 回の実行で 50 回まで）。講評を保存する欄は 1 日に 1 つで、`writeCommentIntoDaily` は確かめずに上書きするので、案の回答に合わせて扱いを決める。`shared/src/components/SettingsAiIntegration.tsx:96` と `shared/src/components/index.ts:284` のコメントの古い理由づけも #2955 で直す。こうだいさんの作業は、Console で作業場所と API キーを新しく作る・`wrangler secret put ANTHROPIC_API_KEY`・mcp-server と Web の配布。12/13 の見直しで、読み取りのチャットを 12/20 までに入れるかを聞く。決定の記録の `implemented-by` は、実装が入ったときに足す
+
 ### ⏸️ merge 済みで open のままの Issue を確かめて閉じる（Issue #2361）（着手日: 2026-10-28）
 
 **対象**: GitHub Issues（2026-11-16 の実測で 69 件。Issue #2361 が挙げる 22 件を含む）
@@ -38,9 +56,9 @@
 
 ## 直近の完了
 
+- [chat-main] **Claude API を付与クレジットの範囲で使う方針への改訂** ✅（2026-12-02）— #2953 = PR #2956。決定の記録 = `decisions/2026-12-02-use-granted-api-credits-in-app.md`。詳細 = history 2026-12-02 (2)
 - [chat-main] **ハーネスの点検と進捗メモの棚卸し** ✅（2026-11-16）— 13 の見出しを実測して履歴へ移し、進行中を 3 件に絞った。定時の実行が 2026-11-02 から止まっていた原因を突き止めた。詳細 = history 2026-11-16
 - [chat-main] **共通の道具への切り替えと、CLAUDE.md・ルール・スキルの語の言い換え** ✅（2026-11-15）— PR #2721〜#2742。計画書 = `archive/2026-11-15-align-with-shared-rules.md`
-- [chat-main] **worktree の片付け・並列 PR の重なり検査（#2492）・PR 46 本の merge・main の CI 修理** ✅（2026-11-03）— 詳細 = history 2026-11-03
 
 ## 予定
 
