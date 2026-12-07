@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 /*
  * Swipe-to-dismiss for the two mobile overlays (#792).
@@ -10,7 +10,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
  * offset and a single dismiss decision on release. The panels own the
  * transform; the hook owns the gesture.
  *
- * Three decisions worth stating, because each one is load-bearing:
+ * The decisions worth stating, because each one is load-bearing:
  *
  * - THE THRESHOLD IS A FIXED PIXEL COUNT, not a fraction of the panel. jsdom
  *   has no layout — every rect is 0 (CLAUDE.md §7.1) — so a measured threshold
@@ -35,6 +35,20 @@ import type { PointerEvent as ReactPointerEvent } from "react";
  *   scrolling the contents keeps working from its first sample, and a
  *   multi-touch (pinch) is never defended at all.
  *
+ * - A PANEL MAY CONFINE WHERE A PRESS STARTS (#2925), via `bandPanelRef`.
+ *   The drawer's contents are not all vertical: the materials tag row scrolls
+ *   sideways, and a leftward flick along it was read as "close" — the panel
+ *   followed the finger and the defence above stopped the row from scrolling.
+ *   With a band, only a press inside EDGE_BAND_WIDTH of the panel's inner edge
+ *   (the one facing the scrim), or beyond that edge on the scrim itself, is
+ *   tracked. Any other press is never started, so nothing here moves the
+ *   panel, cancels a touchmove or refuses a drag for it. The test is on the
+ *   press coordinates against the panel's measured rect rather than on DOM
+ *   containment, because the panel's handlers also receive presses from
+ *   content portalled out of it (a menu floating over the panel), and the
+ *   finger's position is what the user aimed with. Without the option every
+ *   press is a candidate, which is what the bottom sheet's grab strip wants.
+ *
  * - REDUCED MOTION NEEDS NO CODE HERE. The snap-back is a CSS transition on the
  *   panel, and tokens.css already neutralises every transition app-wide under
  *   `prefers-reduced-motion` (its three-state `data-reduce-motion` block). A JS
@@ -54,6 +68,11 @@ export interface SwipeToDismissOptions {
   threshold?: number;
   /** False leaves the gesture inert (the panel still renders normally). */
   enabled?: boolean;
+  /**
+   * The panel whose inner edge hosts the only band a press may start in (plus
+   * the scrim beyond it). Omitted, a press may start anywhere the handlers sit.
+   */
+  bandPanelRef?: RefObject<HTMLElement | null>;
 }
 
 export interface SwipeToDismissHandlers {
@@ -84,6 +103,15 @@ const AXIS_LOCK_DISTANCE = 8;
  * whether to pan, we have already said no.
  */
 const PAN_DEFENCE_DISTANCE = 4;
+
+/**
+ * Width in px of the band a press may start in when `bandPanelRef` is given.
+ * The same 44px as the strip that opens the drawer (useEdgeSwipeOpen's
+ * DEFAULT_EDGE_ZONE, copied by hand in useHorizontalSwipe too) — the smallest
+ * target a finger hits reliably — so the way in and the way out are equally
+ * easy to aim at. Kept equal by hand because neither of those exports it.
+ */
+const EDGE_BAND_WIDTH = 44;
 
 /**
  * Pointer capture keeps move events coming after the finger leaves the element.
@@ -121,6 +149,7 @@ export function useSwipeToDismiss({
   onDismiss,
   threshold = DEFAULT_THRESHOLD,
   enabled = true,
+  bandPanelRef,
 }: SwipeToDismissOptions): SwipeToDismiss {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -154,10 +183,19 @@ export function useSwipeToDismiss({
       // Secondary mouse buttons are menus, not swipes. Touch and pen both
       // report button 0 on press, so this excludes nothing real.
       if (!enabled || e.button !== 0) return;
+      const panel = bandPanelRef?.current;
+      if (panel) {
+        const rect = panel.getBoundingClientRect();
+        // Distance inward from the edge that faces the scrim. Negative means
+        // the press is past that edge, on the scrim, which stays a candidate.
+        const inward =
+          direction === "down" ? e.clientY - rect.top : rect.right - e.clientX;
+        if (inward > EDGE_BAND_WIDTH) return;
+      }
       startRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
       claimedRef.current = null;
     },
-    [enabled],
+    [enabled, bandPanelRef, direction],
   );
 
   const onPointerMove = useCallback(
