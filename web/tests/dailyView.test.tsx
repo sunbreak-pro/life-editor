@@ -848,6 +848,47 @@ describe("DailyView — a list read that fails or is in flight (#2582)", () => {
     expect(state.reload).toHaveBeenCalledTimes(2);
   });
 
+  /*
+   * #2627 (the 2026-11-25 note on it): no day has been read, so the stars
+   * would rate a day the screen cannot show. The 「詳細」 button stays on the
+   * date row but cannot be pressed.
+   */
+  it.each([
+    ["Desktop", true],
+    ["Mobile", false],
+  ])(
+    "disables the details button under the failure card (%s)",
+    (_, wide) => {
+      state.isWide = wide;
+      state.dailies = [];
+      state.error = "offline";
+      render(<DailyView />);
+
+      const open = screen.getByRole("button", {
+        name: "materials.daily.details",
+      });
+      expect(open.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(open);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "briefing.evening.moodStar|1" }),
+      ).toBeNull();
+    },
+  );
+
+  it("takes an open details dialog down when the failure card appears", () => {
+    const { rerender } = render(<DailyView />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "materials.daily.details" }),
+    );
+    screen.getByRole("dialog", { name: "materials.daily.detailsTitle" });
+
+    state.dailies = [];
+    state.error = "offline";
+    rerender(<DailyView />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("keeps what was read when a re-fetch fails after a successful read", async () => {
     state.error = "offline";
     render(<DailyView />);
@@ -858,6 +899,12 @@ describe("DailyView — a list read that fails or is in flight (#2582)", () => {
       `daily-${YESTERDAY}`,
     );
     screen.getByText(`entry for ${LAST_WEEK}`);
+    // A day is on screen, so its details open as usual (#2627).
+    expect(
+      screen
+        .getByRole("button", { name: "materials.daily.details" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
   });
 
   it("names the list skeleton while the first read is in flight", () => {
@@ -1562,12 +1609,123 @@ describe("DailyView — the body is the day's one text (#2123)", () => {
   });
 });
 
+/** Opens 「この日の詳細」 from the date row and returns the dialog (#2627). */
+function openDetails(): HTMLElement {
+  fireEvent.click(
+    screen.getByRole("button", { name: "materials.daily.details" }),
+  );
+  return screen.getByRole("dialog", { name: "materials.daily.detailsTitle" });
+}
+
 /*
- * #2123 — under the body: the mood stars and the day's figures, nothing else.
- * The stars are the evening paper's: the same mood-line write, and the same
- * publish stamp on `evening_published_at`.
+ * #2627 — the mood stars and the day's figures left the space under the body
+ * for a dialog opened from the 「詳細」 button on the date row.
  */
-describe("DailyView — the strip under the body (#2123)", () => {
+describe("DailyView — the day-details dialog (#2627)", () => {
+  it.each([
+    ["Desktop", true],
+    ["Mobile", false],
+  ])(
+    "draws nothing under the body and opens the stars from the date row (%s)",
+    async (_, wide) => {
+      state.isWide = wide;
+      render(<DailyView />);
+      await screen.findByTestId("editor");
+
+      // Nothing under the body: no stars, no figures, no old card.
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        screen.queryByRole("group", { name: "materials.daily.eveningMood" }),
+      ).toBeNull();
+      expect(screen.queryByTestId("daily-day-footer")).toBeNull();
+      expect(screen.queryByTestId("daily-day-details")).toBeNull();
+
+      const open = screen.getByRole("button", {
+        name: "materials.daily.details",
+      });
+      expect(open.getAttribute("aria-haspopup")).toBe("dialog");
+      // On the date row, ahead of the pin and the kebab.
+      const row = open.parentElement;
+      expect(row?.contains(screen.getByTestId("daily-pin-toggle"))).toBe(true);
+      expect(
+        Array.from(row?.querySelectorAll("button") ?? []).indexOf(
+          open as HTMLButtonElement,
+        ),
+      ).toBe(0);
+
+      const dialog = openDetails();
+      within(dialog).getByRole("heading", {
+        name: "materials.daily.detailsTitle",
+      });
+      within(dialog).getByRole("group", {
+        name: "materials.daily.eveningMood",
+      });
+      within(dialog).getByText("materials.daily.moodHint");
+      expect(
+        within(dialog).getAllByRole("button", {
+          name: /^briefing\.evening\.moodStar\|/,
+        }),
+      ).toHaveLength(5);
+    },
+  );
+
+  it("is a full screen on a phone and a small dialog on Desktop", () => {
+    state.isWide = false;
+    const { unmount } = render(<DailyView />);
+    expect(openDetails().classList.contains("h-full")).toBe(true);
+    unmount();
+
+    state.isWide = true;
+    render(<DailyView />);
+    const dialog = openDetails();
+    expect(dialog.classList.contains("h-full")).toBe(false);
+    expect(dialog.classList.contains("max-w-sm")).toBe(true);
+  });
+
+  it("hands the focus back to the details button on Escape", async () => {
+    render(<DailyView />);
+    const open = screen.getByRole("button", {
+      name: "materials.daily.details",
+    });
+    open.focus();
+    openDetails();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(open));
+  });
+
+  it("closes from its close button", () => {
+    render(<DailyView />);
+    const dialog = openDetails();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "common.close" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows the day's save caption in the dialog", () => {
+    render(<DailyView />);
+    const dialog = openDetails();
+    expect(within(dialog).getByRole("status").textContent).toBe(
+      "materials.daily.saved",
+    );
+  });
+
+  it("reports nothing on a day nobody has written on (#1839)", () => {
+    state.selectedDate = LONG_AGO;
+    render(<DailyView />);
+    const dialog = openDetails();
+    expect(within(dialog).queryByRole("status")).toBeNull();
+  });
+});
+
+/*
+ * #2123 — the mood stars and the day's figures, nothing else (in the
+ * day-details dialog since #2627). The stars are the evening paper's: the
+ * same mood-line write, and the same publish stamp on `evening_published_at`.
+ */
+describe("DailyView — the day's mood and figures (#2123)", () => {
   const doc = (content: unknown[]) => JSON.stringify({ type: "doc", content });
   const para = (text: string) => ({
     type: "paragraph",
@@ -1628,7 +1786,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
     state.dailies = [eveningDaily];
     render(<DailyView dataService={figuresDs()} />);
 
-    const footer = screen.getByTestId("daily-day-footer");
+    const footer = openDetails();
     expect(
       within(footer)
         .getByRole("button", { name: "briefing.evening.moodStar|4" })
@@ -1661,7 +1819,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
     state.dailies = [daily(YESTERDAY)];
     render(<DailyView />);
 
-    const footer = screen.getByTestId("daily-day-footer");
+    const footer = openDetails();
     within(footer).getByRole("button", { name: "briefing.evening.moodStar|3" });
     expect(within(footer).queryAllByRole("term")).toHaveLength(0);
   });
@@ -1670,6 +1828,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
     state.dailies = [eveningDaily];
     render(<DailyView />);
     const editor = await screen.findByTestId("editor");
+    openDetails();
 
     fireEvent.click(
       screen.getByRole("button", { name: "briefing.evening.moodStar|5" }),
@@ -1684,6 +1843,8 @@ describe("DailyView — the strip under the body (#2123)", () => {
     expect(readDailyText(saved())).toBe(readDailyText(eveningDaily.content));
     // Not remounted by the write (same element).
     expect(screen.getByTestId("editor")).toBe(editor);
+    // A star press saves in place; the dialog stays up for another press.
+    screen.getByRole("dialog", { name: "materials.daily.detailsTitle" });
   });
 
   it("publishes the day when a star is set on an unpublished day", async () => {
@@ -1693,6 +1854,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
       daily(YESTERDAY, { eveningPublishedAt: null }),
     );
     render(<DailyView dataService={ds} />);
+    openDetails();
 
     fireEvent.click(
       screen.getByRole("button", { name: "briefing.evening.moodStar|3" }),
@@ -1715,6 +1877,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
       eveningPublishedAt: "2026-10-09T21:00:00.000Z",
     });
     render(<DailyView dataService={ds} />);
+    openDetails();
 
     fireEvent.click(
       screen.getByRole("button", { name: "briefing.evening.moodStar|2" }),
@@ -1735,6 +1898,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
       eveningPublishedAt: "2026-10-09T21:00:00.000Z",
     });
     render(<DailyView dataService={ds} />);
+    openDetails();
 
     fireEvent.click(
       screen.getByRole("button", { name: "briefing.evening.moodStar|4" }),
@@ -1753,6 +1917,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
   it("puts a mood change on the undo stack", async () => {
     state.dailies = [eveningDaily];
     render(<DailyView />);
+    openDetails();
 
     fireEvent.click(
       screen.getByRole("button", { name: "briefing.evening.moodStar|2" }),
@@ -1785,6 +1950,7 @@ describe("DailyView — the strip under the body (#2123)", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     state.dailies = [eveningDaily];
     render(<DailyView />);
+    openDetails();
 
     fireEvent.click(
       screen.getByRole("button", { name: "briefing.evening.moodStar|2" }),
@@ -1859,10 +2025,25 @@ describe("#1840 — Daily's controls meet the touch floor", () => {
     expect(pin.classList.contains("min-h-lumen-tap-touch")).toBe(false);
   });
 
+  // #2627: a labelled button, so the floor is height only (mobile-scope §3).
+  it("floors the details button in height on both widths", () => {
+    for (const wide of [true, false]) {
+      state.isWide = wide;
+      const { unmount } = render(<DailyView />);
+      const open = screen.getByRole("button", {
+        name: "materials.daily.details",
+      });
+      expect(open.classList.contains("max-md:min-h-11")).toBe(true);
+      expect(open.classList.contains("min-h-11")).toBe(false);
+      unmount();
+    }
+  });
+
   // The reflection preview the audit also read (34px) went with the evening
   // card (#2123); the mood stars that replaced it carry the floor.
   it("floors each mood star both ways", () => {
     render(<DailyView />);
+    openDetails();
     const star = screen.getByRole("button", {
       name: "briefing.evening.moodStar|1",
     });
