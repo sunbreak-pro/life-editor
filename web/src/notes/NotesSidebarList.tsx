@@ -38,7 +38,15 @@ import {
 } from "./useNoteTagDnd";
 import { NoteTagFilterPanel } from "./NoteTagFilterPanel";
 import { TagDropTargets } from "./TagDropTargets";
-import { DesktopNoteRow, DesktopTagHeading } from "./NoteListRows";
+import {
+  DesktopNoteRow,
+  DesktopTagHeading,
+  GroupHeadingToggle,
+} from "./NoteListRows";
+import {
+  ALL_LIST_GROUP_KEY,
+  PINNED_LIST_GROUP_KEY,
+} from "./hooks/useNoteListState";
 import { OtherNotesFlyout, OtherNotesList } from "./OtherNotesPanel";
 import { TreeDragGhost } from "../components/TreeDragGhost";
 import { formatNoteUpdated } from "./formatNoteUpdated";
@@ -474,6 +482,10 @@ export function NotesSidebarList({
     pinnedRows.length + otherNotes.filter((n) => n.isPinned).length;
   const restCount =
     restRows.length + otherNotes.filter((n) => !n.isPinned).length;
+  // #2927: both groups fold like a tag group, in the tag groups' saved set.
+  // The counts above stay drawn while folded; a search leaves the fold alone.
+  const pinnedCollapsed = collapsedGroups.has(PINNED_LIST_GROUP_KEY);
+  const restCollapsed = collapsedGroups.has(ALL_LIST_GROUP_KEY);
 
   /*
    * #2577: the order chips need BOTH directions' copy, and the host hands only
@@ -717,17 +729,23 @@ export function NotesSidebarList({
                   <ListGroupHeading
                     icon={
                       <Pin
-                        size={12}
+                        size={15}
                         aria-hidden
-                        className="text-lumen-accent"
+                        className="shrink-0 text-lumen-accent"
                       />
                     }
                     label={labels.pinnedHeading}
                     count={pinnedCount}
+                    collapsed={pinnedCollapsed}
+                    onToggle={() => onToggleGroup(PINNED_LIST_GROUP_KEY)}
+                    collapseLabel={labels.collapseGroup}
+                    expandLabel={labels.expandGroup}
                   />
-                  <ul className="flex flex-col gap-0.5">
-                    {pinnedRows.map((node) => flatRow(node, onSelectNote))}
-                  </ul>
+                  {!pinnedCollapsed && (
+                    <ul className="flex flex-col gap-0.5">
+                      {pinnedRows.map((node) => flatRow(node, onSelectNote))}
+                    </ul>
+                  )}
                 </section>
               )}
               {restCount > 0 && (
@@ -743,17 +761,23 @@ export function NotesSidebarList({
                   <ListGroupHeading
                     icon={
                       <FileText
-                        size={12}
+                        size={15}
                         aria-hidden
-                        className="text-lumen-text-secondary"
+                        className="shrink-0 text-lumen-text-secondary"
                       />
                     }
                     label={labels.allHeading}
                     count={restCount}
+                    collapsed={restCollapsed}
+                    onToggle={() => onToggleGroup(ALL_LIST_GROUP_KEY)}
+                    collapseLabel={labels.collapseGroup}
+                    expandLabel={labels.expandGroup}
                   />
-                  <ul className="flex flex-col gap-0.5">
-                    {restRows.map((node) => flatRow(node, onSelectNote))}
-                  </ul>
+                  {!restCollapsed && (
+                    <ul className="flex flex-col gap-0.5">
+                      {restRows.map((node) => flatRow(node, onSelectNote))}
+                    </ul>
+                  )}
                 </section>
               )}
               {otherNotes.length > 0 && (
@@ -909,24 +933,40 @@ export function NotesSidebarList({
 
 /**
  * A group heading of the default list (#2576). Sticky, so the group a row
- * belongs to stays named while the list scrolls under it.
+ * belongs to stays named while the list scrolls under it. Since #2927 it is
+ * the tag headings' toggle, without their colour, drop target or hold menu.
  */
 function ListGroupHeading({
   icon,
   label,
   count,
+  collapsed,
+  onToggle,
+  collapseLabel,
+  expandLabel,
 }: {
   icon: ReactNode;
   label: string;
   count: number;
+  collapsed: boolean;
+  onToggle: () => void;
+  collapseLabel: string;
+  expandLabel: string;
 }) {
   return (
-    <h3 className="sticky top-0 z-[1] flex h-[1.875rem] shrink-0 items-center gap-1.5 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 text-xs font-bold text-lumen-text">
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="shrink-0 font-medium tabular-nums text-lumen-text-tertiary">
-        {count}
-      </span>
-    </h3>
+    // The toggle has no fill of its own, so the opaque one is here. `-mx-3`
+    // runs it across the well's side padding, as the create box below does
+    // (#2966), so rows do not show beside the heading while it is stuck.
+    <div className="sticky top-0 z-[1] -mx-3 shrink-0 bg-lumen-bg-subsidebar px-3">
+      <GroupHeadingToggle
+        icon={icon}
+        name={label}
+        count={count}
+        collapsed={collapsed}
+        onToggle={onToggle}
+        collapseLabel={collapseLabel}
+        expandLabel={expandLabel}
+      />
+    </div>
   );
 }

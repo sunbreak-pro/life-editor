@@ -30,7 +30,8 @@ import { useOnlineStatus } from "../../hooks/useOnlineStatus";
  * to be the default; clearing the filter switches back.
  */
 
-// Collapse state for tag-group headings. Persisted so a folded group stays
+// Collapse state for group headings — the tag groups and, since #2927, the
+// default list's two groups (keys below). Persisted so a folded group stays
 // folded across reloads. The group key (incl. the untagged sentinel) comes from
 // shared — the #369 tag filter keys off the same identity.
 // #718: renamed from the bare `note-tag-groups-collapsed`, which "reset
@@ -38,6 +39,17 @@ import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 // Values saved under the old name are carried over at startup by
 // `migrateLegacyPreferenceKeys` — see shared/src/utils/.
 const LS_TAG_GROUPS_COLLAPSED = "life-editor:note-tag-groups-collapsed";
+
+/*
+ * #2927: the default list's "Pinned" and "All" headings fold too, and their
+ * keys go into the same saved set as the tag groups' rather than a storage key
+ * of their own, which "reset settings" and the legacy-key migration would not
+ * know about. Shaped like the untagged sentinel, which a `generateId`-shaped
+ * tag id cannot match. The literals are what saved state holds, so renaming
+ * one silently unfolds that heading for anyone who folded it.
+ */
+export const PINNED_LIST_GROUP_KEY = "__pinned__";
+export const ALL_LIST_GROUP_KEY = "__all__";
 
 /*
  * #1288's per-group row cap (`GROUP_ROW_CAP` / `rowCap`, and #1842's "show

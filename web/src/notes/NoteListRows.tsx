@@ -1,4 +1,10 @@
-import { memo, useId, type MouseEvent } from "react";
+import {
+  memo,
+  useId,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
   ChevronRight,
@@ -402,15 +408,8 @@ export const DesktopTagHeading = memo(function DesktopTagHeading({
     id: isUntagged ? UNTAGGED_DROP_ID : tagDroppableId(group.tagId!),
   });
 
-  // Divider-style heading (#311): [tag icon] [color-band name] [count] ——rule.
-  // The former chevron+dot+flat-name folder look is gone; the name sits in a
-  // rounded color band (same tint math as TagPill) and a rule fills the row.
-  const color = group.tagColor;
-  const bandStyle = color
-    ? { backgroundColor: `${color}22`, borderColor: `${color}66` }
-    : undefined;
-
   const tagId = group.tagId;
+  const color = group.tagColor;
   // Untagged has nothing to rename, so it gets no hold either (#2008).
   const longPress = useLongPress(
     tagId !== null ? onLongPress : undefined,
@@ -440,44 +439,93 @@ export const DesktopTagHeading = memo(function DesktopTagHeading({
         longPress && "select-none [-webkit-touch-callout:none]",
       )}
     >
-      <button
-        type="button"
-        onClick={() => onToggle(groupKey(group))}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? expandLabel : collapseLabel}
-        className={cn(
-          "flex w-full items-center gap-2 rounded-lumen-md px-1 py-1.5 text-left hover:bg-lumen-hover",
-          FOCUS_RING,
-        )}
-      >
-        <TagHeadingIcon icon={group.tagIcon} color={color} />
-        <span
-          className={cn(
-            "min-w-0 shrink truncate rounded-full border px-2.5 py-0.5 text-sm font-semibold text-lumen-text",
-            color ? "" : "border-lumen-border bg-lumen-bg-secondary",
-          )}
-          style={bandStyle}
-        >
-          {group.tagName}
-        </span>
-        <span className="shrink-0 text-xs font-medium tabular-nums text-lumen-text-tertiary">
-          {group.notes.length}
-        </span>
-        <span aria-hidden className="h-px min-w-4 flex-1 bg-lumen-border" />
-        {collapsed ? (
-          <ChevronRight
-            size={14}
-            aria-hidden
-            className="shrink-0 text-lumen-text-tertiary"
-          />
-        ) : (
-          <ChevronDown
-            size={14}
-            aria-hidden
-            className="shrink-0 text-lumen-text-tertiary"
-          />
-        )}
-      </button>
+      <GroupHeadingToggle
+        icon={<TagHeadingIcon icon={group.tagIcon} color={color} />}
+        name={group.tagName}
+        bandColor={color}
+        count={group.notes.length}
+        collapsed={collapsed}
+        onToggle={() => onToggle(groupKey(group))}
+        collapseLabel={collapseLabel}
+        expandLabel={expandLabel}
+      />
     </div>
   );
 });
+
+// ---- Collapsible group heading row ----------------------------------------
+
+/**
+ * The toggle a collapsible group heading is drawn with. One component for the
+ * tag headings and the default list's "Pinned" / "All" (#2927), so the arrow,
+ * the count and the rule sit at the same x in both lists.
+ */
+export function GroupHeadingToggle({
+  icon,
+  name,
+  bandColor = null,
+  count,
+  collapsed,
+  onToggle,
+  collapseLabel,
+  expandLabel,
+}: {
+  /** The leading glyph, 15px like TagHeadingIcon's default. */
+  icon: ReactNode;
+  name: string;
+  /** A tag's colour tints the name's band; null draws the neutral band. */
+  bandColor?: string | null;
+  count: number;
+  collapsed: boolean;
+  onToggle: () => void;
+  collapseLabel: string;
+  expandLabel: string;
+}): ReactElement {
+  // Divider-style heading (#311): [icon] [color-band name] [count] ——rule.
+  // The former chevron+dot+flat-name folder look is gone; the name sits in a
+  // rounded color band (same tint math as TagPill) and a rule fills the row.
+  const bandStyle = bandColor
+    ? { backgroundColor: `${bandColor}22`, borderColor: `${bandColor}66` }
+    : undefined;
+
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? expandLabel : collapseLabel}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-lumen-md px-1 py-1.5 text-left hover:bg-lumen-hover",
+        FOCUS_RING,
+      )}
+    >
+      {icon}
+      <span
+        className={cn(
+          "min-w-0 shrink truncate rounded-full border px-2.5 py-0.5 text-sm font-semibold text-lumen-text",
+          bandColor ? "" : "border-lumen-border bg-lumen-bg-secondary",
+        )}
+        style={bandStyle}
+      >
+        {name}
+      </span>
+      <span className="shrink-0 text-xs font-medium tabular-nums text-lumen-text-tertiary">
+        {count}
+      </span>
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-lumen-border" />
+      {collapsed ? (
+        <ChevronRight
+          size={14}
+          aria-hidden
+          className="shrink-0 text-lumen-text-tertiary"
+        />
+      ) : (
+        <ChevronDown
+          size={14}
+          aria-hidden
+          className="shrink-0 text-lumen-text-tertiary"
+        />
+      )}
+    </button>
+  );
+}
