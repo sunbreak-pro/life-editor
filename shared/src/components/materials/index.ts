@@ -70,7 +70,11 @@ export {
   type DailyDayFooterLabels,
   type DailyDayFigure,
 } from "./DailyDayFooter";
-export { DailyDetailDialog, type DailyDetailDialogProps, type DailyDetailDialogLabels } from "./DailyDetailDialog";
+export {
+  DailyDetailDialog,
+  type DailyDetailDialogProps,
+  type DailyDetailDialogLabels,
+} from "./DailyDetailDialog";
 export {
   plainTextToTipTapDoc,
   dailyContentToEditorContent,

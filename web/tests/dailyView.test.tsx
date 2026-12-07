@@ -889,6 +889,27 @@ describe("DailyView — a list read that fails or is in flight (#2582)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  // Opened during the first read, taken down by its failure: a retry that
+  // then reads the days must not bring the dialog back by itself.
+  it("keeps the details dialog closed once a failed first read recovers", () => {
+    state.dailies = [];
+    state.isLoading = true;
+    const { rerender } = render(<DailyView />);
+    openDetails();
+
+    state.isLoading = false;
+    state.error = "offline";
+    rerender(<DailyView />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    state.error = null;
+    state.dailies = [daily(TODAY), daily(YESTERDAY)];
+    rerender(<DailyView />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // A press still opens it.
+    openDetails();
+  });
+
   it("keeps what was read when a re-fetch fails after a successful read", async () => {
     state.error = "offline";
     render(<DailyView />);

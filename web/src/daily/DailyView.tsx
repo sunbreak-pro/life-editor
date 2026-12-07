@@ -1205,8 +1205,14 @@ export function DailyView({
    * failure card (#2582): no day has been read, so a star would rate a day
    * the screen cannot show. The button is disabled then, and a dialog left
    * open from before is taken down with it.
+   *
+   * Taken down by dropping the state, not by hiding it behind the flag: a
+   * press during the first read (before it failed) would otherwise reopen the
+   * dialog by itself once a retry succeeds. Dropped while rendering, as
+   * syncedFrom is above, because react-hooks forbids a setState in an effect.
    */
   const detailsUnavailable = mainLoadError !== null;
+  if (detailsUnavailable && detailsOpen) setDetailsOpen(false);
   const detailsButton = (variant: "icon" | "boxed") => (
     <button
       type="button"
@@ -1234,7 +1240,7 @@ export function DailyView({
   );
   const dayDetails = (
     <DailyDetailDialog
-      open={detailsOpen && !detailsUnavailable}
+      open={detailsOpen}
       onClose={() => setDetailsOpen(false)}
       wide={isWide}
       mood={storedMood}
