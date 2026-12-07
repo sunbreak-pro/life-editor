@@ -587,7 +587,7 @@
   "itemConvert": {
     "toTodo": "Convert to Todo",
     "toEvent": "Convert to event",
-    "toTodoConfirm": "Convert \"{{title}}\" to a Todo? Its repeat settings will be lost.",
+    "toTodoConfirm": "Convert \"{{title}}\" to a Todo?",
     "toTodoScopeTitle": "Convert \"{{title}}\" to a Todo",
     "toTodoScopeDescription": "A Todo has no repeat. What should happen to the rest of the repeat?",
     "toTodoDone": "Converted to a Todo",
@@ -673,7 +673,7 @@
     "save": "Save",
     "originRoutine": "Generated from routine",
     "skipThisDay": "Skip this day",
-    "seriesEditHint": "Changing the title or times asks whether to apply it to this occurrence, this and later ones, or all. The date, the all-day switch and the memo only ever affect this one. Tags belong to the repeat itself: adding or removing one here changes every occurrence, past and future, without asking first.",
+    "seriesEditHint": "Changing the title or times asks you to choose \"This event only\", \"This and following events\" or \"All events\". The date, the all-day switch and the memo only ever affect this one. Tags belong to the repeat itself: adding or removing one here changes every occurrence, past and future, without asking first.",
     "skippedTitle": "Skipped ({{count}})",
     "restoreSkipped": "Restore",
     "delete": "Delete",

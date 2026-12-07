@@ -561,8 +561,8 @@ export function ScheduleOverlays({
                 },
               ]),
           // #625: stays enabled for a routine occurrence too — selecting it
-          // then explains why a Todo cannot hold a repeat (D-20260810-sched-5,
-          // user-specified shape).
+          // asks this / following / all, because a Todo cannot hold a repeat
+          // (#2934).
           {
             id: "convertToTodo",
             label: t("itemConvert.toTodo"),

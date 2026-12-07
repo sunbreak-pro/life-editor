@@ -60,8 +60,8 @@ export interface ScheduleEventEditorProps {
   /**
    * Event → Todo, from the pane on both widths (#998 narrow, #1405 Desktop).
    * The host owns both questions the press can raise — the unsaved-draft
-   * discard and the routine refusal — so this is handed the id and nothing
-   * else.
+   * discard and, for a series, the this / following / all choice — so this
+   * is handed the id and nothing else.
    */
   onConvertToTodo: (id: string) => void;
   /**
@@ -197,8 +197,9 @@ export function ScheduleEventEditor({
       // side has had "convert to Event" INSIDE its edit panel all along
       // (ScheduleTodoDetail), so an Event whose panel offered nothing read as
       // "no way back" — the bubble is a separate gesture the user has to know
-      // about. Same handler either way; the host still answers the routine
-      // refusal (D-20260810-sched-5) and the undo entry (#997) itself.
+      // about. Same handler either way; the host still owns the this /
+      // following / all question for a series (#2934) and the undo entry
+      // (#997) itself.
       convert={{
         label: t("itemConvert.toTodo"),
         onConvert: onConvertToTodo,

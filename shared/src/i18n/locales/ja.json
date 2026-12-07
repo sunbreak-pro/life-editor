@@ -585,7 +585,7 @@
   "itemConvert": {
     "toTodo": "Todo に変換",
     "toEvent": "予定に変換",
-    "toTodoConfirm": "「{{title}}」を Todo に変換します。繰り返し設定は失われます。よろしいですか？",
+    "toTodoConfirm": "「{{title}}」を Todo に変換します。よろしいですか？",
     "toTodoScopeTitle": "「{{title}}」を Todo に変換します",
     "toTodoScopeDescription": "Todo に繰り返しは付きません。繰り返しのほかの分をどうしますか？",
     "toTodoDone": "Todo に変換しました",
@@ -670,7 +670,7 @@
     "save": "保存",
     "originRoutine": "ルーチンから生成",
     "skipThisDay": "この日はスキップ",
-    "seriesEditHint": "タイトルと時刻を変えると「この予定のみ / これ以降 / すべて」を選ぶ画面が出ます。日付・終日・メモはこの日の予定だけに適用されます。タグは繰り返し本体に付くので、ここで付け外しすると確認なしで過去・未来のすべての回に反映されます。",
+    "seriesEditHint": "タイトルと時刻を変えると「この予定のみ / この予定と今後の予定 / すべての予定」を選ぶ画面が出ます。日付・終日・メモはこの日の予定だけに適用されます。タグは繰り返し本体に付くので、ここで付け外しすると確認なしで過去・未来のすべての回に反映されます。",
     "skippedTitle": "スキップ済み（{{count}}件）",
     "restoreSkipped": "戻す",
     "delete": "削除",

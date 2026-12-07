@@ -256,9 +256,9 @@ describe("EventEditorPane — Event -> Todo entry (#998)", () => {
     expect(screen.queryByRole("button", { name: CONVERT_LABEL })).toBeNull();
   });
 
-  it("stays ENABLED on a routine occurrence (D-20260810-sched-5)", () => {
-    // The ruling is explicit: do not grey it out, let the press ANSWER with
-    // the reason. A future "just disable it for routines" fails here.
+  it("stays ENABLED on a routine occurrence and hands the id to the host", () => {
+    // The host asks this / following / all and then converts (#2934), so the
+    // press has to reach it. A future "just disable it for routines" fails here.
     const { onConvert } = renderPane(routineItem, { convert: true });
     expect(convertButton()).toBeEnabled();
     fireEvent.click(convertButton());
