@@ -9,7 +9,7 @@ answer: A
 topics: [harness, skills, hooks, portability, shared-rules]
 refs: ["docs/vision/plans/2026-11-15-align-with-shared-rules.md", "docs/known-issues/031-mac-only-symlinked-skills-agents.md", "CLAUDE.md §7.0"]
 supersedes: ["D-20260810-main-2"]
-superseded-by: []
+superseded-by: ["2026-12-07-copy-shared-skills-into-repo"]
 implemented-by: []
 promoted-to: null
 ---
