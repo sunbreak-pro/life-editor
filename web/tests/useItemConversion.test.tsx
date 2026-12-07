@@ -93,6 +93,11 @@ function setup(over?: {
       refetchTodos: async () => {},
       showToast: h.showToast,
       askConfirm: async () => over?.confirm ?? true,
+      // Every row here is a one-off; series rows are itemConversion.test's.
+      seriesConversion: {
+        askScope: async () => null,
+        release: async () => null,
+      },
       closePopover: h.closePopover,
       closeTodoDetail: h.closeTodoDetail,
       closeEditor: h.closeEditor,

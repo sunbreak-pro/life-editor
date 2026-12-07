@@ -611,6 +611,7 @@ export function CalendarTab({
     handleChangeRepeat,
     handleDetachRepeat,
     handleSeriesSave,
+    seriesConversion,
     convertSavedToRepeat,
     repeatConverting,
   } = useScheduleMutations({
@@ -886,6 +887,7 @@ export function CalendarTab({
     refetchTodos,
     showToast,
     askConfirm,
+    seriesConversion,
     closePopover,
     closeTodoDetail: () => setTodoDetailId(null),
     // #998: the row is about to stop being an event, so the surface that edits

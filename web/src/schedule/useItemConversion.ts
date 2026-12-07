@@ -18,10 +18,7 @@ import {
 } from "@life-editor/shared";
 import { scheduleItemById } from "./scheduleSelectionSurface";
 import type { SeriesReversal } from "./repeatSeriesWrites";
-import {
-  seriesConversionFor,
-  type SeriesConversion,
-} from "./useRepeatMutations";
+import type { SeriesConversion } from "./useRepeatMutations";
 
 /*
  * #625: Event <-> Todo conversion, lifted out of CalendarTab (#889).
@@ -42,8 +39,10 @@ import {
  *
  * #739 (D-20260811-sched-1): Event→Todo now KEEPS the day and the time span
  * — they land in the Todo's own chip slot — so the row does not leave the
- * calendar, it changes what it IS. The only loss left is the repeat, which
- * is what the dialog says and all it says.
+ * calendar, it changes what it IS. The repeat is the one thing a Todo cannot
+ * hold, and a row that has one never reaches the plain confirm — it is asked
+ * the series question below instead — so the confirm has no loss left to
+ * name (#2952).
  *
  * #2934 (superseding D-20260810-sched-5): an occurrence of a series converts
  * too. The repeat layer asks this / following / all once and takes the row
@@ -88,11 +87,7 @@ export interface UseItemConversionArgs {
   todoNodes: TodoNode[];
   /** The day a converted todo lands on when it has no slot of its own. */
   listDate: string;
-  /**
-   * Re-read the schedule range after the role moved. #2934: also the key the
-   * host's repeat layer offers its half of a series conversion under
-   * (`useOfferSeriesConversion`), so pass the same `reload` the host gives it.
-   */
+  /** Re-read the schedule range after the role moved. */
   reload: () => void;
   /** Re-read the todo tree after the role moved. */
   refetchTodos: () => Promise<unknown> | void;
@@ -102,6 +97,13 @@ export interface UseItemConversionArgs {
     confirmLabel: string;
     cancelLabel?: string;
   }) => Promise<boolean>;
+  /**
+   * #2934: the host's repeat layer (useScheduleMutations), which asks the
+   * series question and takes an occurrence out of its series. Required
+   * (#2959): a host that leaves it out fails to build, where a lookup it
+   * missed would only fail the conversion of a repeating event at a press.
+   */
+  seriesConversion: SeriesConversion;
   /** Close the surfaces the action was invoked from. */
   closePopover: () => void;
   closeTodoDetail: () => void;
@@ -132,6 +134,7 @@ export function useItemConversion({
   refetchTodos,
   showToast,
   askConfirm,
+  seriesConversion,
   closePopover,
   closeTodoDetail,
   push,
@@ -344,22 +347,13 @@ export function useItemConversion({
       // with it, once, and writes nothing until it is answered. The Todo is
       // always the one open row — a Todo has no repeat (#2674).
       if (eventToTodoBlock(item)) {
-        // Read at the press, not at render: the repeat layer offers its half
-        // from an effect, after this hook has rendered.
-        const series = seriesConversionFor(reload);
-        if (!series) {
-          // A host with no repeat layer has no scope dialog to ask in, and
-          // the plain conversion refuses a linked row.
-          showToast("danger", t("itemConvert.failed"));
-          return;
-        }
-        void series.askScope(item).then((scope) => {
+        void seriesConversion.askScope(item).then((scope) => {
           if (!scope) return;
           // Claimed on the way out of the dialog, as the plain path does.
           if (!beginConvert(id)) return;
           closePopover();
           closeEditor();
-          void convertOutOfSeries(series, item, scope).finally(() =>
+          void convertOutOfSeries(seriesConversion, item, scope).finally(() =>
             endConvert(id),
           );
         });
@@ -417,6 +411,7 @@ export function useItemConversion({
       refetchTodos,
       showToast,
       askConfirm,
+      seriesConversion,
       closePopover,
       pushEventToTodoUndo,
       closeEditor,

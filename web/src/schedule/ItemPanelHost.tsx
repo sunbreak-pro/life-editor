@@ -286,6 +286,7 @@ function ItemPanelSurface({
     handleChangeRepeat,
     handleDetachRepeat,
     handleSeriesSave,
+    seriesConversion,
     convertSavedToRepeat,
     repeatConverting,
   } = useScheduleMutations({
@@ -376,6 +377,7 @@ function ItemPanelSurface({
     refetchTodos,
     showToast,
     askConfirm,
+    seriesConversion,
     closePopover: NOOP,
     closeTodoDetail: () => setTodoDetailId(null),
     closeEditor: () => {
