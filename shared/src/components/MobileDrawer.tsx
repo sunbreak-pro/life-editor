@@ -33,14 +33,18 @@ import { RightSidebarContents } from "./RightSidebarContents";
  *
  * Swiping the panel toward its own edge closes it (#792) — the drawer enters
  * from the left, so it leaves to the left. Dragging in from the left screen
- * edge is the matching entrance (#1050, useEdgeSwipeOpen). The gesture sits on the whole panel
- * rather than a grab strip (unlike BottomSheet): the exit axis is horizontal
- * and the contents scroll vertically, so the two never compete. `touch-pan-y`
- * says exactly that to the browser — keep owning vertical scroll, hand us the
- * horizontal moves. It has to be said on the scrolling well INSIDE the panel
- * too, which is where #1204 found the real touch failing. The hook additionally
- * hands back any press that commits to the vertical axis, so a scroll that
- * wanders sideways cannot turn into a dismiss.
+ * edge is the matching entrance (#1050, useEdgeSwipeOpen). The handlers sit on
+ * the whole panel, but a press only starts the gesture within the band along
+ * the panel's RIGHT edge (`bandPanelRef`, #2925): the contents are not all
+ * vertical — the materials tag row scrolls sideways — and a leftward flick
+ * along that row used to close the drawer instead of scrolling it. The right
+ * edge is where the panel meets the scrim, so the band sits next to the area
+ * that already closes on a tap. `touch-pan-y` tells the browser to keep owning
+ * vertical scroll on the panel and its scrolling well (#1204); a sideways
+ * scroller inside re-enables its own horizontal pan, and a press outside the
+ * band is never defended against it. The hook also hands back any press that
+ * commits to the vertical axis, so a scroll that wanders sideways from inside
+ * the band cannot turn into a dismiss.
  *
  * The closing gesture reaches PAST the panel (#1402): the same handlers sit on
  * the scrim, so a leftward drag begun beside the drawer closes it too. Aiming a
@@ -125,6 +129,7 @@ export function MobileDrawer({
   const swipe = useSwipeToDismiss({
     direction: "left",
     onDismiss: requestClose,
+    bandPanelRef: panelRef,
   });
   /*
    * …and the way back in (#1050). Mounted here rather than in AppShell because
