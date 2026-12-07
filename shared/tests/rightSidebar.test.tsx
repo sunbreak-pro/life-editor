@@ -58,7 +58,8 @@ describe("RightSidebar (Desktop panel)", () => {
    * #2279 — the panel opened with a "Details" row that said nothing the open
    * panel did not and pushed each section's first row down. The name stays
    * for assistive tech (the landmark's aria-label) and the well is the first
-   * thing after the resize handle, 12px on every side.
+   * thing after the resize handle, 12px on its sides (top and bottom since
+   * #2966 on the portal target, below).
    */
   it("draws no Details header row and starts with the well (#2279)", () => {
     renderPanel();
@@ -68,7 +69,47 @@ describe("RightSidebar (Desktop panel)", () => {
     const well = screen.getByTestId("right-sidebar-well");
     // [resize handle, well] — nothing sits between the handle and the well.
     expect(panel.children[1]).toBe(well);
-    expect(well).toHaveClass("p-3");
+    expect(well).toHaveClass("px-3");
+  });
+
+  /*
+   * #2966 — a sticky row stops at its scroller's padding edge, so vertical
+   * padding on the well left a 12px strip above and below every pinned row
+   * with the list showing through it. The well keeps only its sides; the top
+   * and bottom 12px live on the portal target, and only while it has content.
+   * jsdom has no layout, so the classes are what can be pinned.
+   */
+  it("keeps the well's padding to the sides (#2966)", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+    const well = screen.getByTestId("right-sidebar-well");
+    expect(well).toHaveClass("px-3");
+    for (const cls of ["p-3", "py-3", "pt-3", "pb-3"]) {
+      expect(well).not.toHaveClass(cls);
+    }
+  });
+
+  it("pads the portal target top and bottom while content is registered (#2966)", () => {
+    renderPanel(
+      <RightSidebarPortal>
+        <p>todo detail body</p>
+      </RightSidebarPortal>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+    const target = screen.getByTestId("right-sidebar-portal-target");
+    expect(target).toHaveClass("py-3");
+    // The portalled content lands inside the padded target, in the well.
+    expect(target).toContainElement(screen.getByText("todo detail body"));
+    expect(screen.getByTestId("right-sidebar-well")).toContainElement(target);
+  });
+
+  it("adds no height under the empty state, so an empty panel cannot scroll (#2966)", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+    expect(screen.getByText("Nothing selected yet")).toBeInTheDocument();
+    const target = screen.getByTestId("right-sidebar-portal-target");
+    expect(target.className).toBe("");
+    expect(target).toBeEmptyDOMElement();
   });
 
   it("draws no close button of its own — the header toggle owns closing (#1284)", () => {
@@ -100,6 +141,7 @@ describe("RightSidebar (Desktop panel)", () => {
     // Content registered → empty state gone, portalled body shown.
     expect(screen.queryByText("Nothing selected yet")).not.toBeInTheDocument();
     expect(screen.getByText("todo detail body")).toBeInTheDocument();
+    const target = screen.getByTestId("right-sidebar-portal-target");
 
     // Removing the portal cleans up registerContent (contentCount → 0). The
     // Provider stays mounted (panel still open), so the empty state returns
@@ -120,6 +162,10 @@ describe("RightSidebar (Desktop panel)", () => {
     );
     expect(screen.getByText("Nothing selected yet")).toBeInTheDocument();
     expect(screen.queryByText("todo detail body")).not.toBeInTheDocument();
+    // The target's padding follows contentCount (#2966), but the node itself
+    // must survive the switch: a remounted target would drop whatever the
+    // sections had portalled into it.
+    expect(screen.getByTestId("right-sidebar-portal-target")).toBe(target);
   });
 });
 

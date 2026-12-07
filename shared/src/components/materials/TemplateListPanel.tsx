@@ -35,6 +35,9 @@ import { FOCUS_RING } from "../styleTokens";
  * flex footer: the well is the shared RightSidebarContents scroller (every
  * section's sidebar and the narrow drawer), and this keeps the change inside
  * the Notes panel. The opaque subsidebar fill is what the list scrolls under.
+ * The stuck band meets the well's bottom edge only because the well pads its
+ * portal target rather than itself (#2966); padding on the well would leave a
+ * 12px strip below the band with the list showing through it.
  *
  * Pure presentation (§3.1 / §6.4): every mutation is a host callback and every
  * string arrives already translated.
