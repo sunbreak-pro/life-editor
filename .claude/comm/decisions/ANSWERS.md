@@ -235,3 +235,4 @@
 - 2026-11-30-convert-repeating-event-to-todo: **採用**（繰り返しの予定も Todo に変換できるようにし、変換のときに 3 択（この予定のみ / 以降 / すべて）を聞く。どの選択でも Todo になるのは開いている 1 件。繰り返しごと Todo へ移す変換は、Todo の繰り返し（#2674）のあとに別の Issue で扱う。D-20260810-sched-5 を置き換える。実装は #2934。2026-11-30 認識合わせのページで回答・chat-main が記録）
 - 2026-12-02-use-granted-api-credits-in-app: **mixed**（Claude API を、プランに付く毎月の API クレジットの範囲で使うと改める。支払い方法の登録・自動チャージ・クレジットの購入はしない。12 月 20 日までは段階で進め、最初は土台と朝刊の講評ボタン、12 月 13 日に続きを決める。モデルは、チャットが Opus 5.5、定型の処理が Sonnet 5.5。反映は #2953 の PR、実装は #2955。2026-12-02 チャットで回答・chat-main が転記）
 - 2026-12-04-prototype-on-design-artifact: **mixed**（動く試作を Design 型の Artifact「Life Editor 現行版の試作」に作り直し、画面の案を書き込む場所をそこへ切り替える。古い Artifact「Life Editor試作完成」は、理想 UI,UX のページを読むために残す。2026-12-04 チャットで回答・chat-main が転記）
+- 2026-12-07-copy-shared-skills-into-repo: **A**（claude-dotfiles の claude/skills を全部、実体の写しとして .claude/skills/ に置き、CLAUDE.md §7.0 の「置かない」決まりを改める。2026-12-07 Claude Projects のスレッドで回答・PR 2977 で昇格）
