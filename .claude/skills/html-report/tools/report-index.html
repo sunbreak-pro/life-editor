@@ -1,0 +1,421 @@
+<title>報告書の索引</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* 配置: 上に時点と件数、その下に絞り込みの帯、続けて「使い続ける道具」と「記録の報告書」の 2 つの一覧を縦に並べる。
+     色と書体は html-report の template.html と同じトークンを使う。 */
+  :root {
+    --ground: #f6f8f9; --panel: #ffffff; --ink: #1c2327; --muted: #56636b;
+    --line: #d9e0e3; --accent: #0e6b74; --accent-ink: #ffffff; --accent-soft: #e2f0f0;
+    --row: #f1f5f6; --ok: #2c7a4b; --warn: #966010; --stop: #a23c3c; --idle: #e3e8eb; --code-bg: #eef3f4;
+    --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    --font-mono: "IBM Plex Mono", "Consolas", "Courier New", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #111618; --panel: #1a2125; --ink: #e4e9eb; --muted: #99a6ad;
+      --line: #2c363b; --accent: #5fc4cc; --accent-ink: #0f1c1e; --accent-soft: #163338;
+      --row: #1e262a; --ok: #6fc48f; --warn: #e0a94a; --stop: #e07a7a; --idle: #2c363b; --code-bg: #0f1417;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #111618; --panel: #1a2125; --ink: #e4e9eb; --muted: #99a6ad;
+    --line: #2c363b; --accent: #5fc4cc; --accent-ink: #0f1c1e; --accent-soft: #163338;
+    --row: #1e262a; --ok: #6fc48f; --warn: #e0a94a; --stop: #e07a7a; --idle: #2c363b; --code-bg: #0f1417;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  /* display を指定した要素でも hidden 属性が効くようにする（発行時の外枠と同じ決まりを、手元で開いたときにも持たせる） */
+  [hidden] { display: none !important; }
+  body { background: var(--ground); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding-block: 28px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 24px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0; text-wrap: balance; }
+  h2 { font-size: 17px; margin: 0; }
+  p { margin: 0; }
+  .lead { color: var(--muted); max-width: 46em; }
+  .mono, code { font-family: var(--font-mono); font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .head { display: flex; flex-direction: column; gap: 10px; }
+  .asof { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
+  .asof strong { color: var(--ink); font-weight: 700; }
+  .notice { border: 1px solid var(--line); border-left: 4px solid var(--warn); background: var(--panel); padding: 12px 14px; border-radius: 6px; }
+  .notice.stop { border-left-color: var(--stop); }
+
+  .filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .filters select, .filters input { font: inherit; font-size: 14px; color: var(--ink); background: var(--ground);
+    border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; min-width: 0; width: 100%; }
+  .filters input::placeholder { color: var(--muted); opacity: 1; }
+  .filters select:focus-visible, .filters input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 760px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters .wide { grid-column: 1 / -1; } }
+
+  .section { display: flex; flex-direction: column; gap: 10px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .count { color: var(--muted); font-size: 13px; }
+
+  .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .tool { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .tool a { color: var(--accent); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+  .tool a:hover { text-decoration: underline; }
+  .tool .meta { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+  .tool .meta span { white-space: nowrap; }
+
+  .list { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .list-head, .item > summary { display: grid; grid-template-columns: 150px minmax(0, 1fr) 120px; gap: 12px; align-items: baseline; padding: 9px 14px; }
+  .list-head { font-size: 12px; color: var(--muted); background: var(--row); border-bottom: 1px solid var(--line); }
+  .item { border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .item > summary { cursor: pointer; list-style: none; }
+  .item > summary::-webkit-details-marker { display: none; }
+  .item > summary:hover { background: var(--row); }
+  /* 一覧の枠が外側を切るので、行のフォーカスの線は内側に引く */
+  .item > summary:focus-visible { outline-offset: -2px; }
+  .item[open] > summary { background: var(--accent-soft); }
+  .when { display: flex; flex-direction: column; font-size: 13px; }
+  .when .kind { color: var(--muted); font-size: 12px; }
+  .title { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+  .title .proj { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .pill { justify-self: start; font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--ground); white-space: nowrap; }
+  .pill.current { border-color: var(--ok); color: var(--ok); }
+  .pill.superseded { border-color: var(--line); color: var(--muted); }
+  /* 外した行は使わないものなので、線を点線にして題も薄くし、現行の行と一目で分ける */
+  .pill.retired { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+  .item.retired .title { color: var(--muted); }
+  .marks { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  /* 読んだ後にすることの印は、状態の丸い印と形を変えて別の情報だと分かるようにする */
+  .mark { font-size: 12px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); white-space: nowrap; }
+  .mark.unsorted, .mark.circulate { border-color: var(--line); background: var(--idle); color: var(--muted); }
+  .hint { color: var(--muted); }
+  .detail { margin: 0; padding: 10px 14px 14px; display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; background: var(--ground); }
+  .detail dt { color: var(--muted); }
+  .detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  .detail a { color: var(--accent); }
+  button.copy { font: inherit; font-size: 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 9px; cursor: pointer; }
+  button.copy:hover { border-color: var(--accent); }
+  .empty { padding: 22px 14px; color: var(--muted); }
+  @media (max-width: 560px) {
+    .list-head { display: none; }
+    .item > summary { grid-template-columns: minmax(0, 1fr) auto; }
+    .when { grid-column: 1 / -1; flex-direction: row; gap: 10px; }
+    .marks { align-items: flex-end; }
+    .detail { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <h1>報告書の索引</h1>
+    <p class="lead">Claude Code が出した HTML の報告書を、プロジェクトをまたいで 1 行ずつ並べた一覧です。行を開くと、Artifact の URL、手元のファイルの場所、life-editor の Note の ID が出ます。</p>
+    <div class="asof">
+      <span><span id="asof-pre"></span><strong class="num" data-asof>一覧を読み込んでいます。</strong><span id="asof-post"></span></span>
+      <span id="total-line" hidden>登録は、道具を含めて <strong class="num" id="total">0</strong> 件です。</span>
+      <span class="hint" id="retired-line" hidden>索引から外した <strong class="num" id="retired-count">0</strong> 件は数えていません。状態で「外したもの」を選ぶと出ます。</span>
+    </div>
+    <div class="notice stop" data-load-error hidden></div>
+    <div class="notice" id="stale" hidden>一覧をまだ読み込めていません。表示は古いか、空のままの可能性があります。通信がつながると自動で更新します。</div>
+  </header>
+
+  <form class="filters" id="filters" autocomplete="off">
+    <label>プロジェクト<select id="f-project"><option value="">すべて</option></select></label>
+    <label>種類<select id="f-kind"><option value="">すべて</option></select></label>
+    <label>月<select id="f-month"><option value="">すべて</option></select></label>
+    <label>読んだ後にすること<select id="f-purpose"><option value="">すべて</option><option value="判断">判断</option><option value="解説">解説</option><option value="見本品">見本品</option><option value="道具">道具</option><option value="未分類">未分類</option><option value="回覧">回覧</option></select></label>
+    <label>状態<select id="f-status"><option value="kept" selected>残しているもの（既定）</option><option value="current">現行</option><option value="superseded">置き換え済み</option><option value="retired">外したもの</option><option value="all">すべて</option></select></label>
+    <label class="wide">題で探す<input id="f-q" type="search" placeholder="題の一部を入力します"></label>
+  </form>
+
+  <section class="section" id="tools-section" hidden>
+    <div class="section-head"><h2>使い続ける道具</h2><span class="count">同じ URL のまま更新していくページです。</span></div>
+    <div class="tools" id="tools"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>記録の報告書</h2><span class="count num" id="shown"></span></div>
+    <div class="list">
+      <div class="list-head"><span>日付と種類</span><span>題</span><span>状態と、<br>読んだ後にすること</span></div>
+      <div id="rows"><div class="empty" id="empty">一覧を読み込んでいます。</div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var COLLECTION = "reports";
+  var LIMIT = 1000;
+  var rows = [];
+  var loaded = false;
+  var failed = false;
+  var shownTools = 0;
+  var hiddenRetired = 0;
+  var el = function (id) { return document.getElementById(id); };
+  var asofEl = document.querySelector("[data-asof]");
+  var errEl = document.querySelector("[data-load-error]");
+  var STATUS = { current: "現行", superseded: "置き換え済み", retired: "外した" };
+  var PURPOSES = ["判断", "解説", "見本品", "道具", "未分類", "回覧"];
+  // purpose を持たない旧い行は、種類から読んだ後にすることを決める（report-index.mjs の add と同じ対応）。
+  var PURPOSE_BY_KIND = { "調査": "回覧", "進捗": "回覧", "画面検証": "回覧", "判断": "判断", "質問": "判断", "計画書": "判断", "UI/UX案": "見本品", "道具": "道具", "不明": "未分類" };
+  var PURPOSE_CLASS = { "未分類": "unsorted", "回覧": "circulate" };
+  var RETIRED_REASON = {
+    "回覧": "読んで知るだけの報告なので、索引から外しました。",
+    "判断済み": "判断が済んだので、索引から外しました。",
+    "古い解説": "解説している構造が変わったか、要らなくなったので、索引から外しました。",
+    "使わない見本品": "古い版か、使っていない見本品なので、索引から外しました。"
+  };
+  // 一覧表の project は機械向けの名前なので、プロジェクトでない 2 つの値だけ読み手向けの言葉にする。
+  var PROJECT_LABEL = { unknown: "プロジェクト未分類", monthly: "月 1 回の点検" };
+  // 行は閲覧者が書けるデータなので、constructor のような値でオブジェクトの持ち物を引かないよう、自分のキーだけを見る。
+  function own(map, key) { return map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : ""; }
+  function projectLabel(p) { return own(PROJECT_LABEL, p) || p || ""; }
+  // 知らない状態の値は、これまでどおり現行として扱う。
+  function statusOf(r) { return r.status === "superseded" || r.status === "retired" ? r.status : "current"; }
+  function purposeOf(r) {
+    if (r.class === "tool") return "道具";
+    if (PURPOSES.indexOf(r.purpose) >= 0) return r.purpose;
+    var p = own(PURPOSE_BY_KIND, r.kind || "不明") || "未分類";
+    // 記録の行は道具にしない。スクリプトも未分類に寄せるので、両方がそろう
+    return p === "道具" ? "未分類" : p;
+  }
+  // 状態の絞り込みで外した行を選んだときだけ、外した行を一覧と件数に入れる。
+  function showsRetired(fs) { return fs === "retired" || fs === "all"; }
+
+  function text(tag, cls, value) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    n.textContent = value == null ? "" : String(value);
+    return n;
+  }
+  // 行は閲覧者が書き込めるデータなので、リンクにするのは claude.ai の https の URL だけにする。
+  function safeUrl(u) {
+    return typeof u === "string" && /^https:\/\/claude\.ai\//.test(u) ? u : "";
+  }
+  function showError(message) {
+    errEl.textContent = message;
+    errEl.hidden = false;
+  }
+  // 日時があるときだけ「…は <日時> です。」の文にする。無いときに同じ枠へ文を入れると日本語が崩れる。
+  function setAsof(stamp, message) {
+    el("asof-pre").textContent = stamp ? "最後に行を足した日時は " : "";
+    asofEl.textContent = stamp || message;
+    el("asof-post").textContent = stamp ? " です。" : "";
+  }
+  function fail(message) {
+    failed = true;
+    if (!loaded) { setAsof("", "一覧を読み込めませんでした。"); el("total-line").hidden = true; }
+    showError(message);
+    apply();
+  }
+  function fmtStamp(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function fillSelect(id, values, labels) {
+    var sel = el(id);
+    var keep = sel.value;
+    while (sel.options.length > 1) sel.remove(1);
+    values.forEach(function (v) {
+      var o = document.createElement("option");
+      o.value = v; o.textContent = own(labels, v) || v;
+      sel.appendChild(o);
+    });
+    sel.value = values.indexOf(keep) >= 0 ? keep : "";
+  }
+  function uniq(list) {
+    return Array.from(new Set(list.filter(Boolean))).sort();
+  }
+
+  function copyButton(value) {
+    var b = text("button", "copy", "コピーする");
+    b.type = "button";
+    b.addEventListener("click", function () {
+      var done = function () { b.textContent = "コピーしました"; setTimeout(function () { b.textContent = "コピーする"; }, 1600); };
+      var fallback = function () {
+        var r = document.createRange(); r.selectNodeContents(b.previousSibling);
+        var s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        b.textContent = "選択しました";
+      };
+      try { navigator.clipboard.writeText(value).then(done, fallback); } catch (e) { fallback(); }
+    });
+    return b;
+  }
+  function detailRow(dl, label, node) {
+    dl.appendChild(text("dt", "", label));
+    var dd = document.createElement("dd");
+    dd.appendChild(node);
+    dl.appendChild(dd);
+    return dd;
+  }
+  function linkOrNone(url, noneText) {
+    var u = safeUrl(url);
+    if (!u) return text("span", "", noneText);
+    var a = text("a", "", u);
+    a.href = u; a.target = "_blank"; a.rel = "noopener";
+    return a;
+  }
+
+  function renderTools(tools) {
+    var box = el("tools");
+    box.textContent = "";
+    el("tools-section").hidden = tools.length === 0;
+    tools.forEach(function (r) {
+      var card = document.createElement("div");
+      card.className = "tool";
+      var u = safeUrl(r.artifactUrl);
+      var a = text(u ? "a" : "span", "", r.title || r.id);
+      if (u) { a.href = u; a.target = "_blank"; a.rel = "noopener"; }
+      card.appendChild(a);
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      meta.appendChild(text("span", "", projectLabel(r.project) || "プロジェクトの記載なし"));
+      meta.appendChild(text("span", "num", "登録 " + (r.registeredAt ? fmtStamp(r.registeredAt) : "不明")));
+      card.appendChild(meta);
+      box.appendChild(card);
+    });
+  }
+
+  function renderRows(list) {
+    var box = el("rows");
+    box.textContent = "";
+    if (list.length === 0) {
+      var msg = failed && !loaded ? "一覧を読み込めていません。上の案内を見てください。"
+        : !loaded ? "一覧を読み込んでいます。"
+        : rows.length === 0 ? "まだ 1 件も登録されていません。Claude Code が報告書を発行すると、ここに 1 行ずつ増えます。"
+        : hiddenRetired > 0 ? "条件に合う記録の報告書は、索引から外した " + hiddenRetired + " 件だけです。状態で「外したもの」を選ぶと出ます。"
+        : shownTools > 0 ? "条件に合う記録の報告書はありません。条件に合う道具は、上の「使い続ける道具」に出ています。"
+        : "条件に合う報告書がありません。絞り込みをゆるめてください。";
+      box.appendChild(text("div", "empty", msg));
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    list.forEach(function (r) {
+      var st = statusOf(r);
+      var purpose = purposeOf(r);
+      var d = document.createElement("details");
+      d.className = "item " + st;
+      var s = document.createElement("summary");
+      var when = document.createElement("span");
+      when.className = "when";
+      when.appendChild(text("span", "num", r.date || "日付なし"));
+      when.appendChild(text("span", "kind", r.kind || "不明"));
+      var title = document.createElement("span");
+      title.className = "title";
+      title.appendChild(document.createTextNode(r.title || r.id));
+      title.appendChild(text("span", "proj", projectLabel(r.project)));
+      var marks = document.createElement("span");
+      marks.className = "marks";
+      marks.appendChild(text("span", "pill " + st, STATUS[st]));
+      var mark = text("span", "mark " + (own(PURPOSE_CLASS, purpose) || ""), purpose);
+      mark.title = "読んだ後にすること: " + purpose;
+      marks.appendChild(mark);
+      s.appendChild(when); s.appendChild(title); s.appendChild(marks);
+      d.appendChild(s);
+      // 中身は開いたときに作る。数百行を最初から全部組み立てると、絞り込みのたびに遅くなる。
+      d.addEventListener("toggle", function () {
+        if (!d.open || d.querySelector("dl")) return;
+        var dl = document.createElement("dl");
+        dl.className = "detail";
+        detailRow(dl, "Artifact", linkOrNone(r.artifactUrl, "発行した Artifact は見つかっていません。"));
+        if (r.localPath) {
+          var dd = detailRow(dl, "手元のファイル", text("code", "", r.localPath));
+          dd.appendChild(copyButton(r.localPath));
+        } else {
+          detailRow(dl, "手元のファイル", text("span", "", "手元に HTML はありません。"));
+        }
+        detailRow(dl, "Note の ID", r.noteId ? text("code", "", r.noteId) : text("span", "", "控えの Note はありません。"));
+        if (r.supersededBy) detailRow(dl, "置き換えた行", text("code", "", r.supersededBy));
+        if (st === "retired") {
+          detailRow(dl, "外した理由", text("span", "", own(RETIRED_REASON, r.retiredReason) || "外した理由は記録されていません。"));
+        }
+        var derived = r.class !== "tool" && PURPOSES.indexOf(r.purpose) < 0;
+        detailRow(dl, "読んだ後にすること", text("span", "", derived ? purpose + "（行に記録が無いので、種類から決めました）" : purpose));
+        detailRow(dl, "登録した日時", text("span", "num", r.registeredAt ? fmtStamp(r.registeredAt) : "不明"));
+        detailRow(dl, "行の名前", text("code", "", r.id));
+        d.appendChild(dl);
+      });
+      frag.appendChild(d);
+    });
+    box.appendChild(frag);
+  }
+
+  function apply() {
+    var fp = el("f-project").value, fk = el("f-kind").value, fm = el("f-month").value, fs = el("f-status").value, fu = el("f-purpose").value;
+    var q = el("f-q").value.trim().toLowerCase();
+    var matchOthers = function (r) {
+      if (fp && r.project !== fp) return false;
+      if (fk && (r.kind || "不明") !== fk) return false;
+      if (fm && String(r.date || "").slice(0, 7) !== fm) return false;
+      if (fu && purposeOf(r) !== fu) return false;
+      if (q && String(r.title || "").toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    };
+    var matchStatus = function (r) { return fs === "all" || (fs === "kept" ? statusOf(r) !== "retired" : statusOf(r) === fs); };
+    var hit = rows.filter(function (r) { return matchOthers(r) && matchStatus(r); });
+    var records = hit.filter(function (r) { return r.class !== "tool"; });
+    var tools = hit.filter(function (r) { return r.class === "tool"; });
+    shownTools = tools.length;
+    // 外した行しか条件に合わないとき、空の一覧だけを見せると、行が消えたと読まれるため数えておく。
+    hiddenRetired = showsRetired(fs) ? 0 : rows.filter(function (r) { return r.class !== "tool" && statusOf(r) === "retired" && matchOthers(r); }).length;
+    renderTools(tools);
+    renderRows(records);
+    var counted = rows.filter(function (r) { return showsRetired(fs) || statusOf(r) !== "retired"; });
+    var retiredAll = rows.filter(function (r) { return statusOf(r) === "retired"; }).length;
+    var allRecords = counted.filter(function (r) { return r.class !== "tool"; }).length;
+    el("shown").textContent = loaded ? "記録の報告書 " + allRecords + " 件のうち " + records.length + " 件を表示しています。" : "";
+    if (loaded) {
+      el("total").textContent = String(counted.length);
+      el("retired-count").textContent = String(retiredAll);
+      el("retired-line").hidden = showsRetired(fs) || retiredAll === 0;
+    }
+    // 上限で切れた一覧を、全部だと読ませないために知らせる
+    if (rows.length >= LIMIT) showError("一覧が " + LIMIT + " 行に達したため、これより先の行は表示していません。Claude Code に、古い行を分ける作業を頼んでください。");
+  }
+
+  function setRows(next) {
+    rows = next.slice().sort(function (a, b) {
+      return String(b.date || "").localeCompare(String(a.date || "")) || String(a.title || "").localeCompare(String(b.title || ""));
+    });
+    loaded = true;
+    fillSelect("f-project", uniq(rows.map(function (r) { return r.project; })), PROJECT_LABEL);
+    fillSelect("f-kind", uniq(rows.map(function (r) { return r.kind || "不明"; })));
+    fillSelect("f-month", uniq(rows.map(function (r) { return String(r.date || "").slice(0, 7); })).reverse());
+    var latest = rows.map(function (r) { return r.registeredAt; }).filter(Boolean).sort().pop();
+    setAsof(latest ? fmtStamp(latest) : "", "まだ行がありません。");
+    el("total-line").hidden = false;
+    apply();
+  }
+
+  ["f-project", "f-kind", "f-month", "f-status", "f-purpose"].forEach(function (id) { el(id).addEventListener("change", apply); });
+  el("f-q").addEventListener("input", apply);
+  el("filters").addEventListener("submit", function (e) { e.preventDefault(); });
+
+  async function start() {
+    var db = null;
+    try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) {
+      fail("一覧のデータを読み込めませんでした。claude.ai にサインインした状態で、このページを開き直してください。");
+      return;
+    }
+    // データベースが応答しないまま待ち続けないよう、10 秒で「古いかもしれない」と知らせる。確定した結果が届いたら消す。
+    var timer = setTimeout(function () { el("stale").hidden = false; }, 10000);
+    db.collection(COLLECTION).limit(LIMIT).onSnapshot(function (snap) {
+      if (!snap.metadata.fromCache) { clearTimeout(timer); el("stale").hidden = true; }
+      setRows(snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }));
+    }, function (e) {
+      clearTimeout(timer);
+      el("stale").hidden = true;
+      fail("一覧の読み込みが途中で止まりました（" + (e && e.code ? e.code : "原因は不明です") + "）。ページを開き直すと、もう一度読み込みます。");
+    });
+  }
+  start();
+})();
+</script>
