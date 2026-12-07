@@ -32,7 +32,7 @@ import {
   MenuItem,
   RightSidebarPortal,
   DailyEntriesPanel,
-  DailyDayFooter,
+  DailyDetailDialog,
   LoadErrorCard,
   SidebarListControls,
   useUndoRedoOptional,
@@ -123,9 +123,10 @@ import { useDayFigures } from "./useDayFigures";
  * the 朝刊 / 宣言 sections, the「夕刊」heading and the mood line, read and
  * written only through readDailyText / writeDailyText, the pair the evening
  * paper's「一日の締めくくり」uses too. So the old body and the evening
- * reflection read as one document on both screens. Under it sit only the
- * mood stars and the day's figures. #2228 took the read-only 朝の記録
- * (the 朝刊 comment and the 宣言) off this screen; the data stays stored.
+ * reflection read as one document on both screens. Nothing sits under it:
+ * the mood stars and the day's figures open from the 「詳細」 button on the
+ * date row (#2627). #2228 took the read-only 朝の記録 (the 朝刊 comment and
+ * the 宣言) off this screen; the data stays stored.
  */
 
 function isoDay(offsetDays: number): string {
@@ -424,6 +425,8 @@ export function DailyView({
   // Header actions kebab (#284) — collapsed pin / delete menu.
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  // 「この日の詳細」(#2627) — the mood stars and the day's figures.
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const isJa = i18n.language.startsWith("ja");
   const localeTag = isJa ? "ja-JP" : "en-US";
@@ -1164,16 +1167,85 @@ export function DailyView({
   );
 
   /*
-   * Under the body (#2123, D-20261006-main-7): the mood stars and the day's
-   * figures, nothing else — the day's schedule list of #1046 is gone, and
-   * the reflection is part of the body now. Drawn on every day, so a blank
-   * day can be rated too. The figures wait for their rows; until then (or
-   * without a DataService) only the stars show.
+   * Past entries — the detail panel's content at both widths (#876). Wide draws
+   * it in the push-in rightSidebar; narrow draws the same nodes in the
+   * hamburger's MobileDrawer, which mounts them only while it is open.
+   *
+   * Picking a day from here also CLOSES the drawer on narrow: it is a modal
+   * overlay, so leaving it up would cover the entry it just opened. On wide the
+   * panel is a pinned column and stays exactly where it was.
    */
-  const dayFooter = (
-    <DailyDayFooter
+  const selectDay = (date: string) => {
+    setSelectedDate(date);
+    if (!isWide) rightSidebar?.close();
+  };
+  // The defaults are the pre-#369 order, so anything else is a change the
+  // folded "絞り込み" button has to own up to with its dot (#2589).
+  const filterActive =
+    dailyFilterQuery.trim() !== "" ||
+    dailySortMode !== "date" ||
+    dailySortDirection !== "desc";
+  const loadingLabel = t("materials.daily.loading");
+  const loadErrorFor = (message: string): LoadErrorCardProps | null =>
+    firstLoadFailed
+      ? { message, retryLabel: t("common.retry"), onRetry: reload }
+      : null;
+  const mainLoadError = loadErrorFor(t("materials.daily.loadFailedMain"));
+
+  /*
+   * 「この日の詳細」(#2627, after #2123 / D-20261006-main-7): the mood stars
+   * and the day's figures, nothing else — the day's schedule list of #1046
+   * stays gone, and the reflection is part of the body. They used to sit
+   * under the body on every day; the prototype moved them behind a button on
+   * the date row. Any day can be opened, so a blank day can still be rated.
+   * The figures wait for their rows; until then (or without a DataService)
+   * only the stars show.
+   *
+   * While the first list read has failed, the main area shows only the
+   * failure card (#2582): no day has been read, so a star would rate a day
+   * the screen cannot show. The button is disabled then, and a dialog left
+   * open from before is taken down with it.
+   *
+   * Taken down by dropping the state, not by hiding it behind the flag: a
+   * press during the first read (before it failed) would otherwise reopen the
+   * dialog by itself once a retry succeeds. Dropped while rendering, as
+   * syncedFrom is above, because react-hooks forbids a setState in an effect.
+   */
+  const detailsUnavailable = mainLoadError !== null;
+  if (detailsUnavailable && detailsOpen) setDetailsOpen(false);
+  const detailsButton = (variant: "icon" | "boxed") => (
+    <button
+      type="button"
+      onClick={() => setDetailsOpen(true)}
+      aria-haspopup="dialog"
+      disabled={detailsUnavailable}
+      data-testid="daily-details-open"
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-lumen-md px-2.5 text-xs font-medium",
+        // cn() is not tailwind-merge: the two variants own their border and
+        // fill outright, as the pin toggle beside it does.
+        variant === "boxed"
+          ? "h-8 border border-lumen-border bg-lumen-bg"
+          : "h-7 border border-transparent",
+        "whitespace-nowrap text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
+        "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary disabled:hover:bg-transparent",
+        // A labelled button: the narrow floor is height only (mobile-scope
+        // §3); the label already makes it wider than a finger.
+        "max-md:min-h-11",
+        FOCUS_RING,
+      )}
+    >
+      {t("materials.daily.details")}
+    </button>
+  );
+  const dayDetails = (
+    <DailyDetailDialog
+      open={detailsOpen}
+      onClose={() => setDetailsOpen(false)}
+      wide={isWide}
       mood={storedMood}
       onSelectMood={handleSelectMood}
+      status={savedLabel}
       figures={
         figures === null
           ? []
@@ -1202,40 +1274,18 @@ export function DailyView({
             ]
       }
       labels={{
+        title: t("materials.daily.detailsTitle"),
+        close: t("common.close"),
         moodGroup: t("materials.daily.eveningMood"),
         moodStars: [1, 2, 3, 4, 5].map((n) =>
           t("briefing.evening.moodStar", { value: n }),
         ),
+        moodHint: t("materials.daily.moodHint"),
         figuresGroup: t("materials.daily.figuresLabel"),
       }}
     />
   );
 
-  /*
-   * Past entries — the detail panel's content at both widths (#876). Wide draws
-   * it in the push-in rightSidebar; narrow draws the same nodes in the
-   * hamburger's MobileDrawer, which mounts them only while it is open.
-   *
-   * Picking a day from here also CLOSES the drawer on narrow: it is a modal
-   * overlay, so leaving it up would cover the entry it just opened. On wide the
-   * panel is a pinned column and stays exactly where it was.
-   */
-  const selectDay = (date: string) => {
-    setSelectedDate(date);
-    if (!isWide) rightSidebar?.close();
-  };
-  // The defaults are the pre-#369 order, so anything else is a change the
-  // folded "絞り込み" button has to own up to with its dot (#2589).
-  const filterActive =
-    dailyFilterQuery.trim() !== "" ||
-    dailySortMode !== "date" ||
-    dailySortDirection !== "desc";
-  const loadingLabel = t("materials.daily.loading");
-  const loadErrorFor = (message: string): LoadErrorCardProps | null =>
-    firstLoadFailed
-      ? { message, retryLabel: t("common.retry"), onRetry: reload }
-      : null;
-  const mainLoadError = loadErrorFor(t("materials.daily.loadFailedMain"));
   const pastEntries = (
     <RightSidebarPortal>
       <div className="flex flex-col gap-2">
@@ -1405,6 +1455,7 @@ export function DailyView({
             header={dayHeader(
               false,
               <>
+                {detailsButton("icon")}
                 {pinToggle("icon")}
                 {actionsMenu("icon")}
               </>,
@@ -1426,10 +1477,10 @@ export function DailyView({
             uploadingFile={uploadingFile}
             uploadingLabel={t("attachment.uploading")}
           />
-          {dayFooter}
         </div>
 
         {pastEntries}
+        {dayDetails}
       </div>
     );
   }
@@ -1442,6 +1493,7 @@ export function DailyView({
         {dayHeader(
           true,
           <>
+            {detailsButton("boxed")}
             {pinToggle("boxed")}
             {actionsMenu("boxed")}
           </>,
@@ -1467,10 +1519,10 @@ export function DailyView({
           uploadingFile={uploadingFile}
           uploadingLabel={t("attachment.uploading")}
         />
-        {dayFooter}
       </div>
 
       {pastEntries}
+      {dayDetails}
     </div>
   );
 }
