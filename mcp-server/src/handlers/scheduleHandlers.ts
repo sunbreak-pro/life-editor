@@ -14,8 +14,13 @@ import {
   updatePayload,
   type ItemsMetaRow,
 } from "../utils/items.js";
-import { deleteRoutine, detachRoutineFrom } from "./routineHandlers.js";
-import { invalidArguments, notFoundError } from "../errorCodes.js";
+import {
+  deleteRoutine,
+  detachRoutineFrom,
+  isRoutineInTrash,
+  trashLeftoverOccurrences,
+} from "./routineHandlers.js";
+import { CodedError, invalidArguments, notFoundError } from "../errorCodes.js";
 
 /*
  * Schedule handlers — Supabase edition (briefing-loop Step 2 / Issue #256).
@@ -428,6 +433,9 @@ export type RepeatScope = (typeof REPEAT_SCOPES)[number];
  * asks every time, and any default here would be the app's answer given
  * without asking — "this" quietly leaves the series running, "all" quietly
  * wipes a history. Rejecting sends the question back to the person instead.
+ *
+ * An occurrence whose routine is already in the trash is the exception
+ * (#2961); see `deleteLeftoverOccurrence`.
  */
 export async function deleteScheduleItem(args: {
   id: string;
@@ -439,6 +447,15 @@ export async function deleteScheduleItem(args: {
   if (!routineId) {
     await softDeleteItem(args.id, "event");
     return { success: true, id: args.id, softDeleted: true };
+  }
+
+  if (await isRoutineInTrash(routineId)) {
+    return deleteLeftoverOccurrence(
+      args.id,
+      routineId,
+      payload.start_at,
+      args.scope,
+    );
   }
 
   switch (args.scope) {
@@ -480,6 +497,59 @@ export async function deleteScheduleItem(args: {
         `${args.id} is one occurrence of a repeating event (routine ${routineId}), so deleting it needs a scope. Ask the user which to delete, then call again with scope: "this" (only this day), "future" (this day and every later one) or "all" (the whole series).`,
       );
   }
+}
+
+/**
+ * Delete an occurrence whose routine is already in the trash (#2961) — the
+ * leftovers the routine's own trashing did not catch.
+ *
+ * The reasons the live paths exist do not hold here. Dismissing instead of
+ * trashing protects the day from the generator, and a trashed routine
+ * generates nothing; trashing the routine is already done. So every write is
+ * a plain soft delete of occurrences (restorable with restore_item), and the
+ * routine is never touched:
+ *   - no scope / "this" → trash this occurrence only; no question to ask,
+ *                         because there is no series left to keep or end
+ *   - "future"          → trash the undone occurrences from its date on
+ *   - "all"             → trash every live occurrence of the routine
+ */
+async function deleteLeftoverOccurrence(
+  id: string,
+  routineId: string,
+  date: string | null,
+  scope: RepeatScope | undefined,
+) {
+  let trashedOccurrenceIds: string[];
+  switch (scope) {
+    case undefined:
+    case "this":
+      await softDeleteItem(id, "event");
+      trashedOccurrenceIds = [id];
+      break;
+    case "future":
+      if (!date)
+        throw new CodedError(
+          "failed",
+          `${id} has no date, so "future" has no day to count from. Use scope "this" for this occurrence or "all" for every one.`,
+        );
+      trashedOccurrenceIds = await trashLeftoverOccurrences(routineId, date);
+      break;
+    case "all":
+      trashedOccurrenceIds = await trashLeftoverOccurrences(routineId);
+      break;
+    default:
+      throw invalidArguments(
+        `Unknown scope for ${id}: use "this", "future" or "all".`,
+      );
+  }
+  return {
+    success: true,
+    id,
+    ...(scope ? { scope } : {}),
+    routineId,
+    routineInTrash: true,
+    trashedOccurrenceIds,
+  };
 }
 
 /**

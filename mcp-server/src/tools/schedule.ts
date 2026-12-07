@@ -121,7 +121,8 @@ export const SCHEDULE_TOOLS: ToolDefinition[] = [
       "An item with a non-null routineId is one occurrence of a repeating event and needs scope: ask the user which occurrences they mean, as the app does, and pass the answer — a call without it is rejected. " +
       'scope "this" hides only that day (dismissed rather than trashed, because a trashed occurrence is generated again; undo with set_schedule_dismissed). ' +
       '"future" trashes that day and every later undone one, keeps earlier and completed days as one-off events, and trashes the repeat itself; it is refused for a day after today. ' +
-      '"all" trashes the repeat with every occurrence, the same as delete_routine.',
+      '"all" trashes the repeat with every occurrence, the same as delete_routine. ' +
+      'If the repeat itself is already in the trash, the occurrence is a leftover: no scope or "this" trashes just that occurrence, "future" trashes it and every later undone one, "all" trashes every remaining occurrence; the repeat is left as it is, the result has routineInTrash: true and lists trashedOccurrenceIds, and each is restorable with restore_item.',
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -130,7 +131,7 @@ export const SCHEDULE_TOOLS: ToolDefinition[] = [
           type: "string",
           enum: ["this", "future", "all"],
           description:
-            "Required for an occurrence of a repeating event (routineId set); ignored for a one-off event. this = only this day, future = this day and later, all = the whole series.",
+            "Required for an occurrence of a repeating event (routineId set), unless the repeat is already in the trash; ignored for a one-off event. this = only this day, future = this day and later, all = the whole series.",
         },
       },
       required: ["id"],
