@@ -61,8 +61,9 @@ export {
   type DailyEntriesPanelProps,
   type DailyEntriesPanelEntry,
 } from "./DailyEntriesPanel";
-// #2123 — the mood stars + four figures under the Daily body (the evening
-// card of #1046 went with it; the morning record above it left in #2228).
+// #2123 — the mood stars + the day's figures, shown inside the day-details
+// dialog since #2627 (the evening card of #1046 went with it; the morning
+// record above it left in #2228).
 export {
   DailyDayFooter,
   type DailyDayFooterProps,

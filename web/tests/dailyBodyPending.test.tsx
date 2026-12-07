@@ -213,8 +213,15 @@ function renderDaily(harness: Harness) {
   );
 }
 
-const star = (n: number) =>
-  screen.getByRole("button", { name: `briefing.evening.moodStar|${n}` });
+// The stars live in the day-details dialog (#2627), so the first reach for one
+// opens it; later reaches find it already open.
+const star = (n: number) => {
+  if (!screen.queryByRole("dialog"))
+    fireEvent.click(
+      screen.getByRole("button", { name: "materials.daily.details" }),
+    );
+  return screen.getByRole("button", { name: `briefing.evening.moodStar|${n}` });
+};
 
 /** Clicks a day's row in the entry panel (found by its excerpt). */
 function openEntry(excerpt: string) {
