@@ -72,7 +72,8 @@ function makeHarness() {
       error: null,
       registerViewMirror: () => () => {},
     }),
-    routine: withSpies({ routines: EMPTY }),
+    // #2951: a real boolean, so the range fill does not read a spy as "yes".
+    routine: withSpies({ routines: EMPTY, routinesConfirmed: true }),
     /** The writers the host routes to (`handleUpdate` and the rest are spies). */
     mutations: withSpies({ scopeRequest: null, repeatConverting: false }),
     range: withSpies({ rangeItems: EMPTY, viewMirror: {}, rangeError: null }),

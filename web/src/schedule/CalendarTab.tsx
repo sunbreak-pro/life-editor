@@ -162,6 +162,7 @@ export function CalendarTab({
   } = useScheduleItemsContext();
   const {
     routines,
+    routinesConfirmed,
     convertEventToRoutine,
     updateRoutine,
     deleteRoutine,
@@ -453,6 +454,7 @@ export function CalendarTab({
   // #2081: navigating materialises the visible window's repeat occurrences.
   useRoutineRangeFill({
     routines,
+    confirmed: routinesConfirmed,
     rangeStart,
     rangeEnd,
     today,

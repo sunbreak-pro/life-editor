@@ -91,7 +91,14 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
   // Initial load + every syncVersion bump (mirrors notes/daily), through the
   // shared load effect (#672) — which also brings #296's error un-latch, so a
   // transient failure no longer keeps the error latched for the session.
-  const { isLoading, error } = useDomainLoad({
+  // `confirmed` is handed out as `routinesConfirmed` (#2951): the occurrence
+  // generators wait for it, because the list replayed at boot may hold a
+  // routine another device has since trashed or ended.
+  const {
+    isLoading,
+    error,
+    confirmed: routinesConfirmed,
+  } = useDomainLoad({
     domain: "Routines",
     snapshotKey: "routines",
     skipWhenFresh: ["schedule"],
@@ -806,6 +813,7 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
   return useMemo(
     () => ({
       routines,
+      routinesConfirmed,
       deletedRoutines,
       isLoading,
       error,
@@ -820,6 +828,7 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
     }),
     [
       routines,
+      routinesConfirmed,
       deletedRoutines,
       isLoading,
       error,

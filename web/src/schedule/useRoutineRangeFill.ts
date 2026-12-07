@@ -10,6 +10,12 @@ function nextDayKey(key: string): string {
 
 export interface UseRoutineRangeFillArgs {
   routines: RoutineNode[];
+  /**
+   * `routinesConfirmed` from the routine context (#2951). Until the server
+   * has answered in this mount, `routines` may be the list replayed at boot,
+   * which can still hold a routine another device has trashed or ended.
+   */
+  confirmed: boolean;
   rangeStart: string;
   rangeEnd: string;
   /** Day-start-hour aware today (useCalendarNav). */
@@ -59,6 +65,7 @@ export function routineFillWindow(
  */
 export function useRoutineRangeFill({
   routines,
+  confirmed,
   rangeStart,
   rangeEnd,
   today,
@@ -81,6 +88,10 @@ export function useRoutineRangeFill({
   }, [reload]);
 
   useEffect(() => {
+    // #2951: a fill from the replayed list wrote a month of rows for a
+    // routine trashed on another device. Offline the read never lands, so
+    // nothing is filled until it does.
+    if (!confirmed) return;
     if (routines.length === 0) return;
     const window = routineFillWindow(rangeStart, rangeEnd, today);
     if (!window) return;
@@ -99,5 +110,5 @@ export function useRoutineRangeFill({
       // `fill` reports failure as null rather than throwing; this only keeps
       // an unexpected throw from stalling every later pass.
       .catch(() => undefined);
-  }, [routines, rangeStart, rangeEnd, today, fill]);
+  }, [confirmed, routines, rangeStart, rangeEnd, today, fill]);
 }

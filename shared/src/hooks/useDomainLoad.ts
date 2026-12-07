@@ -180,6 +180,16 @@ export interface DomainLoadState {
   /** Last failure message; cleared by the next successful read (#296). */
   error: string | null;
   /**
+   * True once what `apply` holds has come from the server in this mount: a
+   * read landed, or the mount skipped its read because a snapshot taken in
+   * this page was still current (#2328). A replay alone never sets it — a
+   * snapshot from the device (#2331), or one Sync has reported moved since,
+   * can still hold rows another device has deleted or ended (#2951). Once
+   * true it stays true for the mount; a failed re-read does not withdraw what
+   * an earlier one confirmed.
+   */
+  confirmed: boolean;
+  /**
    * Exposed for the imperative reload paths a hook may also own (e.g. the
    * Schedule host's `loadDate`), so they can un-latch the same error state.
    */
@@ -311,6 +321,12 @@ export function useDomainLoad<T>(
     snapshot === null ? null : { dataService, version, anchor },
   );
   const [error, setError] = useState<string | null>(null);
+  /*
+   * #2951: the service whose read last landed in this mount. Kept as the
+   * instance rather than a flag so a swapped DataService (a backend change)
+   * starts unconfirmed again, like `settled` does.
+   */
+  const [confirmedBy, setConfirmedBy] = useState<DataService | null>(null);
 
   // The callbacks are written inline by every caller, so they are new on every
   // render and cannot go in the dep array — an effect keyed on them would
@@ -396,6 +412,9 @@ export function useDomainLoad<T>(
         );
         if (cancelled) return;
         apply(data);
+        // Same tick as `apply`, so React batches the two: a reader gated on
+        // `confirmed` sees the refetched list in the same render it opens.
+        setConfirmedBy(dataService);
         // #1101: remember it for the next mount. Deliberately after the
         // cancelled guard — a superseded response is not what is on screen,
         // and storing it would hand the older list back at the next mount.
@@ -434,9 +453,11 @@ export function useDomainLoad<T>(
           settled.version !== version ||
           settled.anchor !== anchor)));
   const shownError = offline ? null : error;
+  const confirmed =
+    confirmedBy === dataService || skip?.dataService === dataService;
 
   return useMemo(
-    () => ({ isLoading, error: shownError, setError }),
-    [isLoading, shownError],
+    () => ({ isLoading, error: shownError, setError, confirmed }),
+    [isLoading, shownError, confirmed],
   );
 }
