@@ -1,5 +1,5 @@
 ---
-Status: Draft
+Status: COMPLETED
 Created: 2026-09-23
 Branch: claude/schedule-refactor-plan2-1642
 Owner-chat: schedule-refine
@@ -190,11 +190,11 @@ A-02 は #1708 で、K-08 は #1787 で、K-12 は #1788 で直っている。
 
 | #   | 問い                                                                                                      | 回答（決定台帳）                                                                                                          |
 | --- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | `CalendarTab.tsx` の責務分割（P2）を #1642 の第 2 期で行うか、D-20260919-sched-6 に従い別 Issue にするか  | [D-20260923-sched-1](../../../decisions/D-20260923-sched-1.md) = A。第 2 期の P2 として行う                               |
-| Q2  | N-03: narrow でスコープダイアログから「すべて」を選べる件をどちらに揃えるか                               | [D-20260923-sched-2](../../../decisions/D-20260923-sched-2.md) = A。選べるままにし、G-04 の記録を P8 で訂正する           |
-| Q3  | N-11: 繰り返しの回のリマインダー変更で範囲を聞くか                                                        | [D-20260923-sched-3](../../../decisions/D-20260923-sched-3.md) = A。聞かない。P7 で仕様として記録する                     |
-| Q4  | K-06: 複製がタグを引き継ぐか                                                                              | [D-20260923-sched-4](../../../decisions/D-20260923-sched-4.md) = C。複製するときにその場で選ぶ。実装は第 2 期の外の #2005 |
-| Q5  | N-15 / K-05: UI から呼ばれていない `createRoutine` / `restoreRoutine` / `permanentDeleteRoutine` を消すか | [D-20260923-sched-5](../../../decisions/D-20260923-sched-5.md) = A。P9 で消す                                             |
+| Q1  | `CalendarTab.tsx` の責務分割（P2）を #1642 の第 2 期で行うか、D-20260919-sched-6 に従い別 Issue にするか  | [D-20260923-sched-1](../decisions/D-20260923-sched-1.md) = A。第 2 期の P2 として行う                               |
+| Q2  | N-03: narrow でスコープダイアログから「すべて」を選べる件をどちらに揃えるか                               | [D-20260923-sched-2](../decisions/D-20260923-sched-2.md) = A。選べるままにし、G-04 の記録を P8 で訂正する           |
+| Q3  | N-11: 繰り返しの回のリマインダー変更で範囲を聞くか                                                        | [D-20260923-sched-3](../decisions/D-20260923-sched-3.md) = A。聞かない。P7 で仕様として記録する                     |
+| Q4  | K-06: 複製がタグを引き継ぐか                                                                              | [D-20260923-sched-4](../decisions/D-20260923-sched-4.md) = C。複製するときにその場で選ぶ。実装は第 2 期の外の #2005 |
+| Q5  | N-15 / K-05: UI から呼ばれていない `createRoutine` / `restoreRoutine` / `permanentDeleteRoutine` を消すか | [D-20260923-sched-5](../decisions/D-20260923-sched-5.md) = A。P9 で消す                                             |
 
 ---
 
@@ -283,20 +283,36 @@ shared/src/i18n/locales/{en,ja}.json  （文言の追加が要る場合のみ）
 
 計画書の工程（本書の PR）:
 
-- [ ] `LC_ALL=C bash scripts/docs-lint.sh` exit 0
-- [ ] `_TEMPLATE.md` の必須節（Context / 代替案 / Scope / Steps / AC / References / Worklog）を持つ
-- [ ] `git diff --stat origin/main` で `web/` `shared/` `desktop/` `mcp-server/` `supabase/` の変更行数が 0
-- [ ] PR が #1642 を参照して open になっている
+- [x] `LC_ALL=C bash scripts/docs-lint.sh` exit 0 — 本書の PR #1955 は `docs-lint` ジョブが SUCCESS の状態で merge された（2026-12-07 に `gh pr view --json statusCheckRollup` で確認）
+- [x] `_TEMPLATE.md` の必須節（Context / 代替案 / Scope / Steps / AC / References / Worklog）を持つ — Steps は §4 の作業単位の表が受け持つ
+- [x] `git diff --stat origin/main` で `web/` `shared/` `desktop/` `mcp-server/` `supabase/` の変更行数が 0 — PR #1955 が変えたファイルは本書 1 つ（+357 / -0）
+- [x] PR が #1642 を参照して open になっている — PR #1955（2026-09-23 merge 済み）
 
 実装の工程（各作業単位）:
 
-- [ ] CI `verify` ジョブの全 18 ステップが緑（shared → web → desktop → mcp-server の順。`typecheck:tests` を含む）と `docs-lint` ジョブが緑
-- [ ] Schedule のテストが §Context の数え方 B で **102 files / 1,313 cases** から減らない
-- [ ] 挙動ゼロの単位（P1〜P3・P9〜P11）は、既存テストのアサーションを変えずに緑（ファイル移動に伴う import パスとレンダーファクトリの変更だけを許す — D-20260816-sched-2 と同じ扱い）
-- [ ] 修正の単位（P4〜P8）は、§1 の各 ID に対応するテストが少なくとも 1 本ある（PR 本文に「ID → テスト名」の表を置く）
-- [ ] 各単位の §4 の Acceptance 列をすべて満たす
-- [ ] 各 PR の diff が ±1,000 行以内
-- [ ] 完了時: 本書の Status を COMPLETED にして `archive/` へ移した（P13）
+各行の結果は、2026-12-07 の origin/main（`47c723a0c`）のコードと PR の記録で引き直したものです。作業単位の PR は 12 本（P0 = #2002・P1 = #2004・P2 = #2014・P3 = #2015・P4 = #2019・P5 = #2027・P6 = #2028・P7 = #2258・P8 = #2029・P9 = #2016・P10 = #2021・P11 = #2030）で、これに P12 で見つかった不具合（別のセクションから新規 Todo を呼ぶと「Todo を追加」ダイアログが開かない）の修正 PR #2321 を足した 13 本を見ました。
+
+- [x] CI `verify` ジョブの全 18 ステップが緑（shared → web → desktop → mcp-server の順。`typecheck:tests` を含む）と `docs-lint` ジョブが緑 — 13 本とも `verify`（表示名 `typecheck + test + build`）と `docs-lint` が SUCCESS の状態で merge された（2026-12-07 に `gh pr view --json statusCheckRollup` で確認）。ステップの数はジョブの成否で見ており、1 ステップずつは数えていない
+- [x] Schedule のテストが §Context の数え方 B で **102 files / 1,313 cases** から減らない — 2026-12-07 は同じコマンドで **126 files / 1,907 cases**。各 PR の本文が書いた途中の値も、どれも baseline を下回っていない（最小は P9 の 104 files / 1,322 cases）
+- [-] 挙動ゼロの単位（P1〜P3・P9〜P11）は、既存テストのアサーションを変えずに緑（ファイル移動に伴う import パスとレンダーファクトリの変更だけを許す — D-20260816-sched-2 と同じ扱い）— **未達のまま記録する（免除ではない）**。P9（PR #2016）が、消した `permanentDeleteRoutine` の巻き戻しだけを確かめる `shared/tests/routinePurgeRollback.test.tsx`（3 cases）を消し、`shared/tests/undoRedoDomainWiring.test.tsx` の Routine の操作を `createRoutine` から `updateRoutine` に差し替えた。PR 本文でこうだいさんの判断を求め、そのまま merge された。明示の回答の記録は見つからない。P1（PR #2004）は M-10 の 4 本のアサーションを描画のテストへ書き直すことそのものが作業で、PR 本文に理由がある。P2・P3・P10・P11 は既存のアサーションを変えていない
+- [x] 修正の単位（P4〜P8）は、§1 の各 ID に対応するテストが少なくとも 1 本ある（PR 本文に「ID → テスト名」の表を置く）— P4・P5・P6・P8 の PR 本文に表がある。P7（PR #2258）は表の形ではないが、Tests の節が N-10 のテスト `shared/tests/repeatReminderCarry.test.ts` を名指ししている。テストの無い ID は、記録だけの N-03（第 1 期の計画書の G-04 の行を直した）と N-11（仕様として記録した）の 2 つで、どちらも §承認時に決めてほしいこと の回答どおりである。K-13 はどの作業単位にも割り当てが無く、ここでは数えていない（§乖離レビュー）
+- [-] 各単位の §4 の Acceptance 列をすべて満たす — **2 単位が字面どおりでない（P9 と P12）**。P1 と P3 は merge の時点で満たし、その後の機能 PR が同じ指標を動かした。単位ごとの結果は次のとおり
+  - P0（PR #2002）: 達成。`.claude/archive/2026-09-16-schedule-refactor.md` が在り、plans/ には無い。末尾に乖離レビュー 3 行がある
+  - P1（PR #2004）: merge の時点で達成（grep 0 件・2 ファイルが在る）。2026-12-07 の grep は 1 件で、当たるのは `web/tests/linkOpenTargets.test.tsx` である。これは #2393 の PR #2421（2026-11-01・機能 PR）が足したテストで、M-10 の 4 本ではない。`web/tests/useItemConversion.test.tsx` と `shared/tests/useScheduleItemsCRUD.test.tsx` は在る。M-10 の置き換え先のうち `web/tests/scheduleTourHost.test.tsx` は、#2749 の PR #2772 がツアーと一緒に消した
+  - P2（PR #2014）: 達成。2026-12-07 は `pendingRepeat` 0 件・`REPEAT_FAILURE_COPY_KEY` 0 件・`setPopover(null)` 1 件・`useState` 2 件（5 から減った）。行数は観測値で 1,321 行（P2 の直後は 1,207 行）
+  - P3（PR #2015）: merge の時点で達成（642 行と 570 行）。第 2 期の最後の PR #2321 の時点でも 679 行と 570 行だった。2026-12-07 は `useRepeatEditorMutations.ts` が 1,215 行、`useRepeatMutations.ts` が 851 行で、どちらも 700 行を超えた。伸ばしたのは第 2 期の後の機能 PR で、主に #2406 の PR #2414、#2924 の PR #2948、#2934 の PR #2950 である。`web/tests/useRepeatMutations.test.tsx` は 29 cases から 71 cases に増えた
+  - P4（PR #2019）: 達成。K-16・N-05・N-14 のテストが `web/tests/useRepeatMutations.test.tsx:1120-1170` に、N-13 のテストが `web/tests/itemConversion.test.tsx:511` にある。undo / redo の中で握り潰す `catch {` が残っていないことは、PR 本文に行番号つきの表がある
+  - P5（PR #2027）: 達成。`grep -l "deleteRoutine(" web/src/schedule/*.ts` は 1 件（`repeatSeriesWrites.ts`）。両入口のテストは `web/tests/repeatSeriesWrites.test.tsx:226`、Undo に積まないテストは `shared/tests/routineDeleteUndo.test.tsx:334` にある
+  - P6（PR #2028）: 達成。N-07 のテストは `web/tests/useScheduleMutations.test.tsx:285`、N-12 は同じファイルの `:321`、N-08 は `shared/tests/useScheduleItemsCRUD.test.tsx:174` にある
+  - P7（PR #2258）: 達成。`shared/tests/repeatReminderCarry.test.ts` が在り、非 seed の回が seed の `reminderOffset` を持つことを確かめる。Scope の外の `shared/src/services/DataService.ts` を 4 行変えた（§乖離レビュー）
+  - P8（PR #2029）: 達成。`grep -c toEventDone` は en 1 件・ja 1 件。dismiss のテストは `shared/tests/scheduleDismissSnapshot.test.tsx:89`、「次の回へ」のテストは `web/tests/useScheduleRepeats.test.tsx:307` にある
+  - P9（PR #2016）: **未達**。grep は 2 件で、どちらも Undo が DataService を呼ぶ `ds.restoreRoutine(id)`（`shared/src/hooks/useRoutinesAPI.ts:353` と `:527`）である。消すと繰り返しの削除と解除の Undo が壊れる。フックの API としての 3 つ（`const` の宣言）は 0 件になった。AC を読み替えてよいかは PR #2016 でこうだいさんの判断を求めたまま merge され、明示の回答の記録は見つからない
+  - P10（PR #2021）: 達成。`grep -rn "isWide ?" web/src/schedule/ScheduleOverlayHost.tsx web/src/schedule/todoChipPanel.ts` は 0 件（exit 1）
+  - P11（PR #2030）: 達成。`SupabaseRoutinesService.ts` の最長メソッドは 2026-12-07 で 110 行（`convertEventToRoutine`。宣言の行から閉じ括弧の行まで）。merge の時点は 120 行（`detachRoutine`）だった
+  - P12（chat-main・2026-10-20 と 10-21）: §6 の 37 シナリオがすべて期待どおりになった。最初の確認で落ちた S35 は PR #2321 で直し、10-21 に合格した。意図しないコンソールエラーは 0 件だった。**§6 が求める HTML レポートと Artifact は作られていない**。結果は #1642 のコメントに書かれ、スクリーンショットは main の checkout の `.playwright-mcp/v1019c/` と `.playwright-mcp/v1021/`（git の追跡外）にある。失敗を注入していない経路（N-09・CRUD の Undo の失敗・N-05・N-14）と、N-16 の 390px は、未確認として同じコメントに書かれている
+  - P13（本書の archive）: 2026-12-07 の Worklog に結果を書いた
+- [x] 各 PR の diff が ±1,000 行以内 — 13 本とも追加・削除が 1,000 行以内。最大は P5（PR #2027）の +1,000 / -277 で、上限ちょうどだった
+- [x] 完了時: 本書の Status を COMPLETED にして `archive/` へ移した（P13）
 
 AC を満たせない見込みになったら、自己免除せず **P-008** に従い判断キューへ積む。
 
@@ -344,8 +360,8 @@ AC を満たせない見込みになったら、自己免除せず **P-008** に
 - Issue: #1642（本書の親）。第 1 期の棚卸しから起票されたもの = #1667 / #1668 / #1669 / #1670 / #1767 / #1768 / #1769 / #1770 / #1771 / #1772（すべて close 済み）。不具合修正 9 本 = #1827〜#1835（すべて close 済み・PR #1904 / #1908 / #1914 / #1919 / #1925 / #1927 / #1929 / #1933 / #1935）
 - 第 1 期: frontmatter の `Previous`（P0 で `archive/` へ移る）。第 1 期の実ブラウザ検証 = #1642 の 2026-09-20 コメント（Artifact）
 - 決定台帳: D-20260916-sched-1（narrow の省略）/ D-20260916-sched-2（範囲確認の仕様固定）/ D-20260919-sched-1（タグを Undo に載せる）/ D-20260919-sched-2（detach-series を Undo に載せる）/ D-20260919-sched-6（`CalendarTab.tsx` の行数 AC）/ D-20260816-sched-2（テストの束ね直しの扱い）
-- 規約: [`CLAUDE.md`](../../../CLAUDE.md) §3.1 DataService 境界 / §7.1 検証ゲート / §7.4 worktree、[`rules/frontend.md`](../../../rules/frontend.md)、[`rules/docs-consistency.md`](../../../rules/docs-consistency.md)
-- Mobile の取捨: [`mobile-scope.md`](../../requirements/mobile-scope.md)
+- 規約: [`CLAUDE.md`](../CLAUDE.md) §3.1 DataService 境界 / §7.1 検証ゲート / §7.4 worktree、[`rules/frontend.md`](../rules/frontend.md)、[`rules/docs-consistency.md`](../rules/docs-consistency.md)
+- Mobile の取捨: [`mobile-scope.md`](../docs/requirements/mobile-scope.md)
 - related skills: `test-writing` / `playwright-verify` / `worktree-policy` / `docs-workflow`
 
 ---
@@ -364,3 +380,15 @@ AC を満たせない見込みになったら、自己免除せず **P-008** に
   - `deleteRoutine` の Undo は、occurrence の一括復元の失敗だけを従来どおり許す。繰り返し本体が戻ることを優先する既存の仕様（`routineDeleteUndo.test.tsx` が固定）で、throw するのは `restoreRoutine` が落ちたときだけにした。
   - 繰り返し ON の Redo で変換だけが通り生成が落ちると、コマンドは Redo 側に残るが、変換そのものは DB に残る。次の Redo は変換が「既に繰り返し」で断られて再び失敗する。計画の §3-2 の方針どおり throw に揃えたうえで、この部分着地は P12 の S29 相当で確かめる。
   - K-13（前進の頻度変更で reconcile が落ちても Undo を push する）は、どの作業単位にも割り当てがないため触っていない。
+- **2026-12-07**: P13。本書を COMPLETED にして `.claude/archive/2026-09-23-schedule-refactor-phase2.md` へ移した。§Acceptance Criteria と §4 の各行を、2026-12-07 の origin/main（`47c723a0c`）のコードと PR の記録で引き直した。機械で確かめられる条件は grep・`wc -l`・ファイルの有無を打ち直し、CI の結果は `gh pr view --json statusCheckRollup` で見た。
+  - 2026-09-27（P4）より後の作業単位は Worklog に行が無かったので、PR の記録からここに足す。2026-09-27 に P10（PR #2021）、2026-09-28 に P5（PR #2027）・P6（PR #2028）・P8（PR #2029）・P11（PR #2030）、2026-10-17 に P7（PR #2258）が merge された。2026-10-20 に chat-main が P12 の 37 シナリオを回し、S35 の「新規 Todo」だけが落ちた。原因は `useTodoAddDialog` が、intent が立った状態でマウントされると差分を見られないことで、P2 より前の #1187 からある書き方だった。2026-10-20 に PR #2321 で直し、2026-10-21 の確認で S35 が合格した。
+  - P12 で見つかった、第 2 期より前からある不具合 2 件は別の Issue にした。範囲削除の Undo で過去の回が重複する件が #2319、途中の回から「なし」を保存すると回が増える件が #2320 で、どちらも close 済みである。
+  - 字面どおりでない AC は、P9 の grep 2 件、P9 のテストの削除、P12 の HTML レポートが無いことの 3 つである。P1 の grep と P3 の行数は merge の時点で満たし、その後の機能 PR が同じ指標を動かした。どれも第 2 期の目的（書き込みの失敗の扱いを揃え、機能が流れ込む 2 ファイルを割る）を損なわないので、§Acceptance Criteria の各行に経緯を書いて archive へ移した。
+  - P4 の Worklog が「P12 の S29 相当で確かめる」とした、繰り返し ON の Redo の部分着地は、P12 で確かめていない。P12 のコメントが、N-14 は失敗を注入していないと書いている。
+  - 移動に合わせて、本文の相対リンクを `archive/` 基準に張り直した。元のパス `docs/vision/plans/2026-09-23-schedule-refactor-phase2.md` を指す現行の文書は、`.claude/` の全体と claude-dotfiles の `claude/` を grep して 1 つも無かった。ファイル名だけで指す過去の記録（決定の記録・`comm/decisions/ANSWERS.md`・第 1 期の計画書・`automation/reports/`）は書き換えていない。
+
+## Archive 移動時の乖離レビュー（2026-12-07・wf-1642 = 第 2 期 P13）
+
+1. スコープ逸脱: 1 件ある。P7（PR #2258）が、§Scope の外の `shared/src/services/DataService.ts` に、変換の入力の型の 1 項目を足した（4 行・型とコメントだけ）。PR 本文で判断を求め、そのまま merge された。P8 が第 1 期の計画書（`archive/`）の G-04 の行を直したのは、Q2 の回答（narrow の「すべて」削除を残し、G-04 の記録を直す決定 = `decisions/D-20260923-sched-2.md`）のとおりで、逸脱に数えない。ほかの作業単位と PR #2321 は §Scope の中だけを触った。
+2. AC 免除: 自分では免除していない。字面どおりでない 2 行は `[-]` にして経緯を書いた。P9 の grep 2 件と、挙動ゼロの単位でのテストの削除は、PR #2016 でこうだいさんの判断を求めたまま merge され、明示の回答の記録は見つからない。P12 は §6 の HTML レポートを作らず、#1642 のコメントに結果を書いた。P1 の grep と P3 の行数は merge の時点で満たし、その後の機能 PR が同じ指標を動かした。第 1 期の `MonthGrid.tsx` と同じく、リファクタの成果と機能追加の重さを混ぜない扱いにした。
+3. 途中で出た判断とその行き先: 承認時の 5 問の回答は決定の記録 5 件（`decisions/D-20260923-sched-1.md`〜`D-20260923-sched-5.md`）にある。複製がタグを引き継ぐかを選べるようにする件は #2005（PR #2042 で close）へ移した。P12 で見つかった不具合のうち 2 件は #2319 と #2320（どちらも close）へ、1 件は #1642 の中で PR #2321 が直した。K-13 は行き先なし。どの作業単位にも割り当てが無く、#2924 の PR #2948 が reconcile の失敗をトーストで伝えるようにしたが、落ちても Undo を積む点は残っている（`web/src/schedule/useRepeatEditorMutations.ts:713-753`）。
