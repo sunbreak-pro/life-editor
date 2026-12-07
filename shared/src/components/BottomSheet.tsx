@@ -209,7 +209,7 @@ export function BottomSheet({
            */
           ...(fullScreen
             ? {
-                paddingTop: "calc(0.75rem + env(safe-area-inset-top))",
+                paddingTop: "calc(0.75rem + var(--app-top-inset))",
                 paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))",
               }
             : null),

@@ -277,6 +277,39 @@
   }
 }
 
+/* Top inset of every full-height surface on a phone: the shell, the drawer and
+   the full-screen sheet. Everywhere but one place it is the status bar inset.
+
+   The one place is the iOS home-screen app held upright. Since iOS 26.1 the
+   system draws a frosted fade under the status bar that reaches past it into
+   the web view (WebKit bug 301994, still open), and `env(safe-area-inset-top)`
+   is 0 there because the web view starts below the clock (`default` status
+   bar style, web/index.html). So the inset cannot see the fade, and the narrow
+   header row sat right under it: the tops of the hamburger, the 朝刊 / 夕刊
+   band and Undo / Redo were washed out (2026-12-08 screenshot, iPhone).
+
+   The fix moves the header out of the fade with an empty strip of page
+   colour, which the fade then covers without hiding anything. 32px is
+   measured off that screenshot: the fade ends about 37px below the web view's
+   top, and the row's own 4.5px top padding covers the rest.
+
+   Three guards keep the strip where the fade is:
+   - `display-mode: standalone` — a Safari tab has its own bars and no fade.
+   - `orientation: portrait` — the iPhone hides the status bar in landscape.
+   - `-webkit-touch-callout` — only WebKit on iOS / iPadOS supports it, so an
+     installed app on Android or desktop keeps the plain inset. */
+:root {
+  --app-top-inset: env(safe-area-inset-top);
+}
+
+@media (display-mode: standalone) and (orientation: portrait) {
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --app-top-inset: calc(env(safe-area-inset-top) + 32px);
+    }
+  }
+}
+
 /* Nested-theme aliases (#887). Tailwind emits every `@theme` variable below
    onto `:root`, and a custom property's own `var()` is substituted where the
    property is DECLARED, not where it is used. So `--color-lumen-bg:

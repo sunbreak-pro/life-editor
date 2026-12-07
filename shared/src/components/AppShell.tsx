@@ -406,6 +406,11 @@ export function AppShell({
   // was painting straight into the status bar (reported from the home-screen
   // PWA). `pt-` closes that, matching MobileDrawer / AuthScreen.
   //
+  // The `pt-` reads --app-top-inset (shared/src/styles/tokens.css), not the
+  // bare inset: in the upright iOS home-screen app it adds a strip that keeps
+  // the header row out of the frosted fade iOS 26.1+ draws below the status
+  // bar, which the inset itself reports as 0.
+  //
   // The BOTTOM inset is deliberately NOT here — <BottomTabBar> owns the
   // home-indicator strip (its own `pb-`), so the strip is reserved exactly
   // once. Reserving it on both would stack two paddings for one strip.
@@ -427,7 +432,7 @@ export function AppShell({
   // the bottom tab bar stays on screen while one is showing. With no banner
   // the cap equals the token and nothing moves.
   return (
-    <div className="flex h-[var(--app-shell-height)] max-h-full flex-col bg-lumen-bg text-lumen-text pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
+    <div className="flex h-[var(--app-shell-height)] max-h-full flex-col bg-lumen-bg text-lumen-text pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[var(--app-top-inset)]">
       <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       {/*
        * The bar stands down while typing (#608) by going INVISIBLE, not by
