@@ -297,9 +297,10 @@ export interface EventEditorConvert {
   /**
    * Hand the id to the host, which owns BOTH questions this press can raise:
    * the unsaved-draft discard (the conversion unmounts this pane, so the draft
-   * dies with it) and the routine refusal (D-20260810-sched-5). That is also
-   * why the button is never disabled on a routine occurrence — the action stays
-   * enabled and ANSWERS with the reason.
+   * dies with it) and, for an occurrence of a series, which of the series' days
+   * go with it — this / following / all (#2934). That is also why the button
+   * is never disabled on a routine occurrence: the host asks first, then
+   * converts.
    */
   onConvert: (id: string) => void;
 }
@@ -1024,7 +1025,7 @@ function EventEditorFields({
           </button>
         )}
         {/* #998 / #1405: Event → Todo. Never disabled on a routine occurrence
-            — the host answers with the reason instead (D-20260810-sched-5). */}
+            — the host asks this / following / all before converting (#2934). */}
         {convert && (
           <button
             type="button"

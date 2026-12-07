@@ -610,9 +610,11 @@ export interface ItemConversionDataService {
    *
    * Date / time span / all-day / reminder are dropped (D-20260810-sched-3 —
    * the host confirms that first); the memo survives as the todo body and a
-   * done event becomes a DONE Todo. A routine-derived event is REJECTED
-   * (D-20260810-sched-5): a Todo cannot carry a repeat. `order` is the host's,
-   * so the new row lands like a freshly added todo.
+   * done event becomes a DONE Todo. A routine-derived event is REJECTED: a
+   * Todo cannot carry a repeat. The host takes such a row out of its series
+   * first, with the this / following / all scope the user picks, and only
+   * then calls this (#2934). `order` is the host's, so the new row lands like
+   * a freshly added todo.
    */
   convertEventToTodo(
     eventId: string,
