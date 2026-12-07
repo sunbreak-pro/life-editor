@@ -241,6 +241,24 @@ function groupHeading(name: string): HTMLElement {
   return found;
 }
 
+const LIST_GROUP_REGIONS = [
+  'section[aria-label="materials.notes.pinnedHeading"]',
+  'section[aria-label="materials.notes.allHeading"]',
+].join(",");
+
+/**
+ * The collapse/expand buttons of the TAG groups. Since #2927 the default
+ * list's "Pinned" and "All" carry the same button, inside their own regions,
+ * so those two are left out.
+ */
+function tagGroupToggles(): HTMLElement[] {
+  return screen
+    .queryAllByRole("button", {
+      name: /materials\.notes\.(collapse|expand)Group/,
+    })
+    .filter((b) => !b.closest(LIST_GROUP_REGIONS));
+}
+
 /**
  * The tag filter's button (#2059). Named by its visible label while nothing is
  * selected and by the "N selected" label once something is.
@@ -389,11 +407,7 @@ describe("NotesView — desktop (wide)", () => {
 
     screen.getByRole("button", { name: "Alpha" });
     screen.getByRole("button", { name: "Beta" });
-    expect(
-      screen.queryAllByRole("button", {
-        name: /materials\.notes\.(collapse|expand)Group/,
-      }),
-    ).toHaveLength(0);
+    expect(tagGroupToggles()).toHaveLength(0);
   });
 
   it("groups the side list under tag headings, untagged last, with tags selected", () => {
@@ -1661,11 +1675,7 @@ describe("NotesView — the default list (#2061)", () => {
     expect(screen.queryByText("Beta")).toBeNull();
 
     fireEvent.click(screen.getByLabelText("materials.notes.tagFilterClear"));
-    expect(
-      screen.queryAllByRole("button", {
-        name: /materials\.notes\.(collapse|expand)Group/,
-      }),
-    ).toHaveLength(0);
+    expect(tagGroupToggles()).toHaveLength(0);
     screen.getByText("Alpha");
     screen.getByText("Beta");
   });
@@ -2204,5 +2214,157 @@ describe("NotesView — floating format bar (#2227)", () => {
     const row = screen.getByTestId("note-detail-title-row");
     within(row).getByTestId("tag-picker");
     expect(within(row).getAllByRole("textbox").length).toBeGreaterThan(0);
+  });
+});
+
+/*
+ * #2927 — the default list's "Pinned" and "All" fold like a tag group, and
+ * the fold rides in the tag groups' saved set under keys of its own. Driven
+ * through the real useNoteListState, so the storage round trip is the real one.
+ */
+describe("NotesView — folding Pinned and All (#2927)", () => {
+  const COLLAPSED_KEY = "life-editor:note-tag-groups-collapsed";
+  const PINNED_BETA = { ...BETA, isPinned: true };
+
+  beforeEach(() => {
+    // Alpha carries Work and is not pinned; Beta is pinned and untagged.
+    state.notes = [ALPHA, PINNED_BETA];
+  });
+
+  const region = (key: "pinnedHeading" | "allHeading") =>
+    screen.getByRole("region", { name: `materials.notes.${key}` });
+  const toggleOf = (group: HTMLElement) =>
+    within(group).getByRole("button", {
+      name: /^materials\.notes\.(collapse|expand)Group$/,
+    });
+  const saved = (): string[] =>
+    JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]") as string[];
+
+  it("folds Pinned and All on their own and unfolds them", () => {
+    render(<NotesView />);
+
+    fireEvent.click(toggleOf(region("pinnedHeading")));
+    expect(screen.queryByRole("button", { name: "Beta" })).toBeNull();
+    expect(
+      toggleOf(region("pinnedHeading")).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(toggleOf(region("pinnedHeading")).getAttribute("aria-label")).toBe(
+      "materials.notes.expandGroup",
+    );
+    // The count stays while folded.
+    expect(toggleOf(region("pinnedHeading")).textContent).toBe(
+      "materials.notes.pinnedHeading1",
+    );
+    screen.getByRole("button", { name: "Alpha" });
+
+    fireEvent.click(toggleOf(region("allHeading")));
+    expect(screen.queryByRole("button", { name: "Alpha" })).toBeNull();
+    expect(toggleOf(region("allHeading")).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+
+    fireEvent.click(toggleOf(region("pinnedHeading")));
+    fireEvent.click(toggleOf(region("allHeading")));
+    screen.getByRole("button", { name: "Alpha" });
+    screen.getByRole("button", { name: "Beta" });
+    expect(
+      toggleOf(region("pinnedHeading")).getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(toggleOf(region("allHeading")).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("keeps the fold in the tag groups' key, folded after a remount", () => {
+    const first = render(<NotesView />);
+    fireEvent.click(toggleOf(region("pinnedHeading")));
+    expect(saved()).toEqual(["__pinned__"]);
+    // No storage key of its own: reset and the legacy migration know this one.
+    const holders = Array.from(
+      { length: localStorage.length },
+      (_, i) => localStorage.key(i) ?? "",
+    ).filter((k) => localStorage.getItem(k)?.includes("__pinned__"));
+    expect(holders).toEqual([COLLAPSED_KEY]);
+
+    first.unmount();
+    render(<NotesView />);
+    expect(
+      toggleOf(region("pinnedHeading")).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(screen.queryByRole("button", { name: "Beta" })).toBeNull();
+    screen.getByRole("button", { name: "Alpha" });
+  });
+
+  it("does not fold or unfold a tag group, and a tag group does not fold them", () => {
+    render(<NotesView />);
+    fireEvent.click(toggleOf(region("pinnedHeading")));
+    fireEvent.click(toggleOf(region("allHeading")));
+
+    // The tag groups open as they were: unfolded, rows drawn.
+    showAllTagGroups();
+    expect(groupHeading("Work").getAttribute("aria-expanded")).toBe("true");
+    expect(
+      groupHeading("materials.notes.untagged").getAttribute("aria-expanded"),
+    ).toBe("true");
+    screen.getByRole("button", { name: "Alpha" });
+    screen.getByRole("button", { name: "Beta" });
+
+    // Fold Work, go back to the default list, and unfold the two there.
+    fireEvent.click(groupHeading("Work"));
+    expect(saved().sort()).toEqual(["__all__", "__pinned__", "tag-work"]);
+    fireEvent.click(screen.getByLabelText("materials.notes.tagFilterClear"));
+    expect(
+      toggleOf(region("pinnedHeading")).getAttribute("aria-expanded"),
+    ).toBe("false");
+    fireEvent.click(toggleOf(region("pinnedHeading")));
+    fireEvent.click(toggleOf(region("allHeading")));
+    expect(saved()).toEqual(["tag-work"]);
+    screen.getByRole("button", { name: "Alpha" });
+
+    // Work is still folded behind the filter, the untagged bucket still open.
+    showAllTagGroups();
+    expect(groupHeading("Work").getAttribute("aria-expanded")).toBe("false");
+    expect(
+      groupHeading("materials.notes.untagged").getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("keeps the fold while a search narrows the list", () => {
+    const view = render(<NotesView />);
+    fireEvent.click(toggleOf(region("pinnedHeading")));
+
+    state.searchQuery = "Be";
+    view.rerender(<NotesView />);
+    expect(
+      toggleOf(region("pinnedHeading")).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(toggleOf(region("pinnedHeading")).textContent).toBe(
+      "materials.notes.pinnedHeading1",
+    );
+    expect(screen.queryByRole("button", { name: "Beta" })).toBeNull();
+
+    state.searchQuery = "";
+    view.rerender(<NotesView />);
+    expect(
+      toggleOf(region("pinnedHeading")).getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("folds on narrow too, with the tag headings' press area", () => {
+    state.isWide = false;
+    render(<NotesView />);
+
+    fireEvent.click(toggleOf(region("allHeading")));
+    expect(screen.queryByRole("button", { name: "Alpha" })).toBeNull();
+    expect(toggleOf(region("allHeading")).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    screen.getByRole("button", { name: "Beta" });
+
+    // The same box as a tag heading's toggle on the same breakpoint.
+    const listToggleClass = toggleOf(region("pinnedHeading")).className;
+    fireEvent.click(toggleOf(region("allHeading")));
+    showAllTagGroups();
+    expect(groupHeading("Work").className).toBe(listToggleClass);
   });
 });

@@ -1,13 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { DndContext } from "@dnd-kit/core";
 import type { NoteNode } from "@life-editor/shared";
-import { DesktopNoteRow } from "../src/notes/NoteListRows";
+import { DesktopNoteRow, DesktopTagHeading } from "../src/notes/NoteListRows";
 import {
   NotesSidebarList,
   type NotesSidebarListLabels,
 } from "../src/notes/NotesSidebarList";
+import {
+  ALL_LIST_GROUP_KEY,
+  PINNED_LIST_GROUP_KEY,
+} from "../src/notes/hooks/useNoteListState";
 import type { NoteTagDnd } from "../src/notes/useNoteTagDnd";
 
 /*
@@ -145,8 +149,30 @@ const LIST_LABELS: NotesSidebarListLabels = {
   updatedOn: (date) => `Updated ${date}`,
 };
 
-function renderList(defaultNotes: NoteNode[], otherNotes: NoteNode[] = []) {
-  render(
+/**
+ * The list with the fold state held the way the host holds it: a set of group
+ * keys and a toggle that flips one. `initiallyCollapsed` seeds the set.
+ */
+function ListHarness({
+  defaultNotes,
+  otherNotes,
+  initiallyCollapsed = [],
+}: {
+  defaultNotes: NoteNode[];
+  otherNotes: NoteNode[];
+  initiallyCollapsed?: string[];
+}) {
+  const [collapsed, setCollapsed] = useState(
+    () => new Set(initiallyCollapsed),
+  );
+  const toggle = (key: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  return (
     <NotesSidebarList
       labels={LIST_LABELS}
       searchQuery=""
@@ -170,15 +196,34 @@ function renderList(defaultNotes: NoteNode[], otherNotes: NoteNode[] = []) {
       hasNotes
       searchEmpty={false}
       visibleGroups={[]}
-      collapsedGroups={new Set()}
-      onToggleGroup={vi.fn()}
+      collapsedGroups={collapsed}
+      onToggleGroup={toggle}
       selectedNoteId={null}
       onSelectNote={vi.fn()}
       onDeleteNote={vi.fn()}
       onCreateNote={vi.fn()}
       dnd={{} as NoteTagDnd}
+    />
+  );
+}
+
+function renderList(
+  defaultNotes: NoteNode[],
+  otherNotes: NoteNode[] = [],
+  initiallyCollapsed: string[] = [],
+) {
+  render(
+    <ListHarness
+      defaultNotes={defaultNotes}
+      otherNotes={otherNotes}
+      initiallyCollapsed={initiallyCollapsed}
     />,
   );
+}
+
+/** A group's fold button, found inside the group it folds. */
+function toggleOf(group: HTMLElement): HTMLElement {
+  return within(group).getByRole("button", { name: /^(Collapse|Expand)$/ });
 }
 
 describe("NotesSidebarList — Pinned and All groups (#2576)", () => {
@@ -200,9 +245,12 @@ describe("NotesSidebarList — Pinned and All groups (#2576)", () => {
     expect(
       row.firstElementChild?.contains(within(row).getByLabelText("Pinned")),
     ).toBe(true);
-    // Counts take in the rows past the 15th as well.
-    expect(within(pinned).getByRole("heading").textContent).toBe("Pinned1");
-    expect(within(all).getByRole("heading").textContent).toBe("All2");
+    // Counts take in the rows past the 15th as well. The heading is the fold
+    // button since #2927, and it opens on an unfolded group.
+    expect(toggleOf(pinned).textContent).toBe("Pinned1");
+    expect(toggleOf(all).textContent).toBe("All2");
+    expect(toggleOf(pinned).getAttribute("aria-expanded")).toBe("true");
+    expect(toggleOf(all).getAttribute("aria-expanded")).toBe("true");
   });
 
   it("draws only All when nothing is pinned", () => {
@@ -225,5 +273,104 @@ describe("NotesSidebarList — Pinned and All groups (#2576)", () => {
     if (!(now.getMonth() === 0 && now.getDate() === 2)) {
       expect(screen.getByText("Updated 1/2")).toBeTruthy();
     }
+  });
+});
+
+/*
+ * #2927 — "Pinned" and "All" fold like a tag group. The persistence behind
+ * the fold is the host's (useNoteListState); notesView.test.tsx drives it
+ * through the real hook and localStorage.
+ */
+describe("NotesSidebarList — folding Pinned and All (#2927)", () => {
+  const rows = () => [
+    note({ id: "note-p", title: "Pinned one", isPinned: true }),
+    note({ id: "note-x", title: "Plain one" }),
+  ];
+
+  it("folds Pinned and unfolds it, keeping the count drawn", () => {
+    renderList(rows());
+    const pinned = screen.getByRole("region", { name: "Pinned" });
+    const all = screen.getByRole("region", { name: "All" });
+
+    fireEvent.click(toggleOf(pinned));
+    expect(within(pinned).queryAllByRole("listitem")).toHaveLength(0);
+    expect(toggleOf(pinned).getAttribute("aria-expanded")).toBe("false");
+    expect(toggleOf(pinned).getAttribute("aria-label")).toBe("Expand");
+    expect(toggleOf(pinned).textContent).toBe("Pinned1");
+    // The other group is a key of its own.
+    expect(within(all).getByText("Plain one")).toBeTruthy();
+    expect(toggleOf(all).getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(toggleOf(pinned));
+    expect(within(pinned).getByText("Pinned one")).toBeTruthy();
+    expect(toggleOf(pinned).getAttribute("aria-expanded")).toBe("true");
+    expect(toggleOf(pinned).getAttribute("aria-label")).toBe("Collapse");
+  });
+
+  it("folds All and unfolds it, leaving Pinned open", () => {
+    renderList(rows());
+    const pinned = screen.getByRole("region", { name: "Pinned" });
+    const all = screen.getByRole("region", { name: "All" });
+
+    fireEvent.click(toggleOf(all));
+    expect(within(all).queryAllByRole("listitem")).toHaveLength(0);
+    expect(toggleOf(all).getAttribute("aria-expanded")).toBe("false");
+    expect(toggleOf(all).textContent).toBe("All1");
+    expect(within(pinned).getByText("Pinned one")).toBeTruthy();
+
+    fireEvent.click(toggleOf(all));
+    expect(within(all).getByText("Plain one")).toBeTruthy();
+    expect(toggleOf(all).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("reads the fold from the host's set under its own keys", () => {
+    renderList(rows(), [], [PINNED_LIST_GROUP_KEY, ALL_LIST_GROUP_KEY]);
+    for (const name of ["Pinned", "All"]) {
+      const group = screen.getByRole("region", { name });
+      expect(within(group).queryAllByRole("listitem")).toHaveLength(0);
+      expect(toggleOf(group).getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
+  it("keeps the heading stuck to the top on an opaque fill", () => {
+    renderList(rows());
+    const holder = toggleOf(
+      screen.getByRole("region", { name: "Pinned" }),
+    ).parentElement;
+    for (const cls of ["sticky", "top-0", "bg-lumen-bg-subsidebar"]) {
+      expect(holder?.classList.contains(cls)).toBe(true);
+    }
+  });
+
+  it("draws the same toggle as a tag heading, past the leading icon", () => {
+    renderList(rows());
+    const listToggle = toggleOf(screen.getByRole("region", { name: "All" }));
+    const { container } = render(
+      inDnd(
+        <DesktopTagHeading
+          group={{
+            tagId: "tag-work",
+            tagName: "Work",
+            tagColor: null,
+            tagIcon: null,
+            notes: [note({ id: "note-a" })],
+          }}
+          collapsed={false}
+          onToggle={vi.fn()}
+          collapseLabel="Collapse"
+          expandLabel="Expand"
+        />,
+      ),
+    );
+    const tagToggle = within(container).getByRole("button");
+
+    // The press area, the band, the count, the rule and the arrow line up
+    // only while every class past the icon agrees.
+    expect(listToggle.className).toBe(tagToggle.className);
+    const classesPastIcon = (el: HTMLElement) =>
+      Array.from(el.children)
+        .slice(1)
+        .map((child) => child.getAttribute("class"));
+    expect(classesPastIcon(listToggle)).toEqual(classesPastIcon(tagToggle));
   });
 });
