@@ -18,7 +18,7 @@ import {
   fetchByIdChunks,
   resolveListLimit,
 } from "../utils/pagination.js";
-import { notFoundError } from "../errorCodes.js";
+import { CodedError, notFoundError } from "../errorCodes.js";
 
 /*
  * Routine handlers — repeating events (#1620).
@@ -616,4 +616,81 @@ export async function detachRoutineFrom(routineId: string, anchor: string) {
   await softDeleteItem(routineId, "routine");
 
   return { trashedOccurrenceIds: trashIds, detachedOccurrenceIds: detachIds };
+}
+
+/**
+ * True when `routineId` names a routine that is in the trash (#2961).
+ *
+ * `requireMeta` reads live rows only, so to it a trashed routine and a missing
+ * one look the same. delete_schedule_item has to tell them apart: occurrences
+ * a trashed routine left behind are deleted without touching the routine,
+ * while a missing routine keeps the live paths and their not-found error.
+ */
+export async function isRoutineInTrash(routineId: string): Promise<boolean> {
+  const { client } = await getSupabase();
+  const { data, error } = await client
+    .from("items_meta")
+    .select("id, is_deleted")
+    .eq("id", routineId)
+    .eq("role", "routine")
+    .maybeSingle();
+  if (error)
+    throw new CodedError("failed", `get items_meta: ${error.message}`);
+  return (data as { is_deleted: boolean } | null)?.is_deleted === true;
+}
+
+/**
+ * Trash the live occurrences that a TRASHED routine left behind (#2961): with
+ * `fromDate`, the undone ones on that day or later ("future"); without it,
+ * every one ("all"). Returns the trashed ids.
+ *
+ * Unlike `detachRoutineFrom`, nothing else is written. The routine is already
+ * in the trash, so there is no routine to trash and no series left running;
+ * earlier and completed days stay exactly as they are, because the caller
+ * did not ask to change them. And there is no refusal of a future day: that
+ * refusal protects days the app has not generated yet, and a trashed routine
+ * generates none.
+ */
+export async function trashLeftoverOccurrences(
+  routineId: string,
+  fromDate?: string,
+): Promise<string[]> {
+  const { client } = await getSupabase();
+  const rows = await fetchAllPages<{
+    item_id: string;
+    start_at: string | null;
+    done: boolean;
+  }>(
+    (from, to) =>
+      client
+        .from("events_payload")
+        .select("item_id, start_at, done")
+        .eq("routine_item_id", routineId)
+        .eq("is_deleted_cache", false)
+        .order("item_id", { ascending: true })
+        .range(from, to),
+    "list leftover occurrences",
+  );
+  const ids = rows
+    .filter(
+      (r) =>
+        fromDate === undefined ||
+        (r.start_at !== null && r.start_at >= fromDate && !r.done),
+    )
+    .map((r) => r.item_id);
+
+  const now = new Date().toISOString();
+  for (const chunk of chunkIds(ids)) {
+    const { error } = await client
+      .from("items_meta")
+      .update({ is_deleted: true, deleted_at: now, updated_at: now })
+      .in("id", chunk)
+      .eq("role", "event");
+    if (error)
+      throw new CodedError(
+        "failed",
+        `trash leftover occurrences: ${error.message}`,
+      );
+  }
+  return ids;
 }

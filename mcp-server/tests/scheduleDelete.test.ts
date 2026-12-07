@@ -18,6 +18,8 @@ vi.mock("../src/supabase.js", () => ({
 // the real supabase module before the stub exists.
 const { deleteScheduleItem } =
   await import("../src/handlers/scheduleHandlers.js");
+const { restoreItem } = await import("../src/handlers/trashHandlers.js");
+const { CodedError } = await import("../src/errorCodes.js");
 const { rejection } = await import("./rejection.js");
 
 /*
@@ -278,5 +280,180 @@ describe("delete_schedule_item on an occurrence of a repeating event", () => {
       expect(trashed(state, id)).toBe(true);
     }
     expect(trashed(state, "si-oneoff")).toBe(false);
+  });
+
+  it('a routine missing outright is not treated as trashed: "all" still reports it not found', async () => {
+    const start = tables();
+    start.items_meta = start.items_meta.filter((r) => r.id !== "routine-1");
+    stub = createSupabaseStub(fromTables(start));
+
+    const error = await rejection(
+      deleteScheduleItem({ id: "si-today", scope: "all" }),
+    );
+
+    expect(error).toBeInstanceOf(CodedError);
+    expect((error as InstanceType<typeof CodedError>).code).toBe("not_found");
+    expect(error.message).toBe("Routine not found: routine-1");
+    expect(stub.writes()).toEqual([]);
+  });
+});
+
+/*
+ * #2961: an occurrence whose routine is already in the trash. The live paths
+ * could not reach it — "future" / "all" looked the routine up among live rows
+ * only and failed with "Routine not found", and "this" dismissed the day
+ * instead of trashing it. A trashed routine generates nothing, so here every
+ * scope is a plain soft delete of occurrences and the routine is not touched.
+ */
+describe("delete_schedule_item on an occurrence of a trashed routine", () => {
+  /** The shared fixture with the routine in the trash and one leftover there too. */
+  const trashedRoutineTables = (): StubTables => {
+    const start = tables();
+    const routine = start.items_meta.find((r) => r.id === "routine-1")!;
+    Object.assign(routine, {
+      is_deleted: true,
+      deleted_at: "2026-09-16T00:00:00Z",
+    });
+    start.items_meta.push(
+      meta("si-already-trashed", "event", {
+        is_deleted: true,
+        deleted_at: "2026-09-16T00:00:00Z",
+      }),
+    );
+    start.events_payload.push(
+      event("si-already-trashed", "2026-09-18", { is_deleted_cache: true }),
+    );
+    return start;
+  };
+
+  /** Restore each id against the state the delete left, as restore_item would. */
+  async function expectRestorable(state: StubTables, ids: string[]) {
+    for (const id of ids) {
+      stub = createSupabaseStub(fromTables(state));
+      const result = await restoreItem({ id });
+      expect(result).toMatchObject({ id, role: "event", restored: true });
+      expect(stub.writes()[0]?.values).toMatchObject({
+        is_deleted: false,
+        deleted_at: null,
+      });
+    }
+  }
+
+  /** Nothing but items_meta soft deletes of events: the routine and payloads stay. */
+  function expectOnlyEventTrashing(writes: QueryCall[]) {
+    for (const w of writes) {
+      expect(w.table).toBe("items_meta");
+      expect(w.filters.role).toBe("event");
+      expect(w.values).toMatchObject({ is_deleted: true });
+    }
+  }
+
+  it.each([undefined, "this"] as const)(
+    "scope %s trashes only this occurrence",
+    async (scope) => {
+      const start = trashedRoutineTables();
+      stub = createSupabaseStub(fromTables(start));
+
+      const result = await deleteScheduleItem({ id: "si-today", scope });
+
+      expect(result).toEqual({
+        success: true,
+        id: "si-today",
+        ...(scope ? { scope } : {}),
+        routineId: "routine-1",
+        routineInTrash: true,
+        trashedOccurrenceIds: ["si-today"],
+      });
+      const writes = stub.writes();
+      expect(writes).toHaveLength(1);
+      expect(writes[0].filters).toEqual({ id: "si-today", role: "event" });
+      expectOnlyEventTrashing(writes);
+      const state = afterWrites(start, writes);
+      expect(trashed(state, "si-today")).toBe(true);
+      // Trashed, not dismissed: the live "this" path's write is not taken.
+      expect(payloadOf(state, "si-today")?.is_dismissed).toBe(false);
+      for (const id of ["si-past", "si-past-done", "si-later-done"]) {
+        expect(trashed(state, id)).toBe(false);
+      }
+      await expectRestorable(state, ["si-today"]);
+    },
+  );
+
+  it('"future" trashes the undone occurrences from its date on and nothing else', async () => {
+    const start = trashedRoutineTables();
+    stub = createSupabaseStub(fromTables(start));
+
+    const result = await deleteScheduleItem({
+      id: "si-past",
+      scope: "future",
+    });
+
+    expect(result).toEqual({
+      success: true,
+      id: "si-past",
+      scope: "future",
+      routineId: "routine-1",
+      routineInTrash: true,
+      trashedOccurrenceIds: ["si-past", "si-today"],
+    });
+    const writes = stub.writes();
+    expectOnlyEventTrashing(writes);
+    const state = afterWrites(start, writes);
+    expect(trashed(state, "si-past")).toBe(true);
+    expect(trashed(state, "si-today")).toBe(true);
+    // Earlier and completed days are neither trashed nor detached.
+    for (const id of ["si-past-done", "si-later-done"]) {
+      expect(trashed(state, id)).toBe(false);
+      expect(payloadOf(state, id)?.routine_item_id).toBe("routine-1");
+    }
+    expect(trashed(state, "si-oneoff")).toBe(false);
+    await expectRestorable(state, ["si-past", "si-today"]);
+  });
+
+  it('"future" is not refused for a day after today', async () => {
+    const start = trashedRoutineTables();
+    start.items_meta.push(meta("si-next-week", "event"));
+    start.events_payload.push(event("si-next-week", "2026-09-24"));
+    stub = createSupabaseStub(fromTables(start));
+
+    const result = await deleteScheduleItem({
+      id: "si-next-week",
+      scope: "future",
+    });
+
+    expect(result).toMatchObject({
+      routineInTrash: true,
+      trashedOccurrenceIds: ["si-next-week"],
+    });
+    const state = afterWrites(start, stub.writes());
+    expect(trashed(state, "si-next-week")).toBe(true);
+    expect(trashed(state, "si-today")).toBe(false);
+  });
+
+  it('"all" trashes every live occurrence and leaves the routine alone', async () => {
+    const start = trashedRoutineTables();
+    stub = createSupabaseStub(fromTables(start));
+
+    const result = await deleteScheduleItem({ id: "si-today", scope: "all" });
+
+    const live = ["si-later-done", "si-past", "si-past-done", "si-today"];
+    expect(result).toEqual({
+      success: true,
+      id: "si-today",
+      scope: "all",
+      routineId: "routine-1",
+      routineInTrash: true,
+      trashedOccurrenceIds: live,
+    });
+    const writes = stub.writes();
+    expectOnlyEventTrashing(writes);
+    // The occurrence already in the trash is not written again.
+    for (const w of writes) {
+      expect(inFilter(w, "id")).not.toContain("si-already-trashed");
+    }
+    const state = afterWrites(start, writes);
+    for (const id of live) expect(trashed(state, id)).toBe(true);
+    expect(trashed(state, "si-oneoff")).toBe(false);
+    await expectRestorable(state, live);
   });
 });
