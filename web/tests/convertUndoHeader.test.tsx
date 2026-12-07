@@ -87,6 +87,11 @@ function setup(over?: {
       refetchTodos: async () => {},
       showToast,
       askConfirm: async () => true,
+      // Todo → Event only: the series question is never asked here.
+      seriesConversion: {
+        askScope: async () => null,
+        release: async () => null,
+      },
       closePopover: () => {},
       closeTodoDetail: () => {},
       push,

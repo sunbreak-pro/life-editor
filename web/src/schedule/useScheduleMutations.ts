@@ -227,6 +227,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     handleChangeRepeat,
     handleDetachRepeat,
     handleSeriesSave,
+    seriesConversion,
     convertSavedToRepeat,
     repeatConverting,
   } = useRepeatMutations({
@@ -597,6 +598,8 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     handleDetachRepeat,
     // #2924: a series' repeat change, parked for the scope dialog
     handleSeriesSave,
+    // #2934 / #2959: an occurrence's Event → Todo, for useItemConversion
+    seriesConversion,
     // #2406: the creation panel's repeat (→ useRepeatEditorMutations)
     convertSavedToRepeat,
     repeatConverting,

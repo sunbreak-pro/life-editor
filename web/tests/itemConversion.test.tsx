@@ -8,7 +8,6 @@ import {
   type UndoCommand,
 } from "@life-editor/shared";
 import { useItemConversion } from "../src/schedule/useItemConversion";
-import { useOfferSeriesConversion } from "../src/schedule/useRepeatMutations";
 
 /*
  * #625 Event <-> Todo conversion, now its own hook (#889).
@@ -75,8 +74,6 @@ function setup(over?: {
   convertTodoToEvent?: () => Promise<unknown>;
   /** #2934: the answer to the series question; null = cancelled. */
   scope?: "this" | "future" | "all" | null;
-  /** #2934: the `reload` the repeat layer's half is offered under. */
-  offeredUnder?: () => void;
 }) {
   const convertEventToTodo = vi.fn(
     over?.convertEventToTodo ?? (() => Promise.resolve({})),
@@ -127,13 +124,11 @@ function setup(over?: {
     undo: async () => {},
     redo: async () => {},
   }));
+  // Passed as the argument, the way the hosts pass useScheduleMutations'
+  // `seriesConversion` (#2959).
   const seriesConversion = { askScope, release };
-  // Offered under the host's own `reload` unless a case says otherwise, the
-  // way useRepeatMutations offers it beside the conversion hook.
-  const offeredUnder = over?.offeredUnder ?? reload;
-  const view = renderHook(() => {
-    useOfferSeriesConversion(offeredUnder, seriesConversion);
-    return useItemConversion({
+  const view = renderHook(() =>
+    useItemConversion({
       dataService,
       rangeItems: over?.items ?? [event()],
       contextItems: [],
@@ -143,12 +138,13 @@ function setup(over?: {
       refetchTodos,
       showToast,
       askConfirm,
+      seriesConversion,
       closePopover,
       closeTodoDetail,
       push,
       closeEditor,
-    });
-  });
+    }),
+  );
   return {
     view,
     askScope,
@@ -240,22 +236,20 @@ describe("useItemConversion — Event → Todo", () => {
     expect(h.closeEditor).not.toHaveBeenCalled();
   });
 
-  it("says it failed and writes nothing when only another host's repeat layer is offered (#2934)", async () => {
-    // The offer is keyed by the host's `reload`: CalendarTab and the app-wide
-    // ItemPanelHost can be mounted at once, and a press in one must not open
-    // the other's scope dialog.
-    const h = setup({
-      items: [event({ routineId: "routine-1" })],
-      offeredUnder: () => {},
-    });
-    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+  it("asks in its own host's repeat layer when another host is mounted too (#2934, #2959)", async () => {
+    // CalendarTab and the app-wide ItemPanelHost can be mounted at once, and a
+    // press in one must not open the other's scope dialog. The other host is
+    // mounted LAST, so a layer picked by "whoever mounted latest" would fail.
+    const own = setup({ items: [event({ routineId: "routine-1" })] });
+    const other = setup({ items: [event({ routineId: "routine-1" })] });
+    await act(async () => own.view.result.current.handleConvertToTodo("s-1"));
 
-    expect(h.askScope).not.toHaveBeenCalled();
-    expect(h.askConfirm).not.toHaveBeenCalled();
-    expect(h.release).not.toHaveBeenCalled();
-    expect(h.convertEventToTodo).not.toHaveBeenCalled();
-    expect(h.closeEditor).not.toHaveBeenCalled();
-    expect(h.showToast).toHaveBeenCalledWith("danger", expect.any(String));
+    expect(own.askScope).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(own.release).toHaveBeenCalledTimes(1));
+    expect(other.askScope).not.toHaveBeenCalled();
+    expect(other.release).not.toHaveBeenCalled();
+    expect(other.convertEventToTodo).not.toHaveBeenCalled();
+    expect(other.closeEditor).not.toHaveBeenCalled();
   });
 
   it("does nothing for an id neither store holds", async () => {
