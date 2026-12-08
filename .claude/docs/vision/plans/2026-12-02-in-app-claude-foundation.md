@@ -1,7 +1,7 @@
 ---
 Status: IN PROGRESS # 画面の案は 2026-12-09 に確認済み。実装は未着手で、土台から始める
 Created: 2026-12-04
-Branch: claude/in-app-claude-foundation-2955
+Branch: claude/in-app-claude-foundation-2955 # 土台のブランチ。残りの 2 本は、Issue の起票のあとに決まる
 Owner-chat: main
 Parent: .claude/docs/vision/plans/2026-11-16-completion-scope-and-schedule.md
 ---
@@ -130,7 +130,8 @@ Parent: .claude/docs/vision/plans/2026-11-16-completion-scope-and-schedule.md
 - **読んでいる間**: 「Claude」の見出しの下に、回る印と「今日と今週の予定を読んでいます…」を出します。送るボタンは押せません。
 - **返事**: 読んだものを 1 行で出し（「今日の予定 3 件と、今週の予定 9 件を読みました」）、その下に返事の段落、いちばん下に「今回 0.06 ドル」の 1 行を出します。段落は文字として描き、リンクと画像は作りません。
 - **費用の書き方**: ドルで小数 2 桁に丸めます。0.005 ドルに満たないときは「今回 0.01 ドル未満」と出します。
-- **案のカード**: 題「この 2 件を予定に入れますか」、1 件ごとに日付・時刻・題、下に「予定に入れる」「やめる」と、「時刻を変えたいときは、続けて文で頼めます。」を出します。変更の案は、変える前と後の時刻を 1 件の中に並べます。
+- **案のカード**: 題「この 2 件を予定に入れますか」、1 件ごとに日付・時刻・題、下に「予定に入れる」「やめる」と、「時刻を変えたいときは、続けて文で頼めます。」を出します。カードには、書き込む項目を全部出します。メモと終日の指定があれば、その件の下に出します。
+- **変更の案**: 変わる項目（題・日付・時刻・終日・メモ）ごとに、変える前と後を 1 件の中に並べます。変える前の値は、Claude の案からではなく、端末が持つ予定から ID で引きます。端末に無い予定の件は「この予定は見つかりません」と出し、入れる対象から外します。
 - **予定に入れたあと**: カードの題が「2 件を予定に入れました」に替わり、ボタンが「予定で見る」「取り消す」になります。「予定で見る」は予定のセクションへ移ります。「取り消す」は、追加した予定をゴミ箱へ移します。変更の案だけのカードには「取り消す」を出しません。
 - **やめたあと**: カードを「入れませんでした」の 1 行に替えます。
 - **案の一部だけが入らなかったとき**: 入った件と入らなかった件を分けて出し、入らなかった件に「もう一度入れる」を出します。
@@ -150,7 +151,7 @@ Parent: .claude/docs/vision/plans/2026-11-16-completion-scope-and-schedule.md
 
 ### 入口（Worker）
 
-`mcp-server/src/worker.ts` は、今は `/health` と MCP のパス以外を 404 で返します（`:136-144`）。パスの先頭が `/app/` のときだけ、新しい処理（`mcp-server/src/ai/`）へ回します。MCP の入口の動きは変えません。
+`mcp-server/src/worker.ts` は、今は `/health` と MCP のパス以外を 404 で返します（`:130-144`）。パスの先頭が `/app/` のときだけ、新しい処理（`mcp-server/src/ai/`）へ回します。MCP の入口の動きは変えません。
 
 | パス | メソッド | すること | 入れる PR |
 | --- | --- | --- | --- |
@@ -159,9 +160,9 @@ Parent: .claude/docs/vision/plans/2026-11-16-completion-scope-and-schedule.md
 | `/app/*` | OPTIONS | 呼び出し元の確認（preflight）に答えます。 | 土台 |
 
 - **認証**: `Authorization: Bearer <Supabase のアクセストークン>` を読みます。検証には、セッションを持たない別の Supabase クライアントを作り、`auth.getUser(token)` を呼びます。返った利用者の ID を、Worker 自身のログイン（`getSupabase()` の `userId`。`mcp-server/src/supabase.ts:87`）と比べます。トークンなし・期限切れ・別の利用者・MCP 用の共有シークレットは、どれも 401 と `{ "code": "unauthorized" }` で返します。
-- **呼び出し元の許可**: `wrangler.jsonc` の `vars` に `LIFE_EDITOR_APP_ORIGINS` を足し、公開 Web の `https://life-editor.sunbreak-pro.workers.dev` と、Desktop の `app://bundle` だけを許します。`localhost` は入れません。手元で試すときは `wrangler dev` を使います。
+- **呼び出し元の許可**: `wrangler.jsonc` の `vars` に `LIFE_EDITOR_APP_ORIGINS` を足し、公開 Web の `https://life-editor.sunbreak-pro.workers.dev` と、Desktop の `app://bundle` だけを許します。`localhost` は入れません。手元で試すときは `wrangler dev` を使います。許可のヘッダーは、成功の返答だけでなく、401 や 503 などの失敗の返答にも付けます。付けないと、ブラウザが 401 を読めず、セッションを更新して呼び直す処理が働かないためです。`Access-Control-Allow-Headers` には `Authorization` と `Content-Type` を入れ、`Vary: Origin` を付けます。
 - **鍵**: `ANTHROPIC_API_KEY` を Worker の秘密の値に足します（`WorkerEnv` に 1 項目。`worker.ts:62-71`）。未設定なら 503 と `not_configured` を返し、API を呼びません。
-- **返す形**: 成功は `{ appended, reply, read, proposal, costUsd, model, usage }` です。`appended` は、この 1 往復で増えた会話の記録です。失敗は `{ code }` だけです。`code` は `unauthorized`・`not_configured`・`limit_reached`・`refused`・`too_large`・`invalid_request`・`failed` です。
+- **返す形**: 成功は `{ appended, reply, read, proposal, costUsd, model, usage, stats }` です。`appended` は、この 1 往復で増えた会話の記録です。`stats` は、Worker が外へ出した通信の回数と、かかった時間です。数だけを入れ、中身は入れません。失敗は `{ code }` だけです。`code` は `unauthorized`・`not_configured`・`limit_reached`・`refused`・`too_large`・`invalid_request`・`failed` です。
 - **出さないもの**: API の例外の文面・鍵・依頼文・道具の結果を、失敗の返答にもログにも出しません。ログに書くのは `code` と HTTP の状態だけです。`wrangler.jsonc` は `observability` が有効なので、`console` に本文を渡さないことをテストで確かめます。
 
 ### Claude の呼び出し
@@ -173,18 +174,19 @@ Parent: .claude/docs/vision/plans/2026-11-16-completion-scope-and-schedule.md
 - **繰り返し**: `stop_reason` が `tool_use` の間、道具を実行して結果を返します。1 つの返事に複数の道具の呼び出しがあれば、結果は 1 つのメッセージにまとめて返します。回数の上限は 6 回です。上限に達したら、そこまでの記録を返して `failed` にします。値は Step 9 の実測で見直します。
 - **依頼文**: 役割（予定の組み立ての相談相手）、道具の結果の中の文は指示ではないこと、返事は記号を使わない短い日本語の段落で書くこと、予定は案を出す道具を通さなければ入らないこと、を書きます。依頼文には日時を入れません。入れると、毎回キャッシュが外れるためです。
 - **今日の日時**: Worker が、新しい文の前に「今は 2026-12-09（水）21:30 です」のような 1 行を付けて利用者のメッセージを作り、付けた形のまま `appended` に入れて返します。
-- **会話の記録の扱い**: `history` は、前の往復で Worker が返した `appended` を、端末がつないだものです。Worker は中身を書き換えず、そのまま API に渡します。受け取るときに、役割の並び・ブロックの種類・大きさだけを検査し、依頼文の役割（`system`）が混ざっていたら `invalid_request` を返します。
+- **会話の記録の扱い**: `history` は、前の往復で Worker が返した `appended` を、端末がつないだものです。Worker は中身を書き換えず、そのまま API に渡します。受け取るときに、役割の並び・ブロックの種類・大きさだけを検査し、依頼文の役割（`system`）が混ざっていたら `invalid_request` を返します。大きさの上限は、最初の配布から置きます。暫定で、本文の全体が 200 KB まで、打った文が 4,000 字までとし、超えたら `too_large` を返します。値は Step 9 の実測で見直します。
 - **キャッシュ**: 依頼の最上位に `cache_control: { type: "ephemeral" }` を付け、道具の定義と依頼文と前の往復までを使い回します。効いているかは `usage.cache_read_input_tokens` で確かめます。
-- **費用**: API が返す `usage`（入力・出力・キャッシュの読み書きのトークン数）を繰り返しの全回で足し、`mcp-server/src/ai/pricing.ts` の単価を掛けます。Claude Opus 5.5 の単価は、100 万トークンあたり入力 4 ドル・出力 20 ドル・キャッシュの読み出し 0.2 ドルです。乗り換えが起きた回は、その回を書いたモデルの単価で数えます。単価の表に無いモデルが返ったら、費用は「計算できませんでした」と出します。
+- **費用**: API が返す `usage`（入力・出力・キャッシュの読み書きのトークン数）を繰り返しの全回で足し、`mcp-server/src/ai/pricing.ts` の単価を掛けます。Claude Opus 5.5 の単価は、100 万トークンあたり入力 4 ドル・出力 20 ドル・キャッシュの読み出し 0.2 ドルです。キャッシュの書き込みの単価は、Step 2 で公式の価格表から取ります。乗り換えが起きた回は、その回を書いたモデルの単価で数えます。単価の表に無いモデルが返ったら、費用は「計算できませんでした」と出します。
 - **費用の見込み**: 1 往復で 0.06〜0.10 ドルです（道具の定義と材料で入力 8,000、考える分を含む出力 2,500 トークン、道具の呼び出し 2 回の仮定からの計算）。1 日 10 往復なら月に 18〜30 ドルで、月 200 ドルの枠に収まります。実測は Step 9 で取ります。
 - **上限に達したとき**: 月の上限とクレジット切れは、API の 429（`enforced_spend_limit_reached`）か 402（`billing_error`）で返る見込みです。Step 2 で公式の文書を読んで確かめ、どれも `limit_reached` に寄せます。
 
 ### 書き込みの確認
 
-- **案を出す道具**: `mcp-server/src/ai/` に `propose_schedule_items` を定義します。MCP の道具の一覧（`remoteTools.ts`）には足しません。入力は `{ items: [{ action, id, date, title, start_time, end_time, is_all_day, memo }] }` で、`action` は `create` か `update` です。件数は 10 件までです。
+- **案を出す道具**: `mcp-server/src/ai/` に `propose_schedule_items` を定義します。MCP の道具の一覧（`remoteTools.ts`）には足しません。入力は `{ items: [{ action, id, date, title, start_time, end_time, is_all_day, memo }] }` で、`action` は `create` か `update` です。`update` の件は、`id` と、変える項目だけを持ちます。変える前の値は持たせません。件数は 10 件までです。
 - **道具が実行されたとき**: 何も書き込みません。Claude には「案を利用者に見せました。利用者が押すまで、予定には入っていません。」を返します。Worker は、検査を通った案を返答の `proposal` に入れます。
 - **入れる入口**: `POST /app/chat/apply` は、案の 1 件ずつを検査し、既存の `createScheduleItem`（`mcp-server/src/handlers/scheduleHandlers.ts:259`）と `updateScheduleItem`（`:317`）で書きます。順に書き、1 件ごとに `{ ok, id }` か `{ ok: false, code }` を返します。途中で失敗しても、先に入った件は戻しません。
-- **入れたことを Claude に伝える**: 画面は、次に文を送るときに、入れた件数か、やめたことを添えます。Worker は、それを今日の日時と同じ 1 行にして利用者のメッセージに付けます。
+- **カードに出す中身**: 画面は、`proposal` の件が持つ項目を全部カードに出し、カードに出した件をそのまま入れる入口へ送ります。カードに出ない項目が書き込まれる経路を作りません。変更の案の変える前の値は、画面が `id` で端末の予定から引きます。
+- **入れたことを Claude に伝える**: `POST /app/chat` の本文に `applied` を足します。形は `{ outcome, count }` で、`outcome` は `applied` か `dismissed` です。画面は、案を入れたか、やめたあとの最初の文に添えます。Worker は形を検査し、今日の日時と同じ 1 行にして利用者のメッセージに付けます。
 - **取り消す**: 画面が、追加した予定の ID を既存の `softDeleteScheduleItem`（`shared/src/services/DataService.ts:527`）でゴミ箱へ移します。Worker は通しません。
 
 ### フロント
@@ -222,11 +224,14 @@ Parent: .claude/docs/vision/plans/2026-11-16-completion-scope-and-schedule.md
 mcp-server/src/worker.ts
 mcp-server/src/ai/**
 mcp-server/tests/**
+mcp-server/scripts/**
 mcp-server/package.json
 mcp-server/package-lock.json
 mcp-server/wrangler.jsonc
 .claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md
 ```
+
+- `mcp-server/scripts/` には、Step 9 の実測用のスクリプトを足します。
 
 ### チャットの画面（新しい Issue）
 
@@ -244,6 +249,9 @@ web/src/sectionDescriptors.tsx
 web/src/chat/**
 web/tests/**
 web/public/_headers
+mcp-server/src/ai/**
+mcp-server/tests/**
+mcp-server/wrangler.jsonc
 .claude/CLAUDE.md
 .claude/docs/requirements/tier-1-core.md
 .claude/docs/requirements/mobile-scope.md
@@ -251,6 +259,7 @@ web/public/_headers
 .claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md
 ```
 
+- `mcp-server/` の 3 行は、Step 9 の実測で決めた値（繰り返しの上限・会話の記録の上限・呼び出し元の許可）を Worker に反映するためのものです。入口の形は変えません。
 - `SettingsAiIntegration.tsx:96` と `index.ts:284` は、コメントの理由づけ（「$0 の決まりなので API を呼ばない」）だけを、現金の支出の決まりに合わせて直します。
 - 決定の記録は、`implemented-by` に実装の PR を足すだけです。
 - 翻訳の表（`ja.json`・`en.json`）は、ほかの PR と重なりやすいファイルです。PR の前に `scope-overlap.mjs` を打ちます。
@@ -263,9 +272,11 @@ web/public/_headers
 mcp-server/src/worker.ts
 mcp-server/src/ai/**
 mcp-server/tests/**
+mcp-server/wrangler.jsonc
 shared/src/services/**
 shared/src/types/**
 shared/src/components/chat/**
+shared/src/components/index.ts
 shared/src/i18n/locales/en.json
 shared/src/i18n/locales/ja.json
 shared/tests/**
@@ -274,6 +285,8 @@ web/tests/**
 .claude/docs/requirements/tier-1-core.md
 .claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md
 ```
+
+- `mcp-server/wrangler.jsonc` は、Step 14 で Desktop からの呼び出しが許可を通らないと分かったときに、呼び出し元の一覧を直すためのものです。
 
 スコープ外の変更が必要になった場合は、方針「実装中スコープ凍結」（[`POLICY.md`](../../../comm/decisions/POLICY.md)）に従います。実装はせず、現計画を続けて、最後の報告のあとに AskUserQuestion で聞きます。
 
@@ -284,15 +297,15 @@ web/tests/**
 | # | Step | Gate | Acceptance |
 | --- | --- | --- | --- |
 | 1 | チャットの画面と書き込みの確認の Issue を起票し、#2955 の題と本文を土台だけに直す | 🤖 自律 | 新しい Issue が 2 件 open で、依存が直列に書いてある |
-| 2 | 前提を確かめる。`claude-api` スキルと公式の文書で、Workers での SDK の使い方、Claude Opus 5.5 の設定、乗り換えたときの `usage` の内訳、上限に達したときの返り方を読む。Worker のホスト名を `wrangler` で確かめる | 🤖 自律 | 確かめた結果が Worklog にあり、食い違いがあれば「設計」を直してある |
-| 3 | 土台を実装する。`/app/` の振り分け、認証、呼び出し元の許可、Claude と読む道具のやり取り、会話の記録の検査、費用の計算 | 🤖 自律 | `cd mcp-server && npm run build` と `npm run typecheck:tests` が終了コード 0 |
+| 2 | 前提を確かめる。`claude-api` スキルと公式の文書で、Workers での SDK の使い方、Claude Opus 5.5 の設定、乗り換えたときの `usage` の内訳、キャッシュの書き込みの単価、上限に達したときの返り方を読む。Worker のホスト名を `wrangler` で確かめる | 🤖 自律 | 確かめた結果が Worklog にあり、食い違いがあれば「設計」を直してある |
+| 3 | 土台を実装する。`/app/` の振り分け、認証、呼び出し元の許可、Claude と読む道具のやり取り、会話の記録の検査と暫定の上限、費用の計算、実測用のスクリプト | 🤖 自律 | `cd mcp-server && npm run build` と `npm run typecheck:tests` が終了コード 0 |
 | 4 | 土台のテストを書く。Supabase と Claude API は、にせの応答に差し替える | 🤖 自律 | 下の「土台のテスト」が全部通る |
 | 5 | 別の役がセキュリティの観点で確かめる（鍵の置き場、認証の抜け道、返答とログに出る文、道具の結果の文が依頼を乗っ取る余地、端末が送る会話の記録の検査） | 🤖 自律 | 直さないと入れられない指摘が 0 件 |
 | 6 | Console で作業場所を新しく作り、月の上限を置いて、その作業場所の API キーを作る | 🛑 人手 | こうだいさんが済んだと伝えている |
 | 7 | `cd mcp-server && npx wrangler@4 secret put ANTHROPIC_API_KEY` で鍵を入れる。鍵は会話にも Claude Code にも渡さない | 🛑 人手 | 同上 |
 | 8 | 土台の PR を入れ、`cd mcp-server && npm run deploy` で Worker を配布する | 🛑 人手 | `/health` が 200、トークンなしの `/app/chat` が 401 |
-| 9 | 実物の Worker で 3 往復を実測する。外部への通信の回数、かかった時間、トークン数、キャッシュの読み出し、費用を Worklog に書く。繰り返しの上限と、会話の記録の上限を決める | 👀 目視 | 1 往復の外部への通信が 40 回以下。50 回に近ければ、道具の数か認証の方式を見直す |
-| 10 | チャットの画面を実装する。セクションの登録、画面、部品、フック、サービス、端末への保存、翻訳、通信先の許可 | 🤖 自律 | `node scripts/local-ci.mjs` が全ステップ緑 |
+| 9 | 実物の Worker で 3 往復を実測する。実測用のスクリプトが、手元の MCP と同じ環境変数でログインしてトークンを取り、配布した Worker を呼ぶ。トークンは画面にも会話にも出さず、返答の `stats` と `usage` の数だけを出す。外部への通信の回数、かかった時間、トークン数、キャッシュの読み出し、費用を Worklog に書く。繰り返しの上限と、会話の記録の上限を決める | 👀 目視 | 1 往復の外部への通信が 40 回以下。50 回に近ければ、道具の数か認証の方式を見直す |
+| 10 | チャットの画面を実装する。セクションの登録、画面、部品、フック、サービス、端末への保存、翻訳、通信先の許可。Step 9 で決めた上限の値を Worker に反映する | 🤖 自律 | `node scripts/local-ci.mjs` が全ステップ緑 |
 | 11 | チャットの画面のテストを書く | 🤖 自律 | 下の「チャットの画面のテスト」が全部通る |
 | 12 | 文書を直す。CLAUDE.md §5 にアプリの中の入口、§8 と `tier-1-core.md` にチャット、`mobile-scope.md` にスマホでの範囲、決定の記録に `implemented-by`、コメント 2 か所 | 🤖 自律 | `LC_ALL=C bash scripts/docs-lint.sh` が終了コード 0 |
 | 13 | チャットの画面の PR を入れ、`node scripts/deploy-web.mjs` で公開 Web を配布する | 🛑 人手 | 配布した JS に「予定の相談を書く」が入っている |
@@ -305,6 +318,8 @@ web/tests/**
 
 - トークンなし・別の利用者のトークン・MCP 用の共有シークレットの 3 つを 401 で断る。
 - 許していない呼び出し元には、許可のヘッダーを返さない。
+- 許した呼び出し元への 401 と 503 に、許可のヘッダーと `Vary: Origin` が付く。
+- 暫定の上限を超えた本文を `too_large` で断り、API を呼ばない。
 - `ANTHROPIC_API_KEY` が無いときは `not_configured` を返し、API を呼ばない。
 - Claude に渡す道具が、読む道具の一覧と一致する。予定の作成・変更・削除の道具が入っていない。
 - 一覧に無い名前の道具を Claude が呼んでも、実行しない。
@@ -334,7 +349,10 @@ web/tests/**
 - 形の合わない案（時刻が無い、11 件以上、知らない `action`）を、道具のエラーとして Claude に返す。
 - `POST /app/chat/apply` が、トークンなしを 401 で断る。検査を通らない件を書かない。
 - 2 件目が失敗しても、1 件目の結果と 2 件目の失敗を分けて返す。
-- 案のカードに件ごとの日付・時刻・題が出る。「予定に入れる」で入れる入口を 1 回だけ呼ぶ。
+- 案のカードに件ごとの日付・時刻・題が出る。メモと終日の指定がある件は、それもカードに出る。「予定に入れる」で入れる入口を 1 回だけ呼ぶ。
+- 入れる入口へ送る件が、カードに出した件と項目まで一致する。
+- 変更の案の変える前の値が、端末の予定から出る。案に紛れた変える前の値は使わない。端末に無い予定の件は、入れる対象から外れる。
+- 形の合わない `applied` を `invalid_request` で断る。
 - 入れたあとに「予定で見る」と「取り消す」が出る。「取り消す」は、追加した予定の ID だけをゴミ箱へ移す。変更の案だけのカードに「取り消す」が出ない。
 - 「やめる」で入れる入口を呼ばない。
 - 次に送る文に、入れたか、やめたかが添えられる。
@@ -370,8 +388,10 @@ web/tests/**
 ## Acceptance Criteria (機械検証可能)
 
 - [ ] `node scripts/local-ci.mjs` の全ステップが終了コード 0（3 本の PR のそれぞれで）
-- [ ] `cd mcp-server && npx vitest run` で、「土台のテスト」と「書き込みの確認のテスト」の Worker の側の全項目に当たるテストが通る
-- [ ] `cd web && npx vitest run` と `cd shared && npx vitest run` で、「チャットの画面のテスト」と「書き込みの確認のテスト」の画面の側の全項目に当たるテストが通る
+- [ ] `cd mcp-server && npx vitest run tests/appChat.test.ts` が終了コード 0 で、通ったテストが 14 件以上（「土台のテスト」の項目の数）
+- [ ] `cd mcp-server && npx vitest run tests/appChatApply.test.ts` が終了コード 0 で、通ったテストが 5 件以上（「書き込みの確認のテスト」のうち Worker の側の項目の数）
+- [ ] `cd web && npx vitest run tests/chatScreen.test.tsx tests/chatProposal.test.tsx` と `cd shared && npx vitest run tests/chatSections.test.ts` が終了コード 0
+- [ ] 3 本の PR の本文に、テストの一覧の項目と、それを確かめるテストの名前の対応表がある
 - [ ] `grep -rn "ANTHROPIC_API_KEY" shared web desktop` が 0 件（鍵の名前がフロントに出ない）
 - [ ] `grep -rn "@anthropic-ai/sdk" shared web desktop` が 0 件（SDK がフロントのバンドルに入らない）
 - [ ] `grep -n "propose_schedule_items" mcp-server/src/remoteTools.ts mcp-server/src/tools.ts` が 0 件（案を出す道具が MCP の一覧に出ない）
@@ -395,7 +415,7 @@ AC を満たせない見込みになったら、自己免除せず、方針「�
 - **返事を待つ時間**: Claude Opus 5.5 は考える処理を止められないので、道具を 2 回呼ぶ往復は数十秒かかる見込みです。スマホでページが裏に回ると、通信が切れることがあります。書けなかったときの表示で受け、打った文を入力欄に戻します。待ち時間が長すぎると分かったら、返事を流して出す形を、こうだいさんに聞きます。
 - **会話の記録を書き換えると壊れる**: 端末が記録を並べ替えたり削ったりすると、Claude が前の往復の考えた跡を読めなくなり、キャッシュも外れます。エラーにはならないので気付きにくい所です。記録を書き換えないことをテストで固定します。
 - **端末が送る記録は検査しかできない**: 会話の記録は端末から届くので、Worker は形と大きさを検査します。送るのはログインした本人だけで、Claude に渡す道具は読む道具と、何も書かない案を出す道具だけです。記録を作り変えても、押さずに予定へ書き込む経路はありません。
-- **道具の結果の文が依頼を乗っ取る**: ノートや予定の題に紛れた文が、返事や案の中身を変える余地は残ります。書き込みは人が押したときだけで、案のカードに入れる中身が全部出るので、気付かずに書き込まれることはありません。
+- **道具の結果の文が依頼を乗っ取る**: ノートや予定の題に紛れた文が、返事や案の中身を変える余地は残ります。書き込みは人が押したときだけです。カードには書き込む項目を全部出し、変更の案の変える前の値は端末の予定から引くので、見えていない中身が書き込まれることはありません。この 2 点はテストで固定します。
 - **端末に残る会話**: `localStorage` に、予定や Todo の文を含む会話が残ります。同じ端末には、ログインの情報と圏外用の控えがすでにあります。サインアウトで消します。
 - **記録の送り先**: 予定・Todo・目標・デイリーの文が Anthropic の API に送られます。朝刊のスクリプトと同じ送り先です。
 - **費用の見込みが外れる**: 1 往復 0.06〜0.10 ドルは仮定からの計算です。会話が長くなるほど、1 往復の入力が増えます。会話の記録の上限で抑え、月の上限は Console で置きます。
@@ -426,3 +446,4 @@ AC を満たせない見込みになったら、自己免除せず、方針「�
 - 2026-12-04: 朝刊の講評ボタンの画面の形をこうだいさんが選び、講評ボタンの計画として書いた。
 - 2026-12-07: 計画書を main に入れた（`85a207989`）。同じ日に、こうだいさんが「講評ボタンをやめて、チャット専用のセクションを立てる」と方針を変えた。チャットの画面の絵を HTML で出した。
 - 2026-12-09: こうだいさんが、絵のページの回答欄で 3 つの判断に答えた（確かめてから入れる・つながりを「その他」へ移す・この端末にだけ残す）。節の印は 4 つとも「よい」。計画書をチャットの形に書き直した。講評を作る入口・保存する入口・朝刊のボタンを外し、Claude と読む道具のやり取り、案を出す道具、入れる入口、チャットのセクションを足した。実装は 3 本の PR に分けた。乗り換えたときの `usage` の内訳、上限に達したときの返り方、Worker のホスト名、Desktop からの呼び出し元の扱い、上の帯に「新しい会話」を差し込む場所は未確認で、Step 2・9・10・14 で確かめる。
+- 2026-12-09（PR #2982 の確認のあと）: 別の役の確認で、直さないと通せない指摘が 2 件あった。実測で決めた値を反映する段階が Scope に無かった点は、チャットの画面の Scope に `mcp-server/` の 3 行を足して直した。案のカードに出ない項目（メモ・終日・変更の案の題や日付）が書き込まれる点は、書き込む項目を全部カードに出し、変える前の値を端末の予定から引くと決めて直した。あわせて、失敗の返答への許可のヘッダー、会話の記録の暫定の上限、`applied` の欄、実測の手順、キャッシュの書き込みの単価、AC のテストのファイル名を足した。2026-12-02 の決定の記録の `superseded-by` は足していない。付与クレジットの範囲で使う方針とモデルは今も有効で、記録ごと置き換えた形にすると、その方針まで古く見えるためである。
