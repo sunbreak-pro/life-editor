@@ -46,14 +46,14 @@
 - 現在（2026-12-02）: 4 件とも main に入った（PR #2945 #2946 #2948 #2950 と、決定の記録の #2947。main は a599e69e）。公開 Web への配布はしていない。実ブラウザでは、パネルの形と種類の帯までを手元の dev server で確かめた。3 択のダイアログは書き込みを伴うので押していない。Issue は 4 件とも open のまま
 - 次（2026-12-07 に更新）: #2951 の直し（PR #2969）、古い文言とコメント（#2952 = PR #2971）、明示の配線（#2959 = PR #2973）は 12/07 に main に入った。32 件の予定は 12/03 にアプリの画面からゴミ箱へ入れてある（#2961 の本文）。残りは、(1) main を公開 Web に配るかの答え（12/07 の報告書の判断）、(2) 配布のあと、3 択のダイアログ（#2924 の 6 通りと #2934 の 3 通り）を確認用のデータで押すこと、(3) `.claude/issue-workflow.md` への追記の PR #2960 の merge（承認が要る）。4 件の Issue と #2951 は、画面の確認のあとに close を聞く
 
-### ⏸️ アプリの中から Claude を呼ぶ土台と、朝刊の講評ボタン（Issue #2955）（着手日: 2026-12-01）
+### 🔧 アプリの中から Claude を呼ぶ土台と、チャット専用のセクション（Issue #2955 #2983 #2984）（着手日: 2026-12-01）
 
-**対象**: `mcp-server/src/worker.ts`・`mcp-server/src/ai/`・`shared/src/components/briefing/`・`web/src/briefing/`・`web/public/_headers`・GitHub Issues（#2953 #2955）
-**計画書**: `.claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md`（2026-12-07 に PR #2962 で main に入り、確定。画面の案の回答は 12/04 に届いている = #2955 の 12/04 のコメント。次は計画書の Step 1 = 講評ボタンの Issue の起票）
+**対象**: `mcp-server/src/worker.ts`・`mcp-server/src/ai/`・`shared/src/sections.ts`・`shared/src/components/chat/`・`web/src/chat/`・`web/public/_headers`・GitHub Issues（#2955 #2983 #2984）
+**計画書**: `.claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md`（2026-12-09 に PR #2982 でチャットの形に書き直して main に入れ、確定。Step 1 = Issue の起票まで済み）
 
-- 前回: —
-- 現在（2026-12-02）: こうだいさんが 3 つを決めた。Claude API をプランに付く毎月の API クレジットの範囲で使う（現金は払わない）。12/20 までは段階で進め、最初は土台と講評ボタン、12/13 に続きを決める。モデルは、チャットが Opus 5.5、定型の処理が Sonnet 5.5。決定の記録は `decisions/2026-12-02-use-granted-api-credits-in-app.md`。文書 9 本の直しは #2953 = PR #2956 で main に入った（main は da20710e）。#2953 は閉じた。実装の親は #2955。画面の案を見比べるページ（https://claude.ai/artifact/B7RaghMU9n9MsnkSwtfV8d）を出し、回答を待っている。試作（Claude Design）に頼むための Chrome の拡張がつながっていないので、実物の朝刊の色と並びをコードから写した HTML で代えた
-- 次: **最初に、画面の案のページの回答を読む**（`ArtifactData` の `answers`。案・講評が無い日の扱い・費用の出し方の 3 つ）。回答が付いたら計画書を書き、#2955 のコメントに確定を書いて、土台（Worker の入口・Supabase のトークンの検証と本人の ID の照合・鍵）から実装する。最初に、実際の Worker で 1 往復の外部への通信の回数を数える（無料枠は 1 回の実行で 50 回まで）。講評を保存する欄は 1 日に 1 つで、`writeCommentIntoDaily` は確かめずに上書きするので、案の回答に合わせて扱いを決める。`shared/src/components/SettingsAiIntegration.tsx:96` と `shared/src/components/index.ts:284` のコメントの古い理由づけも #2955 で直す。こうだいさんの作業は、Console で作業場所と API キーを新しく作る・`wrangler secret put ANTHROPIC_API_KEY`・mcp-server と Web の配布。12/13 の見直しで、読み取りのチャットを 12/20 までに入れるかを聞く。決定の記録の `implemented-by` は、実装が入ったときに足す
+- 前回（2026-12-07）: 朝刊の講評ボタンの計画書を PR #2962 で main に入れた。同じ日に、こうだいさんが「講評ボタンをやめて、チャット専用のセクションを立てる」と方針を変えた
+- 現在（2026-12-09）: チャットの画面の絵を HTML で出し（https://claude.ai/artifact/9jcq2MiUteiyHSm3C5bQfw）、こうだいさんがページの回答欄で 3 つに答えた。書き込みは「確かめてから入れる」、スマホの下のタブは「つながりを『その他』へ移す」、会話は「この端末にだけ残す」。節の印は 4 つとも「よい」。決定の記録は `decisions/2026-12-09-chat-section-replaces-comment-button.md`。計画書を書き直し、role-qa の確認を 3 回通して（最後の commit で Blocking 0 件）、PR #2982 を merge した（main は 5f4b698a、戻る地点は fcaf1776）。実装は 3 本に分けた。土台が #2955（題と本文を直した）、チャットの画面が #2983、書き込みの確認が #2984 で、直列に依存する。コードはまだ 1 行も入っていない
+- 次: 計画書の Step 2（前提の確認。`claude-api` スキルと公式の文書で、Workers での SDK、Claude Opus 5.5 の設定、乗り換えたときの `usage` の内訳、キャッシュの書き込みの単価、上限に達したときの返り方）と、Step 3〜5（土台の実装・テスト・セキュリティの確認）。こうだいさんの作業は、Console で作業場所と API キーを新しく作る・`wrangler secret put ANTHROPIC_API_KEY`・Worker の配布（Step 6〜8）。期日は 12/20 の締めで、書き込みの確認が収まらない見込みになったら、範囲を自分で削らずに聞く。試作の Artifact「Life Editor 現行版の試作」には、チャットの画面をまだ足していない。決定の記録の `implemented-by` は、実装が入ったときに足す
 
 ### ⏸️ merge 済みで open のままの Issue を確かめて閉じる（Issue #2361）（着手日: 2026-10-28）
 
