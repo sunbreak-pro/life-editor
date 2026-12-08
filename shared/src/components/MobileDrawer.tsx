@@ -171,7 +171,7 @@ export function MobileDrawer({
             swipe.offset > 0 ? `translateX(-${swipe.offset}px)` : undefined,
           transition: swipe.dragging ? "none" : undefined,
         }}
-        className="lumen-drawer-in-left relative flex h-full max-w-[85vw] touch-pan-y flex-col border-r border-lumen-border bg-lumen-bg-subsidebar shadow-lumen-lg pl-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] transition-transform duration-200 ease-out"
+        className="lumen-drawer-in-left relative flex h-full max-w-[85vw] touch-pan-y flex-col border-r border-lumen-border bg-lumen-bg-subsidebar shadow-lumen-lg pl-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)] pt-[var(--app-top-inset)] transition-transform duration-200 ease-out"
       >
         <RightSidebarContents
           emptyLabel={emptyLabel}
@@ -195,7 +195,7 @@ export function MobileDrawer({
           type="button"
           onClick={requestClose}
           aria-label={closeLabel}
-          className="absolute left-full top-[calc(env(safe-area-inset-top)+0.75rem)] ml-2 grid min-h-lumen-tap-touch min-w-lumen-tap-touch place-items-center rounded-full border border-lumen-border bg-lumen-bg text-lumen-text-secondary shadow-lumen-md transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+          className="absolute left-full top-[calc(var(--app-top-inset)+0.75rem)] ml-2 grid min-h-lumen-tap-touch min-w-lumen-tap-touch place-items-center rounded-full border border-lumen-border bg-lumen-bg text-lumen-text-secondary shadow-lumen-md transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
         >
           <X size={18} aria-hidden="true" />
         </button>

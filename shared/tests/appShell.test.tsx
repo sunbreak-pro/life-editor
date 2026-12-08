@@ -211,7 +211,10 @@ describe("AppShell (narrow) — safe-area insets", () => {
 
     // `viewport-fit=cover` puts the top of this box under the clock, so the
     // shell — not the section body — has to step out of the status bar.
-    expect(cls).toContain("pt-[env(safe-area-inset-top)]");
+    // Through --app-top-inset, which is the status bar inset plus, in the
+    // upright iOS home-screen app only, the strip that clears its fade
+    // (tokens.css; the token's own shape is pinned in tokensAppTopInset).
+    expect(cls).toContain("pt-[var(--app-top-inset)]");
     expect(cls).toContain("pl-[env(safe-area-inset-left)]");
     expect(cls).toContain("pr-[env(safe-area-inset-right)]");
   });
