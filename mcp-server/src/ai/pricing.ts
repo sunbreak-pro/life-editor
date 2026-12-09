@@ -56,8 +56,7 @@ function billedAttempts(response: Anthropic.Beta.BetaMessage): BilledAttempt[] {
   const iterations = response.usage.iterations;
   if (Array.isArray(iterations) && iterations.length > 0) {
     return iterations.map((entry) => ({
-      // Compaction entries carry no model; they price as unknown.
-      model: "model" in entry ? (entry.model ?? null) : null,
+      model: iterationModel(entry, response.model),
       input_tokens: entry.input_tokens ?? 0,
       output_tokens: entry.output_tokens ?? 0,
       cache_read_input_tokens: entry.cache_read_input_tokens ?? 0,
@@ -74,6 +73,22 @@ function billedAttempts(response: Anthropic.Beta.BetaMessage): BilledAttempt[] {
       cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
     },
   ];
+}
+
+/**
+ * The model one iteration is priced at. The SDK types a `message` entry's
+ * model as nullable; such an entry is a sampling turn of the request itself,
+ * so it falls back to the response's model. A `fallback_message` without a
+ * model, or a kind that has none (compaction), stays unknown — guessing there
+ * could price a fallback attempt at the wrong model.
+ */
+function iterationModel(
+  entry: NonNullable<Anthropic.Beta.BetaUsage["iterations"]>[number],
+  responseModel: string,
+): string | null {
+  const model = "model" in entry ? (entry.model ?? null) : null;
+  if (model === null && entry.type === "message") return responseModel;
+  return model;
 }
 
 function priceOf(attempt: BilledAttempt): number | null {

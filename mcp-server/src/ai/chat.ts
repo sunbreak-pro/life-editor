@@ -132,7 +132,8 @@ export async function runChatTurn(
   now: Date = new Date(),
 ): Promise<ChatTurn> {
   const userMessage = newUserMessage(text, now);
-  // History objects are passed by reference and never modified.
+  // No deep copy: a copy is a chance to normalise a block, and the API rejects
+  // replayed thinking blocks whose conversation changed by a single byte.
   const messages: MessageParam[] = [...history, userMessage];
   const appended: MessageParam[] = [userMessage];
   const read: ReadEntry[] = [];
@@ -162,13 +163,18 @@ export async function runChatTurn(
 
       case "end_turn":
       case "stop_sequence": {
+        const reply = replyParagraphs(response.content);
+        // An answer with no text would put an assistant turn into the history
+        // that request.ts refuses on replay (empty content), and the client
+        // could never send another turn in this conversation.
+        if (reply.length === 0) throw new AppError("failed");
         // Content kept exactly as received — thinking and fallback blocks
         // included — because the client replays it next turn.
         const final: MessageParam = { role: "assistant", content: response.content };
         appended.push(final);
         return {
           appended,
-          reply: replyParagraphs(response.content),
+          reply,
           read,
           proposal: null,
           costUsd: meter.costUsd,

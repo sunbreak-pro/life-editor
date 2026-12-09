@@ -19,17 +19,20 @@ export function allowedOrigins(raw: string | undefined): string[] {
 }
 
 /**
- * The CORS headers for this request's Origin, or none.
+ * The CORS headers for this request's Origin; only `Vary` when it is not allowed.
  *
  * Applied to failures too: a browser hides a 401 without them, and the client
  * needs to see that 401 to refresh its session and retry.
+ *
+ * `Vary: Origin` goes on every answer, allowed or not, so a cache never hands
+ * one origin the answer (with or without the allow header) meant for another.
  */
 export function corsHeaders(
   request: Request,
   allowed: string[],
 ): Record<string, string> {
   const origin = request.headers.get("origin");
-  if (origin === null || !allowed.includes(origin)) return {};
+  if (origin === null || !allowed.includes(origin)) return { vary: "Origin" };
   return {
     "access-control-allow-origin": origin,
     vary: "Origin",
@@ -40,7 +43,7 @@ export function corsHeaders(
 export function preflightHeaders(
   cors: Record<string, string>,
 ): Record<string, string> {
-  if (!("access-control-allow-origin" in cors)) return {};
+  if (!("access-control-allow-origin" in cors)) return cors;
   return {
     ...cors,
     "access-control-allow-methods": "POST, OPTIONS",

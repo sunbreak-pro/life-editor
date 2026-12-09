@@ -43,6 +43,12 @@ if (missing.length > 0) {
 }
 
 const base = (process.argv[2] ?? DEFAULT_URL).replace(/\/+$/, "");
+// The access token rides in a header; over plain http it would cross the
+// network readable. Checked before the sign-in, so nothing at all is sent.
+if (!base.startsWith("https://")) {
+  console.error("The Worker URL must start with https://");
+  process.exit(1);
+}
 
 const supabase = createClient(supabaseUrl, anonKey, {
   auth: { persistSession: false, autoRefreshToken: false },

@@ -70,24 +70,50 @@ export async function requireOwner(
     throw new AppError("unauthorized");
   }
 
-  const [checked, owner] = await Promise.allSettled([
-    verifierClient(config.supabaseUrl, config.supabaseAnonKey).auth.getUser(
-      token,
-    ),
-    getSupabase(),
-  ]);
+  // Anything not even shaped like a JWT is refused without spending a
+  // subrequest on it.
+  if (!looksLikeJwt(token)) throw new AppError("unauthorized");
 
-  if (checked.status === "rejected") throw new AppError("failed");
-  const { data, error } = checked.value;
+  let result: Awaited<ReturnType<SupabaseClient["auth"]["getUser"]>>;
+  try {
+    result = await verifierClient(
+      config.supabaseUrl,
+      config.supabaseAnonKey,
+    ).auth.getUser(token);
+  } catch {
+    throw new AppError("failed");
+  }
+  const { data, error } = result;
   if (error) {
-    // A 4xx is Supabase saying the token is bad; anything else is Supabase
-    // being unreachable, which a session refresh on the client cannot fix.
     const status = (error as { status?: number }).status;
-    const rejected = status !== undefined && status >= 400 && status < 500;
-    throw new AppError(rejected ? "unauthorized" : "failed");
+    throw new AppError(isTokenRejection(status) ? "unauthorized" : "failed");
   }
   if (!data.user) throw new AppError("unauthorized");
 
-  if (owner.status === "rejected") throw new AppError("failed");
-  if (data.user.id !== owner.value.userId) throw new AppError("unauthorized");
+  // Only after the token checks out: an unauthenticated caller must not be
+  // able to make a cold isolate sign the Worker itself in.
+  let ownerId: string;
+  try {
+    ownerId = (await getSupabase()).userId;
+  } catch {
+    throw new AppError("failed");
+  }
+  if (data.user.id !== ownerId) throw new AppError("unauthorized");
+}
+
+/** Three non-empty dot-separated parts: the shape, not a verification. */
+function looksLikeJwt(token: string): boolean {
+  const parts = token.split(".");
+  return parts.length === 3 && parts.every((part) => part !== "");
+}
+
+/**
+ * Whether Supabase's answer means "this token is bad". A 401 sends the client
+ * into refresh-and-retry, which only helps for a bad token: a rate limit (429)
+ * or a timeout (408) would be made worse by it, and a 5xx or no status at all
+ * is Supabase being unreachable.
+ */
+function isTokenRejection(status: number | undefined): boolean {
+  if (status === undefined || status === 408 || status === 429) return false;
+  return status >= 400 && status < 500;
 }
