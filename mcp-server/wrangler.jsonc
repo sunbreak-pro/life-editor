@@ -25,12 +25,18 @@
   // Workers の isolate は常に UTC で、TZ 環境変数では動かせない。ここを
   // 消すと 09:00 JST より前のリクエストが前日を返すため、worker.ts は
   // 未設定なら黙って UTC で動かず例外にする。
+  //
+  // LIFE_EDITOR_APP_ORIGINS は /app/（アプリの中のチャット）をブラウザから
+  // 呼んでよい呼び出し元。公開 Web と Desktop の殻だけ。localhost は入れない
+  // （手元の dev server から本番のデータに届くため。手元では wrangler dev）。
   "vars": {
-    "LIFE_EDITOR_TZ": "Asia/Tokyo"
+    "LIFE_EDITOR_TZ": "Asia/Tokyo",
+    "LIFE_EDITOR_APP_ORIGINS": "https://life-editor.sunbreak-pro.workers.dev,app://bundle"
   },
 
   // シークレット（wrangler secret put で投入・このファイルには絶対に書かない）:
   //   LIFE_EDITOR_MCP_TOKEN          … 接続 URL に載せる共有シークレット
+  //   ANTHROPIC_API_KEY              … /app/chat が Claude API を呼ぶ鍵
   //   LIFE_EDITOR_SUPABASE_URL
   //   LIFE_EDITOR_SUPABASE_ANON_KEY  … anon key のみ。service_role は RLS を
   //                                    素通りする合鍵なので絶対に置かない
