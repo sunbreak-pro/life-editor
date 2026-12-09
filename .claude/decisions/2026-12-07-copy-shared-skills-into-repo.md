@@ -9,7 +9,7 @@ answer: A
 topics: [harness, skills, portability, shared-rules, cloud]
 refs: ["CLAUDE.md §7.0", "https://github.com/sunbreak-pro/life-editor/pull/2977"]
 supersedes: ["2026-11-15-use-shared-tools-on-dotfiles-pcs"]
-superseded-by: []
+superseded-by: ["2026-12-09-narrow-skill-copies-to-ui-role"]
 implemented-by: []
 promoted-to: null
 ---
