@@ -9,7 +9,7 @@ answer: A
 topics: [harness, skills, portability, shared-rules, cloud, claude-project]
 refs: ["CLAUDE.md §7.0", "https://github.com/sunbreak-pro/life-editor/pull/2977", "https://claude.ai/artifact/6qD7xBzz9X7179aZKnp3aH"]
 supersedes: ["2026-12-07-copy-shared-skills-into-repo"]
-superseded-by: []
+superseded-by: ["2026-12-09-keep-only-report-skill-copies"]
 implemented-by: []
 promoted-to: null
 ---
