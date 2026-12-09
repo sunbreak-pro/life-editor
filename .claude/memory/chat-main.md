@@ -48,12 +48,12 @@
 
 ### 🔧 アプリの中から Claude を呼ぶ土台と、チャット専用のセクション（Issue #2955 #2983 #2984）（着手日: 2026-12-01）
 
-**対象**: `mcp-server/src/worker.ts`・`mcp-server/src/ai/`・`shared/src/sections.ts`・`shared/src/components/chat/`・`web/src/chat/`・`web/public/_headers`・GitHub Issues（#2955 #2983 #2984）
-**計画書**: `.claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md`（2026-12-09 に PR #2982 でチャットの形に書き直して main に入れ、確定。Step 1 = Issue の起票まで済み）
+**対象**: `mcp-server/src/worker.ts`・`mcp-server/src/ai/`・`mcp-server/scripts/measure-chat.mjs`・`shared/src/sections.ts`・`shared/src/components/chat/`・`web/src/chat/`・`web/public/_headers`・GitHub Issues（#2955 #2983 #2984）
+**計画書**: `.claude/docs/vision/plans/2026-12-02-in-app-claude-foundation.md`（Step 1〜5 まで済み。次は Step 8 の配布と Step 9 の実測）
 
-- 前回（2026-12-07）: 朝刊の講評ボタンの計画書を PR #2962 で main に入れた。同じ日に、こうだいさんが「講評ボタンをやめて、チャット専用のセクションを立てる」と方針を変えた
-- 現在（2026-12-09）: チャットの画面の絵を HTML で出し（https://claude.ai/artifact/9jcq2MiUteiyHSm3C5bQfw）、こうだいさんがページの回答欄で 3 つに答えた。書き込みは「確かめてから入れる」、スマホの下のタブは「つながりを『その他』へ移す」、会話は「この端末にだけ残す」。節の印は 4 つとも「よい」。決定の記録は `decisions/2026-12-09-chat-section-replaces-comment-button.md`。計画書を書き直し、role-qa の確認を 3 回通して（最後の commit で Blocking 0 件）、PR #2982 を merge した（main は 5f4b698a、戻る地点は fcaf1776）。実装は 3 本に分けた。土台が #2955（題と本文を直した）、チャットの画面が #2983、書き込みの確認が #2984 で、直列に依存する。コードはまだ 1 行も入っていない
-- 次: 計画書の Step 2（前提の確認。`claude-api` スキルと公式の文書で、Workers での SDK、Claude Opus 5.5 の設定、乗り換えたときの `usage` の内訳、キャッシュの書き込みの単価、上限に達したときの返り方）と、Step 3〜5（土台の実装・テスト・セキュリティの確認）。こうだいさんの作業は、Console で作業場所と API キーを新しく作る・`wrangler secret put ANTHROPIC_API_KEY`・Worker の配布（Step 6〜8）。期日は 12/20 の締めで、書き込みの確認が収まらない見込みになったら、範囲を自分で削らずに聞く。試作の Artifact「Life Editor 現行版の試作」には、チャットの画面をまだ足していない。決定の記録の `implemented-by` は、実装が入ったときに足す
+- 前回（2026-12-09 の前半）: こうだいさんの回答（確かめてから入れる・つながりを「その他」へ移す・この端末にだけ残す）で、計画書をチャットの形に書き直して PR #2982 で main に入れた。Issue を土台 #2955・チャットの画面 #2983・書き込みの確認 #2984 の 3 本にした
+- 現在（2026-12-09 の後半）: 土台の PR #2996 が main に入った（main は c72e78e2）。Worker に `POST /app/chat` が足された。本人のトークンだけを通し、Claude Opus 5.5 に読む道具 6 つを渡して回し、返事・増えた会話の記録・費用・通信の回数を返す。全体の検証は 19 / 19、mcp-server のテストは 720 件（新しい入口が 41 件）。role-qa はセキュリティの観点を含めて確かめ、最後の commit 340c7ad0 で Blocking 0 件。受け入れ条件の ±900 行は、こうだいさんが「条件を直して 1 本で入れる」と決め、土台だけ 2,200 行以内に直した。merge は、同じ main にいた別のセッションの回が入れた（入った先頭は確認済みの commit）。こうだいさんは、Console での API キーの作成と `wrangler secret put ANTHROPIC_API_KEY` を済ませている（秘密の値の名前の一覧で確認）。12/09 の配布（版 aae3992a）は土台より前で、出たのは #2961 の MCP の直しだけ。**本番の Worker に、チャットの入口はまだ無い**
+- 次: (1) こうだいさんが `cd mcp-server && npm run deploy` で配布する。(2) 配布のあと、`mcp-server/scripts/measure-chat.mjs` で 3 往復を実測する（手元の MCP と同じ環境変数でログインする。トークンと返事の本文は出さない）。見るのは、外へ出した通信の回数（無料枠は 50 回）、時間、トークン数、キャッシュの読み出し、費用、`fallbacks`・`effort`・最上位の `cache_control` を API が一緒に受け付けるか、workerd で通信の回数が数えられているか。結果を計画書の Worklog に書き、繰り返しの上限と会話の記録の上限を決める。(3) 実測のあと、チャットの画面 #2983 に着手する（実測で決めた値を Worker に反映する分も #2983 の Scope）。Worker の配布で依頼文か道具の説明を変えると、端末に残っていた会話が `history_invalid` になることがあるので、#2983 の画面に「新しい会話を始めてください」の表示が要る（計画書の画面の決まりに書いてある）。期日は 12/20 の締めで、書き込みの確認が収まらない見込みになったら、範囲を自分で削らずに聞く。決定の記録の `implemented-by` は、#2983 の PR で足す
 
 ### ⏸️ merge 済みで open のままの Issue を確かめて閉じる（Issue #2361）（着手日: 2026-10-28）
 
