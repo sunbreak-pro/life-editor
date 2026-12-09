@@ -46,7 +46,9 @@ const OTHER_TOKEN = "other.access.token";
 const EXPIRED_TOKEN = "expired.access.token";
 const RATE_LIMITED_TOKEN = "rate-limited.access.token";
 const TIMED_OUT_TOKEN = "timed-out.access.token";
-const MCP_TOKEN = "mcp-shared-secret-0123456789abcdef";
+// JWT-shaped on purpose: only the shared-secret check may stop it, not the
+// shape check that runs after it.
+const MCP_TOKEN = "mcp.shared.secret-0123456789abcdef";
 const API_KEY = "sk-ant-test-SECRET-KEY-value";
 const APP_ORIGIN = "https://life-editor.sunbreak-pro.workers.dev";
 
