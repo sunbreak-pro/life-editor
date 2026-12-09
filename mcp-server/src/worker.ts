@@ -1,3 +1,4 @@
+import { handleApp, isAppPath } from "./ai/app.js";
 import { remoteRegistry } from "./remoteTools.js";
 import {
   INTERNAL_ERROR,
@@ -66,8 +67,12 @@ export interface WorkerEnv {
   LIFE_EDITOR_SUPABASE_ANON_KEY?: string;
   LIFE_EDITOR_SUPABASE_EMAIL?: string;
   LIFE_EDITOR_SUPABASE_PASSWORD?: string;
+  /** Secret for /app/chat; the app's endpoints answer 503 without it. */
+  ANTHROPIC_API_KEY?: string;
   /** Plain var, committed in wrangler.jsonc — see configureRuntime(). */
   LIFE_EDITOR_TZ?: string;
+  /** Plain var: comma-separated origins the app may call /app/ from. */
+  LIFE_EDITOR_APP_ORIGINS?: string;
 }
 
 /**
@@ -130,6 +135,14 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return new Response(JSON.stringify({ ok: true }), {
         headers: JSON_HEADERS,
+      });
+    }
+
+    // The app's own endpoints authenticate with the user's session, not the
+    // MCP secret, so they are routed before the MCP gate's bare 404.
+    if (isAppPath(url.pathname)) {
+      return handleApp(request, env, {
+        configureRuntime: () => configureRuntime(env),
       });
     }
 
