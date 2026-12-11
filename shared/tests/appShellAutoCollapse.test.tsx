@@ -188,6 +188,8 @@ describe("AppShell auto-folds the nav for the right sidebar (#2544)", () => {
     expect(navIsRail()).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    // Gone at once: the matchMedia stub answers every query, the
+    // reduced-motion one included, so the panel skips its exit (#2997).
     expect(
       screen.queryByRole("complementary", { name: "Details" }),
     ).not.toBeInTheDocument();
