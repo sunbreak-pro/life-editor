@@ -57,6 +57,46 @@ interface ItemReturnOrigin {
 }
 
 /**
+ * One screen the header's back button can return to (#3001): a section, and
+ * the tab it was showing for the three sections that have a band. A union
+ * rather than a loose `tab: string` so a restore can only hand each setter a
+ * tab of its own kind.
+ */
+type ScreenStop =
+  | { section: "materials"; tab: MaterialsTab }
+  | { section: "briefing"; tab: BriefingTab }
+  | { section: "connect"; tab: ConnectTab }
+  | {
+      section: Exclude<SectionId, "materials" | "briefing" | "connect">;
+      tab: null;
+    };
+
+/** The prototype keeps the last 20 screens; older ones fall off the front. */
+const BACK_TRAIL_LIMIT = 20;
+
+function screenOf(
+  section: SectionId,
+  materialsTab: MaterialsTab,
+  briefingTab: BriefingTab,
+  connectTab: ConnectTab,
+): ScreenStop {
+  switch (section) {
+    case "materials":
+      return { section, tab: materialsTab };
+    case "briefing":
+      return { section, tab: briefingTab };
+    case "connect":
+      return { section, tab: connectTab };
+    default:
+      return { section, tab: null };
+  }
+}
+
+function sameScreen(a: ScreenStop, b: ScreenStop): boolean {
+  return a.section === b.section && a.tab === b.tab;
+}
+
+/**
  * Where each nav:* binding lands. The shared executor only reports WHICH
  * binding fired (§ useGlobalShortcuts) — the IA lives here, in one table.
  */
@@ -167,6 +207,33 @@ export function useShellNavigation({
   useEffect(() => {
     persistLastSection(section);
   }, [section]);
+
+  /*
+   * The back button's trail (#3001). Recorded by WATCHING the screen rather
+   * than at each move: the section and the tabs change from a dozen places
+   * (the nav rail, every applyDestination caller, returnFromItem, the tab
+   * bands, a descriptor's own setConnectTab), and one that forgot to push
+   * would silently skip a stop.
+   *
+   * Adjusted during render, not in an effect, so the trail is never one render
+   * behind the screen (and react-hooks/set-state-in-effect stays quiet). A
+   * refused guard changes nothing, so it records nothing. `goBack` moves
+   * `shown` to its target in the same batch as the move, which is how going
+   * back keeps itself off the trail.
+   */
+  const screen = screenOf(section, materialsTab, briefingTab, connectTab);
+  const [trail, setTrail] = useState<{
+    shown: ScreenStop;
+    back: ScreenStop[];
+  }>(() => ({ shown: screen, back: [] }));
+  if (!sameScreen(trail.shown, screen)) {
+    setTrail({
+      shown: screen,
+      back: [...trail.back, trail.shown].slice(-BACK_TRAIL_LIMIT),
+    });
+  }
+  const previousScreen: ScreenStop | null =
+    trail.back[trail.back.length - 1] ?? null;
 
   /*
    * #753: the one gate every navigation passes through. Leaving a section
@@ -420,6 +487,43 @@ export function useShellNavigation({
     [guarded, itemReturn],
   );
   const consumeItemNav = useCallback(() => setPendingItemNav(null), []);
+
+  /*
+   * The header's 「前画面に戻る」 (#3001): one stop back per press. Guarded like
+   * every other move, since it unmounts the body just the same.
+   *
+   * Only the section and its tab come back. The intents a forward move raised
+   * are dropped, not replayed: they were consumed on arrival, and one still up
+   * would reopen a dialog or re-point a screen the user is only passing back
+   * through. A side trip's return point (#2143) goes for the same reason as in
+   * applyDestination.
+   */
+  const goBack = useCallback(() => {
+    const target = previousScreen;
+    if (!target) return;
+    guarded(() => {
+      setTrail((t) => ({ shown: target, back: t.back.slice(0, -1) }));
+      setSectionNow(target.section);
+      switch (target.section) {
+        case "materials":
+          setMaterialsTab(target.tab);
+          break;
+        case "briefing":
+          setBriefingTab(target.tab);
+          break;
+        case "connect":
+          setConnectTab(target.tab);
+          break;
+      }
+      setItemReturn(null);
+      setPendingItemNav(null);
+      setPendingNewTodo(false);
+      setPendingTodoTray(false);
+      setPendingProfile(false);
+      setPendingConnectTag(null);
+    });
+  }, [guarded, previousScreen]);
+
   const pendingNoteSelect =
     pendingItemNav?.role === "note" ? pendingItemNav.id : null;
   const pendingDailySelect =
@@ -485,6 +589,8 @@ export function useShellNavigation({
     navigateToLinkedItem,
     navigateToItemWithReturn,
     returnFromItem,
+    canGoBack: previousScreen !== null,
+    goBack,
     consumeItemNav,
     pendingNoteSelect,
     pendingDailySelect,
