@@ -112,13 +112,14 @@ describe("WeekTimeGrid — holidays (#1626)", () => {
     return { onItemActivate };
   }
 
-  it("puts the holiday in the all-day lane, in the shared colour", () => {
+  it("puts the holiday among the all-day chips, in the shared colour", () => {
     renderWeek();
     const chip = screen.getByText("敬老の日");
     expect(chip.tagName).toBe("BUTTON");
     expect(chip).toHaveAttribute("data-holiday-chip", "2026-09-21");
     expect(chip.style.backgroundColor).toBe("rgb(224, 62, 62)");
-    // The lane, not the time body — that is what `isAllDay` buys.
+    // The day's all-day cell, not the time body — that is what `isAllDay`
+    // buys.
     expect(chip.closest("[data-week-grid-allday]")).not.toBeNull();
   });
 
