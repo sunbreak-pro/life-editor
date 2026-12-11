@@ -50,8 +50,8 @@ const LABELS: BriefingLabels = {
   todoStatus: "Status",
   statusNotStarted: "Not started",
   statusDone: "Done",
-  edit: "Edit",
-  jumpToTodos: "Open in Todos",
+  editInTodos: "Edit in Todos",
+  editInTodosFor: (title: string) => `Edit in Todos: ${title}`,
 };
 
 const DATA: BriefingData = {

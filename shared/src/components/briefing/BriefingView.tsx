@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import {
-  ArrowUpRight,
   CalendarDays,
   CheckSquare,
   Plus,
@@ -12,7 +11,11 @@ import {
 import type { TodoNode, TodoStatus } from "../../types/todoTree";
 import { tagFaceStyle } from "../../utils/scheduleTagColor";
 import { SkeletonList } from "../SkeletonList";
-import { ICON_TAP_NARROW, TAP_TARGET_TALL } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_TIGHT,
+  TAP_TARGET_TALL,
+} from "../styleTokens";
 import { TagHeadingIcon } from "../TagHeadingIcon";
 import { TodoStatusCheckbox } from "../TodoStatusCheckbox";
 import type { ExtractedBriefing } from "./extractBriefing";
@@ -217,19 +220,21 @@ export interface BriefingLabels {
   statusNotStarted: string;
   statusDone: string;
   /**
-   * Label of a carryover row's jump action —「編集」/ "Edit" (#410). It LEADS
-   * the button's accessible name, and `jumpToTodos` follows it there and in
-   * the hover tooltip, so the name says WHERE the jump lands without
-   * contradicting the printed text (WCAG 2.5.3 Label in Name).
+   * A carryover row's jump action (#2992) —「Todo で編集」/ "Edit in Todos",
+   * printed at every width: the arrow it replaced, with its word shown only
+   * in a wide panel, did not say what pressing it would do.
    *
-   * Printed beside the icon from the rows' `@md` up; below it the button is
-   * icon-only and this word survives in the name alone (#1514).
+   * `editInTodosFor` is the button's accessible name and carries the row's
+   * title (「<題> を Todo で編集」/ "Edit in Todos: <title>"), because five
+   * rows would otherwise read as five identical buttons. Each locale keeps
+   * the printed words intact inside it, which is what WCAG 2.5.3 (Label in
+   * Name) asks.
    *
    * The schedule table carries no row actions since #2223: a row's title
    * opens its editor in place, and deleting is the editor's.
    */
-  edit: string;
-  jumpToTodos: string;
+  editInTodos: string;
+  editInTodosFor: (title: string) => string;
 }
 
 /** Which column of the schedule table a row, a「+」or a switch is about. */
@@ -391,13 +396,16 @@ function BlockHeadAddButton({
 }
 
 /**
- * Right-edge action cluster of a row (#585 — was `EditJumpButton`'s own
+ * Right-edge action cluster of a row (#585 — was the jump button's own
  * `ml-auto` before a second action joined it).
  *
  * Only the carryover rows draw it since #2223: the schedule table's rows
  * carry no actions (the title opens the editor, deleting is the editor's), so
  * the「編集 / 削除」pair this history below talks about is gone. Exported for
  * those rows, which moved to the detail panel in #2285 (BriefingSidePanels).
+ * Since #2992 the one button in it is the labelled「Todo で編集」, which is
+ * wider than the icon pair the history below measured, so the wrap below `@md`
+ * matters more, not less.
  *
  * `ml-auto` pins the cluster to the row's right edge, so the buttons line up
  * in one straight column whatever the titles measure; the old icon-only jump
@@ -447,109 +455,39 @@ export function RowActions({
   );
 }
 
-/*
- * Shape of the row action (the carryover「編集」— the delete beside it left
- * with the schedule rows' actions in #2223).
- *
- * `@md:` — a container variant, not a prop — because this view is pure
- * presentation and the host hands it no width. It answers the rows' list
- * rather than the viewport since they live in the detail panel (#2285), which
- * is 320px on a wide screen too. `@md` is rem-based, so it moves with the
- * Settings font scale: the bigger the type, the wider the panel has to be
- * before the labels are offered. That is the behaviour this rule wants, since
- * what runs out is room for the words themselves (#1514).
- *
- * `gap-1` is `@md:` too: with the label hidden it would be 4px of dead space
- * between the icon and the button's right padding.
- *
- * The touch floor stays a VIEWPORT rule: it is for a finger, and a narrow panel
- * on a Desktop is still worked with a pointer.
- *
- * ICON_TAP_NARROW is the touch floor (#1559, the icon-only one since #2673),
- * and it grows the BOX rather than hanging an invisible `::after` over it the
- * way the heading's 「+」does. Neighbours in the cluster touch on a phone: an
- * extension past the box would reach across the next one, so a tap meant for
- * 編集 could answer 削除 — and 削除 is the last button on the paper that may
- * fire by accident.
- *
- * Height is free: below `@md` the cluster has a line of its own. Width was not: the pair goes from 58px
- * to 90px, and while the cluster shared a line with the title that came
- * straight off the title — 32px on top of what #1514 had just won back, which
- * is what #1820 measured as a five-character title on two lines. The width is
- * still spent, but `RowActions` now wraps below `@md`, so it is spent on a line
- * the title does not use. The words stay hidden below `@md` regardless: the
- * cluster sits under the row it belongs to, and two labelled buttons there
- * would read as a second row rather than as that row's actions.
- *
- * `min-*` and never `h-11`/`w-11`: `cn` is a plain string join, so two
- * utilities for one property are settled by Tailwind's emit order rather than
- * by call order (rules/frontend.md §Gotchas).
- */
-const ROW_ACTION_BASE = `flex items-center justify-center whitespace-nowrap px-1.5 py-1 text-xs transition-colors ${ICON_TAP_NARROW} @md:gap-1`;
-
 /**
- * The action's word —「編集」/「削除」— printed beside its icon on a screen wide
- * enough to hold it (#1514).
+ * A carryover row's「Todo で編集」(#2992) — an ordinary bordered button with
+ * its words printed at every width. It replaced an arrow whose word「編集」
+ * showed only in a wide panel (#410 / #1514), which left the reader guessing
+ * what pressing it would do.
  *
- * At 390px it is not: the two labelled buttons took 128px off a 343px row, and
- * what was left squeezed a todo's title to 67px — three lines of broken word
- * for one 18-character todo. Hiding the words gives the title back ~77px and
- * gets it onto one line.
+ * The words never hide, so the button stays about 100px wide even in the
+ * 320px panel; `RowActions` is what keeps that from squeezing the title,
+ * by dropping the button to a line of its own below `@md`.
  *
- * `hidden @md:inline` rather than dropping the text from the tree: the
- * accessible name is composed from this same label (「編集: スケジュールで開く」),
- * and WCAG 2.5.3 (Label in Name) only binds while the label is VISIBLE — so a
- * narrow panel loses the printed word and keeps every name a screen reader
- * and a voice-control user hear.
+ * The phone floor is the labelled-button one (`max-md:min-h-11`), not the
+ * icon-only token: the words already make the box wider than a finger.
+ * `min-h-8` is the Desktop box the prototype drew.
  */
-function RowActionLabel({ label }: { label: string }) {
-  return <span className="hidden @md:inline">{label}</span>;
-}
-
-/*
- * Icon size of a row action. 16px while the word is hidden, back to the 13px
- * #410 chose once it is printed: a 13px arrow alone was the very thing that
- * issue called too small to read as an action, and below `@md` it now stands
- * alone. Set in CSS rather than through lucide's `size` prop so it can answer
- * the breakpoint at all (the prop writes width/height ATTRIBUTES, which any
- * class overrides).
- */
-const ROW_ACTION_ICON = "size-4 shrink-0 @md:size-[13px]";
-
-/**
- * Row jump action —「編集」+ ↗ (#410).
- *
- * The label is printed because a 13px arrow alone was too small to read as an
- * action — and too small to hit. Below `@md` there is no room for the word
- * next to a todo's title (#1514), so it steps back to the icon and the icon
- * grows to 16px to answer the same objection.
- *
- * The accessible name leads with that visible label and only then says where
- * the jump lands (「編集: スケジュールで開く」). Naming it `編集` alone would
- * leave six identically-named buttons on the paper, and dropping the label
- * from the name to keep the longer wording would break WCAG 2.5.3 (Label in
- * Name) — voice control users say what they see. `title` keeps the pointer
- * tooltip; it is not a substitute, since touch never shows it.
- */
-export function EditJumpButton({
+export function EditInTodosButton({
   onClick,
   label,
-  hint,
+  name,
 }: {
   onClick: () => void;
+  /** The printed words —「Todo で編集」. */
   label: string;
-  hint: string;
+  /** The accessible name —「<題> を Todo で編集」, which contains `label`. */
+  name: string;
 }): React.JSX.Element {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label}: ${hint}`}
-      title={hint}
-      className={`${ROW_ACTION_BASE} text-lumen-text-secondary hover:text-lumen-accent`}
+      aria-label={name}
+      className={`inline-flex min-h-8 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2.5 py-1 text-xs font-medium text-lumen-text transition-colors duration-150 hover:bg-lumen-hover ${FOCUS_RING_TIGHT} ${CARD_BTN_TAP}`}
     >
-      <ArrowUpRight aria-hidden="true" className={ROW_ACTION_ICON} />
-      <RowActionLabel label={label} />
+      {label}
     </button>
   );
 }

@@ -242,8 +242,9 @@ export function BriefingScreen({
       todoStatus: t("todoDetail.status"),
       statusNotStarted: t("todoDetail.statusNotStarted"),
       statusDone: t("todoDetail.statusDone"),
-      edit: t("briefing.edit"),
-      jumpToTodos: t("briefing.jumpToTodos"),
+      editInTodos: t("briefing.editInTodos"),
+      editInTodosFor: (title: string) =>
+        t("briefing.editInTodosFor", { title }),
     }),
     [t],
   );

@@ -56,8 +56,8 @@ const LABELS: BriefingLabels = {
   todoStatus: "Status",
   statusNotStarted: "Not started",
   statusDone: "Done",
-  edit: "Edit",
-  jumpToTodos: "Open in Todos",
+  editInTodos: "Edit in Todos",
+  editInTodosFor: (title: string) => `Edit in Todos: ${title}`,
 };
 
 const DATA: BriefingData = {
@@ -167,20 +167,19 @@ describe("#1559 — the briefing papers' own controls meet the touch floor", () 
     }
   });
 
-  it("floors a carryover row's 編集 by growing the box, not by ::after", () => {
+  // #2992: the row's jump is a labelled button now, so it takes the labelled
+  // floor (height only — the words already make it wider than a finger).
+  it("floors a carryover row's「Todo で編集」by growing the box, on a phone only", () => {
     renderMorning();
     const btn = screen.getByRole("button", {
-      name: `${LABELS.edit}: ${LABELS.jumpToTodos}`,
+      name: LABELS.editInTodosFor("Old todo"),
     });
-    expect(btn).toHaveClass("max-md:min-h-lumen-tap-touch", "max-md:min-w-lumen-tap-touch");
-    expect(btn).toHaveClass("justify-center");
+    expect(btn).toHaveClass("max-md:min-h-11");
+    expect(btn).not.toHaveClass("min-h-11");
     expect(btn).not.toHaveClass("after:h-11");
-    // Desktop: same padding and type step as before the floor.
-    expect(btn).toHaveClass("px-1.5", "py-1", "text-xs");
-    expect(btn).not.toHaveClass("min-h-lumen-tap-touch");
-    expect(btn).not.toHaveClass("min-w-lumen-tap-touch");
-    // #1514: the word stays hidden below the rows' `@md`.
-    expect(btn.querySelector("span")).toHaveClass("hidden", "@md:inline");
+    expect(btn).not.toHaveClass("max-md:min-w-lumen-tap-touch");
+    // Desktop: the prototype's 2rem box, at the row's type step.
+    expect(btn).toHaveClass("min-h-8", "px-2.5", "py-1", "text-xs");
   });
 
   // #2673: the checkbox drops to 40px on a phone, so the title keeps the

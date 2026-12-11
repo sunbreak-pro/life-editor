@@ -1345,7 +1345,8 @@
     "vizTitle": "きのうまでの自分",
     "carryoverTitle": "持ち越し",
     "carryoverDays": "{{count}}日目",
-    "edit": "編集",
+    "editInTodos": "Todo で編集",
+    "editInTodosFor": "{{title}} を Todo で編集",
     "jumpToTodos": "Todo で開く",
     "saveFailed": {
       "evening": "夕刊を保存できませんでした。書いた内容は画面に残っていますが、まだ保存されていません。通信を確認して、もう一度書き直してください。",

@@ -49,8 +49,8 @@ const LABELS: BriefingLabels = {
   todoStatus: "Status",
   statusNotStarted: "Not started",
   statusDone: "Done",
-  edit: "Edit",
-  jumpToTodos: "Open in Todos",
+  editInTodos: "Edit in Todos",
+  editInTodosFor: (title: string) => `Edit in Todos: ${title}`,
 };
 
 const DATA: BriefingData = {
@@ -138,6 +138,8 @@ describe("#1820 — the schedule table's titles keep their width", () => {
  * to 0px: one character per line, with 編集 pushed past the right edge.
  */
 describe("#2182 — the narrow carryover row wraps its action too", () => {
+  const LONG_TITLE = "長めの繰り越しタスクの題を最後まで読める形で出す";
+
   // In the detail panel since #2285 — the drawer on a phone, so the narrow
   // rules still apply to it.
   function renderWithCarryover() {
@@ -147,7 +149,7 @@ describe("#2182 — the narrow carryover row wraps its action too", () => {
         entries={[
           {
             id: "c1",
-            title: "長めの繰り越しタスクの題を最後まで読める形で出す",
+            title: LONG_TITLE,
             daysLabel: "3日目",
             completed: false,
           },
@@ -171,9 +173,11 @@ describe("#2182 — the narrow carryover row wraps its action too", () => {
     renderWithCarryover();
     const row = carryoverRow();
     expect(row).toHaveClass("flex-wrap", "@md:flex-nowrap");
-    expect(row).toHaveClass("gap-x-3", "gap-y-1");
+    expect(row).toHaveClass("gap-x-1.5", "gap-y-1");
+    // #2992: the labelled button is wider than the arrow it replaced, so
+    // the wrap is what keeps it off the title below `@md`.
     // The cluster is the full-width one the narrow rows always used.
-    const cluster = clusterOf(`${LABELS.edit}: ${LABELS.jumpToTodos}`);
+    const cluster = clusterOf(LABELS.editInTodosFor(LONG_TITLE));
     expect(cluster.parentElement).toBe(row);
     expect(cluster).toHaveClass("@max-md:w-full", "@max-md:justify-end");
   });
@@ -205,7 +209,7 @@ describe("#2182 — the narrow carryover row wraps its action too", () => {
       .getByText("長めの繰り越しタスクの題を最後まで読める形で出す")
       .closest("button");
     if (title === null) throw new Error("no title button");
-    const cluster = clusterOf(`${LABELS.edit}: ${LABELS.jumpToTodos}`);
+    const cluster = clusterOf(LABELS.editInTodosFor(LONG_TITLE));
     // Layout answers the container. Only what is for a finger, not for a narrow
     // panel, stays a viewport rule: the button's touch floor, and the gap that
     // closes between two of them (#2673).
@@ -213,11 +217,10 @@ describe("#2182 — the narrow carryover row wraps its action too", () => {
     expect(viewportGated(title)).toEqual([]);
     expect(viewportGated(cluster)).toEqual(["max-md:gap-0"]);
     const button = screen.getByRole("button", {
-      name: `${LABELS.edit}: ${LABELS.jumpToTodos}`,
+      name: LABELS.editInTodosFor(LONG_TITLE),
     });
-    expect(viewportGated(button)).toEqual([
-      "max-md:min-h-lumen-tap-touch",
-      "max-md:min-w-lumen-tap-touch",
-    ]);
+    // #2992: a labelled button, so the labelled floor (height only) rather
+    // than the icon-only token that also set a width.
+    expect(viewportGated(button)).toEqual(["max-md:min-h-11"]);
   });
 });

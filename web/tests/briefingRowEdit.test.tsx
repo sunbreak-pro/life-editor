@@ -291,7 +291,7 @@ describe("Pressing an item opens its editor in place (#2223)", () => {
   });
 });
 
-describe("The carryover row's「編集」still opens the todo itself (#1824)", () => {
+describe("The carryover row's「Todo で編集」still opens the todo itself (#1824 / #2992)", () => {
   it("opens the todo where it lives", async () => {
     const onNavigateToItem = vi.fn();
     const { panelBody } = renderScreen({ onNavigateToItem });
@@ -299,7 +299,7 @@ describe("The carryover row's「編集」still opens the todo itself (#1824)", (
     // In the detail panel since #2285, not on the paper.
     expect(panelBody.textContent).toContain("Old todo");
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit: Open in Todos" }),
+      screen.getByRole("button", { name: "Edit in Todos: Old todo" }),
     );
     expect(onNavigateToItem).toHaveBeenCalledExactlyOnceWith({
       id: "t-old",
@@ -313,7 +313,7 @@ describe("The carryover row's「編集」still opens the todo itself (#1824)", (
     renderScreen({ onNavigate });
     await screen.findByText("Old todo");
     fireEvent.click(
-      screen.getByRole("button", { name: "Edit: Open in Todos" }),
+      screen.getByRole("button", { name: "Edit in Todos: Old todo" }),
     );
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ section: "schedule" });
   });
