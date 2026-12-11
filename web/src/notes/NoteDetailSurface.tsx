@@ -111,6 +111,11 @@ export interface NoteDetailSurfaceProps {
   onTagLongPress?: (tagId: string, chip: HTMLElement) => void;
   /** While offline: why the title, pin and delete are off (#2337). */
   offlineReason?: string;
+  /**
+   * Narrow: the title shows at most two lines cut with "…" until it is pressed
+   * (#2986). Ignored with `variant="main"`.
+   */
+  clampTitleWhenIdle?: boolean;
 }
 
 export function NoteDetailSurface({
@@ -134,11 +139,13 @@ export function NoteDetailSurface({
   onTagContextMenu,
   onTagLongPress,
   offlineReason,
+  clampTitleWhenIdle,
 }: NoteDetailSurfaceProps) {
   const hasPassword = note.hasPassword === true;
   return (
     <NoteDetailPanel
       variant={variant}
+      clampTitleWhenIdle={clampTitleWhenIdle}
       // #2058: title + tags stay on screen while the body scrolls, at both
       // widths. The panel's `position: sticky` binds to whichever ancestor
       // actually scrolls — the page scroller of PageContainer "wide" on
