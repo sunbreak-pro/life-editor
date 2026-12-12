@@ -3,7 +3,7 @@ import { CalendarDays, Pencil, Repeat } from "lucide-react";
 import { SkeletonList } from "../SkeletonList";
 import { TodoStatusCheckbox } from "../TodoStatusCheckbox";
 import {
-  EditJumpButton,
+  EditInTodosButton,
   RowActions,
   type BriefingCarryoverEntry,
   type BriefingLabels,
@@ -23,7 +23,8 @@ import type { TodoStatus } from "../../types/todoTree";
  * prints, which is the same reason「きのうまでの自分」left in #938.
  *
  * The rows are the ones the papers drew, moved as they were: the carryover
- * row keeps its checkbox and its「編集」(#1368 / #1824), the remaining-todo row
+ * row keeps its checkbox and its jump to Todos (#1368 / #1824, worded「Todo で
+ * 編集」since #2992), the remaining-todo row
  * its three statuses (#796). What is new is the upcoming row's actions.
  *
  * Every block wears BriefingVizPanel's heading and its top rule (#1826): the
@@ -69,12 +70,12 @@ export interface BriefingCarryoverPanelProps {
     | "todoStatus"
     | "statusNotStarted"
     | "statusDone"
-    | "edit"
-    | "jumpToTodos"
+    | "editInTodos"
+    | "editInTodosFor"
   >;
   /** Completes / un-completes the row's todo. */
   onToggleTodo: (id: string) => void;
-  /** The row's「編集」— opens that todo where it lives (#1824). */
+  /** The row's「Todo で編集」— opens that todo where it lives (#1824). */
   onJumpToTodos: (id: string) => void;
 }
 
@@ -96,24 +97,35 @@ export function BriefingCarryoverPanel({
         {entries.map((item) => (
           /* `flex-wrap` below `@md` (#2182): `RowActions` asks for the full
              width there, and in a row that cannot wrap the title was squeezed
-             to 0px. */
+             to 0px. The gaps are tight since #2992: at 12px / 8px the date
+             and its checkbox read as two loose pieces. */
           <li
             key={item.id}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-lumen-text-secondary @max-md:gap-x-2 @md:flex-nowrap"
+            className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-lumen-text-secondary @max-md:gap-x-1 @md:flex-nowrap"
           >
             {/* The left rail at one width (#1368), so「3日目」and「12日目」
-                hand the checkbox after them the same left edge. It is 44px
-                (not 56) in a narrow panel: at 277px the title kept 131px and
-                broke over three lines, and 44px still holds「12日目」. */}
-            <span className="w-14 flex-shrink-0 @max-md:w-11 text-xs font-bold tabular-nums text-lumen-briefing-shu">
+                hand the checkbox after them the same left edge. One width at
+                every panel size since #2992, and 2.5rem rather than the
+                prototype's 2.25rem: at text-xs bold「12日目」is estimated at
+                about 2.6rem, which 2.25rem would push well into the gap.
+                `whitespace-nowrap` because a CJK label wider than its rail
+                otherwise breaks between characters; on one line it spills
+                into the gap and the checkbox's own padding, clear of the
+                icon. */}
+            <span className="w-10 flex-shrink-0 whitespace-nowrap text-xs font-bold tabular-nums text-lumen-briefing-shu">
               {item.daysLabel}
             </span>
+            {/* `-mx-0.5` (#2992) pulls the checkbox's padding toward its
+                neighbours, not its box: the 44px Desktop / 40px phone hit
+                area is TodoStatusCheckbox's, shared with every todo list,
+                and stays as it is. */}
             <TodoStatusCheckbox
               status={item.completed ? "DONE" : "NOT_STARTED"}
               onChange={() => onToggleTodo(item.id)}
               labels={labels}
               label={labels.todoStatus}
               accentClassName="text-lumen-briefing-shu"
+              className="-mx-0.5"
             />
             <button
               type="button"
@@ -127,10 +139,10 @@ export function BriefingCarryoverPanel({
             {/* The jump alone: a carryover row is a past day's todo, and a
                 delete here would act on a day the paper is not editing. */}
             <RowActions>
-              <EditJumpButton
+              <EditInTodosButton
                 onClick={() => onJumpToTodos(item.id)}
-                label={labels.edit}
-                hint={labels.jumpToTodos}
+                label={labels.editInTodos}
+                name={labels.editInTodosFor(item.title)}
               />
             </RowActions>
           </li>

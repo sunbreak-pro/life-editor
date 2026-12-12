@@ -21,8 +21,8 @@ const CARRYOVER_LABELS = {
   todoStatus: "Status",
   statusNotStarted: "Not started",
   statusDone: "Done",
-  edit: "Edit",
-  jumpToTodos: "Open in Todos",
+  editInTodos: "Edit in Todos",
+  editInTodosFor: (title: string) => `Edit in Todos: ${title}`,
 };
 
 const UPCOMING_LABELS: EveningUpcomingLabels = {
@@ -112,13 +112,76 @@ describe("持ち越し in the panel (#2285)", () => {
     );
   });
 
-  it("narrows the day rail and the gaps in a narrow panel so the title keeps its width", () => {
+  /*
+   * #2992 — the date and its checkbox read as two loose pieces: a 56px rail,
+   * a 12px gap, and the checkbox's own padding. Every one of the three is
+   * narrower now; the checkbox's hit area is the shared control's and is not.
+   */
+  it("keeps the day and its checkbox close, at every panel width (#2992)", () => {
     renderCarryover([
       { id: "c1", title: "Old todo", daysLabel: "day 3", completed: false },
     ]);
     const row = screen.getByText("Old todo").closest("li");
-    expect(row).toHaveClass("gap-x-3", "@max-md:gap-x-2");
-    expect(screen.getByText("day 3")).toHaveClass("w-14", "@max-md:w-11");
+    expect(row).toHaveClass("gap-x-1.5", "@max-md:gap-x-1");
+    expect(row).not.toHaveClass("gap-x-3");
+    expect(row).not.toHaveClass("@max-md:gap-x-2");
+
+    const day = screen.getByText("day 3");
+    expect(day).toHaveClass("w-10", "flex-shrink-0", "whitespace-nowrap");
+    expect(day).not.toHaveClass("w-14");
+    expect([...day.classList].filter((c) => c.startsWith("@"))).toEqual([]);
+
+    const box = within(row!).getByRole("checkbox");
+    expect(box).toHaveClass("-mx-0.5");
+    // The press area is the shared control's, untouched: 44px on Desktop,
+    // the 40px token on a phone.
+    expect(box).toHaveClass(
+      "min-h-11",
+      "min-w-11",
+      "max-md:min-h-lumen-tap-touch",
+      "max-md:min-w-lumen-tap-touch",
+    );
+  });
+
+  /*
+   * #2992 — the jump is an ordinary bordered button that says what it does,
+   * at every width, instead of an arrow whose word showed only when wide.
+   */
+  it("offers each row a labelled「Todo で編集」that opens that todo (#2992)", () => {
+    const onJumpToTodos = vi.fn();
+    const onToggleTodo = vi.fn();
+    render(
+      <BriefingCarryoverPanel
+        loading={false}
+        entries={[
+          { id: "c1", title: "Old todo", daysLabel: "day 3", completed: false },
+          { id: "c2", title: "Older todo", daysLabel: "day 12", completed: true },
+        ]}
+        labels={CARRYOVER_LABELS}
+        onToggleTodo={onToggleTodo}
+        onJumpToTodos={onJumpToTodos}
+      />,
+    );
+    const buttons = screen.getAllByRole("button", { name: /^Edit in Todos: / });
+    expect(buttons).toHaveLength(2);
+    for (const btn of buttons) {
+      // Printed, not tucked behind a container breakpoint.
+      expect(btn.textContent).toBe("Edit in Todos");
+      expect([...btn.querySelectorAll("*")]).toHaveLength(0);
+      expect(btn).toHaveClass(
+        "border",
+        "border-lumen-border-strong",
+        "bg-lumen-bg",
+        "whitespace-nowrap",
+      );
+    }
+
+    const second = screen.getByRole("button", {
+      name: "Edit in Todos: Older todo",
+    });
+    fireEvent.click(second);
+    expect(onJumpToTodos).toHaveBeenCalledExactlyOnceWith("c2");
+    expect(onToggleTodo).not.toHaveBeenCalled();
   });
 
   it("drops the rule when it opens the panel", () => {

@@ -46,8 +46,8 @@ const LABELS: BriefingLabels = {
   todoStatus: "Status",
   statusNotStarted: "Not started",
   statusDone: "Done",
-  edit: "Edit",
-  jumpToTodos: "Open in Todos",
+  editInTodos: "Edit in Todos",
+  editInTodosFor: (title: string) => `Edit in Todos: ${title}`,
 };
 
 const TREND_LABELS = { title: "Trend", completedCount: "Completed" };
@@ -183,7 +183,8 @@ describe("BriefingView carryover date column (#1368)", () => {
     // Identical classes AND a fixed width: either alone would let the column
     // grow with its text, which is the whole defect.
     expect(oneDigit.className).toBe(twoDigits.className);
-    expect(oneDigit.className).toContain("w-14");
+    // 2.5rem since #2992 (56px before), one width at every panel size.
+    expect(oneDigit.className).toContain("w-10");
     expect(oneDigit.className).toContain("flex-shrink-0");
     // 1 is narrower than 2 in a proportional face — the digits must not shift
     // the label's own text either.
@@ -248,9 +249,13 @@ describe("One checkbox on the whole paper (#1442)", () => {
     renderView();
     // Identical class lists: the same component with the same props, not a
     // lookalike that happens to measure 44px today. Both are NOT_STARTED in
-    // the fixture, so any difference is the styling, not the status.
+    // the fixture, so any difference is the styling, not the status. The one
+    // difference allowed is the carryover row's `-mx-0.5` (#2992): a margin
+    // that tucks the box toward its date, leaving the box itself alone.
+    const carryover = checkboxIn("Old todo").className.split(" ");
+    expect(carryover).toContain("-mx-0.5");
     expect(checkboxIn("Write report").className).toBe(
-      checkboxIn("Old todo").className,
+      carryover.filter((c) => c !== "-mx-0.5").join(" "),
     );
   });
 
@@ -1074,29 +1079,39 @@ describe("No in-body tab band on either paper (#2223)", () => {
 /*
  * #410 — the jump action used to be a bare 13px ↗ sitting right after the
  * title, so it was both hard to hit and never in the same place twice (the
- * title length moved it). It carries a visible「編集」label and is pinned to
- * the row's right edge. Only the carryover rows draw it since #2223: a table
- * row's title opens the editor in place.
+ * title length moved it). It is pinned to the row's right edge. Only the
+ * carryover rows draw it since #2223: a table row's title opens the editor in
+ * place. Since #2992 it is the bordered「Todo で編集」, its words printed at
+ * every width, named after the row it opens.
  */
-describe("Row edit action (#410)", () => {
-  it("labels every carryover jump with the visible edit text", () => {
+describe("Row edit action (#410 / #2992)", () => {
+  it("prints「Edit in Todos」on every carryover row", () => {
     renderView();
-    expect(screen.getAllByRole("button", { name: /^Edit/ }).length).toBe(2);
+    const jumps = screen.getAllByRole("button", { name: /^Edit in Todos: / });
+    expect(jumps.length).toBe(2);
+    for (const jump of jumps) {
+      expect(jump.textContent).toBe("Edit in Todos");
+    }
   });
 
-  // WCAG 2.5.3: the accessible name must START with the visible label, or
-  // voice control ("click 編集") misses the button. It must also keep saying
-  // where the jump lands — `title` alone does not carry on touch.
-  it("names each jump button with the visible label first, destination after", () => {
+  // WCAG 2.5.3: the printed words stay intact inside the accessible name, and
+  // the name carries the row's title, so five rows are not five identical
+  // buttons to a screen reader.
+  it("names each jump button after the row it opens", () => {
     renderView();
-    const jump = screen.getAllByTitle("Open in Todos")[0];
-    expect(jump.textContent).toContain("Edit");
-    expect(jump.getAttribute("aria-label")).toBe("Edit: Open in Todos");
+    expect(
+      screen.getByRole("button", { name: "Edit in Todos: Old todo" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "Edit in Todos: Finished carryover",
+      }),
+    ).toBeTruthy();
   });
 
-  it("pins every row's action cluster to the right edge with padded hit targets", () => {
+  it("pins every row's action cluster to the right edge", () => {
     renderView();
-    const actions = screen.getAllByRole("button", { name: /^Edit: / });
+    const actions = screen.getAllByRole("button", { name: /^Edit in Todos: / });
     expect(actions.length).toBe(2);
     for (const action of actions) {
       expect(action.className).toContain("py-1");
@@ -1111,14 +1126,16 @@ describe("Row edit action (#410)", () => {
 
   it("jumps to Todos from a carryover row without toggling it", () => {
     const { onJumpToTodos, onToggleTodo } = renderView();
-    fireEvent.click(screen.getAllByTitle("Open in Todos")[0]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit in Todos: Old todo" }),
+    );
     expect(onJumpToTodos).toHaveBeenCalledExactlyOnceWith("c1");
     expect(onToggleTodo).not.toHaveBeenCalled();
   });
 
   it("still toggles a carryover row from its title and strikes completed ones", () => {
     const { onToggleTodo } = renderView();
-    fireEvent.click(screen.getByRole("button", { name: /Old todo/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Old todo" }));
     expect(onToggleTodo).toHaveBeenCalledWith("c1");
     expect(screen.getByText("Finished carryover").className).toContain(
       "line-through",
@@ -1194,36 +1211,26 @@ describe("Remaining todos, status control (#796 / #873)", () => {
 });
 
 /*
- * #1514 — at 390px the row actions' printed words squeezed the titles. The
- * carryover rows still draw「編集」, so the rule that prints the word only
- * from `md` up — while every accessible name keeps it — still applies there.
+ * #1514 — at 390px the row actions' printed words squeezed the titles, so the
+ * carryover「編集」printed its word only from `md` up. #2992 reversed that for
+ * the one action left: the bare arrow did not say what it did, so「Todo で
+ * 編集」is printed at every width and `RowActions` gives it a line of its own
+ * below `@md` instead (briefingRowWrap.test.tsx). What #1514 also fixed — no
+ * control hanging past the block's edge — still holds.
  */
-describe("Narrow rows fit: icon-only actions, nothing overhanging (#1514)", () => {
-  it("prints the action word only from the wide breakpoint up", () => {
-    renderView();
-    const printed = screen.getAllByText(LABELS.edit);
-    expect(printed.length).toBeGreaterThan(0);
-    for (const node of printed) {
-      expect(node.className).toContain("hidden");
-      expect(node.className).toContain("@md:inline");
-    }
-  });
-
-  it("keeps every action named after the word it stops printing", () => {
-    renderView();
-    expect(screen.getAllByRole("button", { name: /^Edit: / }).length).toBe(2);
-  });
-
-  it("grows the icon to 16px while it stands alone, 13px once the word is back", () => {
+describe("Narrow rows fit: nothing overhanging (#1514 / #2992)", () => {
+  it("prints the action's words at every width, with no icon beside them", () => {
     const { container } = renderView();
-    const icons = container.querySelectorAll(
-      'button[title="Open in Todos"] svg',
-    );
-    expect(icons.length).toBeGreaterThan(0);
-    for (const icon of icons) {
-      expect(icon.getAttribute("class")).toContain("size-4");
-      expect(icon.getAttribute("class")).toContain("@md:size-[13px]");
+    const actions = screen.getAllByRole("button", { name: /^Edit in Todos: / });
+    expect(actions.length).toBe(2);
+    for (const action of actions) {
+      expect(action.className).not.toContain("hidden");
+      expect([...action.classList].some((c) => c.startsWith("@md:"))).toBe(
+        false,
+      );
+      expect(action.querySelector("svg")).toBeNull();
     }
+    expect(container.querySelector("svg.lucide-arrow-up-right")).toBeNull();
   });
 
   it("keeps the column「+」inside the block, with no horizontal overhang", () => {

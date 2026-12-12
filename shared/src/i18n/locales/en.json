@@ -1369,7 +1369,8 @@
     "vizTitle": "YOU, UP TO YESTERDAY",
     "carryoverTitle": "CARRYOVER",
     "carryoverDays": "day {{count}}",
-    "edit": "Edit",
+    "editInTodos": "Edit in Todos",
+    "editInTodosFor": "Edit in Todos: {{title}}",
     "jumpToTodos": "Open in Todos",
     "saveFailed": {
       "evening": "Could not save the evening page. What you wrote is still on screen, but it is not stored yet — check your connection and edit it again.",
