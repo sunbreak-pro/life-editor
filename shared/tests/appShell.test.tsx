@@ -1,6 +1,17 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
-import { AppShell, type AppShellSection } from "../src/components";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  within,
+  cleanup,
+} from "@testing-library/react";
+import {
+  AppShell,
+  RightSidebarToggle,
+  type AppShellSection,
+} from "../src/components";
+import { RightSidebarProvider } from "../src/context";
 
 /*
  * W5 app shell — responsive single shell. The wide↔narrow switch is driven
@@ -106,6 +117,120 @@ describe("AppShell (wide)", () => {
     expect(
       header.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+/*
+ * #2987 — the sidebar's width handle. The shell owns the stored width (next
+ * to the collapsed flag) and hands the handle its limits at the current root
+ * font size; the drag arithmetic itself is pinned in sidebarNavResize.test.
+ */
+describe("AppShell (wide) — sidebar width handle", () => {
+  const WIDTH_KEY = "life-editor.shell.sidebar-width";
+  const COLLAPSED_KEY = "life-editor.shell.sidebar-collapsed";
+  const WITH_RESIZE = { ...LABELS, resize: "Sidebar width" };
+  const handle = () => screen.getByRole("separator", { name: "Sidebar width" });
+  const nav = () => screen.getByRole("complementary", { name: "Life Editor" });
+
+  beforeEach(() => {
+    document.documentElement.style.fontSize = "18px";
+  });
+
+  afterEach(() => {
+    document.documentElement.style.fontSize = "";
+  });
+
+  it("draws no handle when the host passes no label", () => {
+    mockMatchMedia(true);
+    renderShell();
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("stores a key step and keeps the width on the next start", () => {
+    mockMatchMedia(true);
+    renderShell({ labels: WITH_RESIZE });
+    fireEvent.keyDown(handle(), { key: "ArrowLeft" });
+    expect(localStorage.getItem(WIDTH_KEY)).toBe("262");
+    expect(nav().style.width).toBe("262px");
+    cleanup();
+
+    renderShell({ labels: WITH_RESIZE });
+    expect(nav().style.width).toBe("262px");
+    expect(handle()).toHaveAttribute("aria-valuenow", "262");
+  });
+
+  it("stores the widest width as the default, so it follows the font size", () => {
+    mockMatchMedia(true);
+    localStorage.setItem(WIDTH_KEY, "200");
+    renderShell({ labels: WITH_RESIZE });
+    fireEvent.keyDown(handle(), { key: "End" });
+    expect(localStorage.getItem(WIDTH_KEY)).toBe("null");
+    expect(nav().style.width).toBe("");
+  });
+
+  it("closes under the floor as the toggle does, and reopens at the stored width", () => {
+    mockMatchMedia(true);
+    localStorage.setItem(WIDTH_KEY, "140");
+    renderShell({ labels: WITH_RESIZE });
+    fireEvent.keyDown(handle(), { key: "ArrowLeft" });
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBe("true");
+    expect(localStorage.getItem(WIDTH_KEY)).toBe("140");
+    // The handle stays on the rail, so the focus is not lost.
+    expect(handle()).toHaveAttribute("aria-valuenow", "72");
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    expect(nav().style.width).toBe("140px");
+  });
+
+  it("opens the closed rail at the floor from the keyboard", () => {
+    mockMatchMedia(true);
+    localStorage.setItem(COLLAPSED_KEY, "true");
+    renderShell({ labels: WITH_RESIZE });
+    fireEvent.keyDown(handle(), { key: "ArrowRight" });
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBe("false");
+    expect(nav().style.width).toBe("137px");
+  });
+
+  it("hides the handle while the open detail panel holds the nav to its rail", () => {
+    mockMatchMedia(true);
+    const originalWidth = window.innerWidth;
+    window.innerWidth = 768;
+    try {
+      render(
+        <RightSidebarProvider>
+          <AppShell
+            sections={SECTIONS}
+            activeSection="todos"
+            onNavigate={vi.fn()}
+            userEmail="user@example.com"
+            onSignOut={vi.fn()}
+            labels={WITH_RESIZE}
+            detailPanelLabels={{
+              title: "Details",
+              close: "Close details",
+              empty: "Nothing selected",
+              resize: "Resize details",
+            }}
+            header={
+              <RightSidebarToggle
+                variant="panel"
+                openLabel="Open details"
+                closeLabel="Hide details"
+              />
+            }
+          >
+            <p>section body</p>
+          </AppShell>
+        </RightSidebarProvider>,
+      );
+      expect(handle()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+      expect(
+        screen.queryByRole("separator", { name: "Sidebar width" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      window.innerWidth = originalWidth;
+    }
   });
 });
 

@@ -28,7 +28,7 @@ import { IconButton } from "../IconButton";
 import { Input } from "../Input";
 import { LoadErrorCard } from "../LoadErrorCard";
 import { SkeletonList } from "../SkeletonList";
-import { ICON_TAP_NARROW } from "../styleTokens";
+import { FIELD_FOCUS_RING, ICON_TAP_NARROW } from "../styleTokens";
 import { TodoStatusCheckbox, toggledTodoStatus } from "../TodoStatusCheckbox";
 import type { StatusLabelSet } from "../todoStatusVisuals";
 import type { Goal, GoalDateRange, GoalPeriodKind } from "../../types/goal";
@@ -1729,7 +1729,7 @@ export function GoalTreeView(props: GoalTreeViewProps): React.JSX.Element {
                 onChange={(e) => openAdd(e.target.value as GoalPeriodKind)}
                 className={cn(
                   "h-9 shrink-0 rounded-md border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                  FIELD_FOCUS_RING,
                   "max-md:min-h-11 max-md:basis-full max-md:text-base",
                 )}
               >

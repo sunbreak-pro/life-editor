@@ -14,6 +14,7 @@ import { cn } from "./cn";
 import { ITEM_ROLE_ICON } from "./items/itemRole";
 import {
   DISABLED_FILLED_BTN,
+  FIELD_FOCUS_RING,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
 } from "./styleTokens";
@@ -159,8 +160,7 @@ export function DetailKindBand({
  * than appended to FIELD, because `cn` is a plain join and a second text size
  * would race `text-sm` instead of replacing it.
  */
-export const DETAIL_TITLE_FIELD =
-  "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-base font-semibold text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
+export const DETAIL_TITLE_FIELD = `w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-base font-semibold text-lumen-text ${FIELD_FOCUS_RING} max-md:min-h-11`;
 
 /*
  * The footer row both editors share (#2936): Delete and the convert action at

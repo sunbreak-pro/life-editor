@@ -931,6 +931,7 @@
   "nav": {
     "collapse": "サイドバーを折りたたむ",
     "expand": "サイドバーを展開",
+    "resize": "サイドバーの幅",
     "signOut": "サインアウト",
     "more": "その他",
     "moreTitle": "その他",
@@ -1068,7 +1069,14 @@
       "dailyTitle": "{{date}}（{{weekday}}）",
       "repeats": "繰り返し",
       "done": "完了",
-      "statusFailed": "Todo の状態を保存できませんでした。通信を確認してください。"
+      "statusFailed": "Todo の状態を保存できませんでした。通信を確認してください。",
+      "goTo": {
+        "note": "ノートに移動",
+        "daily": "デイリーに移動",
+        "event": "予定に移動",
+        "task": "Todo に移動"
+      },
+      "goToAria": "{{label}}: 「{{title}}」"
     },
     "relations": {
       "addLink": "リンクを追加",
@@ -1078,7 +1086,6 @@
       "links": "リンク",
       "noCandidates": "一致するアイテムはありません",
       "openItem": "元の画面で開く",
-      "openRow": "「{{title}}」を開く",
       "removeLink": "「{{title}}」へのリンクを外す",
       "sameDayDaily": "同じ日のデイリー",
       "searchPlaceholder": "タイトルで検索…",
