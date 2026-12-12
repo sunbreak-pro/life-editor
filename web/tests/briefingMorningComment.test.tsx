@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import {
   SyncContext,
   SYNC_DOMAINS,
@@ -124,6 +130,19 @@ async function settle() {
   for (let i = 0; i < 5; i++) await act(async () => undefined);
 }
 
+/**
+ * The paper reads one step at a time (#2989) and opens on「ゆうべの自分から」:
+ * the comment is the next step, reached from the band under the date. The
+ * step is a group named after its heading.
+ */
+function openCommentStep(): HTMLElement {
+  const band = screen.getByRole("navigation", {
+    name: "Morning paper contents",
+  });
+  fireEvent.click(within(band).getByRole("button", { name: AI_TITLE }));
+  return screen.getByRole("group", { name: AI_TITLE });
+}
+
 describe("「昨日へのひとこと」reads morning_comment first (D-20261007-briefing-1)", () => {
   it("shows the column's comment on a day whose body has no 朝刊 section", async () => {
     const { ds } = makeDS(
@@ -131,9 +150,10 @@ describe("「昨日へのひとこと」reads morning_comment first (D-20261007-
     );
     renderMorning(ds);
     await settle();
-    expect(screen.getByText(AI_TITLE)).toBeTruthy();
-    expect(screen.getByText(C1)).toBeTruthy();
-    expect(screen.getByText(C2)).toBeTruthy();
+    const step = openCommentStep();
+    expect(within(step).getByText(AI_TITLE)).toBeTruthy();
+    expect(within(step).getByText(C1)).toBeTruthy();
+    expect(within(step).getByText(C2)).toBeTruthy();
   });
 
   it("shows the column, not the body's section, on a day that has both", async () => {
@@ -144,7 +164,8 @@ describe("「昨日へのひとこと」reads morning_comment first (D-20261007-
     );
     renderMorning(ds);
     await settle();
-    expect(screen.getByText(C1)).toBeTruthy();
+    const step = openCommentStep();
+    expect(within(step).getByText(C1)).toBeTruthy();
     expect(screen.queryByText("An older comment.")).toBeNull();
   });
 
@@ -152,8 +173,9 @@ describe("「昨日へのひとこと」reads morning_comment first (D-20261007-
     const { ds } = makeDS(daily(docOf(head("朝刊"), para(C2), head("夕刊"))));
     renderMorning(ds);
     await settle();
-    expect(screen.getByText(AI_TITLE)).toBeTruthy();
-    expect(screen.getByText(C2)).toBeTruthy();
+    const step = openCommentStep();
+    expect(within(step).getByText(AI_TITLE)).toBeTruthy();
+    expect(within(step).getByText(C2)).toBeTruthy();
   });
 
   it.each([

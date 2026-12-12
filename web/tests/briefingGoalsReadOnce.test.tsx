@@ -126,7 +126,11 @@ describe("the goal tables are read once per paper (#2327)", () => {
   it("switching from the morning tab to the evening tab reads nothing new", async () => {
     const ds = makeDS();
     const view = render(paper(ds, "morning"));
-    await screen.findByText("GOALS AHEAD");
+    // The step band names the goals step once the goals are read (#2989).
+    const band = await screen.findByRole("navigation", {
+      name: "Morning paper contents",
+    });
+    await within(band).findByText("GOALS AHEAD");
     await settle();
     expect(mockOf(ds, "fetchGoals")).toHaveBeenCalledTimes(1);
 

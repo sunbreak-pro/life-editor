@@ -1,6 +1,12 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { useEffect } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   ItemPanelProvider,
   SyncContext,
@@ -202,10 +208,24 @@ function renderScreen(
   return { onNavigate, panelBody: panel.panelBody };
 }
 
+/**
+ * The paper reads one step at a time (#2989) and opens on「ゆうべの自分から」:
+ * the table is on the schedule step, reached from the band under the date.
+ */
+async function toScheduleStep(): Promise<void> {
+  const band = await screen.findByRole("navigation", {
+    name: "Morning paper contents",
+  });
+  fireEvent.click(
+    within(band).getByRole("button", { name: "TODAY'S SCHEDULE" }),
+  );
+}
+
 describe("Pressing an item opens its editor in place (#2223)", () => {
   it("opens an event's editor on today, without leaving the paper", async () => {
     const onNavigateToItem = vi.fn();
     const { onNavigate } = renderScreen({ onNavigateToItem });
+    await toScheduleStep();
     fireEvent.click(await screen.findByRole("button", { name: "Dentist" }));
     await waitFor(() => expect(lastRequest).not.toBeNull());
     expect(lastRequest).toMatchObject({
@@ -218,6 +238,7 @@ describe("Pressing an item opens its editor in place (#2223)", () => {
 
   it("opens a todo's editor from its title, and does not complete it", async () => {
     const { onNavigate } = renderScreen({ onNavigateToItem: vi.fn() });
+    await toScheduleStep();
     fireEvent.click(
       await screen.findByRole("button", { name: "Write report" }),
     );
@@ -237,6 +258,7 @@ describe("Pressing an item opens its editor in place (#2223)", () => {
 
   it("opens an all-day chip's editor the same way", async () => {
     renderScreen({ onNavigateToItem: vi.fn() });
+    await toScheduleStep();
     fireEvent.click(await screen.findByRole("button", { name: "Holiday" }));
     await waitFor(() =>
       expect(lastRequest).toMatchObject({
@@ -249,6 +271,7 @@ describe("Pressing an item opens its editor in place (#2223)", () => {
   it("offers「予定の画面で開く」, which goes to the item and its day", async () => {
     const onNavigateToItem = vi.fn();
     renderScreen({ onNavigateToItem });
+    await toScheduleStep();
     fireEvent.click(await screen.findByRole("button", { name: "Dentist" }));
     await waitFor(() => expect(lastRequest).not.toBeNull());
     const open = lastRequest!.options.onOpenInSchedule;
@@ -271,6 +294,7 @@ describe("Pressing an item opens its editor in place (#2223)", () => {
   it("falls back to opening the item where it lives without the panel", async () => {
     const onNavigateToItem = vi.fn();
     renderScreen({ onNavigateToItem }, false);
+    await toScheduleStep();
     fireEvent.click(await screen.findByRole("button", { name: "Dentist" }));
     expect(onNavigateToItem).toHaveBeenCalledExactlyOnceWith({
       id: "s-manual",
@@ -281,6 +305,7 @@ describe("Pressing an item opens its editor in place (#2223)", () => {
 
   it("prints each row's tags, read beside the paper", async () => {
     renderScreen();
+    await toScheduleStep();
     await screen.findByText("Work");
     const eventCell = document.querySelector(
       '[data-briefing-event="s-manual"]',

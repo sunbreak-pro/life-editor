@@ -1379,6 +1379,12 @@
     "editInTodos": "Edit in Todos",
     "editInTodosFor": "Edit in Todos: {{title}}",
     "jumpToTodos": "Open in Todos",
+    "steps": {
+      "nav": "Morning paper contents",
+      "next": "Next ({{position}})",
+      "back": "Back",
+      "finish": "Open the schedule and start the day"
+    },
     "saveFailed": {
       "evening": "Could not save the evening page. What you wrote is still on screen, but it is not stored yet — check your connection and edit it again.",
       "focus": "Could not save your note to tomorrow. What you wrote is still on screen, but it is not stored yet — check your connection and edit it again.",
