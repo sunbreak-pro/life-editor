@@ -938,6 +938,7 @@
   "nav": {
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
+    "resize": "Sidebar width",
     "signOut": "Sign out",
     "more": "More",
     "moreTitle": "More",

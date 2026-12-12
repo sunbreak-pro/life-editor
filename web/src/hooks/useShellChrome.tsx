@@ -140,6 +140,8 @@ export function useShellChrome() {
       appName: "Life Editor",
       collapse: t("nav.collapse"),
       expand: t("nav.expand"),
+      // Wide only (#2987): names the sidebar's width handle.
+      resize: t("nav.resize"),
       signOut: t("nav.signOut"),
       more: t("nav.more"),
       moreTitle: t("nav.moreTitle"),

@@ -10,7 +10,9 @@ import { cn } from "./cn";
 import {
   SidebarNav,
   SIDEBAR_NAV_WIDTH_REM,
+  sidebarWidthLimits,
   type SidebarNavSection,
+  type SidebarResize,
 } from "./SidebarNav";
 import { BottomTabBar } from "./BottomTabBar";
 import { RightSidebar, rightSidebarWidthFor } from "./RightSidebar";
@@ -64,6 +66,11 @@ export interface AppShellLabels {
    */
   signOutPrompt?: string;
   cancel?: string;
+  /**
+   * Name of the sidebar's width handle (#2987). Wide layout only; without it
+   * the sidebar keeps its fixed width.
+   */
+  resize?: string;
   /**
    * Accessible label for the action group in the narrow "More" sheet (#472) —
    * narrow layout only.
@@ -148,6 +155,8 @@ export interface AppShellProps {
 }
 
 const SIDEBAR_COLLAPSED_KEY = "life-editor.shell.sidebar-collapsed";
+/** The sidebar's dragged width in px; null is the default, widest one (#2987). */
+const SIDEBAR_WIDTH_KEY = "life-editor.shell.sidebar-width";
 
 /** The narrowest <main> the open right sidebar may leave (#2544). */
 export const MAIN_MIN_WIDTH_PX = 320;
@@ -274,21 +283,41 @@ export function AppShell({
   // Null without a RightSidebarProvider, which only a host that passes
   // `detailPanelLabels` has to mount.
   const rightSidebar = useRightSidebarOptional();
+  const [navWidth, setNavWidth] = useLocalStorage<number | null>(
+    SIDEBAR_WIDTH_KEY,
+    null,
+  );
   const viewport = useViewportWidths();
   const panelOpen = detailPanelLabels != null && rightSidebar?.isOpen === true;
   /*
    * #2544 — the auto fold is display state only. `collapsed` stays what the
-   * user chose and SIDEBAR_COLLAPSED_KEY is written only by the toggle, so
-   * closing the panel or widening the window brings the user's nav back.
+   * user chose and SIDEBAR_COLLAPSED_KEY is written only by the toggle and
+   * the width handle, so closing the panel or widening the window brings the
+   * user's nav back.
    */
-  const autoCollapsed =
+  const navSqueezed =
     isWide &&
     panelOpen &&
-    !collapsed &&
     shouldAutoCollapseNav({
       ...viewport,
       rightSidebarWidth: rightSidebar.width,
     });
+  const autoCollapsed = navSqueezed && !collapsed;
+  /*
+   * #2987 — the handle writes the same collapsed key as the toggle, and keeps
+   * the stored width when it closes the nav, so the nav reopens at it. The
+   * widest width is stored as null: the nav then keeps its `w-60` class and
+   * follows the font-size setting instead of pinning that px value.
+   */
+  const resizeNav = (change: SidebarResize): void => {
+    if (change.collapsed) {
+      setCollapsed(true);
+      return;
+    }
+    setCollapsed(false);
+    const { max } = sidebarWidthLimits(viewport.rootFontPx);
+    setNavWidth(change.width >= max ? null : change.width);
+  };
   /*
    * Expanding the nav while it is folded for the panel closes the panel
    * instead: an expanded nav next to the open panel is the squeeze this fold
@@ -332,6 +361,20 @@ export function AppShell({
           accountActive={accountActive}
           onSignOut={onSignOut}
           labels={labels}
+          /*
+           * No handle while the open panel holds the nav to its rail: opening
+           * it there would put the nav straight back into the squeeze the
+           * fold prevents, and the handle would vanish under the pointer.
+           */
+          resize={
+            navSqueezed
+              ? undefined
+              : {
+                  width: navWidth,
+                  rootFontPx: viewport.rootFontPx,
+                  onResize: resizeNav,
+                }
+          }
         />
         <div className="flex min-w-0 flex-1 flex-col">
           {header}
