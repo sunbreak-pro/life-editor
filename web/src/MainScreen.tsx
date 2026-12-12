@@ -21,6 +21,7 @@ import {
 } from "@life-editor/shared";
 import { AppProviders } from "./AppProviders";
 import { connectTabBand } from "./connect/connectTabBand";
+import { HeaderBackButton } from "./HeaderBackButton";
 import { HeaderUndoRedo } from "./HeaderUndoRedo";
 import { MobileShellActions } from "./MobileShellActions";
 import { NarrowHeaderRow } from "./NarrowHeaderRow";
@@ -227,13 +228,16 @@ export function MainScreen({ session }: { session: Session }) {
   const detailOpenLabel = t(toggleKeys?.open ?? "detailPanel.open");
   const detailCloseLabel = t(toggleKeys?.close ?? "detailPanel.close");
 
-  // Standard header controls (v2 §1). Left→right: app-level Undo/Redo (#304),
-  // then the rightSidebar toggle: [Undo][Redo][rightSidebar]. The rightSidebar
+  // Standard header controls (v2 §1). Left→right: the back button (#3001),
+  // app-level Undo/Redo (#304), then the rightSidebar toggle:
+  // [← back][Undo][Redo][rightSidebar]. The rightSidebar
   // toggle is UNCONDITIONAL for all sections (v2 §3); the v2 §5 width tab was
   // retired 2026-07-11 (all sections wide). The header search field went with
-  // the command palette (#2719) and nothing took its place.
+  // the command palette (#2719) and nothing took its place. The back button is
+  // wide-only: the narrow row below does not get it (#3001).
   const headerControls = (
     <>
+      <HeaderBackButton canGoBack={nav.canGoBack} onBack={nav.goBack} />
       <HeaderUndoRedo />
       <RightSidebarToggle
         variant="panel"
