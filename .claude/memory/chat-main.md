@@ -2,6 +2,15 @@
 
 ## 進行中
 
+### 🔧 Claude Project から起票された Issue の実装（試作で決まった案の 13 件）（着手日: 2026-12-11）
+
+**対象**: `shared/src/components/`（SidebarNav・RightSidebar・briefing・schedule/WeekTimeGrid・materials/NoteDetailPanel・TagHub・itemActions・styleTokens）・`web/src/`（MainScreen・briefing・connect・schedule・notes）・`shared/src/styles/tokens.css`・GitHub Issues
+**計画書**: なし（Issue ごとの本文が仕様。試作 = https://claude.ai/artifact/5MgWBVJL57LKpU2VDUApLu）。報告書は `.claude/docs/reports/2026-12-12-claude-project-issues-run.html`
+
+- 前回: —
+- 現在（2026-12-12）: 13 件を 4 回の Workflow で実装し、13 本の PR を main に入れた（main は b1439b9e）。#3000 = PR #3016、#2997 = #3017、#3001 = #3018、#2988 = #3019、#2992 = #3020、#2986 = #3022、#2991 = #3025、#2987 = #3026、#2999 = #3027、#3023 = #3030、#2989 = #3031、#2998 = #3032、#3024 = #3033。どれも全体確認 19 / 19 と role-qa の Blocking 0 件のあと、merge-round で入れた。13 件とも、main の dev server と Chrome で動きを確かめた（実データは変えていない）。試作との値の違いは 4 つ（持ち越しの日付の幅と間、詳細パネルの秒数、「前画面に戻る」の枠と角丸、朝刊の段の秒数）。#3023 と #3024 は 12/12 に起票した（試作への 12/11 のコメントが元）。Issue は 13 件とも open。公開 Web には配っていない
+- 次: (1) こうだいさんの答えを待つ: 確認の済んだ 18 件（今回の 13 件と #2924 #2925 #2927 #2978 #2928）の close、タイトルの下の線の色（`lumen-border` のままか `lumen-border-strong` か）、持ち越しの日付と丸の間を詰めるか、止めている 11 件のどれから判断材料を作るか。(2) 止めている 11 件 = #2990 #2981 #3007 #3006 #2980 #3011 #3003 #3004 #3005 #3002 #3013。#3002 と #3013 は試作が先。#3011 と #3003 は決めることが残り、分割も要る。(3) 直していない気づき: スマホ幅の朝刊の帯で「今日のスケジュール」が 3 行になる / フォーカスの輪が外側のままの欄が 3 つ（つながりの「タグ名を入力」、`GoalDetailPanel.tsx:221`、`SettingsSchedule.tsx:183`）/ `useConnectItemWrites.ts` に shared の関数 2 つの写し / 要件の文書（tier-1-core・tier-2-supporting）に朝刊の段と右クリックの枠が未記入。(4) #3024 は、実ブラウザで見たのが予定の追加の欄だけ。ライトテーマと Safari は見ていない
+
 ### 🔧 open の Issue を 1 件ずつ片づける（2026-12-07 の回）（着手日: 2026-12-07）
 
 **対象**: GitHub Issues（朝の open は 46 件）・`web/src/schedule/`・`web/src/notes/`・`web/src/daily/`・`shared/src/hooks/`・`mcp-server/src/handlers/`
