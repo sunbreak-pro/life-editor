@@ -9,7 +9,6 @@ import {
   buildGoalTreeModel,
   type GoalTreeLabels,
 } from "../src";
-import { DETAIL_TITLE_FIELD } from "../src/components/ResponsiveDetailFrame";
 import {
   FIELD,
   FIELD_FOCUS_RING,
@@ -43,10 +42,11 @@ describe("field focus ring tokens", () => {
     expectInsetFieldRing(FIELD_FOCUS_RING);
   });
 
+  // The title fields (DETAIL_TITLE_FIELD and the add forms') left the ring for
+  // an underline in #3024; titleLineField.test.tsx pins them.
   it.each([
     ["FIELD", FIELD],
     ["FIELD_MULTILINE", FIELD_MULTILINE],
-    ["DETAIL_TITLE_FIELD", DETAIL_TITLE_FIELD],
   ])("%s carries the inset ring", (_name, value) => {
     expectInsetFieldRing(value);
   });
@@ -72,7 +72,9 @@ describe("fields that draw their own ring", () => {
     expectInsetFieldRing(screen.getByLabelText("Name").className);
   });
 
-  it("the todo add dialog's title, but not its buttons", () => {
+  // Its title draws an underline since #3024 (titleLineField.test.tsx); the
+  // buttons still must not pick up the fields' inset ring.
+  it("not the todo add dialog's buttons", () => {
     render(
       <TodoAddDialog
         open
@@ -87,7 +89,6 @@ describe("fields that draw their own ring", () => {
         }}
       />,
     );
-    expectInsetFieldRing(screen.getByLabelText("Title").className);
     for (const name of ["Add", "Cancel"]) {
       expect(
         classesOf(screen.getByRole("button", { name }).className),

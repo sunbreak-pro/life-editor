@@ -17,6 +17,7 @@ import { clampToViewport, useFloatingDismiss } from "./floating";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
 import { hasOpenDialogLayer } from "../../hooks/useDialogA11y";
+import { TITLE_LINE_FIELD } from "../styleTokens";
 
 /*
  * ItemActionPopover (Issue #307) — the generic click bubble for an item.
@@ -155,6 +156,9 @@ export interface ItemActionPopoverProps {
 
 const FIELD =
   "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+
+/** The in-place form's title: the editors' underline at this size (#3024). */
+const TITLE_FIELD = `${TITLE_LINE_FIELD} py-1 text-xs`;
 
 function sameValue(a: ItemQuickEditValue, b: ItemQuickEditValue): boolean {
   return (
@@ -336,7 +340,7 @@ export function ItemActionPopover({
             setEditDraft({ ...editDraft, title: e.target.value })
           }
           aria-label={quickEdit.labels.title}
-          className={FIELD}
+          className={TITLE_FIELD}
         />
         {editDraft.date != null && (
           <input

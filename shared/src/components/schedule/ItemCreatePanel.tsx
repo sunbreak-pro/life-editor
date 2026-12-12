@@ -25,6 +25,7 @@ import {
   FIELD_LABEL,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  FORM_TITLE_FIELD,
 } from "../styleTokens";
 import { SegmentedControl } from "../SegmentedControl";
 import { SegmentedToggle } from "../SegmentedToggle";
@@ -1594,7 +1595,7 @@ export function ItemCreatePanel({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !isImeComposing(e)) submitPrimary();
               }}
-              className={FIELD}
+              className={FORM_TITLE_FIELD}
             />
           </label>
         )}

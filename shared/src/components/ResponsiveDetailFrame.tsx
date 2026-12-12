@@ -14,9 +14,9 @@ import { cn } from "./cn";
 import { ITEM_ROLE_ICON } from "./items/itemRole";
 import {
   DISABLED_FILLED_BTN,
-  FIELD_FOCUS_RING,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  TITLE_LINE_FIELD,
 } from "./styleTokens";
 
 /*
@@ -156,11 +156,10 @@ export function DetailKindBand({
 /**
  * The item's name field in both editors (#2936): no caption above it — the
  * band already says what is being edited — and set a size up from the fields
- * under it so it reads as the name. Built from FIELD_MULTILINE's parts rather
- * than appended to FIELD, because `cn` is a plain join and a second text size
- * would race `text-sm` instead of replacing it.
+ * under it so it reads as the name. A rule under the text rather than a box
+ * (#3024), so the name reads apart from the boxed fields below it.
  */
-export const DETAIL_TITLE_FIELD = `w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-base font-semibold text-lumen-text ${FIELD_FOCUS_RING} max-md:min-h-11`;
+export const DETAIL_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-base font-semibold max-md:min-h-11`;
 
 /*
  * The footer row both editors share (#2936): Delete and the convert action at
