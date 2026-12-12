@@ -1,3 +1,10 @@
+---
+paths:
+  - ".claude/docs/vision/plans/**"
+  - "shared/src/**"
+  - "web/src/**"
+---
+
 # 画面が変わる計画は、デザインシステムと試作で UI / UX を確かめてから書く
 
 > 2026-10-28 こうだいさんの決定（[画面が変わる計画は先に UI / UX を確かめる決定](../decisions/D-20261028-main-1.md)・#2372）。案を書き込む場所は、2026-12-04 に新しい Artifact へ切り替えました（[試作を Design の Artifact に作り直して切り替える決定](../decisions/2026-12-04-prototype-on-design-artifact.md)・#2963）。計画書に書く欄は [`_TEMPLATE.md`](../docs/vision/plans/_TEMPLATE.md) の「UI / UX の確認」節。
