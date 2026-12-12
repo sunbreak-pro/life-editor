@@ -17,6 +17,7 @@ function renderPopover(overrides?: {
   onEditDetail?: () => void;
   autoFocus?: boolean;
   summary?: ReactNode;
+  editDetailIcon?: ReactNode;
 }) {
   const onRename = overrides?.onRename ?? vi.fn();
   const onDuplicate = vi.fn();
@@ -39,6 +40,7 @@ function renderPopover(overrides?: {
       actions={actions}
       onEditDetail={onEditDetail}
       editDetailLabel="Edit detail"
+      editDetailIcon={overrides?.editDetailIcon}
       label="Item actions"
       onClose={onClose}
       autoFocus={overrides?.autoFocus}
@@ -198,6 +200,32 @@ describe("ItemActionPopover stacked order (#2935)", () => {
     expect(follows(screen.getByText("Gym · 09:00–10:00"), input)).toBe(true);
     expect(screen.queryAllByRole("menuitem")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Edit detail" })).toBeNull();
+  });
+});
+
+/*
+ * #2998 — Connect's bottom button leaves for the item instead of editing it,
+ * so it carries an arrow. Every other caller passes no icon and keeps the
+ * Pencil.
+ */
+describe("ItemActionPopover edit-detail icon (#2998)", () => {
+  const icons = () =>
+    [
+      ...screen
+        .getByRole("button", { name: "Edit detail" })
+        .querySelectorAll("svg"),
+    ].map((svg) => svg.getAttribute("class") ?? "");
+
+  it("keeps the Pencil when no icon is given", () => {
+    renderPopover();
+    const classes = icons();
+    expect(classes).toHaveLength(1);
+    expect(classes[0]).toContain("lucide-pencil");
+  });
+
+  it("draws the host's icon in place of the Pencil", () => {
+    renderPopover({ editDetailIcon: <svg className="go-arrow" /> });
+    expect(icons()).toEqual(["go-arrow"]);
   });
 });
 

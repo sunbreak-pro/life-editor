@@ -1078,6 +1078,25 @@
       },
       "goToAria": "{{label}}: 「{{title}}」"
     },
+    "itemMenu": {
+      "rename": "名前を変更",
+      "editTitle": "タイトルを編集",
+      "dialogLabel": "{{title}}: {{kind}}の操作",
+      "delete": {
+        "note": "ノートを削除",
+        "daily": "デイリーを削除",
+        "event": "予定を削除"
+      },
+      "confirmTitle": {
+        "note": "ノートを削除",
+        "daily": "デイリーを削除",
+        "event": "予定を削除"
+      },
+      "confirmBody": "「{{title}}」を削除しますか？ ゴミ箱に入るので、あとから元に戻せます。",
+      "confirmBodyDaily": "この日のデイリーを削除しますか？ ゴミ箱に入るので、あとから元に戻せます。",
+      "confirmAction": "削除",
+      "writeFailed": "保存できませんでした。通信を確認してください。"
+    },
     "relations": {
       "addLink": "リンクを追加",
       "addLinkDialog": "リンクするアイテムを選ぶ",

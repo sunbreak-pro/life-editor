@@ -1089,6 +1089,25 @@
       },
       "goToAria": "{{label}}: “{{title}}”"
     },
+    "itemMenu": {
+      "rename": "Rename",
+      "editTitle": "Edit title",
+      "dialogLabel": "{{title}}: {{kind}} actions",
+      "delete": {
+        "note": "Delete note",
+        "daily": "Delete daily",
+        "event": "Delete event"
+      },
+      "confirmTitle": {
+        "note": "Delete note",
+        "daily": "Delete daily",
+        "event": "Delete event"
+      },
+      "confirmBody": "Delete “{{title}}”? It goes to the trash, and you can restore it later.",
+      "confirmBodyDaily": "Delete this day's daily? It goes to the trash, and you can restore it later.",
+      "confirmAction": "Delete",
+      "writeFailed": "Could not save. Check your connection."
+    },
     "relations": {
       "addLink": "Add a link",
       "addLinkDialog": "Link to an item",
