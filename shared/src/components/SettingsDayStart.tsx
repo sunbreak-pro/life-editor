@@ -1,5 +1,6 @@
 import { Sunrise } from "lucide-react";
 import { cn } from "./cn";
+import { FIELD_FOCUS_RING } from "./styleTokens";
 
 /** 0–23 — the selectable day-start hours. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -55,7 +56,7 @@ export function SettingsDayStart({
           onChange={(e) => onChange(Number(e.target.value))}
           className={cn(
             "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-2 text-sm text-lumen-text",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            FIELD_FOCUS_RING,
           )}
         >
           {HOURS.map((hour) => (
