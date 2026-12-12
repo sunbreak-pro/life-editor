@@ -120,6 +120,8 @@ describe("RightSidebar (Desktop panel)", () => {
     // handle is role=separator, so it is not counted here.)
     expect(screen.getAllByRole("button")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    // Gone at once: with no matchMedia (jsdom) the panel takes the no-motion
+    // close. The animated exit is pinned in rightSidebarCloseMotion (#2997).
     expect(
       screen.queryByRole("complementary", { name: "Details" }),
     ).not.toBeInTheDocument();

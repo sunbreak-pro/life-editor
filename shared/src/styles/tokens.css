@@ -567,7 +567,8 @@
                       sites already sit on this step without being touched.
        normal 250ms — a panel, sheet, drawer or scrim arriving; a section
                       surfacing.
-       slow   400ms — a full-screen transition. Nothing uses it yet.
+       slow   400ms — a full-screen transition, and the wide detail panel
+                      opening and closing (#2997), which moves <main> too.
      150 → 250 → 400 keeps a near-constant ×1.6 between neighbours, and slow
      is the bottom of its band because the palette's calm-minimal brief would
      rather a large move finish early than linger.
@@ -579,7 +580,8 @@
                   as quick. It is the curve the drawer and the section rise
                   already used.
        ease-in  — exits, the exact mirror of ease-out (motion.md §6: things
-                  leave by accelerating away). No exit animation exists yet.
+                  leave by accelerating away). The wide detail panel's
+                  close is the first exit to use it (#2997).
      Every `animation:` below reads these; none may carry its own number.
      The reduced-motion blocks at the bottom override the duration LONGHAND
      with !important, so a var() inside the shorthand changes nothing there
@@ -736,20 +738,44 @@
  * final size the whole way while <main> gives the space back frame by frame.
  * The host sets --lumen-panel-w to the panel's px width; the 0px fallback
  * degrades to "no slide" rather than to a broken calc.
+ *
+ * #2997 slowed it to the slow step and fades it in with the slide, and gave it
+ * an exit: the same frames run backwards on the exit curve. The prototype also
+ * moved the panel 40px with a transform; that is left out for the reason
+ * above, and because the exit holds its last frame (`forwards`, so the panel
+ * does not flash back before RightSidebar unmounts it) — a held transform
+ * would make the panel the containing block of every `position: fixed` menu
+ * inside it, the #2497 offset. Margin and opacity create no such block.
  */
 @keyframes lumen-panel-in-right {
   from {
     margin-right: calc(-1 * var(--lumen-panel-w, 0px));
+    opacity: 0;
   }
   to {
     margin-right: 0;
+    opacity: 1;
   }
 }
 
-/* All three run on the normal step with the entrance curve (#2036). They
-   used to be 0.22s / 0.2s / 0.2s with two different curves, although the
-   drawer and the push-in panel are the same detail panel at its two widths
-   and the scrim belongs to the drawer — one duration and one curve now. */
+@keyframes lumen-panel-out-right {
+  from {
+    margin-right: 0;
+    opacity: 1;
+  }
+  to {
+    margin-right: calc(-1 * var(--lumen-panel-w, 0px));
+    opacity: 0;
+  }
+}
+
+/* All three entrances run on the entrance curve (#2036). They used to be
+   0.22s / 0.2s / 0.2s with two different curves, although the drawer and the
+   push-in panel are the same detail panel at its two widths and the scrim
+   belongs to the drawer. The drawer and scrim stay on the normal step; the
+   wide panel moved to the slow one (#2997), because it also pushes <main>
+   aside and the user asked for that move to read as unhurried. Its exit
+   takes the same step on the exit curve. */
 .lumen-drawer-in-left {
   animation: lumen-drawer-in-left var(--duration-lumen-normal)
     var(--ease-lumen-out);
@@ -760,8 +786,13 @@
 }
 
 .lumen-panel-in-right {
-  animation: lumen-panel-in-right var(--duration-lumen-normal)
+  animation: lumen-panel-in-right var(--duration-lumen-slow)
     var(--ease-lumen-out);
+}
+
+.lumen-panel-out-right {
+  animation: lumen-panel-out-right var(--duration-lumen-slow)
+    var(--ease-lumen-in) forwards;
 }
 
 /*
