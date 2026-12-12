@@ -120,6 +120,41 @@ describe("WeekTimeGrid", () => {
     expect(screen.getByText("All-day").className).toContain("sr-only");
   });
 
+  /*
+   * #2991: the grid has no outer frame. Only the rules inside it remain — the
+   * header's bottom line, the column lines and the hour lines.
+   */
+  it("draws no outer frame but keeps the hour and day rules", () => {
+    const { container } = render(
+      <WeekTimeGrid
+        data={{ weekStart: "2026-06-14", items }}
+        labels={{ weekdays: WEEKDAYS, allDay: "All-day" }}
+      />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    const rootClasses = Array.from(root.classList);
+    expect(rootClasses.filter((c) => c.startsWith("border"))).toEqual([]);
+    expect(rootClasses.filter((c) => c.startsWith("rounded"))).toEqual([]);
+    // The clip stays: it keeps the sticky band and the blocks inside the grid.
+    expect(rootClasses).toContain("overflow-hidden");
+
+    const header = container.querySelector<HTMLElement>(
+      '[data-week-grid="header"]',
+    );
+    expect(header?.classList.contains("border-b")).toBe(true);
+    const dayCells = container.querySelectorAll<HTMLElement>(
+      "[data-week-grid-allday]",
+    );
+    expect(dayCells).toHaveLength(7);
+    for (const cell of dayCells) {
+      expect(cell.classList.contains("border-r")).toBe(true);
+    }
+    const scroll = container.querySelector<HTMLElement>(
+      '[data-week-grid="scroll"]',
+    );
+    expect(scroll?.querySelectorAll(".border-t").length).toBeGreaterThan(0);
+  });
+
   it("marks today's date heading in the accent", () => {
     renderGrid();
     const [today, other] = Array.from(

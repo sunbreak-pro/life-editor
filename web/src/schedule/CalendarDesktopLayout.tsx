@@ -354,7 +354,10 @@ export function CalendarDesktopLayout({
       ) : (
         // Item detail moved into a body-level overlay (#299), so the grid
         // takes the full width the editor <aside> used to share.
-        <div className="min-h-0 flex-1">
+        // #2991: with its frame gone the grid also reaches past the page's
+        // gutter — 12px into each side and through the 1rem bottom padding to
+        // the screen's edge. The month view keeps its frame and the padding.
+        <div className="-mx-3 -mb-4 min-h-0 flex-1">
           <WeekTimeGrid
             data={{
               weekStart: data.weekStart,

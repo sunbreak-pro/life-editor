@@ -886,4 +886,27 @@ describe("CalendarDesktopLayout — the week grid's capability switches", () => 
     // 60vh grid with dead space under it however tall the window is.
     expect(scroller.className).not.toContain("max-h-[60vh]");
   });
+
+  /*
+   * #2991: the frameless week grid reaches 12px past the page's side gutter
+   * and through its bottom padding. jsdom has no layout, so this pins the
+   * classes that do it; the real distances are a browser check.
+   */
+  it("lets the week grid reach past the page's gutter and bottom padding (#2991)", () => {
+    const { container } = renderDesktop({ view: "week" });
+    const root = container.querySelector('[data-week-grid="scroll"]')
+      ?.parentElement as HTMLElement;
+    const wrapper = root.parentElement as HTMLElement;
+
+    expect(wrapper.classList.contains("-mx-3")).toBe(true);
+    expect(wrapper.classList.contains("-mb-4")).toBe(true);
+  });
+
+  it("keeps the month view inside the gutter (#2991)", () => {
+    renderDesktop({ view: "month" });
+    const wrapper = screen.getByRole("grid").parentElement as HTMLElement;
+
+    expect(wrapper.classList.contains("-mx-3")).toBe(false);
+    expect(wrapper.classList.contains("-mb-4")).toBe(false);
+  });
 });
