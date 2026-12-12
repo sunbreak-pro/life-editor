@@ -1,7 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowRight,
+  CalendarClock,
   CalendarDays,
   CheckSquare,
+  ChevronLeft,
   Plus,
   Sparkles,
   Sun,
@@ -240,6 +243,36 @@ export interface BriefingLabels {
 /** Which column of the schedule table a row, a「+」or a switch is about. */
 export type BriefingColumn = "event" | "task";
 
+/**
+ * One step of the paper read a step at a time (#2989), in reading order:
+ * ゆうべの自分から → 昨日へのひとこと → これからの目標 → 今日のスケジュール.
+ */
+export type BriefingStepId = "focus" | "ai" | "goals" | "schedule";
+
+/** The step reading's own copy (#2989), resolved by the host. */
+export interface BriefingStepLabels {
+  /** Accessible name of the progress band —「朝刊の目次」. */
+  nav: string;
+  /**
+   * The goals step's name —「これからの目標」. The other three steps are
+   * named by the headings already in `BriefingLabels`; this one's heading
+   * belongs to the host-built `goalsSlot`, so its words come in here.
+   */
+  goalsTitle: string;
+  /** 「次へ（2 / 4）」— `position` is the NEXT step's number over the total. */
+  next: (position: string) => string;
+  back: string;
+  /** The last step's button —「予定を開いて一日を始める」. */
+  finish: string;
+}
+
+/** Turns the paper into the step reading (#2989). */
+export interface BriefingSteps {
+  labels: BriefingStepLabels;
+  /** The last step's button: the host moves to the Schedule screen. */
+  onFinish: () => void;
+}
+
 export interface BriefingViewProps {
   loading: boolean;
   data: BriefingData;
@@ -286,6 +319,16 @@ export interface BriefingViewProps {
    * the heading. Off = both columns, each of which the heading can hide.
    */
   narrow?: boolean;
+  /**
+   * Read the paper one step at a time (#2989): a progress band under the
+   * date, one block on screen, and back / next buttons under it. The user
+   * found the long column of blocks too much to scroll through.
+   *
+   * Optional, and undefined keeps the single column: only the morning paper's
+   * host turns it on, and every test that reads the whole paper at once
+   * (the time table, the AI comment, the goals slot) keeps doing so.
+   */
+  steps?: BriefingSteps;
 }
 
 /**
@@ -1194,6 +1237,89 @@ function ScheduleTable({
   );
 }
 
+type StepDirection = "next" | "prev";
+
+/**
+ * The nearest ancestor that scrolls vertically — the section's PageContainer,
+ * which sits outside this view, so no ref reaches it (#2989).
+ */
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === "auto" || overflowY === "scroll") return node;
+  }
+  return null;
+}
+
+/**
+ * The progress band under the date line (#2989): one segment per step, each
+ * a button that jumps to its step.
+ *
+ * A segment is either full or empty — the current step and every step before
+ * it are full, the rest empty. The user asked for this after a prototype band
+ * that filled to the reading position showed a half-full bar, which read as
+ * "half of something" rather than "step 2 of 4".
+ *
+ * The step names wrap at phrase boundaries (`word-break: auto-phrase`) instead
+ * of being cut or ellipsised: four names share a 343px phone row, so「今日の
+ * スケジュール」needs two lines, and the user saw it break mid-word. Browsers
+ * without auto-phrase (Safari) fall back to ordinary wrapping; `line-break:
+ * strict` at least keeps small kana off the start of a line there.
+ */
+function StepBand({
+  steps,
+  current,
+  label,
+  onSelect,
+}: {
+  steps: readonly { id: BriefingStepId; name: string }[];
+  current: number;
+  label: string;
+  onSelect: (id: BriefingStepId) => void;
+}) {
+  return (
+    <nav
+      aria-label={label}
+      data-briefing-steps=""
+      className="flex gap-1.5 pb-1 pt-3.5"
+    >
+      {steps.map((step, index) => (
+        <button
+          key={step.id}
+          type="button"
+          aria-current={index === current ? "step" : undefined}
+          onClick={() => onSelect(step.id)}
+          className={`flex min-w-0 flex-1 flex-col gap-1.5 rounded-lumen-sm py-1 text-left ${FOCUS_RING_TIGHT} max-md:min-h-11`}
+        >
+          <span
+            aria-hidden="true"
+            className="block h-[3px] overflow-hidden rounded-full bg-lumen-border"
+          >
+            <span
+              data-briefing-step-fill={index <= current ? "full" : "empty"}
+              className={`block h-full bg-lumen-briefing-shu transition-[width] duration-(--duration-lumen-slow) ease-lumen-out ${
+                index <= current ? "w-full" : "w-0"
+              }`}
+            />
+          </span>
+          <span
+            className={`whitespace-normal text-xs leading-[1.35] [line-break:strict] [word-break:auto-phrase] md:tracking-[0.05em] ${
+              index === current
+                ? "font-bold text-lumen-text"
+                : "font-medium text-lumen-text-tertiary"
+            }`}
+          >
+            {step.name}
+          </span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** The filled look the next and finish buttons share (#2989). */
+const STEP_FORWARD_BTN = `inline-flex min-h-12 min-w-0 items-center gap-3 rounded-lumen-md bg-lumen-accent py-2 pl-[1.125rem] pr-4 text-left text-lumen-on-accent shadow-lumen-sm transition-colors hover:bg-lumen-accent-hover ${FOCUS_RING_TIGHT}`;
+
 export function BriefingView({
   loading,
   data,
@@ -1205,7 +1331,29 @@ export function BriefingView({
   onAddItem,
   nowMinutes,
   narrow = false,
+  steps,
 }: BriefingViewProps): React.JSX.Element {
+  // The step reading's state (#2989). Held above the loading branch so a
+  // skeleton in between (a refetch) does not send the reader back to the top.
+  // `dir` is the way the reader last moved — it picks the side the body
+  // slides in from; null is the paper as it opened, which does not slide.
+  const [step, setStep] = useState<{
+    id: BriefingStepId;
+    dir: StepDirection | null;
+  }>({ id: "focus", dir: null });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // Set by back / next only: the button pressed is gone once the step
+  // changes (the row remounts to replay its rise), so focus moves to the new
+  // step's body rather than falling to <body>. The band's buttons survive a
+  // change, so a press there keeps its focus.
+  const focusBodyNext = useRef(false);
+  useEffect(() => {
+    if (!focusBodyNext.current) return;
+    focusBodyNext.current = false;
+    bodyRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
   if (loading) {
     return (
       <div className="mx-auto w-full max-w-2xl py-8">
@@ -1215,9 +1363,129 @@ export function BriefingView({
   }
 
   const { briefing } = data;
+  const hasAiComment = briefing !== null && briefing.paragraphs.length > 0;
+
+  const stepList: { id: BriefingStepId; name: string }[] =
+    steps === undefined
+      ? []
+      : [
+          { id: "focus", name: labels.focusLabel },
+          ...(hasAiComment
+            ? [{ id: "ai" as const, name: labels.aiTitle }]
+            : []),
+          // The goals step exists once the host has a block to put in it: the
+          // slot is null while the goals read is pending and when it failed.
+          ...(goalsSlot !== null && goalsSlot !== undefined
+            ? [{ id: "goals" as const, name: steps.labels.goalsTitle }]
+            : []),
+          { id: "schedule", name: labels.scheduleTitle },
+        ];
+  let currentIndex = stepList.findIndex((s) => s.id === step.id);
+  if (steps !== undefined && currentIndex === -1) {
+    // The step on screen left the list (the goals read failed on a refetch,
+    // the AI comment was cleared): start over from the first, like the
+    // prototype does. A render-phase adjustment, so no frame shows nothing.
+    currentIndex = 0;
+    setStep({ id: "focus", dir: null });
+  }
+
+  const goTo = (id: BriefingStepId, moveFocus: boolean) => {
+    const target = stepList.findIndex((s) => s.id === id);
+    if (target === -1 || target === currentIndex) return;
+    // Back to the top of the paper, as the prototype does: a step read from
+    // its first line, not from wherever the previous one was scrolled to.
+    const scroller =
+      rootRef.current === null ? null : scrollParentOf(rootRef.current);
+    if (scroller !== null) scroller.scrollTop = 0;
+    focusBodyNext.current = moveFocus;
+    setStep({ id, dir: target > currentIndex ? "next" : "prev" });
+  };
+
+  const focusBlock = (
+    <section className="border-b border-lumen-border px-2 py-6 text-center">
+      <p className="mb-2 text-xs font-bold tracking-[0.3em] text-lumen-briefing-shu">
+        {labels.focusLabel}
+      </p>
+      {focusText !== null ? (
+        focusText.split("\n").map((line, i) => (
+          <p
+            key={i}
+            className="font-serif text-xl font-semibold leading-relaxed text-lumen-text"
+          >
+            {line}
+          </p>
+        ))
+      ) : (
+        /* `items-start` and not `items-center` (#1826). The sentence wraps
+           to three lines at 390px, and a centred icon floated beside the
+           SECOND one — it read as a bullet on the middle of the sentence
+           rather than as the mark in front of it. Starting the cross axis
+           puts it beside the first line at every width; `mt-0.5` is the 2px
+           that lines the 16px glyph up with the cap height of 20px text
+           instead of with its ascender. */
+        <p className="flex items-start justify-center gap-2 text-sm text-lumen-text-secondary">
+          <Sunrise size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {labels.noFocus}
+        </p>
+      )}
+    </section>
+  );
+
+  const aiBlock = hasAiComment && (
+    <section className="border-b border-lumen-border py-5">
+      {/*
+       * Attribution badge (#1210). The wording is untouched — `aiSource`
+       * has said "Claude ・ from the Briefing section" since the block
+       * shipped — but it said it in the same small grey type every other
+       * section's hint uses, so the one paragraph on this page that was
+       * not written by the user read exactly like the ones that were. The
+       * icon and the bordered pill are the whole change: the same words,
+       * given a shape that separates them from an annotation.
+       */}
+      <BlockHead
+        title={labels.aiTitle}
+        hint={
+          <span
+            /* Colour and size come from BlockHead's own hint span, which
+               already wears BRIEFING_HINT_CLASS — this adds only shape. */
+            className="inline-flex items-center gap-1 rounded-full border border-lumen-briefing-kohaku px-2 py-0.5"
+          >
+            <Sparkles size={11} aria-hidden="true" />
+            {labels.aiSource}
+          </span>
+        }
+      />
+      <div className="rounded-lumen-md border-l-2 border-lumen-briefing-kohaku bg-lumen-briefing-kohaku-subtle px-4 py-3">
+        {briefing.paragraphs.map((text, i) => (
+          <p
+            key={i}
+            className="text-sm leading-relaxed text-lumen-text [&+&]:mt-2"
+          >
+            {text}
+          </p>
+        ))}
+      </div>
+    </section>
+  );
+
+  /* Today's schedule — a time table of events and todos (#2223), rebuilt
+     from the one merged list of #939. In the step reading its column
+     switch and all-day fold start over on each visit, since the step's body
+     remounts to replay its slide. */
+  const scheduleBlock = (
+    <ScheduleTable
+      data={data}
+      labels={labels}
+      narrow={narrow}
+      nowMinutes={nowMinutes}
+      onToggleTodo={onToggleTodo}
+      onOpenItem={onOpenItem}
+      onAddItem={onAddItem}
+    />
+  );
 
   return (
-    <div className="mx-auto w-full max-w-2xl pb-16">
+    <div ref={rootRef} className="mx-auto w-full max-w-2xl pb-16">
       {/* The narrow 朝刊/夕刊 band used to open the paper from inside it
           (#318 / #879). It sits in the shell header now, like every other
           section's, so it stays on screen while the paper scrolls (#2223). */}
@@ -1244,89 +1512,154 @@ export function BriefingView({
         </p>
       </header>
 
-      {/* ── ゆうべの自分から — written last evening on the 夕刊 (#1048;
-          renamed from「今日のフォーカス」in #2106, same note) ── */}
-      <section className="border-b border-lumen-border px-2 py-6 text-center">
-        <p className="mb-2 text-xs font-bold tracking-[0.3em] text-lumen-briefing-shu">
-          {labels.focusLabel}
-        </p>
-        {focusText !== null ? (
-          focusText.split("\n").map((line, i) => (
-            <p
-              key={i}
-              className="font-serif text-xl font-semibold leading-relaxed text-lumen-text"
-            >
-              {line}
-            </p>
-          ))
-        ) : (
-          /* `items-start` and not `items-center` (#1826). The sentence wraps
-             to three lines at 390px, and a centred icon floated beside the
-             SECOND one — it read as a bullet on the middle of the sentence
-             rather than as the mark in front of it. Starting the cross axis
-             puts it beside the first line at every width; `mt-0.5` is the 2px
-             that lines the 16px glyph up with the cap height of 20px text
-             instead of with its ascender. */
-          <p className="flex items-start justify-center gap-2 text-sm text-lumen-text-secondary">
-            <Sunrise size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-            {labels.noFocus}
-          </p>
-        )}
-      </section>
+      {steps === undefined ? (
+        <>
+          {/* ── ゆうべの自分から — written last evening on the 夕刊 (#1048;
+              renamed from「今日のフォーカス」in #2106, same note) ── */}
+          {focusBlock}
 
-      {/* ── AI comment (rest of the briefing section) ────────────── */}
-      {briefing !== null && briefing.paragraphs.length > 0 && (
-        <section className="border-b border-lumen-border py-5">
-          {/*
-           * Attribution badge (#1210). The wording is untouched — `aiSource`
-           * has said "Claude ・ from the Briefing section" since the block
-           * shipped — but it said it in the same small grey type every other
-           * section's hint uses, so the one paragraph on this page that was
-           * not written by the user read exactly like the ones that were. The
-           * icon and the bordered pill are the whole change: the same words,
-           * given a shape that separates them from an annotation.
-           */}
-          <BlockHead
-            title={labels.aiTitle}
-            hint={
-              <span
-                /* Colour and size come from BlockHead's own hint span, which
-                   already wears BRIEFING_HINT_CLASS — this adds only shape. */
-                className="inline-flex items-center gap-1 rounded-full border border-lumen-briefing-kohaku px-2 py-0.5"
-              >
-                <Sparkles size={11} aria-hidden="true" />
-                {labels.aiSource}
-              </span>
-            }
-          />
-          <div className="rounded-lumen-md border-l-2 border-lumen-briefing-kohaku bg-lumen-briefing-kohaku-subtle px-4 py-3">
-            {briefing.paragraphs.map((text, i) => (
-              <p
-                key={i}
-                className="text-sm leading-relaxed text-lumen-text [&+&]:mt-2"
-              >
-                {text}
-              </p>
-            ))}
-          </div>
-        </section>
+          {/* ── AI comment (rest of the briefing section) ────────────── */}
+          {aiBlock}
+
+          {/* ── Goals: the period-end review, then this week's goals
+              (#2106). Host-built — see `goalsSlot`. ─────────────────── */}
+          {goalsSlot}
+
+          {scheduleBlock}
+        </>
+      ) : (
+        <SteppedBody
+          steps={steps}
+          stepList={stepList}
+          currentIndex={currentIndex}
+          dir={step.dir}
+          bodyRef={bodyRef}
+          onGo={goTo}
+        >
+          {
+            {
+              focus: focusBlock,
+              ai: aiBlock,
+              goals: goalsSlot,
+              schedule: scheduleBlock,
+            }[stepList[currentIndex].id]
+          }
+        </SteppedBody>
       )}
-
-      {/* ── Goals: the period-end review, then this week's goals
-          (#2106). Host-built — see `goalsSlot`. ─────────────────── */}
-      {goalsSlot}
-
-      {/* ── Today's schedule — a time table of events and todos (#2223),
-          rebuilt from the one merged list of #939. ──────────────────── */}
-      <ScheduleTable
-        data={data}
-        labels={labels}
-        narrow={narrow}
-        nowMinutes={nowMinutes}
-        onToggleTodo={onToggleTodo}
-        onOpenItem={onOpenItem}
-        onAddItem={onAddItem}
-      />
     </div>
+  );
+}
+
+/**
+ * The step reading's band, body and buttons (#2989). Only the current step's
+ * block is mounted.
+ *
+ * The body and the button row are keyed by the step, so each change remounts
+ * them and replays their motion: the body slides in from the side the reader
+ * is heading to, and the row rises a beat later, carrying the eye down to the
+ * next press. The first step as the paper opens does not slide — the section
+ * already rises as a whole (`.lumen-section-in`).
+ *
+ * 「次へ（2 / 4）」counts the step the button leads TO, not the one on
+ * screen: the button names where it goes, with that step's name under it.
+ */
+function SteppedBody({
+  steps,
+  stepList,
+  currentIndex,
+  dir,
+  bodyRef,
+  onGo,
+  children,
+}: {
+  steps: BriefingSteps;
+  stepList: readonly { id: BriefingStepId; name: string }[];
+  currentIndex: number;
+  dir: StepDirection | null;
+  bodyRef: React.RefObject<HTMLDivElement | null>;
+  onGo: (id: BriefingStepId, moveFocus: boolean) => void;
+  children: ReactNode;
+}) {
+  const current = stepList[currentIndex];
+  const next = stepList[currentIndex + 1] ?? null;
+  const prev = currentIndex > 0 ? stepList[currentIndex - 1] : null;
+  return (
+    <>
+      <StepBand
+        steps={stepList}
+        current={currentIndex}
+        label={steps.labels.nav}
+        onSelect={(id) => onGo(id, false)}
+      />
+      {/* A group named after its step, focusable from script only: back /
+          next move the focus here so a screen reader announces the new step
+          instead of losing its place with the pressed button. */}
+      <div
+        key={current.id}
+        ref={bodyRef}
+        role="group"
+        aria-label={current.name}
+        tabIndex={-1}
+        data-briefing-step={current.id}
+        className={`focus:outline-none ${
+          dir === "next" ? "le-step-next" : dir === "prev" ? "le-step-prev" : ""
+        }`}
+      >
+        {children}
+      </div>
+      <div
+        key={`controls-${current.id}`}
+        data-briefing-step-controls=""
+        className="le-step-late flex items-center justify-between gap-3 pt-5"
+      >
+        {prev === null ? (
+          /* Holds the left edge so the forward button stays on the right. */
+          <span aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            onClick={() => onGo(prev.id, true)}
+            className={`inline-flex h-10 flex-shrink-0 items-center gap-1 rounded-lumen-md border border-lumen-border-strong bg-transparent px-3.5 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text ${FOCUS_RING_TIGHT} max-md:min-h-11`}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+            {steps.labels.back}
+          </button>
+        )}
+        {next !== null ? (
+          <button
+            type="button"
+            onClick={() => onGo(next.id, true)}
+            className={STEP_FORWARD_BTN}
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="text-xs font-medium opacity-85">
+                {steps.labels.next(
+                  `${currentIndex + 2} / ${stepList.length}`,
+                )}
+              </span>
+              <span className="text-[0.9375rem] font-semibold">
+                {next.name}
+              </span>
+            </span>
+            <ArrowRight
+              size={18}
+              aria-hidden="true"
+              className="le-step-nudge shrink-0"
+            />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={steps.onFinish}
+            className={STEP_FORWARD_BTN}
+          >
+            <span className="min-w-0 text-[0.9375rem] font-semibold">
+              {steps.labels.finish}
+            </span>
+            <CalendarClock size={18} aria-hidden="true" className="shrink-0" />
+          </button>
+        )}
+      </div>
+    </>
   );
 }

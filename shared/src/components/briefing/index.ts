@@ -15,6 +15,9 @@ export {
   type BriefingCarryoverEntry,
   type BriefingTag,
   type BriefingColumn,
+  type BriefingStepId,
+  type BriefingStepLabels,
+  type BriefingSteps,
 } from "./BriefingView";
 export {
   BriefingVizPanel,

@@ -167,13 +167,30 @@ const reviewCard = () =>
 const NOTICE = /waiting for an answer/;
 const reviewNotice = () => screen.queryByRole("button", { name: NOTICE });
 
+const GOALS = "GOALS AHEAD";
+const SCHEDULE = "TODAY'S SCHEDULE";
+
+/**
+ * The paper reads one step at a time (#2989) and opens on「ゆうべの自分から」:
+ * press a step on the band under the date. Its button appears once the step
+ * exists — for the goals step, once the goals read has landed.
+ */
+async function goToStep(name: string): Promise<void> {
+  const band = await screen.findByRole("navigation", {
+    name: "Morning paper contents",
+  });
+  fireEvent.click(await within(band).findByRole("button", { name }));
+}
+
 /** The block's「目標」button → the goals panel. */
 async function openPanel(): Promise<HTMLElement> {
+  await goToStep(GOALS);
   fireEvent.click(await screen.findByRole("button", { name: "Goals" }));
   return screen.findByRole("dialog");
 }
 /** The one-line notice → the panel, with the review card on top. */
 async function openReview(): Promise<void> {
+  await goToStep(GOALS);
   fireEvent.click(await screen.findByRole("button", { name: NOTICE }));
   await screen.findByText("GOALS FROM AN ENDED PERIOD");
 }
@@ -196,12 +213,16 @@ describe("Morning paper goals (#2106)", () => {
       links: [linkRow("w-plan", "task-a"), linkRow("w-plan", "task-b")],
     });
     render(paper(ds));
+    await goToStep(GOALS);
 
     const bar = await screen.findByRole("progressbar", { name: "This week" });
     expect(bar.getAttribute("aria-valuetext")).toBe("1/2");
-    expect(screen.getByText("GOALS AHEAD")).toBeTruthy();
+    const step = screen.getByRole("group", { name: GOALS });
+    expect(within(step).getByText(GOALS)).toBeTruthy();
     expect(screen.getAllByText("Not set")).toHaveLength(2);
 
+    // The todo rows live on the schedule step.
+    await goToStep(SCHEDULE);
     const mark = screen.getByText("Goals:").closest("p")!;
     expect(mark.textContent).toContain("企画書を通す");
     expect(
@@ -211,6 +232,7 @@ describe("Morning paper goals (#2106)", () => {
 
   it("asks for this week's goals in the panel when there are none", async () => {
     render(paper(makeDS()));
+    await goToStep(GOALS);
     expect(await screen.findAllByText("Not set")).toHaveLength(3);
     const dialog = await openPanel();
     expect(within(dialog).getByText("Set this week's goals")).toBeTruthy();
@@ -687,21 +709,24 @@ describe("Morning paper goals (#2106)", () => {
         { fetchTodoTree },
       );
       const first = render(paper(ds));
+      await goToStep(GOALS);
       await screen.findByRole("button", { name: NOTICE });
       first.unmount();
 
       // task-b was finished elsewhere meanwhile. Coming back replays the
       // first visit's paper while the re-read is still out.
       render(paper(ds));
+      await goToStep(SCHEDULE);
       expect(await screen.findByText("資料を作る")).toBeTruthy();
       await waitFor(() => expect(fetchTodoTree).toHaveBeenCalledTimes(2));
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(reviewNotice()).toBeNull();
-      expect(screen.queryByText("GOALS AHEAD")).toBeNull();
+      expect(screen.queryByText(GOALS)).toBeNull();
 
       // The re-read finds task-b done: w-old is achieved, nothing to ask.
+      // On the last step the goals name is printed once, on the band.
       serveTree(TODOS);
-      expect(await screen.findByText("GOALS AHEAD")).toBeTruthy();
+      expect(await screen.findByText(GOALS)).toBeTruthy();
       expect(reviewNotice()).toBeNull();
     });
 
@@ -719,6 +744,7 @@ describe("Morning paper goals (#2106)", () => {
       first.unmount();
 
       render(paper(ds));
+      await goToStep(GOALS);
       expect(await screen.findByRole("button", { name: NOTICE })).toBeTruthy();
     });
 
@@ -821,6 +847,7 @@ describe("Morning paper goals (#2106)", () => {
     it("opens a centred dialog on Desktop", async () => {
       setWide(true);
       render(paper(seeded()));
+      await goToStep(GOALS);
       expect(
         await screen.findByRole("progressbar", { name: "This week" }),
       ).toBeTruthy();
@@ -831,7 +858,8 @@ describe("Morning paper goals (#2106)", () => {
     it("drops the bar and the counts on a phone, and opens a sheet", async () => {
       setWide(false);
       render(paper(seeded()));
-      await screen.findByText("GOALS AHEAD");
+      await goToStep(GOALS);
+      await screen.findByRole("group", { name: GOALS });
       expect(screen.queryByRole("progressbar")).toBeNull();
       expect(screen.queryByText("0/1")).toBeNull();
       const sheet = await openPanel();
@@ -845,13 +873,24 @@ describe("Morning paper goals (#2106)", () => {
   });
 
   // The Issue's DoD: a day with no comment, no goals and no 宣言 still draws
-  // no empty frame anywhere on the paper.
+  // no empty frame anywhere on the paper — on every step of it (#2989).
   it("draws no empty frame on a day with nothing written", async () => {
     const { container } = render(paper(makeDS({ daily: null })));
+    await goToStep(GOALS);
     await screen.findAllByText("Not set");
     expect(screen.queryByText("A WORD ON YESTERDAY")).toBeNull();
-    for (const section of container.querySelectorAll("section")) {
-      expect(section.textContent?.trim()).not.toBe("");
+    const band = screen.getByRole("navigation", {
+      name: "Morning paper contents",
+    });
+    const names = within(band)
+      .getAllByRole("button")
+      .map((b) => b.textContent ?? "");
+    expect(names).toEqual(["FROM LAST NIGHT", GOALS, SCHEDULE]);
+    for (const name of names) {
+      await goToStep(name);
+      for (const section of container.querySelectorAll("section")) {
+        expect(section.textContent?.trim()).not.toBe("");
+      }
     }
   });
 });

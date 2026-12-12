@@ -37,6 +37,7 @@ import {
   useSyncDomains,
   useTranslation,
   type BriefingColumn,
+  type BriefingSteps,
   type BriefingTab,
   type DataService,
   type EveningScheduleEntry,
@@ -290,6 +291,23 @@ export function BriefingScreen({
   }, [t, goalRanges]);
   const { detailLabels: goalDetailLabels, linkLabels: goalLinkLabels } =
     useGoalTreeLabels(todayKey);
+
+  // The morning paper read one step at a time (#2989). The step names are the
+  // blocks' own headings; only the goals heading lives outside BriefingLabels.
+  // The last step's button lands on Schedule, where the day is planned.
+  const paperSteps = useMemo<BriefingSteps>(
+    () => ({
+      labels: {
+        nav: t("briefing.steps.nav"),
+        goalsTitle: t("briefing.goalsTitle"),
+        next: (position: string) => t("briefing.steps.next", { position }),
+        back: t("briefing.steps.back"),
+        finish: t("briefing.steps.finish"),
+      },
+      onFinish: () => onNavigate({ section: "schedule" }),
+    }),
+    [t, onNavigate],
+  );
 
   // The chart's copy moved from analytics.* to briefing.todoTrend when the
   // Analytics section was removed (#2754). Since #938 it dresses
@@ -1141,6 +1159,7 @@ export function BriefingScreen({
         onAddItem={openCreate}
         nowMinutes={nowMinutes}
         narrow={narrow}
+        steps={paperSteps}
       />
     </>
   );
