@@ -931,6 +931,7 @@
   "nav": {
     "collapse": "サイドバーを折りたたむ",
     "expand": "サイドバーを展開",
+    "resize": "サイドバーの幅",
     "signOut": "サインアウト",
     "more": "その他",
     "moreTitle": "その他",

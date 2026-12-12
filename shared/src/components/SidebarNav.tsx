@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from "react";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -56,6 +60,28 @@ export interface SidebarNavLabels {
    */
   signOutPrompt?: string;
   cancel?: string;
+  /**
+   * Name of the width handle on the right edge (#2987). Two halves: the
+   * handle needs this AND the `resize` prop to render.
+   */
+  resize?: string;
+}
+
+/**
+ * What one drag step or key press asks the host to store (#2987): either the
+ * sidebar closes (its stored width is left alone, so it reopens at it), or it
+ * stays open at `width` px.
+ */
+export type SidebarResize =
+  { collapsed: true } | { collapsed: false; width: number };
+
+/** The width handle's state, owned by the host (#2987). */
+export interface SidebarNavResize {
+  /** Stored open width in px; null means the default (the widest). */
+  width: number | null;
+  /** Root font size in px — the limits below are rem-based. */
+  rootFontPx: number;
+  onResize: (change: SidebarResize) => void;
 }
 
 export interface SidebarNavProps {
@@ -102,6 +128,12 @@ export interface SidebarNavProps {
   accountActive?: boolean;
   onSignOut: () => void;
   labels: SidebarNavLabels;
+  /**
+   * Drag / arrow-key width handle (#2987). With `labels.resize` it draws the
+   * handle and the stored width; without either the nav keeps its fixed
+   * `w-60` / `w-16`, as before.
+   */
+  resize?: SidebarNavResize;
 }
 
 /**
@@ -115,6 +147,123 @@ export interface SidebarNavProps {
  * two together.
  */
 export const SIDEBAR_NAV_WIDTH_REM = { expanded: 15, collapsed: 4 } as const;
+
+/** The section icons are sized in px (`size={18}`), so they do not scale. */
+const NAV_ICON_PX = 18;
+/*
+ * rem from the nav's left edge to the start of a row's label: the nav's `p-2`,
+ * the row's `px-2.5` and the icon-label `gap-2.5`. One label character is the
+ * row's `text-sm`.
+ */
+const LABEL_START_REM = 0.5 + 0.625 + 0.625;
+const LABEL_CHAR_REM = 0.875;
+/*
+ * The narrowest open width fits 「つながり」, the longest Japanese section
+ * name (4 characters), plus about one character of room and the nav's right
+ * padding (#2987). It stays fixed to these 4 characters: the longer English
+ * labels truncate rather than widening the floor.
+ */
+const MIN_LABEL_CHARS = 4;
+/* Dragging past the middle of those 4 characters closes the sidebar. */
+const CLOSE_LABEL_CHARS = 2;
+const KEY_STEP = 8;
+const KEY_STEP_LARGE = 32;
+
+/** The handle's limits in px at one root font size (#2987). */
+export interface SidebarWidthLimits {
+  /** Width of the collapsed rail. */
+  rail: number;
+  /** A drag that leaves less than this closes the sidebar. */
+  close: number;
+  /** Narrowest open width. */
+  min: number;
+  /** Widest open width — the default `w-60`. */
+  max: number;
+}
+
+/**
+ * In px rather than rem because pointer positions are px, but computed from
+ * the current root on every render: the Settings font-size step changes the
+ * root, and a stored px width is re-clamped against the new limits rather
+ * than trusted (#2987). 137 / 81 / 270px at the default 18px root.
+ */
+export function sidebarWidthLimits(rootFontPx: number): SidebarWidthLimits {
+  const labelStart = LABEL_START_REM * rootFontPx + NAV_ICON_PX;
+  const char = LABEL_CHAR_REM * rootFontPx;
+  return {
+    rail: SIDEBAR_NAV_WIDTH_REM.collapsed * rootFontPx,
+    close: Math.round(labelStart + CLOSE_LABEL_CHARS * char),
+    min: Math.round(
+      labelStart + (MIN_LABEL_CHARS + 1) * char + 0.5 * rootFontPx,
+    ),
+    max: SIDEBAR_NAV_WIDTH_REM.expanded * rootFontPx,
+  };
+}
+
+export function clampSidebarWidth(
+  width: number,
+  limits: SidebarWidthLimits,
+): number {
+  return Math.max(limits.min, Math.min(limits.max, Math.round(width)));
+}
+
+/**
+ * The open width to draw from what is stored: null (never resized, or reset
+ * to the widest) and anything that is not a finite number fall back to the
+ * widest, so a hand-edited key cannot break the layout.
+ */
+export function resolveSidebarWidth(
+  stored: unknown,
+  limits: SidebarWidthLimits,
+): number {
+  return typeof stored === "number" && Number.isFinite(stored)
+    ? clampSidebarWidth(stored, limits)
+    : limits.max;
+}
+
+/** Where a drag that would leave the sidebar `width` px wide ends up. */
+export function sidebarDragResult(
+  width: number,
+  limits: SidebarWidthLimits,
+): SidebarResize {
+  if (width < limits.close) return { collapsed: true };
+  return { collapsed: false, width: clampSidebarWidth(width, limits) };
+}
+
+/**
+ * One key press on the handle, or null for a key it does not handle. Left
+ * past the floor closes; Right on the closed rail opens at the floor.
+ */
+export function sidebarKeyResult(
+  key: string,
+  shiftKey: boolean,
+  current: { collapsed: boolean; width: number },
+  limits: SidebarWidthLimits,
+): SidebarResize | null {
+  const step = shiftKey ? KEY_STEP_LARGE : KEY_STEP;
+  switch (key) {
+    case "ArrowLeft": {
+      if (current.collapsed) return null;
+      const next = current.width - step;
+      return next < limits.min
+        ? { collapsed: true }
+        : { collapsed: false, width: next };
+    }
+    case "ArrowRight":
+      return current.collapsed
+        ? { collapsed: false, width: limits.min }
+        : {
+            collapsed: false,
+            width: Math.min(limits.max, current.width + step),
+          };
+    case "Home":
+      return { collapsed: false, width: limits.min };
+    case "End":
+      return { collapsed: false, width: limits.max };
+    default:
+      return null;
+  }
+}
 
 /*
  * Wide-layout sidebar (W5 app shell). Header (brand mark + name + collapse
@@ -139,8 +288,12 @@ export function SidebarNav({
   accountActive = false,
   onSignOut,
   labels,
+  resize,
 }: SidebarNavProps) {
   const hasUtility = utilitySections != null && utilitySections.length > 0;
+  // Same two-halves rule as the footer rows below.
+  const resizeLabel = resize ? labels.resize : undefined;
+  const handle = useResizeHandle(resizeLabel ? resize : undefined, collapsed);
   const brandInitial = labels.appName.charAt(0);
   // Both halves must be present: a row with no handler does nothing, a row
   // with no label would render untranslated (§6.4 — copy is injected).
@@ -159,10 +312,19 @@ export function SidebarNav({
   return (
     <aside
       className={cn(
-        "flex h-full shrink-0 flex-col border-r border-lumen-border",
-        "bg-lumen-bg-subsidebar transition-[width] duration-200",
+        "relative flex h-full shrink-0 flex-col border-r border-lumen-border",
+        "bg-lumen-bg-subsidebar",
+        // The easing would trail the pointer, so a drag runs without it.
+        !handle?.dragging && "transition-[width] duration-200",
         collapsed ? "w-16" : "w-60",
       )}
+      // The class stays the widest width; only a narrower stored one is drawn
+      // inline over it (#2987).
+      style={
+        handle && !collapsed && handle.width < handle.limits.max
+          ? { width: handle.width }
+          : undefined
+      }
       aria-label={labels.appName}
     >
       {/*
@@ -383,8 +545,148 @@ export function SidebarNav({
           </div>
         )}
       </div>
+
+      {/*
+       * Width handle (#2987). The LAST child on purpose: the header row is
+       * found as the aside's first child (headerHeightLockstep, the #3000
+       * header tests). It sits inside the right edge rather than straddling
+       * it, so nothing stacked in <main> can cover it. No overflow on the
+       * aside: the sign-out confirm panel hangs out past its edge.
+       */}
+      {handle && resizeLabel && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={resizeLabel}
+          // The rail counts as the bottom of the range, so the value stays
+          // inside it while the sidebar is closed.
+          aria-valuemin={handle.limits.rail}
+          aria-valuemax={handle.limits.max}
+          aria-valuenow={collapsed ? handle.limits.rail : handle.width}
+          tabIndex={0}
+          onPointerDown={handle.onPointerDown}
+          onPointerMove={handle.onPointerMove}
+          onPointerUp={handle.endDrag}
+          onPointerCancel={handle.endDrag}
+          onKeyDown={handle.onKeyDown}
+          className={cn(
+            "absolute inset-y-0 right-0 z-10 w-[6px] cursor-col-resize touch-none",
+            "hover:bg-lumen-accent/30 focus-visible:bg-lumen-accent/30 focus-visible:outline-none",
+            handle.dragging && "bg-lumen-accent/30",
+          )}
+        />
+      )}
     </aside>
   );
+}
+
+interface ResizeHandle {
+  limits: SidebarWidthLimits;
+  /** The open width to draw, already clamped to `limits`. */
+  width: number;
+  dragging: boolean;
+  onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  endDrag: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
+}
+
+/*
+ * The width handle's gestures (#2987), the same shape as RightSidebar's.
+ *
+ * A drag measures from where it started (the width it began at plus how far
+ * the pointer moved) instead of reading the aside's box, so the arithmetic
+ * holds mid-transition and in jsdom, which has no layout. The host's
+ * `onResize` writes localStorage, so moves are committed once per frame and
+ * the last one is flushed when the gesture ends (RightSidebar #1103).
+ */
+function useResizeHandle(
+  resize: SidebarNavResize | undefined,
+  collapsed: boolean,
+): ResizeHandle | null {
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const pendingRef = useRef<SidebarResize | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const onResize = resize?.onResize;
+
+  const flush = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const queued = pendingRef.current;
+    pendingRef.current = null;
+    if (queued !== null) onResize?.(queued);
+  }, [onResize]);
+
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    },
+    [],
+  );
+
+  if (!resize || !onResize) return null;
+
+  const limits = sidebarWidthLimits(resize.rootFontPx);
+  const width = resolveSidebarWidth(resize.width, limits);
+
+  const queue = (next: SidebarResize): void => {
+    pendingRef.current = next;
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const queued = pendingRef.current;
+      pendingRef.current = null;
+      if (queued !== null) onResize(queued);
+    });
+  };
+
+  return {
+    limits,
+    width,
+    dragging,
+    onPointerDown: (e) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragRef.current = {
+        startX: e.clientX,
+        startWidth: collapsed ? limits.rail : width,
+      };
+      setDragging(true);
+    },
+    onPointerMove: (e) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      queue(
+        sidebarDragResult(drag.startWidth + (e.clientX - drag.startX), limits),
+      );
+    },
+    endDrag: (e) => {
+      if (!dragRef.current) return;
+      dragRef.current = null;
+      setDragging(false);
+      flush();
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    },
+    onKeyDown: (e) => {
+      // Keys step from the current width, so they stay synchronous; flushing
+      // first keeps a frame queued by a drag from landing after the press.
+      flush();
+      const next = sidebarKeyResult(
+        e.key,
+        e.shiftKey,
+        { collapsed, width },
+        limits,
+      );
+      if (next === null) return;
+      e.preventDefault();
+      onResize(next);
+    },
+  };
 }
 
 interface SignOutControlProps {
