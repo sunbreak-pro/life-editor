@@ -58,6 +58,8 @@ import {
   type TodoStatus,
 } from "@life-editor/shared";
 import { useConnectTagIntent } from "./useConnectTagIntent";
+import { ConnectItemMenu, type ConnectItemMenuTag } from "./ConnectItemMenu";
+import { useConnectItemWrites } from "./useConnectItemWrites";
 
 /*
  * Connect host shell (#1171) — the tag hub.
@@ -117,11 +119,15 @@ import { useConnectTagIntent } from "./useConnectTagIntent";
  * sheet too (the rail's actions, an item's three), and the one-action
  * sheets show the edit block cut down to the field they named.
  *
- * EDITING IN PLACE (#2224). A right-click (a long press on a phone) on a todo
- * or an event opens the Schedule's own editor over this screen, through the
- * item panel #2218 built; a note or a daily opens on its own screen,
- * which is where those are edited. A todo's round checkbox writes its status
- * right here — the one-tap update the Mobile brief keeps on every surface.
+ * EDITING IN PLACE (#2224 / #2998). A right-click on a todo opens the
+ * Schedule's own editor over this screen, through the item panel #2218 built.
+ * On Desktop a right-click on a note, a daily or an event opens a small panel
+ * at the pointer instead (ConnectItemMenu): rename, delete, and the way out to
+ * the item. Its writes go through the DataService like the todo tick's
+ * (useConnectItemWrites). A phone's long press keeps #2224's route: the
+ * editor for a todo or a dated event, the item's own screen otherwise. A
+ * todo's round checkbox writes its status right here — the one-tap update the
+ * Mobile brief keeps on every surface.
  *
  * THE SHARED DETAIL PANEL (#1472). While a tag is open, the selected tag's
  * breakdown and its recently-filed rows go into the shell's right panel
@@ -1176,6 +1182,65 @@ export function ConnectScreen({
     [itemPanel, panelOptions, handleOpenItem],
   );
 
+  /*
+   * The row panel (#2998). Desktop only, and never for a todo: a todo keeps
+   * its editor, and a phone keeps the long press it had (editItem above).
+   */
+  const [itemMenu, setItemMenu] = useState<{
+    item: TagHubItem;
+    at: { x: number; y: number };
+  } | null>(null);
+  const handleRowContextMenu = useCallback(
+    (item: TagHubItem, at: { x: number; y: number }) => {
+      if (isWide && item.role !== "task") {
+        setItemMenu({ item, at });
+        return;
+      }
+      editItem(item);
+    },
+    [isWide, editItem],
+  );
+  const itemWrites = useConnectItemWrites({
+    dataService,
+    sources,
+    setSources,
+    reload: () => setReloadTick((n) => n + 1),
+  });
+  const tagById = useMemo(
+    () => new Map(wiki.allTags.map((tag) => [tag.id, tag])),
+    [wiki.allTags],
+  );
+  const menuTags = useMemo<ConnectItemMenuTag[]>(() => {
+    if (!itemMenu) return [];
+    return wiki.getTagsForItem(itemMenu.item.id).flatMap((assignment) => {
+      const tag = tagById.get(assignment.tagId);
+      return tag && !tag.isDeleted
+        ? [{ id: tag.id, name: tag.name, color: tag.color, icon: tag.icon }]
+        : [];
+    });
+  }, [itemMenu, wiki, tagById]);
+  // Asks first, with the same in-app dialog a tag's delete uses.
+  const requestItemDelete = useCallback(
+    (item: TagHubItem) => {
+      const { role } = item;
+      if (role === "task") return;
+      void (async () => {
+        const ok = await askConfirm({
+          title: t(`connect.itemMenu.confirmTitle.${role}`),
+          message:
+            role === "daily"
+              ? t("connect.itemMenu.confirmBodyDaily")
+              : t("connect.itemMenu.confirmBody", { title: item.title }),
+          confirmLabel: t("connect.itemMenu.confirmAction"),
+          cancelLabel: t("common.cancel"),
+          danger: true,
+        });
+        if (ok) itemWrites.remove(item);
+      })();
+    },
+    [askConfirm, t, itemWrites],
+  );
+
   // A recent row's date (#2601): a todo's scheduled day, an event's start, a
   // note's last update. A daily has none — its day is already its title.
   const formatRecentDate = useCallback(
@@ -1276,7 +1341,7 @@ export function ConnectScreen({
           onToggleItemChecked={toggleChecked}
           formatDay={dates.rowDay}
           onToggleTodoStatus={setTodoStatus}
-          onItemContextMenu={editItem}
+          onItemContextMenu={handleRowContextMenu}
           formatSelectItem={(title) =>
             t("connect.selection.selectItem", { title })
           }
@@ -1374,6 +1439,19 @@ export function ConnectScreen({
             : []
         }
       />
+
+      {isWide && itemMenu && (
+        <ConnectItemMenu
+          item={itemMenu.item}
+          position={itemMenu.at}
+          tags={menuTags}
+          formatDay={dates.rowDay}
+          onRename={(title) => itemWrites.rename(itemMenu.item, title)}
+          onDelete={() => requestItemDelete(itemMenu.item)}
+          onGoTo={() => handleOpenItem(itemMenu.item)}
+          onClose={() => setItemMenu(null)}
+        />
+      )}
 
       {/* The relations, which on a phone have no panel to sit in (M4). */}
       {!isWide && selectedItem && relations && (

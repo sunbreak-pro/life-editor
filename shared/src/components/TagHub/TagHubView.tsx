@@ -127,8 +127,8 @@ export interface TagHubViewProps {
   formatDay?: (dayKey: string) => string;
   /** A todo row's round checkbox (#2224). */
   onToggleTodoStatus?: (item: TagHubItem, next: TodoStatus) => void;
-  /** Right-click / long press on a row (#2224). */
-  onItemContextMenu?: (item: TagHubItem) => void;
+  /** Right-click / long press on a row (#2224), with its point (#2998). */
+  onItemContextMenu?: (item: TagHubItem, at: { x: number; y: number }) => void;
 }
 
 export function TagHubView({

@@ -488,37 +488,74 @@ describe("ConnectScreen rows — done todos and the round checkbox (#2224)", () 
   });
 });
 
-describe("ConnectScreen rows — right-click edits in place (#2224)", () => {
+/** The menu rows of the open row panel (#2998), by name. */
+const menuRows = () =>
+  screen.queryAllByRole("menuitem").map((el) => el.textContent);
+
+describe("ConnectScreen rows — right-click edits in place (#2224 / #2998)", () => {
   it("opens a todo's editor over the hub, keeping the browser menu out", async () => {
     const { onNavigateToItem } = await renderWork();
     // fireEvent returns false when the handler prevented the default.
     expect(fireEvent.contextMenu(row("task-open"))).toBe(false);
     expect(panelRequest()).toEqual({ role: "task", id: "task-open" });
     expect(onNavigateToItem).not.toHaveBeenCalled();
+    // No row panel for a todo.
+    expect(screen.queryByRole("dialog", { name: /actions$/ })).toBeNull();
     // Still on the hub.
     screen.getByRole("list", { name: "Tags" });
   });
 
-  it("opens an event's editor on the event's own day", async () => {
+  it("opens an event's panel in place of its editor", async () => {
     const { onNavigateToItem } = await renderWork();
-    fireEvent.contextMenu(row("event-1"));
-    expect(panelRequest()).toEqual({
-      role: "event",
-      id: "event-1",
-      date: "2026-08-29",
-    });
+    expect(fireEvent.contextMenu(row("event-1"))).toBe(false);
+    screen.getByRole("dialog", { name: "Standup: Event actions" });
+    expect(menuRows()).toEqual(["Rename", "Delete event"]);
+    screen.getByRole("button", { name: "Go to event" });
+    expect(screen.getByLabelText("Panel request").textContent).toBe("");
     expect(onNavigateToItem).not.toHaveBeenCalled();
   });
 
-  it("opens a note on its own screen, where notes are edited", async () => {
+  it("opens a note's panel without leaving the hub", async () => {
     const { onNavigateToItem } = await renderWork();
     fireEvent.contextMenu(row("note-1"));
+    screen.getByRole("dialog", { name: "Migration notes: Note actions" });
+    expect(menuRows()).toEqual(["Rename", "Delete note"]);
     expect(screen.getByLabelText("Panel request").textContent).toBe("");
+    expect(onNavigateToItem).not.toHaveBeenCalled();
+    screen.getByRole("list", { name: "Tags" });
+  });
+
+  it("offers a daily no rename: its date is its name", async () => {
+    await renderWork();
+    fireEvent.contextMenu(row("daily-2026-08-26"));
+    // The year joins the name once the clock has left 2026.
+    screen.getByRole("dialog", { name: /^Wed, August 26.*: Daily actions$/ });
+    expect(menuRows()).toEqual(["Delete daily"]);
+    screen.getByRole("button", { name: "Go to daily" });
+  });
+
+  it("leaves for the item from the panel's bottom button, and closes", async () => {
+    const { onNavigateToItem } = await renderWork();
+    fireEvent.contextMenu(row("note-1"));
+    fireEvent.click(screen.getByRole("button", { name: "Go to note" }));
     expect(onNavigateToItem).toHaveBeenCalledWith({
       id: "note-1",
       role: "note",
       date: undefined,
     });
+    expect(screen.queryByRole("dialog", { name: /Note actions$/ })).toBeNull();
+  });
+
+  it("closes on Escape and on a press outside it", async () => {
+    await renderWork();
+    fireEvent.contextMenu(row("note-1"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: /Note actions$/ })).toBeNull();
+
+    fireEvent.contextMenu(row("event-1"));
+    screen.getByRole("dialog", { name: "Standup: Event actions" });
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("dialog", { name: /Event actions$/ })).toBeNull();
   });
 });
 
@@ -616,11 +653,13 @@ describe("ConnectScreen rows — the round checkbox when writes go wrong (#2224)
 
 /*
  * #2224 review — a repeat's single row (#1631) is filed under the SERIES id,
- * but the editor needs an occurrence: it opens the one the row already
- * navigates to, on that occurrence's day.
+ * but opening it needs an occurrence: the one the row already navigates to,
+ * on that occurrence's day. #2998 — the right-click opens the row panel with
+ * the way out only: a repeat's rename or delete asks which occurrences it
+ * covers, which this panel does not ask.
  */
-describe("ConnectScreen rows — right-click on a repeat (#2224)", () => {
-  it("opens the editor on the series' next occurrence", async () => {
+describe("ConnectScreen rows — right-click on a repeat (#2224 / #2998)", () => {
+  it("offers only the way out, to the series' next occurrence", async () => {
     const { onNavigateToItem } = await renderWork(
       makeDS({
         fetchEvents: vi.fn().mockResolvedValue([
@@ -643,11 +682,23 @@ describe("ConnectScreen rows — right-click on a repeat (#2224)", () => {
       "Work: 1 item",
     );
     fireEvent.contextMenu(row("routine-1"));
-    expect(panelRequest()).toEqual({
-      role: "event",
+    screen.getByRole("dialog", { name: "Morning review: Event actions" });
+    expect(menuRows()).toEqual([]);
+    expect(screen.getByLabelText("Panel request").textContent).toBe("");
+    expect(onNavigateToItem).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to event" }));
+    expect(onNavigateToItem).toHaveBeenCalledWith({
       id: "occ-next",
+      role: "event",
       date: "2099-01-01",
     });
-    expect(onNavigateToItem).not.toHaveBeenCalled();
+  });
+
+  it("offers an occurrence of a repeat only the way out too", async () => {
+    await renderWork();
+    fireEvent.contextMenu(row("event-rep"));
+    screen.getByRole("dialog", { name: "Review: Event actions" });
+    expect(menuRows()).toEqual([]);
   });
 });

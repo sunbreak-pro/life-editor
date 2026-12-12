@@ -36,9 +36,9 @@ import type { TagHubGroup, TagHubItem, TagHubLabels } from "./types";
  *     struck through with a green "Done" pill;
  *   - the square selection checkbox (#2217) appears only in selection mode,
  *     left of the day, so an ordinary read of a topic is not a column of boxes;
- *   - a right-click (a long press on a phone) asks the host to EDIT the row —
- *     what that means per kind is the host's (the item panel for a todo or an
- *     event, the item's own screen otherwise).
+ *   - a right-click (a long press on a phone) hands the row to the host with
+ *     the point it happened at — what opens there is the host's (#2998: a
+ *     todo's editor, or a small panel of the row's actions on Desktop).
  *
  * The kind is ANNOUNCED by the frame's heading, once per run; the box on each
  * wide row is decoration for the eye.
@@ -187,9 +187,10 @@ export interface TagHubItemGroupsProps {
   onToggleTodoStatus?: (item: TagHubItem, next: TodoStatus) => void;
   /**
    * Right-click, or a long press on touch (#2224). The browser's own menu is
-   * kept out only when this is given.
+   * kept out only when this is given. `at` is the viewport point of the click
+   * or of the held finger (#2998), for a panel opened where it happened.
    */
-  onItemContextMenu?: (item: TagHubItem) => void;
+  onItemContextMenu?: (item: TagHubItem, at: { x: number; y: number }) => void;
 }
 
 export function TagHubItemGroups({
@@ -248,13 +249,12 @@ export function TagHubItemGroups({
           onTouchStart: (e: ReactTouchEvent) => {
             cancelPress();
             const touch = e.touches[0];
-            pressStart.current = touch
-              ? { x: touch.clientX, y: touch.clientY }
-              : null;
+            const at = touch ? { x: touch.clientX, y: touch.clientY } : null;
+            pressStart.current = at;
             pressTimer.current = setTimeout(() => {
               pressTimer.current = null;
               firedAt.current = pressTime();
-              onItemContextMenu(item);
+              onItemContextMenu(item, at ?? { x: 0, y: 0 });
             }, LONG_PRESS_MS);
           },
           onTouchMove: (e: ReactTouchEvent) => {
@@ -289,7 +289,7 @@ export function TagHubItemGroups({
               cancelPress();
               firedAt.current = pressTime();
             }
-            onItemContextMenu(item);
+            onItemContextMenu(item, { x: e.clientX, y: e.clientY });
           },
         }
       : {};
