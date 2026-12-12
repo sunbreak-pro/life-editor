@@ -65,6 +65,12 @@ function hasPathsScope(text) {
   return fm !== null && /^\s*paths:/m.test(fm)
 }
 
+// disable-model-invocation: true のスキルは一覧に載らない（人が /名前 で呼ぶときだけ読まれる）
+function hiddenFromListing(text) {
+  const fm = frontmatter(text)
+  return fm !== null && /^disable-model-invocation:\s*true\s*$/m.test(fm)
+}
+
 // SKILL.md / agent .md の name + description 行だけの長さ（= 一覧に載る分）
 function listingCost(text) {
   const fm = frontmatter(text)
@@ -132,10 +138,23 @@ for (const [scope, dir] of [
   }
 }
 
+// ---- 1b. auto memory の索引（MEMORY.md は毎セッション読み込まれる）----
+// 置き場は ~/.claude/projects/<プロジェクトのパスの英数字以外を - にした名前>/memory/MEMORY.md。
+// worktree で測るときは CLAUDE_MEMORY_INDEX で main checkout 側の索引を指す。
+// 2026-12-12 まで数えておらず、固定費を約 4,400 tok 少なく見ていた。
+{
+  const slug = path.resolve(PROJECT_DIR).replace(/[^A-Za-z0-9]/g, '-')
+  const p = process.env.CLAUDE_MEMORY_INDEX || path.join(GLOBAL_DIR, 'projects', slug, 'memory', 'MEMORY.md')
+  add('always', 'memory', 'auto memory MEMORY.md', readIfFile(p))
+}
+
 // ---- 4. skills（一覧に載る description と、本体サイズを分けて出す）----
+// 同じ名前が両方にあると、一覧に載るのはグローバル側の 1 つだけ（~/.claude/skills が勝つ）。
+// リポジトリに写したスキルを 2 回数えないよう、グローバルを先に読んで名前を控える。
+const globalSkillNames = new Set()
 for (const [scope, dir] of [
-  ['project', path.join(PROJECT_DIR, '.claude/skills')],
   ['global', path.join(GLOBAL_DIR, 'skills')],
+  ['project', path.join(PROJECT_DIR, '.claude/skills')],
 ]) {
   let names = []
   try {
@@ -166,25 +185,37 @@ for (const [scope, dir] of [
     }
     const text = readIfFile(path.join(entry, 'SKILL.md'))
     if (text === null) continue
-    add('listing', `skills (${scope})`, `${scope}/skills/${name}`, listingCost(text))
+    if (scope === 'global') globalSkillNames.add(name)
+    const shadowed = scope === 'project' && globalSkillNames.has(name)
+    if (!shadowed && !hiddenFromListing(text)) {
+      add('listing', `skills (${scope})`, `${scope}/skills/${name}`, listingCost(text))
+    }
     add('ondemand', `skills body (${scope})`, `${scope}/skills/${name}/SKILL.md`, text)
   }
 }
 
 // ---- 5. agents（同じく description だけが一覧に載る）----
+// エージェントはスキルと逆で、同じ名前ならプロジェクト側（.claude/agents）が勝つ。
 {
-  const dir = path.join(GLOBAL_DIR, 'agents')
-  let names = []
-  try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort()
-  } catch {
-    names = []
-  }
-  for (const name of names) {
-    const text = readIfFile(path.join(dir, name))
-    if (text === null) continue
-    add('listing', 'agents (global)', `global/agents/${name}`, listingCost(text))
-    add('ondemand', 'agents body (global)', `global/agents/${name}`, text)
+  const projectAgentNames = new Set()
+  for (const [scope, dir] of [
+    ['project', path.join(PROJECT_DIR, '.claude/agents')],
+    ['global', path.join(GLOBAL_DIR, 'agents')],
+  ]) {
+    let names = []
+    try {
+      names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort()
+    } catch {
+      names = []
+    }
+    for (const name of names) {
+      const text = readIfFile(path.join(dir, name))
+      if (text === null) continue
+      if (scope === 'project') projectAgentNames.add(name)
+      else if (projectAgentNames.has(name)) continue
+      add('listing', `agents (${scope})`, `${scope}/agents/${name}`, listingCost(text))
+      add('ondemand', `agents body (${scope})`, `${scope}/agents/${name}`, text)
+    }
   }
 }
 
@@ -197,11 +228,11 @@ if (args.includes('--json')) {
 }
 
 if (args.includes('--sections')) {
-  // 二段目: 上位 2 ファイルを見出しごとに分解する（どの節が重いかを見る）
+  // 二段目: 上位のファイルを見出しごとに分解する（どの節が重いかを見る）
   const targets = [
     path.join(PROJECT_DIR, '.claude/CLAUDE.md'),
     path.join(GLOBAL_DIR, 'CLAUDE.md'),
-    path.join(GLOBAL_DIR, 'rules/tone.md'),
+    path.join(GLOBAL_DIR, 'rules/japanese.md'),
     path.join(GLOBAL_DIR, 'output-styles/tone-persona.md'),
   ]
   for (const t of targets) {
