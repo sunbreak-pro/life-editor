@@ -35,12 +35,19 @@ export const FOCUS_RING_ON_ACCENT =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lumen-text";
 
 /**
+ * Focus ring for text fields (input / textarea / select). Drawn inside the
+ * field's edge, because a ring outside it is clipped by any scrolling parent
+ * the field touches without padding (#3023). Buttons keep FOCUS_RING*.
+ */
+export const FIELD_FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent";
+
+/**
  * A multi-line field that sets its own `min-h-*` (#2427). Everything FIELD is
  * except the phone floor: `cn` is a plain join, so a second `min-height` would
  * lose to the `max-md:` one on a phone whatever order they were passed in.
  */
-export const FIELD_MULTILINE =
-  "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-sm text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+export const FIELD_MULTILINE = `w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-sm text-lumen-text ${FIELD_FOCUS_RING}`;
 
 /**
  * Standard form-field shell (schedule editors). `max-md:min-h-11` is the 44px
