@@ -103,6 +103,7 @@ function NoteTitleInput({
   describedBy,
   onEnter,
   placeholder,
+  clampWhenIdle = false,
 }: {
   noteId: string;
   initialTitle: string;
@@ -121,8 +122,16 @@ function NoteTitleInput({
   describedBy?: string;
   /** Enter in the title (#2584): the panel moves the focus into the body. */
   onEnter?: () => void;
+  /** Compact field only: show at most two lines, cut with "…", until focused (#2986). */
+  clampWhenIdle?: boolean;
 }) {
   const [draft, setDraft] = useState(initialTitle);
+  /*
+   * #2986 — a fresh note (#1842) starts in the field so the first keystroke
+   * names it; a read-only one takes no focus there, so it starts clamped.
+   */
+  const [editing, setEditing] = useState(autoFocus && !readOnly);
+  const idle = clampWhenIdle && !isMain && !editing;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -236,9 +245,28 @@ function NoteTitleInput({
   useLayoutEffect(() => {
     const el = areaRef.current;
     if (!el) return;
+    // Hidden behind the clamped text (#2986): an inline height would beat the
+    // 1px box and hang a tall, invisible field under the header.
+    if (idle) {
+      el.style.height = "";
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [draft]);
+  }, [draft, idle]);
+
+  /*
+   * #2986 — a press on the clamped title opens the whole of it with the caret at
+   * the end, as the prototype does. The field is already mounted, so the focus
+   * lands inside the tap itself, which is what lets iOS raise the keyboard.
+   */
+  const startEditing = () => {
+    const el = areaRef.current;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  };
 
   const onChange = (value: string) => {
     setDraft(value);
@@ -248,36 +276,77 @@ function NoteTitleInput({
   };
 
   if (!isMain) {
+    /*
+     * #2986 — on a phone the scrolling field above cut a long title mid-line
+     * with no sign that more followed. Until it is focused, the title is drawn
+     * as text clamped to two lines with "…", in the field's own type and
+     * padding so the header keeps its height.
+     *
+     * The textarea stays mounted behind it (visually hidden, still focusable)
+     * rather than being swapped in on the press: the keyboard and a screen
+     * reader reach the one real field, with its name, value, read-only state
+     * and reason, and nothing has to be mounted before the focus can move. So
+     * the clamped copy is for the eye and the finger only.
+     */
     return (
-      <textarea
-        ref={areaRef}
-        rows={1}
-        value={draft}
-        onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, " "))}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || isImeComposing(e)) return;
-          e.preventDefault();
-          flush();
-          onEnter?.();
-        }}
-        onBlur={flush}
-        aria-label={label}
-        placeholder={placeholder}
-        readOnly={readOnly}
-        aria-describedby={describedBy}
-        className={cn(
-          // #2227: the tags share this row, so the title keeps a floor of its
-          // own and the tags wrap under it once both no longer fit.
-          "min-w-40 flex-1 text-lumen-text",
-          "block resize-none overflow-y-auto leading-snug",
-          "max-h-[calc(2lh+0.25rem)]",
-          // #2584: a heading like the Desktop one, at the prototype's 1.0625rem
-          // — no border, no field background. The `--field-font-size` opts out
-          // of the mobile field floor for the reason given on the input below.
-          "border-none bg-transparent px-0 py-0.5 text-[1.0625rem] [--field-font-size:1.0625rem] font-bold placeholder:text-lumen-text-tertiary",
-          FOCUS_RING,
+      <>
+        {idle && (
+          <div
+            data-testid="note-title-clamp"
+            aria-hidden
+            onClick={startEditing}
+            className={cn(
+              // The same flex item the field is: #2227's floor beside the tags.
+              "block min-w-40 flex-1 cursor-text px-0 py-0.5 text-left",
+              "text-[1.0625rem] font-bold leading-snug",
+              draft ? "text-lumen-text" : "text-lumen-text-tertiary",
+            )}
+          >
+            <span className="line-clamp-2 wrap-anywhere">
+              {draft || placeholder || " "}
+            </span>
+          </div>
         )}
-      />
+        <textarea
+          ref={areaRef}
+          rows={1}
+          value={draft}
+          onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, " "))}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || isImeComposing(e)) return;
+            e.preventDefault();
+            flush();
+            onEnter?.();
+          }}
+          onFocus={() => setEditing(true)}
+          onBlur={() => {
+            flush();
+            setEditing(false);
+          }}
+          aria-label={label}
+          placeholder={placeholder}
+          readOnly={readOnly}
+          aria-describedby={describedBy}
+          className={
+            idle
+              ? "sr-only"
+              : cn(
+                  // #2227: the tags share this row, so the title keeps a floor
+                  // of its own and the tags wrap under it once both no longer
+                  // fit.
+                  "min-w-40 flex-1 text-lumen-text",
+                  "block resize-none overflow-y-auto leading-snug",
+                  "max-h-[calc(2lh+0.25rem)]",
+                  // #2584: a heading like the Desktop one, at the prototype's
+                  // 1.0625rem — no border, no field background. The
+                  // `--field-font-size` opts out of the mobile field floor for
+                  // the reason given on the input below.
+                  "border-none bg-transparent px-0 py-0.5 text-[1.0625rem] [--field-font-size:1.0625rem] font-bold placeholder:text-lumen-text-tertiary",
+                  FOCUS_RING,
+                )
+          }
+        />
+      </>
     );
   }
 
@@ -423,6 +492,13 @@ export interface NoteDetailPanelProps {
    */
   variant?: "sidebar" | "main";
   /**
+   * "sidebar" only: while the title is not being edited, draw it as at most two
+   * lines cut with "…"; a press opens the whole of it (#2986). Opt-in, because
+   * the panel does not know the screen width — the Notes host asks for it on
+   * narrow. Ignored by "main".
+   */
+  clampTitleWhenIdle?: boolean;
+  /**
    * Keep the header — title row, tag / link row and the rule under them —
    * pinned to the top of whatever scrolls this panel while the body scrolls
    * under it (#2058). Opt-in and independent of `variant`: the Notes host
@@ -497,6 +573,7 @@ export function NoteDetailPanel({
   linksSlot,
   contentEditor,
   variant = "sidebar",
+  clampTitleWhenIdle = false,
   stickyHeader = false,
   className,
 }: NoteDetailPanelProps) {
@@ -656,6 +733,7 @@ export function NoteDetailPanel({
               readOnly={offline}
               describedBy={offline ? offlineReasonId : undefined}
               onEnter={focusBody}
+              clampWhenIdle={clampTitleWhenIdle}
             />
             {hasTagRow && (
               // #2291: below the breakpoint the tag / link row sits under the

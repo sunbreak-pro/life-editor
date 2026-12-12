@@ -918,6 +918,9 @@ export function NotesView({
             // Page-level sizing on Desktop; narrow keeps the compact heading the
             // retired sheet used, which is what a phone column has room for.
             variant={isWide ? "main" : undefined}
+            // #2986: on a phone a long title stops at two lines with "…" until
+            // it is pressed, so the body is not pushed down by it.
+            clampTitleWhenIdle={!isWide}
             note={selected}
             labels={detailLabels}
             locked={bodyGated}
