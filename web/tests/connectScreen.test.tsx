@@ -279,12 +279,12 @@ describe("ConnectScreen", () => {
     expect(screen.getByText("Untitled")).toBeTruthy();
   });
 
-  it("routes a row's chevron to the shell's item-nav with its role", async () => {
+  it("routes a row's Go-to button to the shell's item-nav with its role", async () => {
     const { onNavigateToItem } = await renderScreen();
     fireEvent.click(screen.getByRole("button", { name: "Work: 4 items" }));
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Open “Draft the PR”" }),
+      screen.getByRole("button", { name: "Go to todo: “Draft the PR”" }),
     );
     expect(onNavigateToItem).toHaveBeenCalledWith({
       id: "task-1",
@@ -293,7 +293,7 @@ describe("ConnectScreen", () => {
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Open “Migration notes”" }),
+      screen.getByRole("button", { name: "Go to note: “Migration notes”" }),
     );
     expect(onNavigateToItem).toHaveBeenLastCalledWith({
       id: "note-1",
@@ -305,7 +305,9 @@ describe("ConnectScreen", () => {
   it("sends an event's date along, because the Calendar needs it to select", async () => {
     const { onNavigateToItem } = await renderScreen();
     fireEvent.click(screen.getByRole("button", { name: "Work: 4 items" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open “Standup”" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Go to event: “Standup”" }),
+    );
     expect(onNavigateToItem).toHaveBeenCalledWith({
       id: "event-1",
       role: "event",
@@ -617,7 +619,7 @@ describe("ConnectScreen — repeating items", () => {
       "Daily: 1 item",
     ]);
     expect(
-      screen.getAllByRole("button", { name: "Open “Morning review”" }),
+      screen.getAllByRole("button", { name: "Go to event: “Morning review”" }),
     ).toHaveLength(1);
   });
 
@@ -646,7 +648,7 @@ describe("ConnectScreen — repeating items", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Work: 5 items" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Open “Morning review”" }),
+      screen.getByRole("button", { name: "Go to event: “Morning review”" }),
     );
     // The routine id itself would highlight nothing — the row is FILED under
     // it but OPENS the occurrence.
@@ -666,7 +668,7 @@ describe("ConnectScreen — repeating items", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Work: 5 items" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Open “Morning review”" }),
+      screen.getByRole("button", { name: "Go to event: “Morning review”" }),
     );
     expect(onNavigateToItem).toHaveBeenCalledWith({
       id: "event-last",
@@ -1081,7 +1083,8 @@ describe("ConnectScreen — the row's right-click menu", () => {
 /*
  * #1645 — a row click now SELECTS (plan assumption 1) and the right panel
  * switches to that item's relations. What is pinned here is the swap of
- * meanings (click vs chevron / double click) and the one write the panel adds.
+ * meanings (click vs "Go to …" / double click) and the one write the panel
+ * adds.
  */
 describe("ConnectScreen — the relations panel", () => {
   const openWork = () => openTag("Work: 4 items");
@@ -1098,11 +1101,13 @@ describe("ConnectScreen — the relations panel", () => {
     panel().getByRole("region", { name: "Links (0)" });
   });
 
-  it("still leaves the hub by the chevron or a double click", async () => {
+  it("still leaves the hub by the Go-to button or a double click", async () => {
     const { onNavigateToItem } = await renderWithPanel();
     openWork();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open “Standup”" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Go to event: “Standup”" }),
+    );
     fireEvent.doubleClick(screen.getByRole("button", { name: /^Standup/ }));
 
     expect(onNavigateToItem.mock.calls).toEqual([
