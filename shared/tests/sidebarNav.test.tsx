@@ -48,6 +48,75 @@ function renderSidebar(props?: Partial<Parameters<typeof SidebarNav>[0]>) {
   return { onNavigate };
 }
 
+/*
+ * #3000 — the collapsed rail's header holds the brand mark alone, and the
+ * mark itself is the open toggle: hover / keyboard focus swap it for the
+ * PanelLeftOpen icon. jsdom applies no :hover or :focus-visible, so the swap
+ * is pinned through the group classes; the real look is checked in a browser.
+ */
+describe("SidebarNav collapsed header (#3000)", () => {
+  function header(): HTMLElement {
+    return screen.getByRole("complementary").firstElementChild as HTMLElement;
+  }
+
+  it("puts a single control in the collapsed header: the expand button", () => {
+    renderSidebar({ collapsed: true });
+    const row = header();
+    expect(row.children).toHaveLength(1);
+    expect(within(row).getAllByRole("button")).toHaveLength(1);
+    expect(
+      within(row).getByRole("button", { name: "Expand sidebar" }),
+    ).toBe(row.firstElementChild);
+    expect(within(row).queryByText("Life Editor")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Collapse sidebar" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the mark at rest and swaps to the open icon on hover or focus", () => {
+    renderSidebar({ collapsed: true });
+    const button = screen.getByRole("button", { name: "Expand sidebar" });
+    expect(button.className.split(" ")).toContain("group");
+    // The mark is the only "L" in the header, and it lives inside the button.
+    const mark = within(header()).getByText("L");
+    expect(button).toContainElement(mark);
+    const markSlot = mark.parentElement as HTMLElement;
+    expect(markSlot.className).toContain("group-hover:hidden");
+    expect(markSlot.className).toContain("group-focus-visible:hidden");
+    const icons = button.querySelectorAll("svg");
+    expect(icons).toHaveLength(1);
+    const openIcon = icons[0];
+    expect(openIcon.getAttribute("class")).toContain("hidden");
+    expect(openIcon.getAttribute("class")).toContain("group-hover:inline-flex");
+    expect(openIcon.getAttribute("class")).toContain(
+      "group-focus-visible:inline-flex",
+    );
+  });
+
+  it("opens the sidebar when the mark is pressed", () => {
+    const onToggleCollapsed = vi.fn();
+    renderSidebar({ collapsed: true, onToggleCollapsed });
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    expect(onToggleCollapsed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the expanded header as mark + name + collapse button", () => {
+    const onToggleCollapsed = vi.fn();
+    renderSidebar({ collapsed: false, onToggleCollapsed });
+    const row = header();
+    expect(within(row).getByText("L")).toBeInTheDocument();
+    expect(within(row).getByText("Life Editor")).toBeInTheDocument();
+    expect(within(row).getAllByRole("button")).toHaveLength(1);
+    const collapse = within(row).getByRole("button", {
+      name: "Collapse sidebar",
+    });
+    // The mark is not a control while the sidebar is open.
+    expect(collapse).not.toContainElement(within(row).getByText("L"));
+    fireEvent.click(collapse);
+    expect(onToggleCollapsed).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("SidebarNav Claude launcher row (#1211)", () => {
   it("stays out of the sidebar without a handler", () => {
     // Withholding the handler is how the browser opts out — there is no CLI

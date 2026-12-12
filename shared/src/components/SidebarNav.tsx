@@ -147,6 +147,14 @@ export function SidebarNav({
   const launchClaudeLabel = onLaunchClaude ? labels.launchClaude : undefined;
   const profileLabel = onOpenProfile ? labels.profile : undefined;
   const accountText = userName || userEmail;
+  const brandMark = (
+    <span
+      aria-hidden="true"
+      className="grid h-6 w-6 shrink-0 place-items-center rounded-lumen-md bg-lumen-accent text-xs font-bold text-lumen-on-accent"
+    >
+      {brandInitial}
+    </span>
+  );
 
   return (
     <aside
@@ -176,30 +184,47 @@ export function SidebarNav({
           collapsed ? "px-1.5" : "px-2",
         )}
       >
-        <div className="flex min-w-0 items-center gap-2 pl-1">
-          <span
-            aria-hidden="true"
-            className="grid h-6 w-6 shrink-0 place-items-center rounded-lumen-md bg-lumen-accent text-xs font-bold text-lumen-on-accent"
-          >
-            {brandInitial}
-          </span>
-          {!collapsed && (
-            <span className="truncate text-sm font-semibold text-lumen-text">
-              {labels.appName}
-            </span>
-          )}
-        </div>
-        <IconButton
-          icon={
-            collapsed ? (
-              <PanelLeftOpen size={18} />
-            ) : (
-              <PanelLeftClose size={18} />
-            )
-          }
-          label={collapsed ? labels.expand : labels.collapse}
-          onClick={onToggleCollapsed}
-        />
+        {collapsed ? (
+          /*
+           * #3000 — the rail is too narrow for the mark and the open toggle
+           * side by side; at 4rem they crowded into each other. The mark alone
+           * holds the slot and IS the toggle: hover or keyboard focus swaps it
+           * for the open icon in place. Touch screens get no hover (Tailwind's
+           * hover variants sit behind `(hover: hover)`), so they keep the mark,
+           * and a tap still opens the sidebar.
+           */
+          <IconButton
+            icon={
+              <>
+                <span className="group-hover:hidden group-focus-visible:hidden">
+                  {brandMark}
+                </span>
+                <PanelLeftOpen
+                  size={18}
+                  aria-hidden="true"
+                  className="hidden group-hover:inline-flex group-focus-visible:inline-flex"
+                />
+              </>
+            }
+            label={labels.expand}
+            onClick={onToggleCollapsed}
+            className="group mx-auto"
+          />
+        ) : (
+          <>
+            <div className="flex min-w-0 items-center gap-2 pl-1">
+              {brandMark}
+              <span className="truncate text-sm font-semibold text-lumen-text">
+                {labels.appName}
+              </span>
+            </div>
+            <IconButton
+              icon={<PanelLeftClose size={18} />}
+              label={labels.collapse}
+              onClick={onToggleCollapsed}
+            />
+          </>
+        )}
       </div>
 
       {/* Section list: mainline, then a bottom-pinned utility group */}
