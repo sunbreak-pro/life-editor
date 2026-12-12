@@ -1079,7 +1079,14 @@
       "dailyTitle": "{{weekday}}, {{date}}",
       "repeats": "Repeats",
       "done": "Done",
-      "statusFailed": "Couldn't save the todo's status. Check your connection."
+      "statusFailed": "Couldn't save the todo's status. Check your connection.",
+      "goTo": {
+        "note": "Go to note",
+        "daily": "Go to daily",
+        "event": "Go to event",
+        "task": "Go to todo"
+      },
+      "goToAria": "{{label}}: “{{title}}”"
     },
     "relations": {
       "addLink": "Add a link",
@@ -1089,7 +1096,6 @@
       "links": "Links",
       "noCandidates": "No matching item",
       "openItem": "Open in its section",
-      "openRow": "Open “{{title}}”",
       "removeLink": "Remove the link to “{{title}}”",
       "sameDayDaily": "That day's daily",
       "searchPlaceholder": "Search by title…",

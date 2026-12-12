@@ -213,6 +213,11 @@ export interface TagHubLabels {
   repeats: string;
   /** The chip on a done todo. */
   done: string;
+  /**
+   * #2999 — the wide row's way out, per kind ("Go to note"). Keyed by the
+   * row's kind because the words name where the press lands.
+   */
+  goTo: Record<ItemRole, string>;
   /** What the round checkbox sets ("Status"), and its two states. */
   todoStatus: string;
   todoStatusLabels: StatusLabelSet;

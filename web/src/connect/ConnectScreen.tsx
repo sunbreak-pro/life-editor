@@ -569,6 +569,12 @@ export function ConnectScreen({
       allDay: t("connect.row.allDay"),
       repeats: t("connect.row.repeats"),
       done: t("connect.row.done"),
+      goTo: {
+        task: t("connect.row.goTo.task"),
+        event: t("connect.row.goTo.event"),
+        note: t("connect.row.goTo.note"),
+        daily: t("connect.row.goTo.daily"),
+      },
       todoStatus: t("todoDetail.status"),
       todoStatusLabels: {
         statusNotStarted: t("todoDetail.statusNotStarted"),
@@ -1274,11 +1280,14 @@ export function ConnectScreen({
           formatSelectItem={(title) =>
             t("connect.selection.selectItem", { title })
           }
-          // Row click = select, chevron / double click = leave — Desktop only.
-          // A phone screen has one pane, so a tap still opens the item (M3).
+          // Row click = select, "Go to …" / double click = leave — Desktop
+          // only. A phone screen has one pane, so a tap still opens the item
+          // (M3).
           activeItemId={isWide ? selectedItemId : null}
           onSelectItem={isWide ? handleSelectItem : undefined}
-          formatOpenItem={(title) => t("connect.relations.openRow", { title })}
+          formatGoToItem={(label, title) =>
+            t("connect.row.goToAria", { label, title })
+          }
           // M3 — the narrow row's own actions button.
           onItemMenu={isWide ? undefined : setSheetItem}
           formatItemMenu={(title) => t("connect.mobile.itemMenu", { title })}

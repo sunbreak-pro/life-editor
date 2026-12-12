@@ -63,6 +63,13 @@ export const TAG_HUB_LABELS: TagHubLabels = {
   allDay: "All day",
   repeats: "Repeats",
   done: "Done",
+  // #2999
+  goTo: {
+    task: "Go to todo",
+    event: "Go to event",
+    note: "Go to note",
+    daily: "Go to daily",
+  },
   todoStatus: "Status",
   todoStatusLabels: { statusNotStarted: "Not started", statusDone: "Done" },
   select: "Select",
