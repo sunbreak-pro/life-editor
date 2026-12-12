@@ -236,6 +236,11 @@ export function CalendarDesktopLayout({
       t("scheduleScreen.monthShowAllOn", { date: fullDay(dateKey) }),
     [t, fullDay],
   );
+  const formatMoreTitle = useCallback(
+    (dateKey: string) =>
+      t("scheduleScreen.monthMoreTitle", { date: fullDay(dateKey) }),
+    [t, fullDay],
+  );
 
   /*
    * #2049: "他 N 件" opens a panel beside its cell listing what the cell
@@ -338,9 +343,7 @@ export function CalendarDesktopLayout({
             <MonthMorePanel
               anchor={more.anchor}
               items={moreItems}
-              title={t("scheduleScreen.monthMoreTitle", {
-                date: fullDay(more.dateKey),
-              })}
+              title={formatMoreTitle(more.dateKey)}
               closeLabel={t("common.close")}
               kindLabels={chipKindLabels}
               onItemActivate={handlers.onItemActivate}
@@ -366,6 +369,7 @@ export function CalendarDesktopLayout({
               weekdays: labels.weekdays,
               allDay: t("scheduleScreen.allDay"),
               createSlot: t("scheduleCalendar.createSlot"),
+              close: t("common.close"),
             }}
             handlers={{
               onItemActivate: handlers.onItemActivate,
@@ -382,7 +386,13 @@ export function CalendarDesktopLayout({
               fillHeight: true,
               scrollToNowSignal,
             }}
-            format={{ dayDate: format.dayDate }}
+            // #2988: the all-day chips moved under the date, so a busy day
+            // folds into the month's "他 N 件" instead of stretching the band.
+            format={{
+              dayDate: format.dayDate,
+              allDayMore: formatMoreCount,
+              allDayMoreTitle: formatMoreTitle,
+            }}
           />
         </div>
       )}

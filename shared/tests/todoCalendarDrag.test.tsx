@@ -147,7 +147,7 @@ describe("WeekTimeGrid — drops from the sidebar (#1627)", () => {
     });
   });
 
-  it("gives a todo dropped on the all-day lane its day and no time", () => {
+  it("gives a todo dropped on a day's all-day cell its day and no time", () => {
     const { container, onDropTodo } = renderWeek();
     const cell = container.querySelector(
       '[data-week-grid-allday="2026-09-16"]',
@@ -156,6 +156,21 @@ describe("WeekTimeGrid — drops from the sidebar (#1627)", () => {
     expect(onDropTodo).toHaveBeenCalledWith({
       todoId: "task-9",
       dateISO: "2026-09-16",
+      startTime: null,
+      endTime: null,
+    });
+  });
+
+  // #2988: the date heading sits inside that cell, so a drop on it is all-day.
+  it("treats a drop on the date heading as an all-day drop", () => {
+    const { container, onDropTodo } = renderWeek();
+    const heading = container.querySelector(
+      '[data-week-grid-date="2026-09-17"]',
+    )!;
+    drop(heading, fakeDataTransfer("task-9"));
+    expect(onDropTodo).toHaveBeenCalledWith({
+      todoId: "task-9",
+      dateISO: "2026-09-17",
       startTime: null,
       endTime: null,
     });

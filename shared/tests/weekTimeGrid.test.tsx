@@ -5,7 +5,7 @@ import { WeekTimeGrid, type WeekTimeGridItem } from "../src/components";
 /*
  * WeekTimeGrid (W8) — pure presentational grid. It does NOT call useMediaQuery
  * (the host switches wide↔narrow), so no matchMedia mock is needed; it renders
- * identically under jsdom. We assert the header, all-day lane, timed events,
+ * identically under jsdom. We assert the header, its all-day chips, timed events,
  * and that clicking an event reports its id back to the host.
  */
 
@@ -60,18 +60,73 @@ function renderGrid(props?: { days?: number }) {
   return { onSelectItem };
 }
 
+/** The one-line day headings, left to right. */
+function dateLines(container: HTMLElement = document.body): string[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>("[data-week-grid-date]"),
+  ).map((el) => el.textContent ?? "");
+}
+
 describe("WeekTimeGrid", () => {
-  it("renders the weekday header for all seven days", () => {
+  // #2988: the date and the weekday share one line, "6/14(Sun)".
+  it("renders a one-line date heading for all seven days", () => {
     renderGrid();
-    for (const label of WEEKDAYS) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
+    expect(dateLines()).toEqual([
+      "6/14(Sun)",
+      "6/15(Mon)",
+      "6/16(Tue)",
+      "6/17(Wed)",
+      "6/18(Thu)",
+      "6/19(Fri)",
+      "6/20(Sat)",
+    ]);
   });
 
-  it("renders the all-day lane label and an all-day event", () => {
+  it("puts the host's date format before the weekday", () => {
+    render(
+      <WeekTimeGrid
+        data={{ weekStart: "2026-06-14", items, days: 2 }}
+        labels={{ weekdays: WEEKDAYS, allDay: "All-day" }}
+        format={{ dayDate: (key) => `D${key.slice(5)}` }}
+      />,
+    );
+    expect(dateLines()).toEqual(["D06-14(Sun)", "D06-15(Mon)"]);
+  });
+
+  /*
+   * #2988: no separate all-day row. Each chip sits in its day's cell, under
+   * that day's date, and the row label is left to screen readers.
+   */
+  it("puts an all-day event under its date, with no separate all-day row", () => {
+    const { container } = render(
+      <WeekTimeGrid
+        data={{ weekStart: "2026-06-14", items }}
+        labels={{ weekdays: WEEKDAYS, allDay: "All-day" }}
+      />,
+    );
+    expect(container.querySelector('[data-week-grid="allday"]')).toBeNull();
+    const cell = screen
+      .getByText("Vacation")
+      .closest<HTMLElement>("[data-week-grid-allday]");
+    expect(cell?.getAttribute("data-week-grid-allday")).toBe("2026-06-15");
+    // The date comes first in the cell, the chip after it.
+    const date = cell?.querySelector("[data-week-grid-date]");
+    expect(date?.textContent).toBe("6/15(Mon)");
+    expect(cell?.firstElementChild).toBe(date);
+    // The cell is in the header band, which is the sticky one.
+    const header = container.querySelector('[data-week-grid="header"]');
+    expect(header?.contains(cell as HTMLElement)).toBe(true);
+    expect(header?.className).toContain("sticky");
+    expect(screen.getByText("All-day").className).toContain("sr-only");
+  });
+
+  it("marks today's date heading in the accent", () => {
     renderGrid();
-    expect(screen.getByText("All-day")).toBeInTheDocument();
-    expect(screen.getByText("Vacation")).toBeInTheDocument();
+    const [today, other] = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-week-grid-date]"),
+    );
+    expect(today.className).toContain("text-lumen-accent");
+    expect(other.className).not.toContain("text-lumen-accent");
   });
 
   it("renders timed events", () => {
@@ -95,21 +150,21 @@ describe("WeekTimeGrid", () => {
   it("supports a single-day column via days={1}", () => {
     renderGrid({ days: 1 });
     // Only Sunday's column (2026-06-14) is present.
-    expect(screen.getByText("Sun")).toBeInTheDocument();
-    expect(screen.queryByText("Mon")).not.toBeInTheDocument();
+    expect(dateLines()).toEqual(["6/14(Sun)"]);
   });
 });
 
 /*
  * #563 — column alignment. jsdom has no layout (every rect is 0 and there is no
  * scrollbar), so the misalignment itself cannot be reproduced here. What CAN be
- * pinned is the structure that makes it impossible: the header, the all-day lane
- * and the time grid must divide ONE width inside ONE scroll box. When only the
- * time grid sat inside the scroll box it alone lost the scrollbar's width, and
- * each `1fr` column drifted a fraction of it further left than the lane above.
+ * pinned is the structure that makes it impossible: the header (which carries
+ * the all-day chips since #2988) and the time grid must divide ONE width inside
+ * ONE scroll box. When only the time grid sat inside the scroll box it alone
+ * lost the scrollbar's width, and each `1fr` column drifted a fraction of it
+ * further left than the band above.
  */
 describe("WeekTimeGrid — column alignment (#563)", () => {
-  const BANDS = ["header", "allday", "time"] as const;
+  const BANDS = ["header", "time"] as const;
 
   function bands(container: HTMLElement) {
     return BANDS.map((band) => {
@@ -121,7 +176,7 @@ describe("WeekTimeGrid — column alignment (#563)", () => {
     });
   }
 
-  it("puts all three bands in the same scroll box", () => {
+  it("puts both bands in the same scroll box", () => {
     const { container } = render(
       <WeekTimeGrid
         data={{ weekStart: "2026-06-14", items }}
@@ -140,7 +195,7 @@ describe("WeekTimeGrid — column alignment (#563)", () => {
     }
   });
 
-  it("gives all three bands the same column template", () => {
+  it("gives both bands the same column template", () => {
     const { container } = render(
       <WeekTimeGrid
         data={{ weekStart: "2026-06-14", days: 5, items }}
@@ -152,8 +207,8 @@ describe("WeekTimeGrid — column alignment (#563)", () => {
     );
     expect(templates[0]).not.toBe("");
     expect(new Set(templates).size).toBe(1);
-    // The template follows `days`, so a 5-day view splits five columns in all
-    // three bands rather than only in the one that happens to be visible.
+    // The template follows `days`, so a 5-day view splits five columns in
+    // both bands rather than only in the one that happens to be visible.
     expect(templates[0]).toContain("repeat(5,");
   });
 });
@@ -377,14 +432,18 @@ describe("WeekTimeGrid — interactions", () => {
   /*
    * #563 — the two drag reference points that moved when the header/all-day
    * band went inside the scroll box. The all-zero jsdom rects cannot tell the
-   * scroll box's top apart from the lane's bottom (both 0), so these two hand
+   * scroll box's top apart from the band's bottom (both 0), so these two hand
    * the drag the geometry of a REAL week view instead: the scroll box starts at
    * the viewport top, the sticky band occupies 0–80, and the time grid has
    * scrolled 200px up under it (80 - 200 = -120). Reading the wrong element
    * then lands on a different answer, which is what these assert.
+   *
+   * Since #2988 the dates and the all-day chips are ONE band, so only the
+   * header is stubbed. A lane ref left off that band would hand the drag no
+   * boundary at all, and the release below would read as a plain time move.
    */
   const SCROLL_TOP = 200;
-  const BAND_BOTTOM = 80; // = all-day lane's bottom edge
+  const BAND_BOTTOM = 80; // = the header band's bottom edge
   const TIME_TOP = BAND_BOTTOM - SCROLL_TOP; // grid origin, scrolled out of view
 
   function stubGridGeometry(container: HTMLElement) {
@@ -414,8 +473,7 @@ describe("WeekTimeGrid — interactions", () => {
       get: () => SCROLL_TOP,
       set: () => {},
     });
-    band("header").getBoundingClientRect = rectAt(0, 50);
-    band("allday").getBoundingClientRect = rectAt(50, BAND_BOTTOM - 50);
+    band("header").getBoundingClientRect = rectAt(0, BAND_BOTTOM);
     band("time").getBoundingClientRect = rectAt(TIME_TOP, 24 * 48);
   }
 
@@ -605,7 +663,7 @@ describe("WeekTimeGrid — interactions", () => {
     expect(onItemDoubleClick).not.toHaveBeenCalled();
   });
 
-  it("treats the all-day lane's own bottom edge as the drop-to-all-day boundary", () => {
+  it("treats the header band's bottom edge, where the all-day chips sit, as the drop-to-all-day boundary", () => {
     const onMoveItem = vi.fn();
     const onDropAllDay = vi.fn();
     const { container } = render(

@@ -43,16 +43,17 @@ import type { ScheduleItemVariant } from "./scheduleVariantVisuals";
 /*
  * WeekTimeGrid (W8) — pure, presentational week/day time grid.
  *
- * Renders a left hour axis, a day-of-week header, an all-day lane, and a
- * scrollable time body where each schedule_item is absolutely positioned from
- * its `HH:MM` start/end (geometry comes from the pure `layoutDayItems` —
- * unit-tested separately). It is the 2-layer-model "complex screen" primitive:
- * the host renders it on WIDE and a plain agenda on NARROW.
+ * Renders a left hour axis, a header band whose day cells carry the date and
+ * that day's all-day chips (#2988), and a scrollable time body where each
+ * schedule_item is absolutely positioned from its `HH:MM` start/end (geometry
+ * comes from the pure `layoutDayItems` — unit-tested separately). It is the
+ * 2-layer-model "complex screen" primitive: the host renders it on WIDE and a
+ * plain agenda on NARROW.
  *
- * Layout invariant (#563): the three column bands — header, all-day lane, time
- * grid — live inside ONE scroll box and share ONE `gridTemplateColumns`, so the
- * vertical scrollbar subtracts its width from all of them at once and their
- * column rules line up. The header/lane band stays visible via `sticky top-0`.
+ * Layout invariant (#563): the column bands — header, time grid — live inside
+ * ONE scroll box and share ONE `gridTemplateColumns`, so the vertical
+ * scrollbar subtracts its width from all of them at once and their column
+ * rules line up. The header band stays visible via `sticky top-0`.
  *
  * Interaction (W8 salvage): when the host injects the optional callbacks, the
  * grid becomes editable WITHOUT breaking its purity contract:
@@ -229,9 +230,8 @@ export interface WeekTimeGridDisplay {
    * When true the scroll box follows the parent's height (`flex-1 min-h-0`)
    * instead of the default `max-h-[60vh]`, so the grid can fill a full-height
    * Calendar tab. Default false (legacy behavior). Note that since #563 the
-   * header and all-day lane sit INSIDE that scroll box, so `max-h-[60vh]`
-   * caps the grid as a whole (bands + time body) rather than the time body
-   * alone — the default view is ~2 band-heights shorter than it used to be.
+   * header band sits INSIDE that scroll box, so `max-h-[60vh]` caps the grid
+   * as a whole (band + time body) rather than the time body alone.
    */
   fillHeight?: boolean;
   /**
@@ -250,7 +250,11 @@ export interface WeekTimeGridDisplay {
 export interface WeekTimeGridLabels {
   /** Weekday labels indexed 0 (Sun) – 6 (Sat). */
   weekdays: string[];
-  /** Label for the all-day lane. */
+  /**
+   * Name of the all-day chips' row. Read by screen readers only since #2988:
+   * the chips sit under each day's date, and the prototype leaves the gutter
+   * beside them blank.
+   */
   allDay: string;
   /** Accessible label for an empty-slot create target. */
   createSlot?: string;
@@ -266,7 +270,10 @@ export interface WeekTimeGridLabels {
 export interface WeekTimeGridFormat {
   /** Hour-axis formatter. Default zero-padded `HH:00`. */
   hour?: (hour: number) => string;
-  /** Day-heading date formatter. Default `M/D`. */
+  /**
+   * Day-heading date formatter. Default `M/D`. The grid adds the weekday
+   * label in parentheses on the same line (#2988), e.g. `10/10(Sat)`.
+   */
   dayDate?: (dateKey: string) => string;
   /**
    * The all-day lane's fold line for `count` hidden items (#2221) — the month
@@ -487,9 +494,10 @@ export function WeekTimeGrid({
 
   // ── Drag-to-move / resize (native pointer events → useWeekTimeGridDrag) ───
   // The two refs come back out because they are DOM measurements the hook needs
-  // and elements this component renders: the lane's bottom edge is the "dropped
-  // on the lane" boundary (#563), and the time grid is the 00:00 origin for a
-  // "place" drag's absolute pointer→minutes mapping.
+  // and elements this component renders: the header band's bottom edge is the
+  // "dropped on the lane" boundary (#563; the band holds the all-day chips
+  // since #2988), and the time grid is the 00:00 origin for a "place" drag's
+  // absolute pointer→minutes mapping.
   const {
     dragging,
     dragInteractive,
@@ -693,18 +701,18 @@ export function WeekTimeGrid({
       )}
     >
       {/*
-       * One scroll box for all three bands (#563). The header, the all-day lane
-       * and the time grid each apply the SAME `columnsTemplate` inside the SAME
-       * scroll container, so `repeat(days, minmax(0,1fr))` divides one width:
-       * when the vertical scrollbar takes its slice it narrows all three at
-       * once and the column rules stay flush. While the bands lived outside the
-       * scroll box only the time grid lost the scrollbar's width, and the 1fr
-       * columns drifted a fraction of it further left on every column.
-       * The header/all-day band keeps its old "always visible" behaviour via
+       * One scroll box for both bands (#563). The header and the time grid
+       * each apply the SAME `columnsTemplate` inside the SAME scroll container,
+       * so `repeat(days, minmax(0,1fr))` divides one width: when the vertical
+       * scrollbar takes its slice it narrows both at once and the column rules
+       * stay flush. While the bands lived outside the scroll box only the time
+       * grid lost the scrollbar's width, and the 1fr columns drifted a fraction
+       * of it further left on every column.
+       * The header band keeps its old "always visible" behaviour via
        * `sticky top-0` (z above the blocks and the now-line, opaque face — §5).
        *
        * #2695: scroll anchoring is off. The all-day chips usually land a render
-       * after the opening scroll, and the lane grows by their rows. The browser
+       * after the opening scroll, and the band grows by their rows. The browser
        * skips the sticky band when it picks an anchor, takes one in the time
        * body, and adds the growth to scrollTop, so the now-line opened 0.93
        * hours below the band instead of 1.5 (「今日」, run after the growth,
@@ -719,168 +727,90 @@ export function WeekTimeGrid({
           fillHeight ? "min-h-0 flex-1" : "max-h-[60vh]",
         )}
       >
-        <div className="sticky top-0 z-40 bg-lumen-bg">
-          {/* Day-of-week header */}
-          <div
-            data-week-grid="header"
-            className="grid border-b border-lumen-border bg-lumen-bg"
-            style={columnsTemplate}
-          >
-            <div aria-hidden className="border-r border-lumen-border" />
-            {dayKeys.map((key) => {
-              const isToday = !!todayKey && key === todayKey;
-              return (
-                <div
-                  key={key}
-                  className={cn(
-                    "border-r border-lumen-border px-1 py-1.5 text-center last:border-r-0",
-                    isToday && "bg-lumen-hover",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "text-xs font-medium uppercase tracking-wide",
-                      isToday
-                        ? "text-lumen-accent"
-                        : "text-lumen-text-secondary",
-                    )}
-                  >
-                    {weekdayLabels[dayOfWeek(key)] ?? ""}
-                  </div>
-                  <div
-                    className={cn(
-                      "text-xs",
-                      isToday
-                        ? "font-semibold text-lumen-accent"
-                        : "text-lumen-text",
-                    )}
-                  >
-                    {formatDayDate(key)}
-                  </div>
-                </div>
-              );
-            })}
+        {/*
+         * #2988: the date heading and the day's all-day chips share one cell, so
+         * there is no separate all-day row eating the height above the body.
+         * The band's bottom edge is still the drop-to-all-day boundary (#562),
+         * which is why the lane ref sits on this band now.
+         */}
+        <div
+          ref={allDayLaneRef}
+          data-week-grid="header"
+          className="sticky top-0 z-40 grid border-b border-lumen-border bg-lumen-bg"
+          style={columnsTemplate}
+        >
+          {/* The gutter shows nothing (the prototype leaves it blank); the
+              label still tells a screen reader what the chips beside it are. */}
+          <div className="border-r border-lumen-border">
+            <span className="sr-only">{allDayLabel}</span>
           </div>
-
-          {/* All-day lane */}
-          <div
-            ref={allDayLaneRef}
-            data-week-grid="allday"
-            className="grid border-b border-lumen-border bg-lumen-bg"
-            style={columnsTemplate}
-          >
-            <div className="flex items-center justify-end border-r border-lumen-border px-1 py-1 text-xs text-lumen-text-secondary">
-              {allDayLabel}
-            </div>
-            {dayKeys.map((key, column) => {
-              const allDay = allDayOf(key);
-              const folded = foldsAllDay(allDay.length);
-              const shown = folded
-                ? allDay.slice(0, ALL_DAY_FOLDED_SHOWN)
-                : allDay;
-              const moreOpen = more?.dateKey === key;
-              return (
+          {dayKeys.map((key, column) => {
+            const isToday = !!todayKey && key === todayKey;
+            const allDay = allDayOf(key);
+            const folded = foldsAllDay(allDay.length);
+            const shown = folded
+              ? allDay.slice(0, ALL_DAY_FOLDED_SHOWN)
+              : allDay;
+            const moreOpen = more?.dateKey === key;
+            return (
+              <div
+                key={key}
+                data-week-grid-allday={key}
+                // Read by MonthMorePanel to place itself beside this cell.
+                data-more-cell={key}
+                data-more-column={column}
+                {...dropTargetProps(`allday:${key}`, key, false)}
+                className={cn(
+                  "flex min-w-0 flex-col gap-1 border-r border-lumen-border p-1 last:border-r-0",
+                  (isToday || dropKey === `allday:${key}`) && "bg-lumen-hover",
+                )}
+              >
                 <div
-                  key={key}
-                  data-week-grid-allday={key}
-                  // Read by MonthMorePanel to place itself beside this cell.
-                  data-more-cell={key}
-                  data-more-column={column}
-                  {...dropTargetProps(`allday:${key}`, key, false)}
+                  data-week-grid-date={key}
                   className={cn(
-                    "min-h-[1.75rem] space-y-1 border-r border-lumen-border p-1 last:border-r-0",
-                    dropKey === `allday:${key}` && "bg-lumen-hover",
+                    "truncate py-0.5 text-center text-xs tabular-nums",
+                    isToday
+                      ? "font-semibold text-lumen-accent"
+                      : "font-medium text-lumen-text",
                   )}
                 >
-                  {shown.map((it) => {
-                    const selected = it.id === selectedId;
-                    /*
-                     * #2565: a holiday opens a read-only bubble (its name, its
-                     * date and "hide holidays"). It still has no row behind
-                     * it — its name and its date come from the law
-                     * (japaneseHolidays) — so there is nothing to edit, drag
-                     * or resize: no double-click, no beginDrag, no placeable.
-                     * Right-click goes the same way as an event chip's so the
-                     * host decides what (if anything) to offer.
-                     */
-                    if (it.variant === "holiday") {
-                      // #2623: the Settings colour as a light face and a
-                      // line, the same form as the month's holiday chip.
-                      const face = holidayFace(it.tagColor);
-                      return (
-                        <button
-                          key={it.id}
-                          type="button"
-                          title={it.title}
-                          data-holiday-chip={it.date}
-                          // Not activateItem: its onSelectItem fallback would
-                          // make a holiday a selection, which it never is.
-                          onClick={(e) =>
-                            onItemActivate?.(it.id, {
-                              x: e.clientX,
-                              y: e.clientY,
-                            })
-                          }
-                          onContextMenu={
-                            onItemContextMenu
-                              ? (e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  onItemContextMenu(it.id, {
-                                    x: e.clientX,
-                                    y: e.clientY,
-                                  });
-                                }
-                              : undefined
-                          }
-                          style={face.style}
-                          className={cn(
-                            "block w-full cursor-pointer truncate rounded px-1 py-0.5 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-                            face.className,
-                          )}
-                        >
-                          {it.title}
-                        </button>
-                      );
-                    }
-                    // A-3 (#298): an all-day todo chip can be dragged down into
-                    // the time body to gain a start time (only todo chips, only
-                    // when the host opts in via todoInteractive + onMoveItem).
-                    // Events/routines in the lane have no drag at all.
-                    const placeable =
-                      it.variant === "task" && todoInteractive && !!onMoveItem;
-                    // #2563: the month chip's colouring (#2623) — the kind's
-                    // light face and ink, the 3px left line in the tag's
-                    // colour when one speaks for the item.
-                    const face = chipFace(it.variant ?? "event", it.tagColor);
+                  <span>{formatDayDate(key)}</span>(
+                  {weekdayLabels[dayOfWeek(key)] ?? ""})
+                </div>
+                {shown.map((it) => {
+                  const selected = it.id === selectedId;
+                  /*
+                   * #2565: a holiday opens a read-only bubble (its name, its
+                   * date and "hide holidays"). It still has no row behind
+                   * it — its name and its date come from the law
+                   * (japaneseHolidays) — so there is nothing to edit, drag
+                   * or resize: no double-click, no beginDrag, no placeable.
+                   * Right-click goes the same way as an event chip's so the
+                   * host decides what (if anything) to offer.
+                   */
+                  if (it.variant === "holiday") {
+                    // #2623: the Settings colour as a light face and a
+                    // line, the same form as the month's holiday chip.
+                    const face = holidayFace(it.tagColor);
                     return (
                       <button
                         key={it.id}
                         type="button"
-                        data-focus-mark={it.id === markedId || undefined}
-                        onPointerDown={
-                          placeable
-                            ? (e) => beginDrag(e, it, "place")
-                            : undefined
+                        title={it.title}
+                        data-holiday-chip={it.date}
+                        // Not activateItem: its onSelectItem fallback would
+                        // make a holiday a selection, which it never is.
+                        onClick={(e) =>
+                          onItemActivate?.(it.id, {
+                            x: e.clientX,
+                            y: e.clientY,
+                          })
                         }
-                        // A placeable chip activates from the drag's pointer-up
-                        // instead (the #297 no-movement guard), so wiring
-                        // onClick here as well would fire twice.
-                        onClick={
-                          placeable
-                            ? undefined
-                            : (e) => activateItem(it.id, e.clientX, e.clientY)
-                        }
-                        // Double-click stays wired for EVERY chip (#564). It
-                        // used to be dropped for placeable ones alongside
-                        // onClick, but a drag never produces a dblclick, so all
-                        // that suppressed was the keyboard-free route to the
-                        // detail surface — the all-day todo chip's only one.
-                        onDoubleClick={() => onItemDoubleClick?.(it.id)}
                         onContextMenu={
                           onItemContextMenu
                             ? (e) => {
                                 e.preventDefault();
+                                e.stopPropagation();
                                 onItemContextMenu(it.id, {
                                   x: e.clientX,
                                   y: e.clientY,
@@ -888,70 +818,124 @@ export function WeekTimeGrid({
                               }
                             : undefined
                         }
-                        title={it.title}
+                        style={face.style}
                         className={cn(
-                          // py-0.5 + text-xs like the month chip, so both take
-                          // their height from the same line box (#2702).
-                          "flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                          "block w-full cursor-pointer truncate rounded px-1 py-0.5 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
                           face.className,
-                          selected && SCHEDULE_SELECTED_RING,
-                          it.id === markedId && "le-focus-mark",
-                          placeable && "cursor-grab",
-                          // Gated on the variant (#1373), and the month
-                          // chip's form of it.
-                          it.variant === "task" &&
-                            it.completed &&
-                            "line-through opacity-55",
                         )}
-                        style={
-                          placeable
-                            ? { ...face.style, touchAction: "none" }
-                            : face.style
-                        }
                       >
-                        {/* #593: the todo mark rides the lane chip too, so an
-                            all-day todo keeps its cue outside the time body.
-                            The other kinds stay title-only, as the
-                            prototype's lane draws them (#2563). */}
-                        {it.variant === "task" && (
-                          <CheckSquare
-                            aria-hidden
-                            className="size-3 shrink-0"
-                            strokeWidth={2.5}
-                          />
-                        )}
-                        <span className="truncate">{it.title || " "}</span>
+                        {it.title}
                       </button>
                     );
-                  })}
-                  {folded && formatAllDayMore && (
+                  }
+                  // A-3 (#298): an all-day todo chip can be dragged down into
+                  // the time body to gain a start time (only todo chips, only
+                  // when the host opts in via todoInteractive + onMoveItem).
+                  // Events/routines in the lane have no drag at all.
+                  const placeable =
+                    it.variant === "task" && todoInteractive && !!onMoveItem;
+                  // #2563: the month chip's colouring (#2623) — the kind's
+                  // light face and ink, the 3px left line in the tag's
+                  // colour when one speaks for the item.
+                  const face = chipFace(it.variant ?? "event", it.tagColor);
+                  return (
                     <button
+                      key={it.id}
                       type="button"
-                      data-week-grid-allday-more={key}
-                      aria-haspopup="dialog"
-                      aria-expanded={moreOpen}
-                      onClick={(e) => {
-                        const anchor = e.currentTarget;
-                        // Same button again = close. A button from another
-                        // week is a different element, so it opens afresh.
-                        setMore((m) =>
-                          m?.anchor === anchor
-                            ? null
-                            : { dateKey: key, anchor },
-                        );
-                      }}
+                      data-focus-mark={it.id === markedId || undefined}
+                      onPointerDown={
+                        placeable
+                          ? (e) => beginDrag(e, it, "place")
+                          : undefined
+                      }
+                      // A placeable chip activates from the drag's pointer-up
+                      // instead (the #297 no-movement guard), so wiring
+                      // onClick here as well would fire twice.
+                      onClick={
+                        placeable
+                          ? undefined
+                          : (e) => activateItem(it.id, e.clientX, e.clientY)
+                      }
+                      // Double-click stays wired for EVERY chip (#564). It
+                      // used to be dropped for placeable ones alongside
+                      // onClick, but a drag never produces a dblclick, so all
+                      // that suppressed was the keyboard-free route to the
+                      // detail surface — the all-day todo chip's only one.
+                      onDoubleClick={() => onItemDoubleClick?.(it.id)}
+                      onContextMenu={
+                        onItemContextMenu
+                          ? (e) => {
+                              e.preventDefault();
+                              onItemContextMenu(it.id, {
+                                x: e.clientX,
+                                y: e.clientY,
+                              });
+                            }
+                          : undefined
+                      }
+                      title={it.title}
                       className={cn(
-                        "block w-full truncate rounded px-1 py-0.5 text-left text-xs font-medium text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-                        moreOpen && "bg-lumen-hover text-lumen-text",
+                        // py-0.5 + text-xs like the month chip, so both take
+                        // their height from the same line box (#2702).
+                        "flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                        face.className,
+                        selected && SCHEDULE_SELECTED_RING,
+                        it.id === markedId && "le-focus-mark",
+                        placeable && "cursor-grab",
+                        // Gated on the variant (#1373), and the month
+                        // chip's form of it.
+                        it.variant === "task" &&
+                          it.completed &&
+                          "line-through opacity-55",
                       )}
+                      style={
+                        placeable
+                          ? { ...face.style, touchAction: "none" }
+                          : face.style
+                      }
                     >
-                      {formatAllDayMore(allDay.length - shown.length)}
+                      {/* #593: the todo mark rides the lane chip too, so an
+                          all-day todo keeps its cue outside the time body.
+                          The other kinds stay title-only, as the
+                          prototype's lane draws them (#2563). */}
+                      {it.variant === "task" && (
+                        <CheckSquare
+                          aria-hidden
+                          className="size-3 shrink-0"
+                          strokeWidth={2.5}
+                        />
+                      )}
+                      <span className="truncate">{it.title || " "}</span>
                     </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+                {folded && formatAllDayMore && (
+                  <button
+                    type="button"
+                    data-week-grid-allday-more={key}
+                    aria-haspopup="dialog"
+                    aria-expanded={moreOpen}
+                    onClick={(e) => {
+                      const anchor = e.currentTarget;
+                      // Same button again = close. A button from another
+                      // week is a different element, so it opens afresh.
+                      setMore((m) =>
+                        m?.anchor === anchor
+                          ? null
+                          : { dateKey: key, anchor },
+                      );
+                    }}
+                    className={cn(
+                      "block w-full truncate rounded px-1 py-0.5 text-left text-xs font-medium text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                      moreOpen && "bg-lumen-hover text-lumen-text",
+                    )}
+                  >
+                    {formatAllDayMore(allDay.length - shown.length)}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* Time body — same columnsTemplate, same scroll box (#563) */}
