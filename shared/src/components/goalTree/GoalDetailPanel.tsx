@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Link2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "../Button";
-import { Input } from "../Input";
-import { ICON_TAP_NARROW } from "../styleTokens";
+import { ICON_TAP_NARROW, TITLE_LINE_FIELD } from "../styleTokens";
 import { TodoStatusCheckbox, toggledTodoStatus } from "../TodoStatusCheckbox";
 import type { Goal, GoalPeriodKind } from "../../types/goal";
 import type { TodoStatus } from "../../types/todoTree";
@@ -152,7 +151,10 @@ export function GoalDetailPanel({
         <span className="text-xs text-lumen-briefing-kohaku">
           {formatGoalPeriod(goal, labels)}
         </span>
-        <Input
+        {/* A plain input, not <Input>: its box classes cannot be overridden
+            through `cn`, and the title draws the editors' underline (#3024). */}
+        <input
+          type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={commitTitle}
@@ -161,7 +163,10 @@ export function GoalDetailPanel({
             if (e.key === "Enter") e.currentTarget.blur();
           }}
           aria-label={labels.titleLabel}
-          className="font-medium max-md:text-base"
+          className={cn(
+            TITLE_LINE_FIELD,
+            "h-9 text-sm font-medium max-md:text-base",
+          )}
         />
         <div className="flex items-center gap-2">
           <GoalStatus node={node} labels={labels.tree} />

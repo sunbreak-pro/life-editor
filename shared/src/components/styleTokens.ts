@@ -55,6 +55,23 @@ export const FIELD_MULTILINE = `w-full rounded-lumen-md border border-lumen-bord
  */
 export const FIELD = `${FIELD_MULTILINE} max-md:min-h-11`;
 
+/**
+ * An item's title field in the editors and the add forms: one rule under the
+ * text instead of a box (#3024). Shape only — each field adds its own text
+ * size, weight, vertical padding and phone floor, because those stay what
+ * they were per field and `cn` cannot override a size already in here.
+ *
+ * Focus thickens the rule to 2px accent rather than drawing a ring. The extra
+ * pixel is an inset shadow sitting on the 1px border, so the field's box does
+ * not grow and the row under it does not move. Preflight already zeroes the
+ * other three borders.
+ */
+export const TITLE_LINE_FIELD =
+  "w-full rounded-none border-b border-lumen-border bg-transparent px-0.5 text-lumen-text focus-visible:outline-none focus-visible:border-lumen-accent focus-visible:shadow-[inset_0_-1px_0_0_var(--color-lumen-accent)]";
+
+/** The add forms' title field (#3024): TITLE_LINE_FIELD at FIELD's size. */
+export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm max-md:min-h-11`;
+
 /** Caption label above a FIELD input. */
 export const FIELD_LABEL = "text-xs text-lumen-text-secondary";
 
