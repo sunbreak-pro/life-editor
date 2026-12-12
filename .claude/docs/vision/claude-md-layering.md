@@ -106,4 +106,4 @@ CLAUDE.md は今、事実・手順・禁止・経緯が混ざっている。**�
 2. **消失ゼロの検証**: 削除した記述が移送先ファイルに存在することを、PR 本文に grep 結果で示す
 3. **再測定**: [`scripts/context-cost-measure.mjs`](../../scripts/context-cost-measure.mjs) を移送の前後で回し、計測結果ファイルに 1 行追記する
 4. **ゲート**: `LC_ALL=C bash scripts/docs-lint.sh` + CLAUDE.md §7.1 の lint / build / test
-5. **着手条件**: 移行（Electron + Capacitor + Web + Supabase）完了。移行中は移送先自体が動くため開けない（親計画 Risks）
+5. **着手条件**: 2026-12-12 に外した（[移行の完了を待たずに CLAUDE.md の組み直しを始める決定](../../decisions/2026-12-12-start-claude-md-offload-before-migration-end.md)）。進め方は [`plans/2026-12-12-claude-md-offload.md`](./plans/2026-12-12-claude-md-offload.md)
