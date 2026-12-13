@@ -5,6 +5,7 @@ import {
   contentJsonToString,
   contentPlainText,
   contentPreview,
+  contentTextFields,
 } from "../utils/content.js";
 import {
   META_COLUMNS,
@@ -108,11 +109,12 @@ function formatNoteBase(meta: ItemsMetaRow, payload: NotesPayloadRow) {
 const LOCKED_BODY_FIELDS = { locked: true, lockedReason: LOCKED_BODY_NOTICE };
 
 /**
- * Single-note result: the stored body plus its plain text (#702 ①).
+ * Single-note result: the stored body plus its Markdown (#702 ①, #3043).
  *
  * `content` is TipTap JSON while `update_note` writes Markdown, so the JSON
  * a caller reads cannot be written back as-is. `contentText` is the half of
- * that round trip that was missing.
+ * that round trip that was missing; it is Markdown rather than plain text so
+ * the write-back keeps headings, lists and paragraph breaks.
  */
 export function formatNote(meta: ItemsMetaRow, payload: NotesPayloadRow) {
   const base = formatNoteBase(meta, payload);
@@ -120,7 +122,7 @@ export function formatNote(meta: ItemsMetaRow, payload: NotesPayloadRow) {
   return {
     ...base,
     content: contentJsonToString(payload.content_json),
-    contentText: contentPlainText(payload.content_json),
+    ...contentTextFields(payload.content_json),
   };
 }
 
@@ -147,7 +149,7 @@ export function formatNoteListEntry(
   return {
     ...base,
     content: contentJsonToString(payload.content_json),
-    contentText: contentPlainText(payload.content_json),
+    ...contentTextFields(payload.content_json),
   };
 }
 

@@ -63,7 +63,10 @@ export const TODO_TOOLS: ToolDefinition[] = [
     name: "get_todo",
     description:
       "Get a single todo by ID, with its full body. `content` is TipTap JSON (what the editor stores); " +
-      "`contentText` is the same body as plain text — edit that one and write it back via update_todo, which takes Markdown.",
+      "`contentText` is the same body as Markdown (headings, lists, tasks, quotes, `> [!NOTE]` callouts, code, `<details>`) — " +
+      "edit that one and write it back via update_todo, which takes the same Markdown. " +
+      "When the result also has `contentTextLossy: true`, the body holds something that Markdown cannot carry back " +
+      "(a table, a [[link]], an attachment, a nested list, a link, …): writing `contentText` back would lose it.",
     inputSchema: {
       type: "object" as const,
       properties: {

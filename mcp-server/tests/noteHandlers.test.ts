@@ -6,10 +6,11 @@ vi.mock("../src/supabase.js", () => ({
   getSupabase: async () => stub,
 }));
 
-const { updateNote, deleteNote } = await import(
+const { getNote, updateNote, deleteNote } = await import(
   "../src/handlers/noteHandlers.js"
 );
 const { isLegacyFolder } = await import("../src/utils/items.js");
+const { markdownToTiptap } = await import("../src/utils/markdownToTiptap.js");
 
 /*
  * Legacy folder exclusion (#375). `fetchLiveNotes` drops these rows in-app
@@ -111,5 +112,94 @@ describe("deleteNote", () => {
       "Note not found: note-x",
     );
     expect(stub.writes()).toEqual([]);
+  });
+});
+
+/*
+ * get_note → update_note round trip (#3043). get_note tells the caller to
+ * edit `contentText` and write it back; it used to be the words joined with
+ * spaces, so the write-back flattened the note into one paragraph.
+ */
+
+/** A body with every block the Markdown spells. */
+const RICH_BODY = markdownToTiptap(
+  [
+    "# 見出し",
+    "段落に **太字** がある。",
+    "",
+    "- 箇条 1",
+    "- 箇条 2",
+    "1. 番号",
+    "- [ ] タスク",
+    "- [x] 済み",
+    "> 引用",
+    "> [!NOTE]",
+    "> 注記",
+    "```ts",
+    "const a = 1;",
+    "```",
+    "<details>",
+    "<summary>折りたたみ</summary>",
+    "- 中の箇条",
+    "</details>",
+  ].join("\n"),
+);
+
+describe("get_note → update_note", () => {
+  it("writes back the same document when contentText is passed as-is", async () => {
+    const rows = (call: { table: string }) =>
+      call.table === "items_meta"
+        ? noteRows(call)
+        : { ...(noteRows(call) as object), content_json: RICH_BODY };
+    stub = createSupabaseStub(rows, () => ({
+      data: [{ saved: true, updated_at: "2026-08-01T00:00:01Z" }],
+    }));
+
+    const read = await getNote({ id: "note-1" });
+    expect(read).not.toHaveProperty("contentTextLossy");
+    if (!("contentText" in read)) throw new Error("note body missing");
+    await updateNote({ id: "note-1", content: read.contentText });
+
+    const write = stub.writes().find((c) => c.op === "rpc");
+    // Node types, nesting, text and marks all survive: the stored JSON is
+    // exactly what was read.
+    expect(write?.values?.p_content).toEqual(RICH_BODY);
+  });
+
+  it("says so when the body holds a part Markdown cannot carry back", async () => {
+    const withTable = {
+      type: "doc",
+      content: [
+        ...RICH_BODY.content,
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [{ type: "text", text: "h" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const rows = (call: { table: string }) =>
+      call.table === "items_meta"
+        ? noteRows(call)
+        : { ...(noteRows(call) as object), content_json: withTable };
+    stub = createSupabaseStub(rows);
+
+    const read = await getNote({ id: "note-1" });
+
+    expect(read).toMatchObject({ contentTextLossy: true });
   });
 });
