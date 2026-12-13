@@ -817,6 +817,8 @@
     "kindAll": "すべて",
     "kindEvents": "予定",
     "kindTodos": "Todo",
+    "agendaPressHint": "クリックで完了・右クリックで編集",
+    "agendaPressHintTouch": "タップで完了・長押しで編集",
     "filterTagsLabel": "表示するタグ",
     "filterTagsLoading": "タグを読み込み中…",
     "filterNoTags": "先にタグを作成してください。この絞り込みはアイテムに付いた life-tag を見るので、まだ絞り込む対象がありません。",

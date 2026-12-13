@@ -441,6 +441,13 @@ export {
   type HorizontalSwipeOptions,
   type HorizontalSwipeHandlers,
 } from "./hooks/useHorizontalSwipe";
+// #3006 — a row's long press on touch and its right-click, as one gesture.
+export {
+  useLongPress,
+  LONG_PRESS_DELAY_MS,
+  LONG_PRESS_MOVE_TOLERANCE_PX,
+  type LongPressBinding,
+} from "./hooks/useLongPress";
 // #1049 — "first time shown?", the gate behind the section entrance animation.
 export { useFirstAppearance } from "./hooks/useFirstAppearance";
 

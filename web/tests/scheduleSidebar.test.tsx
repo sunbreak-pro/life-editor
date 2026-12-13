@@ -108,8 +108,9 @@ function makeProps(
       selectedId: null,
       skipped: [],
       onToggleComplete: vi.fn(),
+      onSelectItem: vi.fn(),
       onItemActivate: vi.fn(),
-      onItemDoubleClick: vi.fn(),
+      onItemContextMenu: vi.fn(),
       onRestoreSkipped: vi.fn(),
       ...over.flow,
     },
@@ -520,6 +521,151 @@ describe("ScheduleSidebar — the list as narrow's day list (#1148)", () => {
   });
 });
 
+/*
+ * #3006 — the day's rows: a todo completes on a press, an event only selects
+ * on Desktop and still opens its editor on a narrow tap, and the edit is the
+ * right-click / long press. The hint line says which, by width.
+ */
+describe("ScheduleSidebar — pressing a row of the day (#3006)", () => {
+  const EVENT: AgendaItem = {
+    id: "event-1",
+    title: "会議",
+    startTime: "10:00",
+    endTime: "11:00",
+    variant: "event",
+  };
+  const TODO: AgendaItem = {
+    id: "todochip-task-1",
+    title: "資料をまとめる",
+    startTime: "13:00",
+    endTime: "14:00",
+    variant: "task",
+  };
+  const AGENDA = [EVENT, TODO];
+  const rowButton = (title: string) =>
+    screen.getByText(title).closest("button") as HTMLElement;
+
+  it("completes a todo row on a click, at both widths", () => {
+    for (const isWide of [true, false]) {
+      const onToggleComplete = vi.fn();
+      const onItemActivate = vi.fn();
+      const view = render(
+        <ScheduleSidebar
+          {...makeProps({
+            isWide,
+            flow: { agenda: AGENDA, onToggleComplete, onItemActivate },
+          })}
+        />,
+      );
+      fireEvent.click(rowButton(TODO.title), { detail: 1 });
+      expect(onToggleComplete).toHaveBeenCalledWith(TODO.id);
+      expect(onItemActivate).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it("only selects an event row on a Desktop click — nothing opens", () => {
+    const onSelectItem = vi.fn();
+    const onItemActivate = vi.fn();
+    const onItemContextMenu = vi.fn();
+    render(
+      <ScheduleSidebar
+        {...makeProps({
+          flow: {
+            agenda: AGENDA,
+            onSelectItem,
+            onItemActivate,
+            onItemContextMenu,
+          },
+        })}
+      />,
+    );
+    fireEvent.click(rowButton(EVENT.title), { detail: 1 });
+    expect(onSelectItem).toHaveBeenCalledWith(EVENT.id);
+    expect(onItemActivate).not.toHaveBeenCalled();
+    expect(onItemContextMenu).not.toHaveBeenCalled();
+  });
+
+  it("opens an event row's editor on a narrow tap, as before (the 2026-12-13 answer)", () => {
+    const onSelectItem = vi.fn();
+    const onItemActivate = vi.fn();
+    render(
+      <ScheduleSidebar
+        {...makeProps({
+          isWide: false,
+          flow: { agenda: AGENDA, onSelectItem, onItemActivate },
+        })}
+      />,
+    );
+    fireEvent.click(rowButton(EVENT.title), { detail: 1 });
+    expect(onItemActivate).toHaveBeenCalledTimes(1);
+    expect(onItemActivate.mock.calls[0][0]).toBe(EVENT.id);
+    expect(onSelectItem).not.toHaveBeenCalled();
+  });
+
+  it("hands a right-click to the host with the row's element", () => {
+    const onItemContextMenu = vi.fn();
+    render(
+      <ScheduleSidebar
+        {...makeProps({ flow: { agenda: AGENDA, onItemContextMenu } })}
+      />,
+    );
+    fireEvent.contextMenu(rowButton(EVENT.title));
+    expect(onItemContextMenu).toHaveBeenCalledWith(
+      EVENT.id,
+      screen.getByText(EVENT.title).closest("li"),
+    );
+  });
+
+  it.each([
+    [true, "scheduleScreen.agendaPressHint"],
+    [false, "scheduleScreen.agendaPressHintTouch"],
+  ])("says how a row answers a press (wide: %s)", (isWide, key) => {
+    render(
+      <ScheduleSidebar
+        {...makeProps({ isWide, flow: { agenda: AGENDA } })}
+      />,
+    );
+    const hint = screen.getByText(key);
+    // Above the list, and read with every row's name.
+    expect(follows(hint, rowButton(EVENT.title))).toBe(true);
+    expect(rowButton(EVENT.title).getAttribute("aria-describedby")).toBe(
+      hint.id,
+    );
+    expect(rowButton(TODO.title).getAttribute("aria-describedby")).toBe(
+      hint.id,
+    );
+  });
+
+  it("draws no hint over an empty day", () => {
+    render(<ScheduleSidebar {...makeProps()} />);
+    expect(screen.queryByText("scheduleScreen.agendaPressHint")).toBeNull();
+    expect(
+      screen.queryByText("scheduleScreen.agendaPressHintTouch"),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["todos", false],
+    ["all", true],
+    ["events", true],
+  ] as const)(
+    "draws the todo glyph on a row under the %s kind: %s",
+    (value, shown) => {
+      render(
+        <ScheduleSidebar
+          {...makeProps({ kind: { value }, flow: { agenda: [TODO] } })}
+        />,
+      );
+      const glyph = screen
+        .getByText(TODO.title)
+        .closest("li")!
+        .querySelector("svg.lucide-square-check-big, svg.lucide-check-square");
+      expect(glyph !== null).toBe(shown);
+    },
+  );
+});
+
 describe("ScheduleSidebar — the kind words in both catalogs (#3007)", () => {
   it.each([
     ["ja", ja],
@@ -534,6 +680,14 @@ describe("ScheduleSidebar — the kind words in both catalogs (#3007)", () => {
     ] as const) {
       expect(s[key].length).toBeGreaterThan(0);
     }
+  });
+
+  it.each([
+    ["ja", ja],
+    ["en", en],
+  ])("says how a row answers a press in %s (#3006)", (_, cat) => {
+    expect(cat.scheduleScreen.agendaPressHint.length).toBeGreaterThan(0);
+    expect(cat.scheduleScreen.agendaPressHintTouch.length).toBeGreaterThan(0);
   });
 
   it.each([

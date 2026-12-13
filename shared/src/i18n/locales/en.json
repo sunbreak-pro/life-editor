@@ -826,6 +826,8 @@
     "kindAll": "All",
     "kindEvents": "Events",
     "kindTodos": "Todos",
+    "agendaPressHint": "Click to complete · right-click to edit",
+    "agendaPressHintTouch": "Tap to complete · long-press to edit",
     "filterTagsLabel": "Tags to show",
     "filterTagsLoading": "Loading tags…",
     "filterNoTags": "Create a tag first. The grid is filtered by the life tags your items carry, so there is nothing to narrow it by yet.",
