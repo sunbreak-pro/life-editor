@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { ScheduleItem, TodoCalendarChip } from "@life-editor/shared";
 import { ScheduleOverlays } from "../src/schedule/ScheduleOverlays";
 import { SCHEDULE_ITEM_PANEL_WIDTH } from "../src/schedule/todoChipPanel";
+import { AGENDA_ROW_PANEL_WIDTH } from "../src/schedule/useScheduleSelection";
 import type { ScheduleOverlaysProps } from "../src/schedule/ScheduleOverlays";
 
 /*
@@ -903,6 +904,23 @@ describe("ScheduleOverlays — the bubbles stack in one column (#2935)", () => {
       expect(follows(rows[rows.length - 1], button!)).toBe(true);
     },
   );
+
+  // #3006: the side column's row panel asks for its own width; the grid's
+  // bubbles, which ask for none, keep the shared one (the case above).
+  it.each([
+    ["event", ITEM.id, "scheduleScreen.itemActionsLabel"],
+    ["todo", CHIP.id, "scheduleScreen.todoActionsLabel"],
+  ])("opens the %s bubble at the width its state asks for (#3006)", (_, id, label) => {
+    renderOverlays({
+      popover: {
+        state: { ...AT, id, width: AGENDA_ROW_PANEL_WIDTH },
+        selected: id === ITEM.id ? ITEM : null,
+        todoChip: id === CHIP.id ? CHIP : null,
+      },
+    });
+    const panel = screen.getByRole("dialog", { name: label });
+    expect(panel.style.width).toBe(`${AGENDA_ROW_PANEL_WIDTH}px`);
+  });
 
   it("keeps the in-place edit on a double-click of the summary (#2222)", () => {
     const { itemActions } = PANELS[0].open();

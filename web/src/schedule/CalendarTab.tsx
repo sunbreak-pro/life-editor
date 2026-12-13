@@ -427,6 +427,7 @@ export function CalendarTab({
     handleItemActivate,
     handleItemOpenDetail,
     handleItemContextMenu,
+    handleAgendaRowContextMenu,
   } = useScheduleSelection({
     isWide,
     setPopover,
@@ -1047,9 +1048,13 @@ export function CalendarTab({
           dayflow: !isWide,
           formatGapLabel: isWide ? undefined : formatGapLabel,
           skipped: skippedToday,
+          // #3006: a todo row's press completes it, an event row's click
+          // only selects it on Desktop, and the edit is the right-click (a
+          // long press on narrow). No double-click any more.
           onToggleComplete: handleAgendaToggle,
+          onSelectItem: handleSelectItem,
           onItemActivate: handleItemActivate,
-          onItemDoubleClick: handleItemOpenDetail,
+          onItemContextMenu: handleAgendaRowContextMenu,
           onRestoreSkipped: handleRestoreSkipped,
         }}
         todo={{

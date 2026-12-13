@@ -46,10 +46,8 @@ import {
   todoChipPanelModel,
   type ScheduleBubbleTag,
 } from "./todoChipPanel";
-import type {
-  SchedulePopover,
-  ScheduleCreatePanel,
-} from "./useScheduleOverlays";
+import type { ScheduleCreatePanel } from "./useScheduleOverlays";
+import type { ScheduleRowPopover } from "./useScheduleSelection";
 import type { DuplicateOptions } from "./useScheduleMutations";
 
 /*
@@ -195,7 +193,8 @@ export interface ScheduleOverlaysProps {
    */
   frames: { editor: ReactNode; todoDetail: ReactNode };
   popover: {
-    state: SchedulePopover | null;
+    /** `width` is set by the side column's row panel only (#3006). */
+    state: ScheduleRowPopover | null;
     /** The schedule item behind the bubble, or null when it is a todo chip. */
     selected: ScheduleItem | null;
     /**
@@ -370,6 +369,8 @@ export function ScheduleOverlays({
    * law's, not the user's. An id whose day is not a holiday opens nothing.
    */
   const popoverId = popover.state?.id ?? "";
+  // #3006: the side column's row panel is wider than a grid bubble.
+  const bubbleWidth = popover.state?.width ?? SCHEDULE_ITEM_PANEL_WIDTH;
   const holidayDate = popoverId.startsWith(HOLIDAY_ITEM_PREFIX)
     ? popoverId.slice(HOLIDAY_ITEM_PREFIX.length)
     : null;
@@ -416,7 +417,7 @@ export function ScheduleOverlays({
           }
           label={t("scheduleScreen.holidayActionsLabel")}
           onClose={popover.onClose}
-          width={SCHEDULE_ITEM_PANEL_WIDTH}
+          width={bubbleWidth}
         />
       ) : null
     ) : todoChipPanel ? (
@@ -450,7 +451,7 @@ export function ScheduleOverlays({
         // reader the opposite of what the row is.
         label={t("scheduleScreen.todoActionsLabel")}
         onClose={popover.onClose}
-        width={SCHEDULE_ITEM_PANEL_WIDTH}
+        width={bubbleWidth}
       />
     ) : popover.selected && popover.selected.id === popover.state.id ? (
       <ItemActionPopover
@@ -555,7 +556,7 @@ export function ScheduleOverlays({
         editDetailLabel={t("scheduleScreen.editDetail")}
         label={t("scheduleScreen.itemActionsLabel")}
         onClose={popover.onClose}
-        width={SCHEDULE_ITEM_PANEL_WIDTH}
+        width={bubbleWidth}
       />
     ) : null;
 

@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useId, type ComponentProps } from "react";
 import {
   useTranslation,
   cn,
@@ -25,6 +25,10 @@ import { TagDotNames } from "../wikitag/TagDotNames";
  * under "Todo" the list is followed by 「その他の Todo」, the todos with no day
  * or on another day, which is where they are dragged onto the calendar from.
  * The repeat list moved to Settings (#3040).
+ *
+ * #3006: a row of the day completes a todo when pressed, selects an event on
+ * Desktop and opens it on narrow; the edit is the right-click, or a long press
+ * on touch. A line above the list says so, worded for the width.
  *
  * The <RightSidebarPortal> stays at the CALL SITE rather than wrapping this.
  * Placement is the host's concern, and a portal renders null without the
@@ -69,9 +73,17 @@ export interface ScheduleSidebarFlow {
     startTime: string;
     isAllDay?: boolean;
   }>;
+  /** A todo row's checkbox, and its press (#3006). */
   onToggleComplete: (id: string) => void;
+  /** Desktop: an event row's click selects it, and nothing opens (#3006). */
+  onSelectItem: (id: string) => void;
+  /** Narrow: an event row's tap opens its editor, as before #3006. */
   onItemActivate: (id: string, pos: { x: number; y: number }) => void;
-  onItemDoubleClick: (id: string) => void;
+  /**
+   * Right-click or a long press on a row — the edit (#3006). `row` is the
+   * row's element, for placing the panel against it.
+   */
+  onItemContextMenu: (id: string, row: HTMLElement) => void;
   onRestoreSkipped: (id: string) => void;
   /**
    * Row-duration + free-gap rendering (#691). Narrow stands in for the week
@@ -173,6 +185,7 @@ export function ScheduleSidebar({
 }: ScheduleSidebarProps) {
   const { t } = useTranslation();
   const todosOnly = kind.value === "todos";
+  const pressHintId = useId();
 
   return (
     <div className="flex flex-col gap-3">
@@ -189,12 +202,32 @@ export function ScheduleSidebar({
           <p className="min-w-0 truncate text-xs text-lumen-text-secondary">
             {flow.todayLabel}
           </p>
+          {/* #3006: how a row answers a press, for as long as there is a
+              row to press. Each row's button is described by it too. */}
+          {flow.agenda.length > 0 && (
+            <p
+              id={pressHintId}
+              className="-mt-2 text-xs text-lumen-text-tertiary"
+            >
+              {isWide
+                ? t("scheduleScreen.agendaPressHint")
+                : t("scheduleScreen.agendaPressHintTouch")}
+            </p>
+          )}
           <AgendaList
             items={flow.agenda}
             nowMinutes={flow.nowMinutes}
             onToggleComplete={flow.onToggleComplete}
-            onItemActivate={flow.onItemActivate}
-            onItemDoubleClick={flow.onItemDoubleClick}
+            // #3006: Desktop's click on an event selects it and nothing more;
+            // narrow's tap still opens the editor (the 2026-12-13 answer).
+            {...(isWide
+              ? { onSelectItem: flow.onSelectItem }
+              : { onItemActivate: flow.onItemActivate })}
+            onItemContextMenu={flow.onItemContextMenu}
+            hideTodoIcon={todosOnly}
+            rowDescriptionId={
+              flow.agenda.length > 0 ? pressHintId : undefined
+            }
             selectedId={flow.selectedId}
             dayflow={flow.dayflow}
             formatGapLabel={flow.formatGapLabel}

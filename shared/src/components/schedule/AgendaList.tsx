@@ -11,6 +11,7 @@ import {
 } from "../../utils/scheduleGridLayout";
 import { TodoStatusCheckbox } from "../TodoStatusCheckbox";
 import type { StatusLabelSet } from "../todoStatusVisuals";
+import { useLongPress } from "../../hooks/useLongPress";
 
 /*
  * AgendaList (W8 target-IA) — pure, presentational day agenda. Backs the
@@ -30,6 +31,15 @@ import type { StatusLabelSet } from "../todoStatusVisuals";
  * completion at all since #1373: no pill, no toggle, and no strikethrough
  * either, so an event a Claude tool marked done cannot show as struck with
  * nothing here to clear it. Its row-end is simply empty.
+ *
+ * #3006 changed what a row does when pressed. A todo row's press completes
+ * it, through the same `onToggleComplete` its checkbox calls; the checkbox
+ * stays, as the mark of the state (the 2026-12-13 answer). An event row's
+ * press goes to `onItemActivate` when the host gives one (narrow: the editor
+ * sheet) and to `onSelectItem` otherwise (Desktop: select only). Editing is
+ * the right-click — Shift+F10 and the menu key raise the same event — or a
+ * long press on touch (useLongPress), reported with the row's <li> so the
+ * host can place its panel against the row. There is no double-click.
  *
  * Pure presentation (CLAUDE.md §3.1 / §6.4): no DataService, no
  * useTranslation. Copy (all-day / empty / now labels) is injected already
@@ -80,16 +90,33 @@ export interface AgendaListProps {
   /** Current time (minutes-from-midnight). When set, a now-line divider is
    *  drawn between the last past and first upcoming timed row. */
   nowMinutes?: number | null;
+  /**
+   * A todo row's checkbox, and since #3006 the todo row's own press too.
+   */
   onToggleComplete?: (id: string) => void;
   onSelectItem?: (id: string) => void;
   /**
-   * Single-click on a row → host opens a bubble popover anchored at the click's
-   * viewport coords (#299). Preferred over `onSelectItem` when both are set;
+   * Press on an event row (a todo row too, when there is no
+   * `onToggleComplete`). Preferred over `onSelectItem` when both are set;
    * falls back to `onSelectItem` when omitted.
    */
   onItemActivate?: (id: string, pos: { x: number; y: number }) => void;
-  /** Double-click on a row → host opens the detail overlay (#299). */
-  onItemDoubleClick?: (id: string) => void;
+  /**
+   * Right-click or a long press on a row (#3006) — the host's edit. `row` is
+   * the row's <li>, so a panel can be placed against it. Given, the
+   * browser's own menu is kept off the rows.
+   */
+  onItemContextMenu?: (id: string, row: HTMLElement) => void;
+  /**
+   * Leave the todo glyph off the rows (#3006): the list is showing todos
+   * only, so the glyph would say what the kind tab already says.
+   */
+  hideTodoIcon?: boolean;
+  /**
+   * Id of the line that says how a row answers a press (#3006), read with
+   * each row's name by assistive tech. The line itself is the host's.
+   */
+  rowDescriptionId?: string;
   selectedId?: string | null;
   /**
    * Dayflow density (#691) — Mobile's stand-in for the week grid. Timed rows
@@ -120,13 +147,19 @@ export function AgendaList({
   onToggleComplete,
   onSelectItem,
   onItemActivate,
-  onItemDoubleClick,
+  onItemContextMenu,
+  hideTodoIcon = false,
+  rowDescriptionId,
   selectedId,
   dayflow = false,
   formatGapLabel,
   labels,
   className,
 }: AgendaListProps) {
+  const bindPress = useLongPress<string>((id, row) =>
+    onItemContextMenu?.(id, row),
+  );
+
   const { allDay, timed } = useMemo(() => {
     const a: AgendaItem[] = [];
     const t: AgendaItem[] = [];
@@ -179,22 +212,36 @@ export function AgendaList({
       dayflow && b ? agendaRowHeightPx(b.end - b.start) : undefined;
     const showEnd =
       dayflow && !it.isAllDay && !!it.endTime && b && b.end > b.start;
+    const completes = variant === "task" && !!onToggleComplete;
     return (
       <li
         key={it.id}
-        className={cn("flex items-stretch gap-2", selected && "bg-lumen-hover")}
+        // On the <li>, so a right-click or a hold on the checkbox edits too,
+        // and the click a hold leaves behind is swallowed before the button
+        // or the checkbox sees it.
+        {...(onItemContextMenu ? bindPress(it.id) : undefined)}
+        className={cn(
+          "flex items-stretch gap-2",
+          // iOS would answer a hold with its own callout and a text
+          // selection before the timer fires (#3006).
+          onItemContextMenu && "select-none [-webkit-touch-callout:none]",
+          selected && "bg-lumen-hover",
+        )}
       >
         <button
           type="button"
+          aria-describedby={rowDescriptionId}
           onClick={(e) => {
-            if (onItemActivate)
+            if (completes) onToggleComplete?.(it.id);
+            else if (onItemActivate)
               onItemActivate(it.id, { x: e.clientX, y: e.clientY });
             else onSelectItem?.(it.id);
           }}
-          onDoubleClick={() => onItemDoubleClick?.(it.id)}
           style={rowHeight ? { minHeight: `${rowHeight}px` } : undefined}
           className={cn(
-            "flex min-h-[42px] flex-1 items-center gap-2 rounded-sm py-1 pl-1 text-left",
+            // #3006: `min-w-0`, or the title's `truncate` never engages and a
+            // long title pushes the checkbox out of the column.
+            "flex min-h-[42px] min-w-0 flex-1 items-center gap-2 rounded-sm py-1 pl-1 text-left",
             FOCUS,
           )}
         >
@@ -256,8 +303,8 @@ export function AgendaList({
           )}
           {/* Todo provenance (#593): CheckSquare in the same slot as the
               routine's Repeat, so the row's variant cue is a shape, not just
-              the dot's hue. */}
-          {variant === "task" && (
+              the dot's hue. Left off when the list shows todos only (#3006). */}
+          {variant === "task" && !hideTodoIcon && (
             <CheckSquare
               aria-hidden
               className="size-3 shrink-0 text-lumen-chip-task-fg"

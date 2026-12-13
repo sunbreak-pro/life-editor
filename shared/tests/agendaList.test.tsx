@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import {
   AgendaList,
   agendaRowHeightPx,
   type AgendaItem,
 } from "../src/components";
+import { LONG_PRESS_DELAY_MS } from "../src/hooks/useLongPress";
 
 /*
  * AgendaList — pure day agenda. All-day rows first, then timed rows in the
@@ -268,6 +269,198 @@ describe("AgendaList", () => {
     expect(boxes).toHaveLength(1); // the todo row only
     fireEvent.click(boxes[0]);
     expect(onToggleComplete).toHaveBeenCalledWith("staged");
+  });
+});
+
+/*
+ * #3006 — what a row does when pressed. A todo row's press completes it (the
+ * checkbox's handler), an event row's press selects (Desktop) or activates
+ * (narrow), and the edit is the right-click or a long press, reported with
+ * the row's <li>. Nothing reads a coordinate: where the panel opens is the
+ * host's, measured in a real browser.
+ *
+ * jsdom does not turn Enter on a <button> into a click, so the keyboard is
+ * pinned as the click a browser sends for Enter (detail 0) on a native button.
+ */
+describe("AgendaList — pressing a row (#3006)", () => {
+  function renderPress(over?: Partial<Parameters<typeof AgendaList>[0]>) {
+    const onToggleComplete = vi.fn();
+    const onSelectItem = vi.fn();
+    const onItemActivate = vi.fn();
+    const onItemContextMenu = vi.fn();
+    render(
+      <AgendaList
+        items={ITEMS}
+        onToggleComplete={onToggleComplete}
+        onSelectItem={onSelectItem}
+        onItemContextMenu={onItemContextMenu}
+        labels={LABELS}
+        {...over}
+      />,
+    );
+    const rowButton = (title: string) =>
+      screen.getByText(title).closest("button") as HTMLButtonElement;
+    const row = (title: string) =>
+      screen.getByText(title).closest("li") as HTMLElement;
+    return {
+      onToggleComplete,
+      onSelectItem,
+      onItemActivate,
+      onItemContextMenu,
+      rowButton,
+      row,
+    };
+  }
+
+  it("completes a todo row on a click, with the checkbox's handler", () => {
+    const { onToggleComplete, onSelectItem, onItemContextMenu, rowButton } =
+      renderPress();
+    fireEvent.click(rowButton("Write report"), { detail: 1 });
+    expect(onToggleComplete).toHaveBeenCalledWith("t");
+    expect(onSelectItem).not.toHaveBeenCalled();
+    expect(onItemContextMenu).not.toHaveBeenCalled();
+  });
+
+  it("completes a todo row on Enter (the keyboard's click on a native button)", () => {
+    const { onToggleComplete, rowButton } = renderPress();
+    const button = rowButton("Write report");
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.type).toBe("button");
+    fireEvent.click(button, { detail: 0 });
+    expect(onToggleComplete).toHaveBeenCalledWith("t");
+  });
+
+  it("only selects an event row on a click when the host gives no activate (Desktop)", () => {
+    const { onToggleComplete, onSelectItem, onItemContextMenu, rowButton } =
+      renderPress();
+    fireEvent.click(rowButton("Project review"), { detail: 1 });
+    expect(onSelectItem).toHaveBeenCalledWith("b");
+    expect(onToggleComplete).not.toHaveBeenCalled();
+    expect(onItemContextMenu).not.toHaveBeenCalled();
+  });
+
+  it("activates an event row on a tap when the host gives one (narrow), and still completes a todo", () => {
+    const onItemActivate = vi.fn();
+    const { onToggleComplete, onSelectItem, rowButton } = renderPress({
+      onSelectItem: undefined,
+      onItemActivate,
+    });
+    fireEvent.click(rowButton("Project review"), { detail: 1 });
+    expect(onItemActivate).toHaveBeenCalledTimes(1);
+    expect(onItemActivate.mock.calls[0][0]).toBe("b");
+    fireEvent.click(rowButton("Write report"), { detail: 1 });
+    expect(onToggleComplete).toHaveBeenCalledWith("t");
+    expect(onItemActivate).toHaveBeenCalledTimes(1);
+    expect(onSelectItem).not.toHaveBeenCalled();
+  });
+
+  it.each(["Write report", "Project review", "Stretch", "Trash day"])(
+    "edits %s on a right-click, with the row's element, and keeps the browser's menu off",
+    (title) => {
+      const { onItemContextMenu, onToggleComplete, rowButton, row } =
+        renderPress();
+      const notCancelled = fireEvent.contextMenu(rowButton(title));
+      expect(notCancelled).toBe(false);
+      expect(onItemContextMenu).toHaveBeenCalledTimes(1);
+      const [id, el] = onItemContextMenu.mock.calls[0];
+      expect(id).toBe(ITEMS.find((i) => i.title === title)!.id);
+      expect(el).toBe(row(title));
+      expect(onToggleComplete).not.toHaveBeenCalled();
+    },
+  );
+
+  it("edits from a right-click on the todo checkbox too", () => {
+    const { onItemContextMenu, row } = renderPress();
+    const box = row("Write report").querySelector('[role="checkbox"]')!;
+    fireEvent.contextMenu(box);
+    expect(onItemContextMenu).toHaveBeenCalledWith("t", row("Write report"));
+  });
+
+  it("leaves the browser's menu alone when the host takes no right-click", () => {
+    const { rowButton } = renderPress({ onItemContextMenu: undefined });
+    expect(fireEvent.contextMenu(rowButton("Project review"))).toBe(true);
+  });
+
+  it("has no double-click left: a double-click opens nothing", () => {
+    const { onItemContextMenu, onSelectItem, onItemActivate, rowButton } =
+      renderPress();
+    fireEvent.doubleClick(rowButton("Project review"));
+    expect(onItemContextMenu).not.toHaveBeenCalled();
+    expect(onSelectItem).not.toHaveBeenCalled();
+    expect(onItemActivate).not.toHaveBeenCalled();
+  });
+
+  it("edits a todo row on a long press and does not complete it with the lifted finger", () => {
+    vi.useFakeTimers();
+    try {
+      const { onItemContextMenu, onToggleComplete, rowButton, row } =
+        renderPress();
+      const button = rowButton("Write report");
+      act(() => {
+        button.dispatchEvent(
+          new MouseEvent("pointerdown", {
+            bubbles: true,
+            button: 0,
+            clientX: 10,
+            clientY: 10,
+          }),
+        );
+      });
+      act(() => void vi.advanceTimersByTime(LONG_PRESS_DELAY_MS));
+      expect(onItemContextMenu).toHaveBeenCalledWith("t", row("Write report"));
+      fireEvent.click(button, { detail: 1 });
+      expect(onToggleComplete).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops iOS's callout and text selection on the rows a hold can edit", () => {
+    const { row } = renderPress();
+    const cls = row("Write report").className.split(/\s+/);
+    expect(cls).toContain("select-none");
+    expect(cls).toContain("[-webkit-touch-callout:none]");
+  });
+
+  it("lets a long title shrink, so the checkbox stays in the column", () => {
+    // `truncate` on the title only engages when the button may shrink below
+    // its content; without `min-w-0` the checkbox was pushed out (390px:
+    // 480px of content in a 304px row).
+    const { rowButton } = renderPress();
+    expect(rowButton("Write report").className.split(/\s+/)).toContain(
+      "min-w-0",
+    );
+    expect(screen.getByText("Write report").className).toContain("truncate");
+  });
+
+  it("describes each row with the host's hint line", () => {
+    const { rowButton } = renderPress({ rowDescriptionId: "press-hint" });
+    for (const title of ["Write report", "Project review"]) {
+      expect(rowButton(title).getAttribute("aria-describedby")).toBe(
+        "press-hint",
+      );
+    }
+  });
+
+  it("leaves the todo glyph off when the list shows todos only", () => {
+    const { row } = renderPress({ hideTodoIcon: true });
+    const todoRow = row("Write report");
+    expect(
+      todoRow.querySelector("svg.lucide-square-check-big, svg.lucide-check-square"),
+    ).toBeNull();
+    // The checkbox is the state, not the kind: it stays.
+    expect(todoRow.querySelector('[role="checkbox"]')).not.toBeNull();
+    // Only the todo glyph goes; a repeat keeps its own.
+    expect(row("Stretch").querySelector("svg.lucide-repeat")).not.toBeNull();
+  });
+
+  it("keeps the todo glyph under the other kinds", () => {
+    const { row } = renderPress();
+    expect(
+      row("Write report").querySelector(
+        "svg.lucide-square-check-big, svg.lucide-check-square",
+      ),
+    ).not.toBeNull();
   });
 });
 
