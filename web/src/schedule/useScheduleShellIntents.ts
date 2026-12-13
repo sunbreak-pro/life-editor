@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /*
  * The shell's four intents into the Schedule (#503 / #1153), extracted from
@@ -148,4 +148,63 @@ export function useScheduleShellIntents(
     setTodoDetailId(pendingSelectTodoId);
     onConsumePendingSelect?.();
   }, [onConsumePendingSelect, pendingSelectTodoId, setTodoDetailId]);
+}
+
+export interface RepeatRevealIntent {
+  /** The routine whose next occurrence Settings asked to show (#3040). */
+  pendingRepeatReveal?: string | null;
+  onConsumeRepeatReveal?: () => void;
+  /** RoutineContext's list — the jump needs the routine to find its next day. */
+  routines: readonly { id: string }[];
+  /**
+   * The routine list has answered (confirmed by the server, or failed). Until
+   * then a routine missing from the list may simply not be loaded yet.
+   */
+  routinesSettled: boolean;
+  /** useScheduleRepeats' "show the next one" — materialise, move, select. */
+  requestReveal: (id: string) => void;
+}
+
+/*
+ * The fifth intent (#3040): the Settings repeat list's「次の回を表示」. Not in
+ * the hook above because it needs `requestReveal`, which CalendarTab gets from
+ * useScheduleRepeats further down.
+ *
+ * It waits for the routine to be in the list. The section was just mounted,
+ * and RoutineProvider starts with whatever its boot snapshot held, so an
+ * immediate requestReveal would find no routine, jump nowhere, and still eat
+ * the intent. A routine the settled list does not hold (deleted elsewhere in
+ * the meantime) is dropped rather than left pending.
+ *
+ * The ref runs the jump once per intent. The consume is the shell's state, so
+ * the intent can still be up when a dependency moves again (the routine list
+ * re-reading, StrictMode's doubled effect), and each jump runs a materialising
+ * pass — two concurrent ones could both create the day.
+ */
+export function useRepeatRevealIntent({
+  pendingRepeatReveal,
+  onConsumeRepeatReveal,
+  routines,
+  routinesSettled,
+  requestReveal,
+}: RepeatRevealIntent): void {
+  const handledRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingRepeatReveal) {
+      handledRef.current = null;
+      return;
+    }
+    if (handledRef.current === pendingRepeatReveal) return;
+    const known = routines.some((r) => r.id === pendingRepeatReveal);
+    if (!known && !routinesSettled) return;
+    handledRef.current = pendingRepeatReveal;
+    if (known) requestReveal(pendingRepeatReveal);
+    onConsumeRepeatReveal?.();
+  }, [
+    pendingRepeatReveal,
+    onConsumeRepeatReveal,
+    routines,
+    routinesSettled,
+    requestReveal,
+  ]);
 }

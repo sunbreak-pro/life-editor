@@ -205,7 +205,12 @@
       "week": "Week",
       "month": "Month",
       "hint": "Applies the next time you open Schedule. Narrow windows always show the month grid.",
-      "initialViewNarrowNote": "Narrow windows always open on the month grid. Whether a wide window opens on the week or the month is set from a wide window."
+      "initialViewNarrowNote": "Narrow windows always open on the month grid. Whether a wide window opens on the week or the month is set from a wide window.",
+      "repeatsHeading": "Repeats",
+      "repeatsDescription": "Every repeating event. Open the next one on the calendar, or delete a repeat together with its events.",
+      "repeatsEmpty": "No repeating events yet.",
+      "repeatsLoadFailed": "Couldn't load the repeats.",
+      "repeatDeleting": "Deleting…"
     },
     "profile": {
       "heading": "Profile",

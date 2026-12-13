@@ -7,6 +7,7 @@ import type {
 } from "@life-editor/shared";
 import { useScheduleRepeats } from "../src/schedule/useScheduleRepeats";
 import type { UseScheduleRepeatsArgs } from "../src/schedule/useScheduleRepeats";
+import { useRepeatRevealIntent } from "../src/schedule/useScheduleShellIntents";
 
 /*
  * #889 — the Calendar host's repeat half, pulled out of CalendarTab.
@@ -576,5 +577,111 @@ describe("useScheduleRepeats — pressing a row, by width (#2083)", () => {
     );
     expect(s.setAnchorDate).not.toHaveBeenCalled();
     expect(s.openDetail).not.toHaveBeenCalled();
+  });
+});
+
+describe("useScheduleRepeats — the Settings show-next arriving (#3040)", () => {
+  /*
+   * Settings' 「次の回を表示」 crosses sections as an intent, and CalendarTab
+   * hands it to the same requestReveal the row panel uses. Composed here the
+   * way CalendarTab composes them, because CalendarTab itself does not render
+   * in jsdom. The section was just mounted when the intent arrives, so the
+   * routine list may not hold the routine yet — the jump has to wait for it
+   * rather than eat the intent with nothing to jump to.
+   */
+  interface Props {
+    args: UseScheduleRepeatsArgs;
+    pending: string | null;
+    settled: boolean;
+  }
+
+  function arrive(initial: Omit<Props, "args"> & { routines?: RoutineNode[] }) {
+    const s = setup({ sidebarTab: "flow" });
+    const onConsume = vi.fn();
+    const props = (p: Omit<Props, "args"> & { routines?: RoutineNode[] }) => ({
+      args: { ...s.args, routines: p.routines ?? s.args.routines },
+      pending: p.pending,
+      settled: p.settled,
+    });
+    const hook = renderHook(
+      ({ args, pending, settled }: Props) => {
+        const repeats = useScheduleRepeats(args);
+        useRepeatRevealIntent({
+          pendingRepeatReveal: pending,
+          onConsumeRepeatReveal: onConsume,
+          routines: args.routines,
+          routinesSettled: settled,
+          requestReveal: repeats.requestReveal,
+        });
+        return repeats;
+      },
+      { initialProps: props(initial) },
+    );
+    return { s, hook, onConsume, props };
+  }
+
+  it("materialises the next day, moves there and consumes the intent once", async () => {
+    const { s, onConsume } = arrive({ pending: "routine-1", settled: true });
+
+    await waitFor(() => expect(s.setAnchorDate).toHaveBeenCalledTimes(1));
+    expect(s.setAnchorDate).toHaveBeenCalledWith("2026-08-16");
+    expect(s.ensureRoutineItemsForDateRange).toHaveBeenCalledTimes(1);
+    expect(s.ensureRoutineItemsForDateRange.mock.calls[0][0]).toBe(
+      "2026-08-16",
+    );
+    expect(s.revealOnGrid).toHaveBeenCalledTimes(1);
+    expect(onConsume).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the routine list before jumping", async () => {
+    const { s, hook, onConsume, props } = arrive({
+      pending: "routine-1",
+      settled: false,
+      routines: [],
+    });
+    expect(s.setAnchorDate).not.toHaveBeenCalled();
+    expect(onConsume).not.toHaveBeenCalled();
+
+    hook.rerender(props({ pending: "routine-1", settled: true }));
+
+    await waitFor(() => expect(s.setAnchorDate).toHaveBeenCalledTimes(1));
+    expect(onConsume).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops an intent for a routine the settled list does not hold", () => {
+    const { s, onConsume } = arrive({
+      pending: "routine-gone",
+      settled: true,
+    });
+
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    expect(s.setAnchorDate).not.toHaveBeenCalled();
+    expect(s.ensureRoutineItemsForDateRange).not.toHaveBeenCalled();
+  });
+
+  it("jumps once while the intent is still up", async () => {
+    // The consume is the shell's state, so the intent can still be up when a
+    // dependency moves again (here the routine list re-reads). Each jump runs
+    // a materialising pass, and two concurrent ones could both create the day.
+    const { s, hook, props } = arrive({ pending: "routine-1", settled: true });
+    await waitFor(() => expect(s.setAnchorDate).toHaveBeenCalledTimes(1));
+
+    hook.rerender(
+      props({
+        pending: "routine-1",
+        settled: true,
+        routines: [routine("routine-1"), routine("routine-2")],
+      }),
+    );
+
+    expect(s.setAnchorDate).toHaveBeenCalledTimes(1);
+    expect(s.ensureRoutineItemsForDateRange).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing without an intent", () => {
+    const { s, onConsume } = arrive({ pending: null, settled: true });
+
+    expect(onConsume).not.toHaveBeenCalled();
+    expect(s.setAnchorDate).not.toHaveBeenCalled();
   });
 });

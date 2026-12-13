@@ -59,7 +59,10 @@ import { useTodoLinking } from "./useTodoLinking";
 import { selectNarrowDay } from "./narrowDayTap";
 import { useScheduleWriteErrors } from "./useScheduleWriteErrors";
 import { useDuplicateTagCopy } from "./useDuplicateTagCopy";
-import { useScheduleShellIntents } from "./useScheduleShellIntents";
+import {
+  useRepeatRevealIntent,
+  useScheduleShellIntents,
+} from "./useScheduleShellIntents";
 import { useScheduleLinkFocus } from "./useScheduleLinkFocus";
 import type { ScheduleLinkTarget } from "../hooks/useShellNavigation";
 import { useTodoAddDialog } from "./useTodoAddDialog";
@@ -106,6 +109,8 @@ export function CalendarTab({
   onConsumeTodoTray,
   pendingLinkFocus = null,
   onConsumeLinkFocus,
+  pendingRepeatReveal = null,
+  onConsumeRepeatReveal,
   onNavigateToItem,
   onTodoDetailClose,
   onOpenTag,
@@ -138,6 +143,9 @@ export function CalendarTab({
   /** A todo or event a link asks to show (#2393 → useScheduleLinkFocus). */
   pendingLinkFocus?: ScheduleLinkTarget | null;
   onConsumeLinkFocus?: () => void;
+  /** A repeat whose next occurrence Settings asked to show (#3040). */
+  pendingRepeatReveal?: string | null;
+  onConsumeRepeatReveal?: () => void;
   /** Where a "[[" link inside a todo body goes (#507). */
   onNavigateToItem?: (target: { id: string; role: string }) => void;
   /** The user closed the todo detail (#2143) — see ScheduleScreen. */
@@ -163,6 +171,7 @@ export function CalendarTab({
   const {
     routines,
     routinesConfirmed,
+    error: routinesError,
     convertEventToRoutine,
     updateRoutine,
     deleteRoutine,
@@ -872,6 +881,15 @@ export function CalendarTab({
     // #1279: the series delete asks through the same dialog as everything else
     // on this screen — the row used to arm itself in place instead.
     askConfirm,
+  });
+
+  // Settings' 「次の回を表示」 (#3040) lands on the same jump the panel makes.
+  useRepeatRevealIntent({
+    pendingRepeatReveal,
+    onConsumeRepeatReveal,
+    routines,
+    routinesSettled: routinesConfirmed || routinesError != null,
+    requestReveal,
   });
 
   // #625 Event <-> Todo conversion. The whole path — the two blocking

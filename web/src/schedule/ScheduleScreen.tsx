@@ -41,6 +41,8 @@ export function ScheduleScreen({
   onConsumePendingEvent,
   pendingLinkFocus,
   onConsumeLinkFocus,
+  pendingRepeatReveal,
+  onConsumeRepeatReveal,
   onNavigateToItem,
   onTodoDetailClose,
   onOpenTag,
@@ -61,6 +63,9 @@ export function ScheduleScreen({
   /** A todo or event to show from a link: marked, and in the panel (#2393). */
   pendingLinkFocus?: ScheduleLinkTarget | null;
   onConsumeLinkFocus?: () => void;
+  /** A repeat whose next occurrence Settings asked to show (#3040). */
+  pendingRepeatReveal?: string | null;
+  onConsumeRepeatReveal?: () => void;
   /**
    * Navigate to a "[[" link target from a todo body (#507) — the detail needs
    * it for the same reason Notes and Daily do: only MainScreen knows how to
@@ -96,6 +101,8 @@ export function ScheduleScreen({
         onConsumePendingEvent={onConsumePendingEvent}
         pendingLinkFocus={pendingLinkFocus}
         onConsumeLinkFocus={onConsumeLinkFocus}
+        pendingRepeatReveal={pendingRepeatReveal}
+        onConsumeRepeatReveal={onConsumeRepeatReveal}
         onNavigateToItem={onNavigateToItem}
         onTodoDetailClose={onTodoDetailClose}
         onOpenTag={onOpenTag}

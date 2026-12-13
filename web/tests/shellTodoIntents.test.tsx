@@ -98,3 +98,52 @@ describe("nav:tags (#1849)", () => {
     expect(result.current.pendingTodoTray).toBe(false);
   });
 });
+
+describe("the Settings repeat list's show-next (#3040)", () => {
+  // Settings sits outside every Schedule Provider, so the jump is an intent
+  // the Schedule consumes — a section switch alone would open the calendar
+  // with no repeat shown.
+  it("lands on Schedule with the repeat to reveal", () => {
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.setSection("settings"));
+
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    expect(result.current.section).toBe("schedule");
+    expect(result.current.pendingRepeatReveal).toBe("routine-9");
+  });
+
+  it("consumes the intent once", () => {
+    const { result } = renderHook(() => useShellNavigation());
+
+    act(() => result.current.showRepeatNext("routine-9"));
+    act(() => result.current.consumeRepeatReveal());
+
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("raises nothing when the move is refused", async () => {
+    // A refused navigation that still set the intent would jump the user to
+    // this repeat on their next visit to Schedule.
+    const { result } = renderHook(() =>
+      useShellNavigation({ confirmLeave: () => Promise.resolve(false) }),
+    );
+    const before = result.current.section;
+
+    await act(async () => result.current.showRepeatNext("routine-9"));
+
+    expect(result.current.section).toBe(before);
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("drops a pending intent on going back", () => {
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.setSection("settings"));
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    act(() => result.current.goBack());
+
+    expect(result.current.section).toBe("settings");
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+});
