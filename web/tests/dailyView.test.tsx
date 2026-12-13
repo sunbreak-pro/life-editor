@@ -13,6 +13,7 @@ import {
   extractEveningSection,
   readDailyText,
   writeDailyText,
+  ToastProvider,
   UndoRedoManager,
   type AttachmentRef,
   type DailyNode,
@@ -2004,6 +2005,147 @@ describe("DailyView — the day's mood and figures (#2123)", () => {
     expect(manager.canRedo()).toBe(false);
     expect(manager.canUndo()).toBe(true);
     errors.mockRestore();
+  });
+});
+
+/*
+ * #3071 — a save the server refused said nothing: upsertDaily logs it and
+ * resolves null, and the screen carried on as if the text were stored. Now the
+ * red toast speaks, once per failing streak. A held save (a network failure
+ * that went into the send-later box) resolves to a `queued` node instead, and
+ * the connection band already counts it, so it stays quiet here. The split
+ * between the two is pinned at the service (offlineDaily.test.tsx, "holds on a
+ * network failure, and rejects a real refusal") and at the hook
+ * (dailiesUpsertPromise.test.tsx).
+ */
+describe("DailyView — a save the server refused (#3071)", () => {
+  const BODY_FAILED = "materials.daily.saveFailed";
+  const MOOD_FAILED = "materials.daily.moodSaveFailed";
+
+  /** The screen under the real toast stack, as the host mounts it. */
+  const view = () => (
+    <ToastProvider>
+      <DailyView />
+    </ToastProvider>
+  );
+  const toasts = (text: string) =>
+    screen.queryAllByRole("alert").filter((el) => el.textContent === text);
+  /** Let the resolved save reach its `.then`. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+  it("says so when the server refuses a body save", async () => {
+    state.upsertDaily.mockResolvedValue(null);
+    render(view());
+    await screen.findByTestId("editor");
+    expect(toasts(BODY_FAILED)).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+  });
+
+  it("keeps the written text in the editor and tries again on the next edit", async () => {
+    state.upsertDaily.mockResolvedValue(null);
+    const { rerender } = render(view());
+    const editor = await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    const written = state.upsertDaily.mock.calls[0]?.[1] as string;
+    // The optimistic update upsertDaily makes is not rolled back.
+    state.dailies = (state.dailies as DailyNode[]).map((d) =>
+      d.date === YESTERDAY ? { ...d, content: written } : d,
+    );
+    rerender(view());
+    await settle();
+
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+    // Not remounted: the editor that holds the draft is the same one.
+    expect(screen.getByTestId("editor")).toBe(editor);
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    expect(state.upsertDaily).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet for a save held in the send-later box", async () => {
+    state.upsertDaily.mockResolvedValue(daily(YESTERDAY, { queued: true }));
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  it("does not stack a toast per save while the refusals go on", async () => {
+    state.upsertDaily.mockResolvedValue(null);
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(3);
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+  });
+
+  it("speaks again for a refusal after a save that landed", async () => {
+    state.upsertDaily.mockResolvedValueOnce(null);
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+    // Landed (the default stub answer).
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+    state.upsertDaily.mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(3);
+    expect(toasts(BODY_FAILED)).toHaveLength(2);
+  });
+
+  it("says so when a mood write is refused", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.dailies = [daily(YESTERDAY)];
+    state.upsertDaily.mockResolvedValue(null);
+    render(view());
+    openDetails();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "briefing.evening.moodStar|3" }),
+    );
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(toasts(MOOD_FAILED)).toHaveLength(1);
+    expect(toasts(BODY_FAILED)).toHaveLength(0);
+    errors.mockRestore();
+  });
+
+  it("stays quiet for a mood write that landed or was held", async () => {
+    state.dailies = [daily(YESTERDAY)];
+    state.upsertDaily.mockResolvedValue(daily(YESTERDAY, { queued: true }));
+    render(view());
+    openDetails();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "briefing.evening.moodStar|3" }),
+    );
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
   });
 });
 
