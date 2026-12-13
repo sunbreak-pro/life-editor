@@ -7,10 +7,15 @@ import type {
 } from "../src/schedule/CalendarNarrowLayout";
 
 /*
- * #2079 — the tag filter's entry in narrow's month header. Desktop has had it
- * in the toolbar since #1173 / #1639; on a phone there was no way to open the
- * panel at all. The button opens the same panel (the host's setter), lights
- * while a filter is on, carries the count, and meets the touch floor.
+ * #2079 → #3041 — the filter button in narrow's month header. #2079 added it
+ * to open the tag panel; #3041 points it at the drawer, where every filter
+ * lives. This file pins the button's own contract: it calls the host's opener,
+ * lights while a filter is on, carries the count, meets the touch floor, and
+ * stands 0.5rem apart from the steppers. Which opener the host hands it (the
+ * drawer, not the tag dialog) is pinned in scheduleNarrowHost.test.tsx.
+ *
+ * jsdom has no layout, so the 0.5rem is pinned as the class that makes it;
+ * the measured gap is checked in a real browser.
  */
 
 vi.mock("@life-editor/shared", async (importOriginal) => ({
@@ -30,7 +35,7 @@ function renderWith(filter?: Partial<CalendarNarrowFilter>) {
         onOpen,
         active: false,
         count: 0,
-        label: "Filter by tag",
+        label: "Filters",
         ...filter,
       },
     },
@@ -49,24 +54,42 @@ function renderWith(filter?: Partial<CalendarNarrowFilter>) {
   return { onOpen };
 }
 
-describe("#2079 — narrow's tag filter button", () => {
-  it("opens the filter panel", () => {
+describe("narrow's filter button (#2079 / #3041)", () => {
+  it("calls the host's opener", () => {
     const { onOpen } = renderWith();
-    fireEvent.click(screen.getByRole("button", { name: "Filter by tag" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("meets the touch floor, and touches the steppers (#2673)", () => {
+  it("meets the touch floor", () => {
     renderWith();
-    const filter = screen.getByRole("button", { name: "Filter by tag" });
+    const filter = screen.getByRole("button", { name: "Filters" });
     expect(filter.className).toContain("min-h-lumen-tap-touch");
     expect(filter.className).toContain("min-w-lumen-tap-touch");
-    const group = filter.parentElement as HTMLElement;
-    expect(group.className).not.toMatch(/\bgap-/);
-    expect(group.querySelectorAll("button")).toHaveLength(3);
   });
 
-  it("lets a press through the badge, which hangs over the stepper (#2673)", () => {
+  it("stands 0.5rem apart from the steppers, which still touch (#3041)", () => {
+    renderWith();
+    const filter = screen.getByRole("button", { name: "Filters" });
+    const prev = screen.getByRole("button", { name: "scheduleScreen.prev" });
+    const next = screen.getByRole("button", { name: "scheduleScreen.next" });
+    // The two steppers share a gapless group of their own (#2673)…
+    const steppers = prev.parentElement as HTMLElement;
+    expect(next.parentElement).toBe(steppers);
+    expect(steppers.className).not.toMatch(/\bgap-/);
+    expect(steppers.contains(filter)).toBe(false);
+    // …and the filter sits beside that group in the row, whose gap-2 is the
+    // 0.5rem between them.
+    const row = filter.parentElement as HTMLElement;
+    expect(steppers.parentElement).toBe(row);
+    expect(row.className.split(" ")).toContain("gap-2");
+    expect(
+      filter.compareDocumentPosition(steppers) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("lets a press through the badge, which hangs past the button", () => {
     renderWith({ active: true, count: 2 });
     const badge = document.querySelector("[data-filter-count]");
     expect(badge?.className).toContain("pointer-events-none");
@@ -74,14 +97,16 @@ describe("#2079 — narrow's tag filter button", () => {
 
   it("is off and badge-less with no filter", () => {
     renderWith();
-    const btn = screen.getByRole("button", { name: "Filter by tag" });
+    const btn = screen.getByRole("button", { name: "Filters" });
     expect(btn.getAttribute("aria-pressed")).toBe("false");
     expect(btn.querySelector("[data-filter-count]")).toBeNull();
   });
 
   it("lights up and shows the count while a filter is on", () => {
-    renderWith({ active: true, count: 2, label: "Filtered by 2 tags" });
-    const btn = screen.getByRole("button", { name: "Filtered by 2 tags" });
+    renderWith({ active: true, count: 2, label: "Filtering (2 filters on)" });
+    const btn = screen.getByRole("button", {
+      name: "Filtering (2 filters on)",
+    });
     expect(btn.getAttribute("aria-pressed")).toBe("true");
     expect(btn.className).toContain("border-lumen-accent");
     expect(btn.querySelector("[data-filter-count]")?.textContent).toBe("2");

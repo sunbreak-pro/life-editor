@@ -801,6 +801,8 @@
     "redoRepeatConfirm": "やり直す",
     "openFilter": "タグで絞り込む",
     "filterActive_other": "タグ {{count}} 件で絞り込み中",
+    "narrowFilter": "絞り込み",
+    "narrowFilterActive_other": "絞り込み中（{{count}} 件）",
     "filterTitle": "タグで絞り込む",
     "groupFilterLabel": "グループで絞り込む",
     "groupFilterHidden": "{{count}} 件を非表示",

@@ -891,3 +891,69 @@ describe("useScheduleGridFilters — showing everything (#2990)", () => {
     ).toEqual(["task-a"]);
   });
 });
+
+/*
+ * #3041 — the number on narrow's header filter button. Each filter that is on
+ * counts: the kind (anything but すべて), hidden holidays, hidden repeats, and
+ * the lens by its resolved tags. A saved group counts as the tags it expands
+ * to, as Desktop's toolbar badge does (#1639), with no 1 of its own.
+ */
+describe("useScheduleGridFilters — how many filters are on (#3041)", () => {
+  it("is 0 with nothing filtered", () => {
+    const { hook } = setup();
+    expect(hook.result.current.activeFilterCount).toBe(0);
+  });
+
+  it("counts the kind as one, whichever kind it is", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.setKind("todos"));
+    expect(hook.result.current.activeFilterCount).toBe(1);
+    act(() => hook.result.current.setKind("events"));
+    expect(hook.result.current.activeFilterCount).toBe(1);
+    act(() => hook.result.current.setKind("all"));
+    expect(hook.result.current.activeFilterCount).toBe(0);
+  });
+
+  it("counts hidden holidays and hidden repeats as one each", () => {
+    const { hook } = setup({ holidaysHidden: true });
+    expect(hook.result.current.activeFilterCount).toBe(1);
+    act(() => hook.result.current.handleToggleRepeats());
+    expect(hook.result.current.activeFilterCount).toBe(2);
+  });
+
+  it("counts a group as its tags, not as one more", () => {
+    const { hook } = setup({
+      tagGroups: [group("group-1", "tag-work", "tag-home")],
+      allTags: [tag("tag-work"), tag("tag-home")],
+    });
+    act(() => hook.result.current.handleSelectGroup("group-1"));
+    expect(hook.result.current.activeGroupId).toBe("group-1");
+    expect(hook.result.current.activeFilterCount).toBe(2);
+  });
+
+  it("adds every filter together, and drops back to 0 on 「すべて表示」", () => {
+    const { hook } = setup({
+      holidaysHidden: true,
+      allTags: [tag("tag-a"), tag("tag-b"), tag("tag-c")],
+    });
+    act(() => {
+      hook.result.current.setKind("events");
+      hook.result.current.handleToggleRepeats();
+    });
+    act(() => hook.result.current.handleToggleTag("tag-a"));
+    act(() => hook.result.current.handleToggleTag("tag-b"));
+    // kind 1 + holidays 1 + repeats 1 + 2 tags
+    expect(hook.result.current.activeFilterCount).toBe(5);
+    act(() => hook.result.current.showAll());
+    expect(hook.result.current.activeFilterCount).toBe(0);
+  });
+
+  it("does not count a tag that was deleted mid-session", () => {
+    const { hook, args } = setup({ allTags: [tag("tag-a"), tag("tag-b")] });
+    act(() => hook.result.current.handleToggleTag("tag-a"));
+    act(() => hook.result.current.handleToggleTag("tag-b"));
+    expect(hook.result.current.activeFilterCount).toBe(2);
+    hook.rerender({ ...args, allTags: [tag("tag-a")] });
+    expect(hook.result.current.activeFilterCount).toBe(1);
+  });
+});
