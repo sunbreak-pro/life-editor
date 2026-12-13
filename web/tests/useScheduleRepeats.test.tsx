@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import type {
   ConfirmRequest,
@@ -676,6 +677,44 @@ describe("useScheduleRepeats — the Settings show-next arriving (#3040)", () =>
 
     expect(s.setAnchorDate).toHaveBeenCalledTimes(1);
     expect(s.ensureRoutineItemsForDateRange).toHaveBeenCalledTimes(1);
+  });
+
+  it("jumps when the list is handed over one render after 'settled'", async () => {
+    /*
+     * What RoutineProvider does on a mount that may skip its read (the Settings
+     * card has just left a fresh snapshot behind): `confirmed` is true from the
+     * first render, and the snapshot's list arrives through a layout effect, one
+     * synchronous render later. The first effect pass therefore sees an empty
+     * list that already calls itself settled — and used to drop the jump, which
+     * is every jump Settings asks for in the real app.
+     */
+    const listeners = new Set<() => void>();
+    let list: readonly { id: string }[] = [];
+    const subscribe = (l: () => void): (() => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    };
+    const requestReveal = vi.fn();
+    const onConsume = vi.fn();
+
+    renderHook(() => {
+      const routines = useSyncExternalStore(subscribe, () => list);
+      useLayoutEffect(() => {
+        list = [{ id: "routine-1" }];
+        listeners.forEach((l) => l());
+      }, []);
+      useRepeatRevealIntent({
+        pendingRepeatReveal: "routine-1",
+        onConsumeRepeatReveal: onConsume,
+        routines,
+        routinesSettled: true,
+        requestReveal,
+      });
+    });
+
+    await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+    expect(requestReveal).toHaveBeenCalledTimes(1);
+    expect(requestReveal).toHaveBeenCalledWith("routine-1");
   });
 
   it("does nothing without an intent", () => {
