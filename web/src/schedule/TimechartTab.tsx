@@ -268,19 +268,21 @@ export function TimechartTab({
     [selection, goals, sources.links, sources.todos, t],
   );
   // A picked goal deleted (here or elsewhere) lets go once a read shows it
-  // gone — but not before the read that brings a goal just added.
+  // gone — but not before the read that brings a goal just added. "Seen" is
+  // kept per goal: a goal added while another was picked has not been read
+  // yet, and the other one having been seen must not let it go.
   const pickedGoalId = selection?.kind === "goal" ? selection.goalId : null;
   const pickedGoalKnown = goals.some((g) => g.id === pickedGoalId);
-  const seenPickedGoal = useRef(false);
+  const seenPickedGoal = useRef<string | null>(null);
   useEffect(() => {
     if (pickedGoalId === null) {
-      seenPickedGoal.current = false;
+      seenPickedGoal.current = null;
       return;
     }
     if (pickedGoalKnown && goalNode) {
-      seenPickedGoal.current = true;
-    } else if (seenPickedGoal.current) {
-      seenPickedGoal.current = false;
+      seenPickedGoal.current = pickedGoalId;
+    } else if (seenPickedGoal.current === pickedGoalId) {
+      seenPickedGoal.current = null;
       setSelection(null);
     }
   }, [pickedGoalId, pickedGoalKnown, goalNode]);

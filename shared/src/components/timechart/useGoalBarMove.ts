@@ -293,6 +293,9 @@ export function useGoalBarMove({
     if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       if (dragRef.current) {
+        // The button is still down: its release sends a click, which belongs
+        // to the drag just dropped and must not pick the bar.
+        swallowClick.current = dragRef.current.moved;
         abandonDrag();
       } else if (keyTimer.current !== null) {
         clearKeyTimer();

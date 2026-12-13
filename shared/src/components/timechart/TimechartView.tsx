@@ -262,21 +262,21 @@ export function TimechartView({
   );
   // Built unfolded: the filter decides what is left, and only then do the
   // folds know which goal still has something under it.
-  const filtered = useMemo(
+  const built = useMemo(
     () =>
-      filterTimechartRows(
-        buildTimechartRows({
-          goals,
-          links,
-          todos,
-          todayKey,
-          range,
-          untitled: labels.untitled,
-        }),
-        filter,
-        tagMembers,
-      ),
-    [goals, links, todos, todayKey, range, labels.untitled, filter, tagMembers],
+      buildTimechartRows({
+        goals,
+        links,
+        todos,
+        todayKey,
+        range,
+        untitled: labels.untitled,
+      }),
+    [goals, links, todos, todayKey, range, labels.untitled],
+  );
+  const filtered = useMemo(
+    () => filterTimechartRows(built, filter, tagMembers),
+    [built, filter, tagMembers],
   );
   const rows = useMemo(
     () => foldTimechartRows(filtered, collapsed),
@@ -284,17 +284,23 @@ export function TimechartView({
   );
   const todayPct = dayCenterPct(todayKey, range);
 
-  // Let a pick go once its row is gone — but only a row that was drawn: a
-  // goal just added is picked before the re-read draws it.
+  // Let a pick go once its row is gone — but not a row still to come: a goal
+  // just added is picked before the re-read brings it. So the pick goes when
+  // its row was drawn and no longer is, or when the read has it and the
+  // filters hide it (something added while its kind is filtered out).
   const drawnKeys = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const keys = new Set(filtered.map((row) => row.key));
     const before = drawnKeys.current;
     drawnKeys.current = keys;
-    if (selectedKey && before.has(selectedKey) && !keys.has(selectedKey)) {
+    if (!selectedKey || keys.has(selectedKey)) return;
+    if (
+      before.has(selectedKey) ||
+      built.some((row) => row.key === selectedKey)
+    ) {
       onSelect?.(null);
     }
-  }, [filtered, selectedKey, onSelect]);
+  }, [built, filtered, selectedKey, onSelect]);
 
   const pick = (row: TimechartGoalRow | TimechartTodoRow): void => {
     onSelect?.(selectedKey === row.key ? null : toSelection(row));

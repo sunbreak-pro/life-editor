@@ -292,6 +292,20 @@ describe("picking a row (#3068)", () => {
     panel.getByRole("textbox", { name: i18n.t("connect.goals.titleLabel") });
   });
 
+  it("does not pick a bar on the release of a drag dropped with Escape", async () => {
+    const panel = await mount(liveDS().ds);
+    const el = bar("Ship the timechart");
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 130);
+    fireEvent.keyDown(el, { key: "Escape" });
+    pointer(el, "pointerup", 130);
+    fireEvent.click(el);
+    panel.getByRole("region", { name: i18n.t("timechart.filter.heading") });
+    expect(bar("Ship the timechart").getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+
   it("opens the todo editor when a ◆ is pressed", async () => {
     await mount(liveDS().ds);
     fireEvent.click(
@@ -360,6 +374,39 @@ describe("the goal's days (#3068)", () => {
     fireEvent.change(end, { target: { value: "2026-12-10" } });
     fireEvent.blur(end);
     panel.getByText(i18n.t("timechart.range.reversed"));
+    expect(updateGoal).not.toHaveBeenCalled();
+  });
+
+  it("saves once when Enter is followed by the focus leaving", async () => {
+    const { ds, updateGoal } = liveDS();
+    const panel = await mount(ds);
+    fireEvent.click(bar("Ship the timechart"));
+    const start = panel.getByLabelText(i18n.t("connect.goals.startDate"));
+    const end = panel.getByLabelText(i18n.t("connect.goals.endDate"));
+    fireEvent.change(start, { target: { value: "2026-12-05" } });
+    fireEvent.change(end, { target: { value: "2026-12-20" } });
+    fireEvent.keyDown(end, { key: "Enter" });
+    fireEvent.blur(end);
+
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the period's days again when a goal without its own has both cleared", async () => {
+    const { ds, updateGoal } = liveDS();
+    const panel = await mount(ds);
+    fireEvent.click(bar("Ship the timechart"));
+    const start = panel.getByLabelText(i18n.t("connect.goals.startDate"));
+    const end = panel.getByLabelText(i18n.t("connect.goals.endDate"));
+    fireEvent.change(start, { target: { value: "" } });
+    fireEvent.change(end, { target: { value: "" } });
+    fireEvent.blur(end);
+
+    expect((start as HTMLInputElement).value).toBe("2026-12-01");
+    expect((end as HTMLInputElement).value).toBe("2026-12-31");
     expect(updateGoal).not.toHaveBeenCalled();
   });
 
@@ -477,6 +524,70 @@ describe("「追加」 (#3068)", () => {
     );
     expect(screen.queryByRole("group", { name: i18n.t("timechart.add.goal") }))
       .toBeNull();
+  });
+
+  it("keeps a goal added while another goal is picked", async () => {
+    const { ds, createGoal } = liveDS();
+    const panel = await mount(ds);
+    fireEvent.click(bar("Ship the timechart"));
+    await openAdd("goal");
+    const box = within(
+      screen.getByRole("group", { name: i18n.t("timechart.add.goal") }),
+    );
+    fireEvent.change(
+      box.getByRole("textbox", { name: i18n.t("timechart.add.goal") }),
+      { target: { value: "Draw the bars" } },
+    );
+    fireEvent.click(
+      box.getByRole("button", { name: i18n.t("timechart.add.submit") }),
+    );
+
+    await waitFor(() => expect(createGoal).toHaveBeenCalledTimes(1));
+    // The pick moves to the new goal, and the re-read does not let it go.
+    await waitFor(() =>
+      expect(
+        (
+          panel.getByRole("textbox", {
+            name: i18n.t("connect.goals.titleLabel"),
+          }) as HTMLInputElement
+        ).value,
+      ).toBe("Draw the bars"),
+    );
+    expect(bar("Draw the bars").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("lets a todo go that was added while the filter hides todos", async () => {
+    const { ds, createTodo } = liveDS();
+    const panel = await mount(ds);
+    const todoKind = (): HTMLElement =>
+      panel.getByRole("checkbox", {
+        name: i18n.t("timechart.filter.kinds.todo"),
+      });
+    fireEvent.click(todoKind());
+    await openAdd("todo");
+    const box = within(
+      screen.getByRole("group", { name: i18n.t("timechart.add.todo") }),
+    );
+    fireEvent.change(
+      box.getByRole("textbox", { name: i18n.t("timechart.add.todo") }),
+      { target: { value: "Hidden for now" } },
+    );
+    fireEvent.click(
+      box.getByRole("button", { name: i18n.t("timechart.add.submit") }),
+    );
+    await waitFor(() => expect(createTodo).toHaveBeenCalledTimes(1));
+    const made = createTodo.mock.calls[0]?.[0] as TodoNode;
+    // Let the re-read land while the row is still filtered out.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    fireEvent.click(todoKind());
+    const key = `[data-row-key="loose:t:${made.id}"]`;
+    await waitFor(() => expect(document.querySelector(key)).not.toBeNull());
+    expect(document.querySelector(key)?.getAttribute("data-selected")).not.toBe(
+      "true",
+    );
   });
 
   it("adds a todo under the picked goal, with its day", async () => {

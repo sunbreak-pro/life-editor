@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Link2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "../cn";
@@ -455,16 +455,33 @@ function GoalRangeFields({
         ? range.labels.reversed
         : null;
 
+  // Enter saves, and the blur that follows would save the same pair again
+  // (a second undo step) before the saved value comes back. Editing a field
+  // clears it, so a failed save can be retried after a change.
+  const sent = useRef<string | null>(null);
+  const save = (value: GoalDetailRangeValue): void => {
+    const signature = `${value.startDate ?? ""}|${value.endDate ?? ""}`;
+    if (sent.current === signature) return;
+    sent.current = signature;
+    range.onSave(value);
+  };
   const commit = (): void => {
     if (problem) return;
     if (start === "" && end === "") {
-      if (saved) range.onSave({ startDate: null, endDate: null });
+      if (saved) {
+        save({ startDate: null, endDate: null });
+      } else {
+        // Nothing of its own to clear: show the period's days again, which
+        // is what the note under the fields says they are.
+        setStart(range.periodStart);
+        setEnd(range.periodEnd);
+      }
       return;
     }
     const unchanged = saved
       ? start === saved.startDate && end === saved.endDate
       : start === range.periodStart && end === range.periodEnd;
-    if (!unchanged) range.onSave({ startDate: start, endDate: end });
+    if (!unchanged) save({ startDate: start, endDate: end });
   };
 
   const field = cn(
@@ -495,7 +512,10 @@ function GoalRangeFields({
           type="date"
           value={start}
           max={end || undefined}
-          onChange={(e) => setStart(e.target.value)}
+          onChange={(e) => {
+            sent.current = null;
+            setStart(e.target.value);
+          }}
           onKeyDown={onKeyDown}
           aria-label={range.labels.start}
           aria-describedby={noteId}
@@ -509,7 +529,10 @@ function GoalRangeFields({
           type="date"
           value={end}
           min={start || undefined}
-          onChange={(e) => setEnd(e.target.value)}
+          onChange={(e) => {
+            sent.current = null;
+            setEnd(e.target.value);
+          }}
           onKeyDown={onKeyDown}
           aria-label={range.labels.end}
           aria-describedby={noteId}
