@@ -342,11 +342,11 @@ web/tests/helpers/calendarTabHarness.tsx
 ## Acceptance Criteria (機械検証可能)
 
 - [ ] 4 本の PR それぞれで `node scripts/local-ci.mjs` の全ステップが exit 0
-- [ ] 4 本の PR それぞれで `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs --scope-plan <この計画書>` が exit 0
-- [ ] `grep -rn "ScheduleSidebarTabId\|useTodoTabFilter\|TodoFilterPanel" web/src shared/src` が 0 件（Desktop の作り替えのあと）
-- [ ] `grep -n "tabTodo\|tabRepeats" shared/src/i18n/locales/ja.json shared/src/i18n/locales/en.json` が 0 件（同上）
-- [ ] 新しい文言のキーが `ja.json` と `en.json` の両方にある（catalog の対のテストが通る）
-- [ ] `web/tests/scheduleSidebar.test.tsx` に、種類のタブが tablist で矢印キーで移れること、種類が Todo のときだけ「その他の Todo」が出ることのテストがある
+- [-] 4 本の PR それぞれで `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs --scope-plan <この計画書>` が exit 0（このスクリプトは Scope の最初のコードブロックしか読まないので、2 本目からは偽の BLOCK が出る。`--scope-plan` なしで重なりなし（exit 0）を確かめ、Scope は変更したファイルの一覧を該当のブロックと突き合わせた）
+- [x] `grep -rn "ScheduleSidebarTabId\|useTodoTabFilter\|TodoFilterPanel" web/src shared/src` が 0 件（Desktop の作り替えのあと）
+- [x] `grep -n "tabTodo\|tabRepeats" shared/src/i18n/locales/ja.json shared/src/i18n/locales/en.json` が 0 件（同上）
+- [x] 新しい文言のキーが `ja.json` と `en.json` の両方にある（catalog の対のテストが通る）
+- [x] `web/tests/scheduleSidebar.test.tsx` に、種類のタブが tablist で矢印キーで移れること、種類が Todo のときだけ「その他の Todo」が出ることのテストがある
 - [ ] `shared/tests/agendaList.test.tsx` に、Todo の行のクリックと Enter で完了のハンドラが呼ばれること、右クリックで編集のハンドラが呼ばれることのテストがある（#3006 のあと）
 - [ ] 完了時: この計画書と per-chat memory の Status を更新した
 
@@ -378,3 +378,5 @@ AC を満たせない見込みになったら、自己免除せず、方針「�
 
 - 2026-12-13: 4 点の回答を受けて計画書を書いた。#2981 は実装せずに閉じた。#3040 と #3041 は起票済み。#2990 と #3007 に分け方のコメント、#3006 に決定のコメントを付けた。
 - 2026-12-13: 判定役の指摘で、設定の削除の書き込みを直した。設定は `RoutineProvider` の外なので、カードを Provider で包む形にした。
+- 2026-12-13: 手順 1〜7 が終わった。PR #3042（計画書と決定の記録）・#3047（設定の繰り返しの一覧）・#3052（Desktop の右の欄）・#3055（スマホ幅の絞り込みのボタン）を main に入れた（main は 30aca8eb）。手順 3 のあとの実ブラウザの確認で、「次の回を表示」がカレンダーを動かさない不具合を見つけ、#3049 として起票して PR #3050 で直した。残りは手順 8〜11（#3006 と、配布・close）。
+- 2026-12-13: 途中の乖離。(1) スコープ逸脱: なし（3 本とも、変更したファイルは該当の Scope のブロックの中）。計画書に無い決めごとが 5 つある。作成でタグと種類の絞り込みを戻す / 飛ぶときに種類を戻す / 欄を閉じた帯の件数に種類を含める / グループとタグの件数は種類で絞ったあとの数 / スマホ幅の件数の印でグループは写ったタグの数で数える。(2) AC 免除: `--scope-plan` の 1 行を上のとおり `[-]` にした。「その他の Todo」からのドラッグは、実データに書くので実ブラウザで試していない。(3) 途中で出た判断の行き先: 判定役の指摘は #3053（変換と空のときの文）・#3054（片付け・行番号・`aria-pressed`）・#3041 の完了条件へ。設定の一覧の小さな直しは #3048、読み込みフックの直しは #3051。
