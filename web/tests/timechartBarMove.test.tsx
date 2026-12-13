@@ -7,7 +7,14 @@ import {
   it,
   vi,
 } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   i18n,
   TIMECHART_KEY_COMMIT_DELAY_MS,
@@ -246,6 +253,27 @@ describe("moving a bar with the keyboard (#3067)", () => {
     expect(history()).toBe("- -");
   });
 
+  it("saves the keys' move once when the chart goes away before they rest", async () => {
+    const { ds, updateGoal } = liveDS();
+    mount(ds);
+    await ready();
+
+    press(bar("Ship the timechart"), "ArrowRight");
+    press(bar("Ship the timechart"), "ArrowRight");
+    expect(updateGoal).not.toHaveBeenCalled();
+    // The tab closing, or the parent folding, takes the bar off the screen.
+    cleanup();
+
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(1));
+    expect(updateGoal).toHaveBeenCalledWith("g-dec", {
+      startDate: "2026-12-03",
+      endDate: "2027-01-02",
+    });
+    // The pause that was running does not save it a second time.
+    await wait(TIMECHART_KEY_COMMIT_DELAY_MS + 100);
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores the keys of an IME conversion", async () => {
     const { ds, updateGoal } = liveDS();
     mount(ds);
@@ -435,6 +463,56 @@ describe("moving a bar with a pointer (#3067)", () => {
     await wait(50);
     expect(updateGoal).not.toHaveBeenCalled();
     expect(history()).toBe("- -");
+  });
+
+  it("puts the bar back and takes the next drag when the release never comes", async () => {
+    const { ds, updateGoal } = liveDS();
+    mount(ds);
+    await ready();
+    const el = bar("Ship the timechart");
+
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 150);
+    expect(days("Ship the timechart")).not.toBe("12/1 – 12/31");
+    // The browser took the pointer (a menu, a dialog): no pointerup follows.
+    pointer(el, "lostpointercapture", 150);
+    expect(days("Ship the timechart")).toBe("12/1 – 12/31");
+    expect(document.querySelector("[data-bar-ghost]")).toBeNull();
+    expect(updateGoal).not.toHaveBeenCalled();
+
+    // The bar is not left refusing every later press.
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 114);
+    pointer(el, "pointerup", 114);
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(1));
+    expect(updateGoal).toHaveBeenCalledWith("g-dec", {
+      startDate: "2026-12-03",
+      endDate: "2027-01-02",
+    });
+  });
+
+  it("starts no drag on a Ctrl + press, the context menu on macOS", async () => {
+    const { ds, updateGoal } = liveDS();
+    mount(ds);
+    await ready();
+    const el = bar("Ship the timechart");
+
+    act(() => {
+      el.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          ctrlKey: true,
+          clientX: 100,
+        }),
+      );
+    });
+    pointer(el, "pointermove", 150);
+    pointer(el, "pointerup", 150);
+
+    await wait(50);
+    expect(days("Ship the timechart")).toBe("12/1 – 12/31");
+    expect(updateGoal).not.toHaveBeenCalled();
   });
 
   it("offers no grip on an end cut off by the track", async () => {

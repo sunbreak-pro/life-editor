@@ -65,6 +65,7 @@ export interface GoalBarMoveHandlers {
   onPointerMove: (e: ReactPointerEvent<HTMLElement>) => void;
   onPointerUp: (e: ReactPointerEvent<HTMLElement>) => void;
   onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => void;
+  onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => void;
   onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
   onBlur: () => void;
 }
@@ -172,7 +173,11 @@ export function useGoalBarMove({
   }, [flushKeys]);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>): void => {
-    if (e.button !== 0 || busyRef.current || dragRef.current) return;
+    // Ctrl + click is the context menu on macOS: its press arrives as button
+    // 0 and the release may never follow.
+    if (e.button !== 0 || e.ctrlKey || busyRef.current || dragRef.current) {
+      return;
+    }
     if (keyTimer.current !== null) {
       // The keys' move goes out first; this press then waits for it.
       flushKeys();
@@ -198,9 +203,22 @@ export function useGoalBarMove({
     };
   };
 
+  /** Drop a drag whose release will not come, and put the bar back. */
+  const abandonDrag = (): void => {
+    dragRef.current = null;
+    setDragging(false);
+    setDraft(null);
+  };
+
   const onPointerMove = (e: ReactPointerEvent<HTMLElement>): void => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
+    // A mouse moving with no button down lost its release somewhere (a menu,
+    // a dialog): end the drag rather than follow a free cursor.
+    if (e.pointerType === "mouse" && e.buttons === 0) {
+      abandonDrag();
+      return;
+    }
     const dx = e.clientX - drag.startX;
     if (!drag.moved) {
       if (!passedDragThreshold(dx)) return;
@@ -245,13 +263,21 @@ export function useGoalBarMove({
     if (endDrag(e)) setDraft(null);
   };
 
+  // The capture can go without a pointerup or a pointercancel (the browser
+  // took the pointer for a menu). Left alone, the stale drag would refuse
+  // every later press on this bar. A normal release has cleared the drag by
+  // the time this fires, so it is then a no-op.
+  const onLostPointerCapture = (e: ReactPointerEvent<HTMLElement>): void => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    abandonDrag();
+  };
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
     if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       if (dragRef.current) {
-        dragRef.current = null;
-        setDragging(false);
-        setDraft(null);
+        abandonDrag();
       } else if (keyTimer.current !== null) {
         clearKeyTimer();
         setDraft(null);
@@ -291,6 +317,7 @@ export function useGoalBarMove({
       onPointerMove,
       onPointerUp,
       onPointerCancel,
+      onLostPointerCapture,
       onKeyDown,
       onBlur: flushKeys,
     },
