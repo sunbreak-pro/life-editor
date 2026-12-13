@@ -22,7 +22,7 @@ import {
   useShellNavigation,
   type ShellNavigation,
 } from "../src/hooks/useShellNavigation";
-import { MainScreen } from "../src/MainScreen";
+import { MainScreen, NarrowTabBand } from "../src/MainScreen";
 import { SECTION_DESCRIPTORS } from "../src/sectionDescriptors";
 
 /*
@@ -185,6 +185,44 @@ describe("Schedule's header tabs (#3003)", () => {
     render(<MainScreen session={SESSION} />);
     const band = openSchedule();
     expect(within(band).getAllByRole("tab")).toHaveLength(2);
+  });
+
+  // At 390px the pair with its glyphs is wider than the track, which then
+  // wraps into two rows; jsdom has no layout, so the glyphs are what is pinned.
+  it("drops the tab glyphs on the narrow row only (#3073)", () => {
+    const { unmount } = render(<MainScreen session={SESSION} />);
+    const wide = openSchedule();
+    for (const tab of within(wide).getAllByRole("tab")) {
+      expect(tab.querySelector("svg")).not.toBeNull();
+    }
+    unmount();
+
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    render(<MainScreen session={SESSION} />);
+    const narrow = openSchedule();
+    for (const tab of within(narrow).getAllByRole("tab")) {
+      expect(tab.querySelector("svg")).toBeNull();
+    }
+  });
+
+  it("keeps the glyphs on a narrow band that does not turn them off", () => {
+    const defs = [
+      { id: "a", label: "A", icon: <svg data-testid="glyph-a" /> },
+      { id: "b", label: "B", icon: <svg data-testid="glyph-b" /> },
+    ];
+    const band = { defs, active: "a", onSelect: () => {}, label: "Band" };
+    const { unmount } = render(<NarrowTabBand band={band} />);
+    expect(screen.getAllByTestId(/^glyph-/)).toHaveLength(2);
+    unmount();
+
+    render(<NarrowTabBand band={{ ...band, narrowIcons: false }} />);
+    expect(screen.queryAllByTestId(/^glyph-/)).toHaveLength(0);
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 });
 
