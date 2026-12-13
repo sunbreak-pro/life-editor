@@ -63,7 +63,7 @@ export interface CalendarDesktopToolbar {
   labels: ScheduleCopy["toolbarLabels"];
   /** Repeat-generated rows are currently folded out of the grid (#466). */
   repeatsHidden: boolean;
-  /** How many rows that filter dropped — the button says the number out loud. */
+  /** How many rows that filter dropped — the button's badge and name (#2980). */
   hiddenRepeats: number;
   onToday: () => void;
   onPrev: () => void;
@@ -72,7 +72,7 @@ export interface CalendarDesktopToolbar {
   onToggleRepeats?: () => void;
   /** Holidays are currently folded out of the grid (#1626). */
   holidaysHidden: boolean;
-  /** How many the holiday filter dropped — carried by its accessible name. */
+  /** How many the holiday filter dropped — the button's badge and name (#2980). */
   hiddenHolidays: number;
   onToggleHolidays?: () => void;
   /** Open the tag-filter panel. */
@@ -428,6 +428,7 @@ export function CalendarDesktopLayout({
         hiddenRepeatCount={toolbar.hiddenRepeats}
         onToggleHolidays={toolbar.onToggleHolidays}
         holidaysHidden={toolbar.holidaysHidden}
+        hiddenHolidayCount={toolbar.hiddenHolidays}
         onOpenFilter={toolbar.onOpenFilter}
         filterActive={toolbar.filterActive}
         filterCount={toolbar.filterCount}
@@ -436,6 +437,7 @@ export function CalendarDesktopLayout({
         labels={{
           ...toolbar.labels,
           hideRepeats: t("scheduleScreen.repeatFilterHide"),
+          showRepeats: t("scheduleScreen.repeatFilterShow"),
           // The count comes from the same call that dropped the rows
           // (applyRepeatFilter), so the button can never claim a different
           // number than the grid is missing.
@@ -443,6 +445,7 @@ export function CalendarDesktopLayout({
             count: toolbar.hiddenRepeats,
           }),
           hideHolidays: t("scheduleScreen.holidayFilterHide"),
+          showHolidays: t("scheduleScreen.holidayFilterShow"),
           // Same rule as the repeat pair above: the number comes from the
           // list the toggle dropped, so the name cannot claim a count the
           // grid does not match.

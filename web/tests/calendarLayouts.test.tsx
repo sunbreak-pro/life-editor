@@ -391,10 +391,43 @@ describe("CalendarDesktopLayout — the view decides which grid", () => {
         filtered: true,
       },
     });
-    expect(
-      screen.getByText("scheduleScreen.repeatFilterHidden:3"),
-    ).toBeTruthy();
+    // #2980: the repeat count rides the button's name and its corner badge;
+    // the drawn words are the way back.
+    const repeat = screen.getByRole("button", {
+      name: "scheduleScreen.repeatFilterHidden:3",
+    });
+    expect(repeat.textContent).toContain("scheduleScreen.repeatFilterShow");
+    expect(repeat.querySelector("[data-repeat-count]")?.textContent).toBe("3");
     expect(screen.getByText("scheduleScreen.groupFilterHidden:5")).toBeTruthy();
+  });
+
+  /*
+   * #2980: the holiday count reaches the toolbar too, and from its own field —
+   * crossed with the repeat count, each badge would show the other's number.
+   */
+  it("hands the holiday count to its own button, words and badge", () => {
+    renderDesktop({
+      toolbar: {
+        repeatsHidden: true,
+        hiddenRepeats: 3,
+        holidaysHidden: true,
+        hiddenHolidays: 2,
+      },
+    });
+    const holiday = screen.getByRole("button", {
+      name: "scheduleScreen.holidayFilterHidden:2",
+    });
+    expect(holiday.getAttribute("title")).toBe(
+      "scheduleScreen.holidayFilterHidden:2",
+    );
+    expect(holiday.textContent).toContain("scheduleScreen.holidayFilterShow");
+    expect(holiday.querySelector("[data-holiday-count]")?.textContent).toBe(
+      "2",
+    );
+    const repeat = screen.getByRole("button", {
+      name: "scheduleScreen.repeatFilterHidden:3",
+    });
+    expect(repeat.querySelector("[data-repeat-count]")?.textContent).toBe("3");
   });
 
   /*

@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { cn } from "../cn";
 import { SegmentedControl, type SegmentedOption } from "../SegmentedControl";
-import { FOCUS_RING_ON_ACCENT } from "../styleTokens";
+import { COUNT_BADGE, FOCUS_RING_ON_ACCENT } from "../styleTokens";
 
 /*
  * ScheduleToolbar (W8 target-IA) — the Calendar-tab toolbar: Today / ◀▶ /
@@ -42,16 +42,25 @@ export interface ScheduleToolbarLabels {
   /** Repeat filter, filter OFF: the action ("Hide repeats"). */
   hideRepeats?: string;
   /**
-   * Repeat filter, filter ON: what is currently folded away, count included
-   * (e.g. "3 repeats hidden"). The label carries the number because an empty
-   * slot on a filtered grid would otherwise read as free time (#466).
+   * Repeat filter, filter ON: the words drawn on the button, the way back
+   * ("Show repeats"). The count is not in them; it rides the corner badge
+   * (#2980).
+   */
+  showRepeats?: string;
+  /**
+   * Repeat filter, filter ON: the button's accessible name and tooltip, count
+   * included (e.g. "3 repeats hidden. Press to show"). The badge is
+   * aria-hidden, so the name is where a screen reader gets the number; an
+   * empty slot on a filtered grid must not read as free time (#466).
    */
   repeatsHidden?: string;
   /** Holiday filter, filter OFF: the action ("Hide holidays"). */
   hideHolidays?: string;
+  /** Holiday filter, filter ON: the words drawn on the button ("Show holidays"). */
+  showHolidays?: string;
   /**
-   * Same button, filter ON: what is folded away, count included — the #466
-   * reason applies unchanged (an empty slot must not read as free time).
+   * Same button, filter ON: its accessible name and tooltip, count included —
+   * the #466 reason applies unchanged.
    */
   holidaysHidden?: string;
 }
@@ -74,10 +83,12 @@ export interface ScheduleToolbarProps {
   /** Whether repeat-generated items are currently folded out of the grid. */
   repeatsHidden?: boolean;
   /**
-   * How many rows the repeat filter dropped (#2562). When given, the notice
-   * folds to this bare number in a narrow pane instead of keeping its full
-   * sentence, which is what pushed the add button onto a second row with the
-   * detail panel open. Omitted, the notice keeps its sentence at every width.
+   * How many rows the repeat filter dropped. While the filter is on it is
+   * drawn as a badge on the button's top-right corner (#2980), and the words
+   * fold away in a narrow pane with the badge left standing, so the add
+   * button stays on the first row with the detail panel open (#2562).
+   * Omitted, there is no badge and the words stay at every width, since
+   * nothing else on the button would say repeats are hidden.
    */
   hiddenRepeatCount?: number;
   /**
@@ -87,14 +98,19 @@ export interface ScheduleToolbarProps {
   onToggleHolidays?: () => void;
   /** Whether holidays are currently folded out of the grid. */
   holidaysHidden?: boolean;
+  /**
+   * How many holidays that filter dropped: the same corner badge as the
+   * repeat count, drawn while the filter is on (#2980). Omitted, no badge.
+   */
+  hiddenHolidayCount?: number;
   /** Opens the tag-filter panel. Hidden when omitted. */
   onOpenFilter?: () => void;
   /** Whether a tag filter is currently narrowing the grid. */
   filterActive?: boolean;
   /**
    * How many tags the filter is narrowing by (#1639). Drawn as a small badge
-   * on the icon's bottom-right corner while it is 1 or more, and not drawn at
-   * all at 0 — a "0" on the icon would say the filter is on and empty.
+   * on the icon's top-right corner (#2980) while it is 1 or more, and not
+   * drawn at all at 0 — a "0" on the icon would say the filter is on and empty.
    *
    * The COUNT is tags only: "hide repeats" is its own button with its own
    * count beside this one, so folding it in here would have the same filter
@@ -130,6 +146,7 @@ export function ScheduleToolbar({
   hiddenRepeatCount,
   onToggleHolidays,
   holidaysHidden = false,
+  hiddenHolidayCount,
   onOpenFilter,
   filterActive = false,
   filterCount = 0,
@@ -138,6 +155,8 @@ export function ScheduleToolbar({
   labels,
   className,
 }: ScheduleToolbarProps) {
+  const repeatBadge = repeatsHidden && hiddenRepeatCount !== undefined;
+  const holidayBadge = holidaysHidden && hiddenHolidayCount !== undefined;
   return (
     /*
      * #1469: a CSS container, so the row folds on ITS OWN width rather than
@@ -204,6 +223,8 @@ export function ScheduleToolbar({
          * mistake for free time; a holiday is a fact about the day rather
          * than something on it, so its words wait for a pane with room to
          * spare — 55.5rem, the prototype's 1000px at the default 18px root.
+         * While holidays are hidden the corner badge carries the count at
+         * every width, so the icon-only button still says how many (#2980).
          */
         <button
           type="button"
@@ -216,21 +237,32 @@ export function ScheduleToolbar({
           data-holiday-filter={holidaysHidden ? "hidden" : "shown"}
           className={cn(
             ICON_BTN,
-            "gap-1.5 text-sm font-medium @min-[55.5rem]:w-auto @min-[55.5rem]:px-2.5",
+            // `relative` so the badge hangs off this button's corner.
+            "relative gap-1.5 text-sm font-medium @min-[55.5rem]:w-auto @min-[55.5rem]:px-2.5",
             holidaysHidden &&
               "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent hover:text-lumen-accent",
           )}
         >
           <Flag aria-hidden className="size-4" />
           <span data-holiday-label className="hidden @min-[55.5rem]:inline">
-            {holidaysHidden ? labels.holidaysHidden : labels.hideHolidays}
+            {holidaysHidden ? labels.showHolidays : labels.hideHolidays}
           </span>
+          {holidayBadge && (
+            <span
+              aria-hidden
+              data-holiday-count={hiddenHolidayCount}
+              className={COUNT_BADGE}
+            >
+              {hiddenHolidayCount}
+            </span>
+          )}
         </button>
       )}
 
       {onToggleRepeats && (
         // A toggle, not a menu: with one filter there is nothing to choose
-        // between, and while it is on the button IS the "N hidden" notice —
+        // between. While it is on, the words offer the way back ("Show
+        // repeats") and the corner badge says how many are gone (#2980), so
         // the state and the way back out sit in the same control.
         <button
           type="button"
@@ -239,31 +271,29 @@ export function ScheduleToolbar({
           aria-label={repeatsHidden ? labels.repeatsHidden : labels.hideRepeats}
           title={repeatsHidden ? labels.repeatsHidden : labels.hideRepeats}
           className={cn(
-            "flex h-[2.0833rem] items-center gap-1.5 rounded-lumen-md border px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            // `relative` so the badge hangs off this button's corner.
+            "relative flex h-[2.0833rem] items-center gap-1.5 rounded-lumen-md border px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
             repeatsHidden
               ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
               : "border-lumen-border-strong text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
           )}
         >
           <Repeat aria-hidden className="size-4" />
-          {/* #1469: the ACTION ("hide repeats") folds to the icon in a narrow
-              pane; the NOTICE ("N hidden") never folds away — the count is the
-              #466 point of the button, an empty slot on a filtered grid would
-              otherwise read as free time. #2562 lets the notice shrink to the
-              bare count there, so the add button stays on the first row. */}
+          {/* #1469 / #2562: the words fold to the icon in a narrow pane so the
+              add button stays on the first row. While repeats are hidden they
+              fold only when the badge is there to stand in: the count is the
+              #466 point of the button, since an empty slot on a filtered grid
+              would otherwise read as free time. */}
           <span
-            className={cn(
-              (!repeatsHidden || hiddenRepeatCount !== undefined) &&
-                "@max-3xl:hidden",
-            )}
+            className={cn((!repeatsHidden || repeatBadge) && "@max-3xl:hidden")}
           >
-            {repeatsHidden ? labels.repeatsHidden : labels.hideRepeats}
+            {repeatsHidden ? labels.showRepeats : labels.hideRepeats}
           </span>
-          {repeatsHidden && hiddenRepeatCount !== undefined && (
+          {repeatBadge && (
             <span
               aria-hidden
               data-repeat-count={hiddenRepeatCount}
-              className="hidden tabular-nums @max-3xl:inline"
+              className={COUNT_BADGE}
             >
               {hiddenRepeatCount}
             </span>
@@ -302,15 +332,9 @@ export function ScheduleToolbar({
             <span
               aria-hidden
               data-filter-count={filterCount}
-              /*
-               * Bottom-right, overhanging the icon by a few pixels so it reads
-               * as attached to it rather than as part of the glyph. Opaque
-               * accent fill (§5 — no transparency on a surface that has to stay
-               * legible over the toolbar), `tabular-nums` so 1 and 2 do not
-               * shift the badge's width, and a floor of 1rem so a single digit
-               * is still a circle.
-               */
-              className="absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums"
+              // Top-right, like the repeat and holiday counts (#2980): one
+              // corner for every number on the toolbar.
+              className={COUNT_BADGE}
             >
               {filterCount}
             </span>

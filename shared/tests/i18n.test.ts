@@ -158,10 +158,10 @@ describe("shared i18n — plurals", () => {
     await i18n.changeLanguage("en");
 
     expect(i18n.t("scheduleScreen.repeatFilterHidden", { count: 1 })).toBe(
-      "1 repeat hidden",
+      "1 repeat hidden. Press to show",
     );
     expect(i18n.t("scheduleScreen.repeatFilterHidden", { count: 3 })).toBe(
-      "3 repeats hidden",
+      "3 repeats hidden. Press to show",
     );
     expect(i18n.t("materials.tags.usageCount", { count: 1 })).toBe("1 item");
     expect(i18n.t("materials.tags.usageCount", { count: 2 })).toBe("2 items");
@@ -181,9 +181,38 @@ describe("shared i18n — plurals", () => {
     await i18n.changeLanguage("ja");
 
     expect(i18n.t("scheduleScreen.repeatFilterHidden", { count: 1 })).toBe(
-      "繰り返し 1 件を非表示",
+      "繰り返し 1 件を非表示中。押すと表示",
     );
     expect(i18n.t("connect.itemCount", { count: 1 })).toBe("1 件");
+
+    await i18n.changeLanguage("en");
+  });
+
+  /*
+   * #2980: while repeats or holidays are hidden, the toolbar button's words
+   * offer the way back and the count moves to a corner badge, so the count
+   * lives only in the accessible name. Both pairs, both languages.
+   */
+  it("words the hidden repeat and holiday buttons as the way back (#2980)", async () => {
+    await i18n.changeLanguage("en");
+    expect(i18n.t("scheduleScreen.repeatFilterShow")).toBe("Show repeats");
+    expect(i18n.t("scheduleScreen.holidayFilterShow")).toBe("Show holidays");
+    expect(i18n.t("scheduleScreen.holidayFilterHidden", { count: 1 })).toBe(
+      "1 holiday hidden. Press to show",
+    );
+    expect(i18n.t("scheduleScreen.holidayFilterHidden", { count: 2 })).toBe(
+      "2 holidays hidden. Press to show",
+    );
+
+    await i18n.changeLanguage("ja");
+    expect(i18n.t("scheduleScreen.repeatFilterShow")).toBe("繰り返しを表示");
+    expect(i18n.t("scheduleScreen.holidayFilterShow")).toBe("祝日を表示");
+    expect(i18n.t("scheduleScreen.repeatFilterHidden", { count: 13 })).toBe(
+      "繰り返し 13 件を非表示中。押すと表示",
+    );
+    expect(i18n.t("scheduleScreen.holidayFilterHidden", { count: 2 })).toBe(
+      "祝日 2 件を非表示中。押すと表示",
+    );
 
     await i18n.changeLanguage("en");
   });

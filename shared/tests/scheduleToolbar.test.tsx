@@ -25,7 +25,8 @@ const base = {
     prev: "Previous",
     next: "Next",
     hideRepeats: "Hide repeats",
-    repeatsHidden: "3 hidden",
+    showRepeats: "Show repeats",
+    repeatsHidden: "3 hidden. Press to show",
     openFilter: "Filter by tag",
     filterActive: "Filtered by 2 tags",
   },
@@ -50,18 +51,37 @@ describe("ScheduleToolbar repeat filter", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the hidden-count label and reports pressed while the filter is on", () => {
+  it("offers the way back and reports pressed while the filter is on", () => {
     const onToggle = vi.fn();
     render(
-      <ScheduleToolbar {...base} onToggleRepeats={onToggle} repeatsHidden />,
+      <ScheduleToolbar
+        {...base}
+        onToggleRepeats={onToggle}
+        repeatsHidden
+        hiddenRepeatCount={3}
+      />,
     );
-    // While on, the button IS the notice: the count and the way back out are
-    // the same control, so a filtered grid can never look unfiltered.
-    const btn = screen.getByRole("button", { name: "3 hidden" });
+    // #2980: the words say what a press does; the count rides the corner
+    // badge and the name, so the count and the way back out stay one control.
+    const btn = screen.getByRole("button", { name: "3 hidden. Press to show" });
     expect(btn).toHaveAttribute("aria-pressed", "true");
+    expect(btn).toHaveAttribute("title", "3 hidden. Press to show");
+    expect(btn.contains(screen.getByText("Show repeats"))).toBe(true);
     expect(screen.queryByText("Hide repeats")).toBeNull();
+    const count = btn.querySelector("[data-repeat-count]");
+    expect(count?.textContent).toBe("3");
+    // aria-hidden: the name already says the number once.
+    expect(count?.getAttribute("aria-hidden")).toBe("true");
     fireEvent.click(btn);
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws no repeat badge while the count is unknown", () => {
+    render(
+      <ScheduleToolbar {...base} onToggleRepeats={() => {}} repeatsHidden />,
+    );
+    screen.getByRole("button", { name: "3 hidden. Press to show" });
+    expect(document.querySelector("[data-repeat-count]")).toBeNull();
   });
 });
 
@@ -88,7 +108,7 @@ describe("ScheduleToolbar narrow-pane fold", () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it("folds the repeat ACTION but never the hidden-count NOTICE", () => {
+  it("keeps the repeat words when no badge can stand in for them", () => {
     // Off: "Hide repeats" is an action — the icon alone can carry it.
     const { unmount } = render(
       <ScheduleToolbar {...base} onToggleRepeats={() => {}} />,
@@ -100,14 +120,15 @@ describe("ScheduleToolbar narrow-pane fold", () => {
     );
     unmount();
 
-    // On: the count is the #466 point of the button — an empty slot on a
-    // filtered grid reads as free time — so it stays visible at every width.
+    // On without a count: nothing else on the button would say repeats are
+    // hidden (#466 — an empty slot on a filtered grid reads as free time), so
+    // the words stay at every width.
     render(
       <ScheduleToolbar {...base} onToggleRepeats={() => {}} repeatsHidden />,
     );
-    const on = screen.getByRole("button", { name: "3 hidden" });
-    expect(on).toHaveAttribute("aria-label", "3 hidden");
-    expect(screen.getByText("3 hidden").className).not.toContain(
+    const on = screen.getByRole("button", { name: "3 hidden. Press to show" });
+    expect(on).toHaveAttribute("aria-label", "3 hidden. Press to show");
+    expect(screen.getByText("Show repeats").className).not.toContain(
       "@max-3xl:hidden",
     );
   });
@@ -143,6 +164,20 @@ describe("ScheduleToolbar filter count", () => {
     // hearing "1" on its own after it says nothing.
     expect(badge()?.getAttribute("aria-hidden")).toBe("true");
     screen.getByRole("button", { name: "Filtered by 1 tag" });
+  });
+
+  it("hangs the badge on the top-right corner (#2980)", () => {
+    render(
+      <ScheduleToolbar
+        {...base}
+        onOpenFilter={() => {}}
+        filterActive
+        filterCount={2}
+      />,
+    );
+    const classes = (badge()?.className ?? "").split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["-top-1", "-right-1"]));
+    expect(classes).not.toContain("-bottom-1");
   });
 
   it("shows a bigger count", () => {
@@ -183,7 +218,8 @@ describe("ScheduleToolbar wide-pane labels", () => {
   const holidayLabels = {
     ...base.labels,
     hideHolidays: "Hide holidays",
-    holidaysHidden: "2 holidays hidden",
+    showHolidays: "Show holidays",
+    holidaysHidden: "2 holidays hidden. Press to show",
   };
 
   it("shows the holiday words only from the 55.5rem pane up", () => {
@@ -211,13 +247,64 @@ describe("ScheduleToolbar wide-pane labels", () => {
         holidaysHidden
       />,
     );
-    screen.getByRole("button", { name: "2 holidays hidden" });
-    expect(screen.getByText("2 holidays hidden").className).toContain(
+    screen.getByRole("button", { name: "2 holidays hidden. Press to show" });
+    expect(screen.getByText("Show holidays").className).toContain(
       "@min-[55.5rem]:inline",
     );
   });
 
-  it("folds the repeat notice to its bare count in a narrow pane", () => {
+  it("offers the holiday way back with its count on the corner badge (#2980)", () => {
+    const onToggle = vi.fn();
+    render(
+      <ScheduleToolbar
+        {...base}
+        labels={holidayLabels}
+        onToggleHolidays={onToggle}
+        holidaysHidden
+        hiddenHolidayCount={2}
+      />,
+    );
+    const btn = screen.getByRole("button", {
+      name: "2 holidays hidden. Press to show",
+    });
+    expect(btn).toHaveAttribute("title", "2 holidays hidden. Press to show");
+    expect(btn).toHaveAttribute("aria-pressed", "true");
+    expect(btn.contains(screen.getByText("Show holidays"))).toBe(true);
+    expect(screen.queryByText("Hide holidays")).toBeNull();
+    const count = btn.querySelector("[data-holiday-count]") as HTMLElement;
+    expect(count.textContent).toBe("2");
+    expect(count.getAttribute("aria-hidden")).toBe("true");
+    // The words wait for a wide pane; the badge has no width variant, so the
+    // icon-only button still says how many.
+    expect(count.className).not.toMatch(/(^|\s)(\S*:)?hidden(\s|$)/);
+    fireEvent.click(btn);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws no holiday badge while the count is unknown or holidays are shown", () => {
+    const { unmount } = render(
+      <ScheduleToolbar
+        {...base}
+        labels={holidayLabels}
+        onToggleHolidays={() => {}}
+        holidaysHidden
+      />,
+    );
+    expect(document.querySelector("[data-holiday-count]")).toBeNull();
+    unmount();
+
+    render(
+      <ScheduleToolbar
+        {...base}
+        labels={holidayLabels}
+        onToggleHolidays={() => {}}
+        hiddenHolidayCount={2}
+      />,
+    );
+    expect(document.querySelector("[data-holiday-count]")).toBeNull();
+  });
+
+  it("folds the repeat words in a narrow pane and keeps the badge", () => {
     render(
       <ScheduleToolbar
         {...base}
@@ -226,15 +313,59 @@ describe("ScheduleToolbar wide-pane labels", () => {
         hiddenRepeatCount={3}
       />,
     );
-    // The name still says the whole sentence; only the drawn text shortens.
-    const btn = screen.getByRole("button", { name: "3 hidden" });
-    expect(screen.getByText("3 hidden").className).toContain("@max-3xl:hidden");
-    const count = btn.querySelector("[data-repeat-count]");
-    expect(count?.textContent).toBe("3");
-    expect(count?.className).toContain("@max-3xl:inline");
+    // #2980: the name still says the whole sentence; the words fold, and the
+    // badge has no width variant, so it is there at every width.
+    const btn = screen.getByRole("button", { name: "3 hidden. Press to show" });
+    expect(screen.getByText("Show repeats").className).toContain(
+      "@max-3xl:hidden",
+    );
+    const count = btn.querySelector("[data-repeat-count]") as HTMLElement;
+    expect(count.textContent).toBe("3");
+    expect(count.className).not.toMatch(/(^|\s)(\S*:)?hidden(\s|$)/);
   });
 
-  it("draws no bare count while repeats are shown", () => {
+  it("draws the three counts with the same corner badge", () => {
+    render(
+      <ScheduleToolbar
+        {...base}
+        labels={holidayLabels}
+        onToggleRepeats={() => {}}
+        repeatsHidden
+        hiddenRepeatCount={4}
+        onToggleHolidays={() => {}}
+        holidaysHidden
+        hiddenHolidayCount={2}
+        onOpenFilter={() => {}}
+        filterActive
+        filterCount={1}
+      />,
+    );
+    const repeat = document.querySelector("[data-repeat-count]") as HTMLElement;
+    const holiday = document.querySelector(
+      "[data-holiday-count]",
+    ) as HTMLElement;
+    const filter = badge() as HTMLElement;
+    expect(holiday.className).toBe(repeat.className);
+    expect(filter.className).toBe(repeat.className);
+    const classes = repeat.className.split(/\s+/);
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "absolute",
+        "-top-1",
+        "-right-1",
+        "rounded-full",
+        "bg-lumen-accent",
+        "text-lumen-on-accent",
+        "tabular-nums",
+      ]),
+    );
+    // Each badge hangs off its own button, which has to be the positioned one.
+    for (const b of [repeat, holiday, filter]) {
+      expect(b.parentElement?.className.split(/\s+/)).toContain("relative");
+    }
+  });
+
+  it("draws no repeat badge while repeats are shown", () => {
     render(
       <ScheduleToolbar
         {...base}
