@@ -28,7 +28,7 @@ Owner-chat: main
 
 ### この形にすると消えるもの
 
-決定の形（右の欄は今日の流れだけ、Todo に絞ったときだけ「その他の Todo」）から、Todo タブにあった次の 4 つは行き先が無くなります。どれも 2026-12-13 の材料のページには書いていなかった細部なので、最終報告でこうだいさんに知らせます。
+決定の形（右の欄は今日の流れだけ、Todo に絞ったときだけ「その他の Todo」）から、Todo タブにあった 4 つと、繰り返しタブにあった 1 つは行き先が無くなります。どれも 2026-12-13 の材料のページには書いていなかった細部なので、最終報告でこうだいさんに知らせます。
 
 | 消えるもの | いまの場所 | 代わり |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ Owner-chat: main
 | Todo タブだけの絞り込み（今日 / その他・タグ） | Todo タブの絞り込みのボタン | 右の欄の「タグで絞り込む」が「その他の Todo」にも効きます。 |
 | 今日の Todo の行の「その他へ移す」「編集」「削除」のアイコン | Todo タブの行（Desktop） | 編集と削除は行の右クリックで開くパネルから。日付を外す操作は Todo の詳細から。 |
 | 「＋ 本日分に追加」（今日の Todo を作るリンク） | Todo タブの見出し | 欄の上の「予定を追加」から Todo を選びます。 |
+| 繰り返しの一覧から「詳細を編集」に入る道（スマホ幅は行を押すと編集に入る） | 繰り返しタブの行と、行を押して開くパネル | 設定の一覧の「次の回を表示」で回を開き、そこから編集します。 |
 
 ---
 
@@ -110,6 +111,7 @@ web/src/schedule/ScheduleScreen.tsx
 web/src/schedule/useScheduleShellIntents.ts
 web/src/MainScreen.tsx
 shared/src/components/schedule/index.ts
+shared/src/index.ts
 shared/tests/settingsTapTargets.test.tsx
 shared/tests/settingsScheduleHolidays.test.tsx
 ```
@@ -183,6 +185,9 @@ web/src/schedule/useTodoAddDialog.tsx
 web/src/schedule/useScheduleDayLabels.ts
 web/src/schedule/ItemPanelHost.tsx
 shared/src/components/schedule/index.ts
+shared/src/index.ts
+shared/tests/repeatListPanel.test.tsx
+web/tests/calendarTabRangeFillGate.test.tsx
 shared/tests/holidayItems.test.tsx
 shared/tests/selectCheckbox.test.tsx
 shared/tests/linkFocusMark.test.tsx
@@ -217,7 +222,7 @@ web/tests/helpers/calendarTabHarness.tsx
 ```
 shared/src/components/schedule/AgendaList.tsx
 shared/src/hooks/useLongPress.ts
-shared/src/hooks/index.ts
+shared/src/index.ts
 shared/src/i18n/locales/ja.json
 shared/src/i18n/locales/en.json
 shared/tests/agendaList.test.tsx
@@ -252,11 +257,11 @@ web/tests/helpers/calendarTabHarness.tsx
 
 ### 1. 設定の「予定」に繰り返しの一覧を足す
 
-- 設定の「予定」のタブに、カード「繰り返し」を足します。行は名前・頻度・次の回を出します。回がもう来ない繰り返しは、今の一覧と同じ「もう来ません」の文言を出します。0 件・読み込み中・読み込みの失敗の 3 状態を持ちます。
-- 行の操作は「次の回を表示」と「削除」です。今の一覧では、この 2 つは行ではなく、行を押して開くパネル（`ScheduleOverlays.tsx` の `repeatBubble`。Desktop だけ）にあります。設定では行の中のボタンにし、文言は今のキー（`scheduleScreen.repeatShowNext`・`scheduleScreen.delete`）と同じ言葉を使います。「削除」は確認のダイアログを通し、今の一覧と同じ書き込み（`repeatSeriesWrites.ts` の `deleteRepeatSeries`）を使います。スマホ幅では「削除」を出しません。繰り返しの全体の削除を指先の大きさの的に置かない、という今の決まり（#2569）を引き継ぐためです。
+- 設定の「予定」のタブに、カード「繰り返し」を足します。行は名前・頻度・次の回を出します。回がもう来ない繰り返しは、今の一覧と同じ文言（`scheduleScreen.repeatNeverFires`）を出します。0 件・読み込み中・読み込みの失敗の 3 状態を持ちます。
+- 行の操作は「次の回を表示」と「削除」です。今の一覧では、この 2 つは行ではなく、行を押して開くパネル（`ScheduleOverlays.tsx` の `repeatBubble`。Desktop だけ）にあります。設定では行の中のボタンにし、文言は今のキー（`scheduleScreen.repeatShowNext`・`scheduleScreen.delete`）と同じ言葉を使います。「削除」は確認のダイアログを通し、今の一覧と同じ書き込み（`repeatSeriesWrites.ts` の `deleteRepeatSeries`）を使います。`deleteRepeatSeries` に渡す `deleteRoutine` は `RoutineProvider`（`useRoutinesAPI.ts`）の関数で、一覧の楽観的な更新・`softDeleteRoutine`・元に戻す操作の登録・失敗時の巻き戻しをまとめて持っています。`DataService.deleteRoutine`（物理削除）は使いません。`reload` は、設定には読み直すカレンダーが無いので、何もしない関数を渡します。スマホ幅では「削除」を出しません。繰り返しの全体の削除を指先の大きさの的に置かない、という今の決まり（#2569）を引き継ぐためです。
 - 「次の回を表示」は、予定のセクションへ移り、その繰り返しの次の回の日を開きます。予定の側の今の処理（`useScheduleRepeats` の `requestReveal`。行き先の日の回を先に作ってから移る）をそのまま使います。セクションをまたぐので、`useShellNavigation` に「この繰り返しの次の回を見せる」依頼を 1 つ足し、`CalendarTab` が受け取って `requestReveal` を呼びます。
 - 行の組み立て（頻度の文言と次の回の計算）は、`useScheduleRepeats` から純関数 `web/src/schedule/repeatRows.ts` に出し、設定と予定の両方が使います。
-- 設定は予定の Provider（`RoutineProvider`）の外にあるので、繰り返しの読み込みは `SettingsScreen` の `dataService` から行い、`useSyncDomains` で繰り返しのドメインを宣言します。
+- 設定は予定の Provider（`RoutineProvider`）の外にあります。「繰り返し」のカードだけを `<RoutineProvider dataService={dataService}>` で包み、内側のホスト（`useSettingsRepeats`）が `useRoutineContext` から一覧と `deleteRoutine` を取ります。予定のセクションの外で同じ Provider を立てる先例は `ItemPanelHost.tsx` です。同期のドメインの宣言は Provider が持っています。タブを離れると Provider が外れ、繰り返しの「元に戻す」は期限切れになります（予定のセクションを離れたときと同じ動きです）。
 - この PR では、予定の右の欄の繰り返しタブは消しません。
 
 ### 2. Desktop の右の欄を作り替える
@@ -272,6 +277,7 @@ web/tests/helpers/calendarTabHarness.tsx
   6. 「この期間の N 件を隠しています」（N は繰り返し・祝日・タグ・種類で外した件数の合計。0 なら出さない）
   7. 種類のタブ「すべて・予定・Todo」（tablist。矢印キーで移れる。今の `ScheduleSidebarTabs` の帯を使う）
   8. 今日の流れの一覧（今の `AgendaList` と、スキップした予定を戻す一覧）
+  - スマホ幅で今日の流れの見出しの行にある追加のボタン（`flow.onAdd`）は、欄の上の「予定を追加」と重なるので消します。
   9. 種類が Todo のときだけ: リンクから飛んだ先のカード（`TodoFocusCard`）と、「その他の Todo」（`TodayTodoTray` を `hideToday` で使う。ドラッグ・完了・今日へ移す・削除・「＋ 日付なしで追加」が残る）
 - **タブをなくす**: `ScheduleSidebarTabId`（`flow` / `todo` / `repeats`）と `sidebarTab` の状態（`useScheduleSelection.ts`）をなくします。Todo タブへ飛ばしていた 3 つの入口は、種類を Todo にして欄を開く動きに変えます。3 つは、リンクの飛び先（`useScheduleLinkFocus.ts` の `showTodo`）、Todo の一覧を開くショートカット `nav:tasks`（`pendingTodoTray` → `useScheduleShellIntents.ts`）、Todo を作るショートカット `global:new-task`（`pendingNewTodo` → 同じファイルと `useTodoAddDialog.tsx`）です。繰り返しタブへ飛ぶ入口はありません。スマホ幅で日付を押したときにタブを今日の流れへ戻す処理（`narrowDayTap`）は、欄を開くだけにします。
 - **消す部品**: Todo タブだけの絞り込み（`useTodoTabFilter`・`TodoFilterPanel`）と、Todo の一覧の日付を動かす行。繰り返しの一覧（`RepeatListPanel`）は設定の一覧が使っていれば残し、右の欄からの呼び出しだけを消します。繰り返しの行を押して開くパネル（`repeatBubble`）は、開く入口が無くなるので、`ScheduleOverlays.tsx`・`CalendarTab.tsx`・`ItemPanelHost.tsx` から消します。`useScheduleRepeats` の「タブが出ているあいだだけ一覧を作る」条件（`sidebarTab`）も消します。
@@ -288,7 +294,7 @@ web/tests/helpers/calendarTabHarness.tsx
 
 ### 4. 一覧の行を、クリックで完了・右クリックか長押しで編集にする
 
-- **Desktop**: Todo の行の左クリックは完了と未完了を切り替えます。予定の行の左クリックは選ぶだけにします。右クリック（`contextmenu`。Shift+F10 とメニューキーも同じイベントになります）で編集のパネルを開きます。ダブルクリックで詳細を開く動きはなくします。
+- **Desktop**: Todo の行の左クリックは完了と未完了を切り替えます。予定の行の左クリックは選ぶだけにします。右クリック（`contextmenu`。Shift+F10 とメニューキーも同じイベントになります）で編集のパネルを開きます。キーボードでは、行にフォーカスして Enter で完了、Shift+F10 かメニューキーで編集です。ダブルクリックで詳細を開く動きはなくします。
 - **パネルの場所**: 右の欄の左側に、カレンダーの上へはみ出す形で出します。上端は行にそろえ、幅は 360px です。座標は行の要素と欄の要素の `getBoundingClientRect()` からホストが決めます。jsdom には座標が無いので、テストは「右クリックで、行の要素を添えてハンドラが呼ばれる」ことを固定し、場所は実ブラウザで確かめます。
 - **案内**: 一覧の上に「クリックで完了・右クリックで編集」（スマホ幅は「タップで完了・長押しで編集」）を 1 行出します。
 - **Todo のアイコン**: 種類が Todo のとき、行の Todo のアイコンを出しません。
@@ -341,7 +347,7 @@ web/tests/helpers/calendarTabHarness.tsx
 - [ ] `grep -n "tabTodo\|tabRepeats" shared/src/i18n/locales/ja.json shared/src/i18n/locales/en.json` が 0 件（同上）
 - [ ] 新しい文言のキーが `ja.json` と `en.json` の両方にある（catalog の対のテストが通る）
 - [ ] `web/tests/scheduleSidebar.test.tsx` に、種類のタブが tablist で矢印キーで移れること、種類が Todo のときだけ「その他の Todo」が出ることのテストがある
-- [ ] `shared/tests/agendaList.test.tsx` に、Todo の行のクリックで完了のハンドラが呼ばれること、右クリックで編集のハンドラが呼ばれることのテストがある（#3006 のあと）
+- [ ] `shared/tests/agendaList.test.tsx` に、Todo の行のクリックと Enter で完了のハンドラが呼ばれること、右クリックで編集のハンドラが呼ばれることのテストがある（#3006 のあと）
 - [ ] 完了時: この計画書と per-chat memory の Status を更新した
 
 AC を満たせない見込みになったら、自己免除せず、方針「実装中スコープ凍結」に従います。
@@ -362,7 +368,7 @@ AC を満たせない見込みになったら、自己免除せず、方針「�
 ## References
 
 - 決定の記録: `.claude/decisions/2026-12-13-schedule-side-column-homes.md`
-- 材料のページ: `.claude/docs/reports/2026-12-13-schedule-side-column-decisions.html`
+- 材料のページ: https://claude.ai/artifact/W2Yr7dwiVo5DKWN4G4Thn7 （手元の写しは `.claude/docs/reports/2026-12-13-schedule-side-column-decisions.html`。git には入りません）
 - 画面別のスマホの範囲: `.claude/docs/requirements/mobile-scope.md`
 - related skills: `add-component`・`frontend-react-designer`・`test-writing`・`merge-round`
 
@@ -370,4 +376,5 @@ AC を満たせない見込みになったら、自己免除せず、方針「�
 
 ## Worklog
 
-- 2026-12-13: 4 点の回答を受けて計画書を書いた。#2981 は実装せずに閉じた。
+- 2026-12-13: 4 点の回答を受けて計画書を書いた。#2981 は実装せずに閉じた。#3040 と #3041 は起票済み。#2990 と #3007 に分け方のコメント、#3006 に決定のコメントを付けた。
+- 2026-12-13: 判定役の指摘で、設定の削除の書き込みを直した。設定は `RoutineProvider` の外なので、カードを Provider で包む形にした。
