@@ -26,6 +26,9 @@ export type MaterialsTab = "notes" | "daily";
 /** Connect's two tabs (#2108): the tag hub and the goal tree. */
 export type ConnectTab = "tags" | "goals";
 
+/** Schedule's two tabs (#3003): the calendar and the timechart. */
+export type ScheduleTab = "calendar" | "timechart";
+
 /**
  * A navigation destination in the CURRENT information architecture (#676 (b)):
  * the section to switch to, plus the in-section tab for the two sections that
@@ -37,11 +40,11 @@ export type ConnectTab = "tags" | "goals";
  */
 export type NavDestination =
   | { section: "materials"; tab: MaterialsTab }
-  // Schedule lost its tab arm in #1153: the section is one surface again, and
-  // its todo tray is a sidebar tab the section itself owns. What used to be
-  // "which tab" is now an INTENT the section consumes (pendingTodoTray /
-  // pendingNewTodo / pendingItemNav), because a right-hand drawer is not
-  // addressable from out here.
+  // Schedule has no tab arm. Its todo tray is a sidebar tab the section owns,
+  // so "show my todos" is an INTENT the section consumes (pendingTodoTray /
+  // pendingNewTodo / pendingItemNav), not a destination. Its band came back in
+  // #3003 (Calendar / Timechart), and every one of those intents lands on the
+  // Calendar tab (showCalendarFor below), so a destination never names it.
   | { section: Exclude<SectionId, "materials"> };
 
 /**
@@ -66,8 +69,12 @@ type ScreenStop =
   | { section: "materials"; tab: MaterialsTab }
   | { section: "briefing"; tab: BriefingTab }
   | { section: "connect"; tab: ConnectTab }
+  | { section: "schedule"; tab: ScheduleTab }
   | {
-      section: Exclude<SectionId, "materials" | "briefing" | "connect">;
+      section: Exclude<
+        SectionId,
+        "materials" | "briefing" | "connect" | "schedule"
+      >;
       tab: null;
     };
 
@@ -79,6 +86,7 @@ function screenOf(
   materialsTab: MaterialsTab,
   briefingTab: BriefingTab,
   connectTab: ConnectTab,
+  scheduleTab: ScheduleTab,
 ): ScreenStop {
   switch (section) {
     case "materials":
@@ -87,6 +95,8 @@ function screenOf(
       return { section, tab: briefingTab };
     case "connect":
       return { section, tab: connectTab };
+    case "schedule":
+      return { section, tab: scheduleTab };
     default:
       return { section, tab: null };
   }
@@ -178,6 +188,9 @@ export function useShellNavigation({
   // Connect's タグ / 目標と Todo tab (#2108), lifted for the same reason.
   // Opens on Tags — the tab the section had before it had tabs.
   const [connectTab, setConnectTab] = useState<ConnectTab>("tags");
+  // Schedule's カレンダー / タイムチャート tab (#3003), lifted for the same
+  // reason. Opens on the Calendar — the surface the section had before.
+  const [scheduleTab, setScheduleTab] = useState<ScheduleTab>("calendar");
   // The tag Connect should show (#2395), consumed once by ConnectScreen.
   const [pendingConnectTag, setPendingConnectTag] = useState<string | null>(
     null,
@@ -231,7 +244,13 @@ export function useShellNavigation({
    * `shown` to its target in the same batch as the move, which is how going
    * back keeps itself off the trail.
    */
-  const screen = screenOf(section, materialsTab, briefingTab, connectTab);
+  const screen = screenOf(
+    section,
+    materialsTab,
+    briefingTab,
+    connectTab,
+    scheduleTab,
+  );
   const [trail, setTrail] = useState<{
     shown: ScreenStop;
     back: ScreenStop[];
@@ -298,6 +317,18 @@ export function useShellNavigation({
   );
 
   /*
+   * #3003: every intent addressed to Schedule (the todo tray, the new-todo
+   * dialog, a todo or event to open, a repeat to reveal) is consumed by
+   * CalendarTab alone. Raised while the Timechart tab is up, it would sit
+   * unconsumed and fire whenever the user next opened the Calendar, so the
+   * move that raises one also switches to the Calendar. Called inside the
+   * same guard as the intent, so a refused move leaves the tab alone too.
+   */
+  const showCalendarFor = useCallback((dest: NavDestination) => {
+    if (dest.section === "schedule") setScheduleTab("calendar");
+  }, []);
+
+  /*
    * The bare section switch (nav rail, bottom bar, shortcuts). Not the
    * raw setState any more, so it takes a section id rather than a React
    * updater — every caller already passed one.
@@ -323,12 +354,15 @@ export function useShellNavigation({
       // flag that opens the tray on the user's next visit.
       guarded(() => {
         applyDestination(dest);
-        if (id === "nav:tasks") setPendingTodoTray(true);
+        if (id === "nav:tasks") {
+          setPendingTodoTray(true);
+          showCalendarFor(dest);
+        }
         // nav:tags means the tags, not whichever Connect tab was last open.
         if (id === "nav:tags") setConnectTab("tags");
       });
     },
-    [applyDestination, guarded],
+    [applyDestination, guarded, showCalendarFor],
   );
 
   /*
@@ -377,8 +411,9 @@ export function useShellNavigation({
     guarded(() => {
       applyDestination({ section: "schedule" });
       setPendingNewTodo(true);
+      showCalendarFor({ section: "schedule" });
     });
-  }, [guarded, applyDestination]);
+  }, [guarded, applyDestination, showCalendarFor]);
   // The Schedule section calls this once it has acted on the flag.
   const consumeNewTodo = useCallback(() => setPendingNewTodo(false), []);
   const consumeTodoTray = useCallback(() => setPendingTodoTray(false), []);
@@ -401,9 +436,10 @@ export function useShellNavigation({
       guarded(() => {
         applyDestination({ section: "schedule" });
         setPendingRepeatReveal(routineId);
+        showCalendarFor({ section: "schedule" });
       });
     },
-    [guarded, applyDestination],
+    [guarded, applyDestination, showCalendarFor],
   );
   const consumeRepeatReveal = useCallback(
     () => setPendingRepeatReveal(null),
@@ -436,9 +472,10 @@ export function useShellNavigation({
       guarded(() => {
         applyDestination(dest);
         setPendingItemNav(target);
+        showCalendarFor(dest);
       });
     },
-    [guarded, applyDestination],
+    [guarded, applyDestination, showCalendarFor],
   );
   /*
    * The jump a LINK makes (#2393: the "[[" in a body, and the note header's
@@ -463,9 +500,10 @@ export function useShellNavigation({
       guarded(() => {
         applyDestination(dest);
         setPendingItemNav({ ...target, viaLink: true });
+        showCalendarFor(dest);
       });
     },
-    [guarded, applyDestination],
+    [guarded, applyDestination, showCalendarFor],
   );
   /*
    * The same jump, remembering where it came from (#2143). Connect opens its
@@ -488,11 +526,19 @@ export function useShellNavigation({
       guarded(() => {
         applyDestination(dest);
         setPendingItemNav(target);
+        showCalendarFor(dest);
         // After applyDestination, which clears it.
         setItemReturn({ itemId: target.id, from });
       });
     },
-    [guarded, applyDestination, section, materialsTab, connectTab],
+    [
+      guarded,
+      applyDestination,
+      showCalendarFor,
+      section,
+      materialsTab,
+      connectTab,
+    ],
   );
   /*
    * The destination's "I closed this item" (#2143). Goes back only when the
@@ -539,6 +585,9 @@ export function useShellNavigation({
           break;
         case "connect":
           setConnectTab(target.tab);
+          break;
+        case "schedule":
+          setScheduleTab(target.tab);
           break;
       }
       setItemReturn(null);
@@ -610,6 +659,8 @@ export function useShellNavigation({
     setBriefingTab,
     connectTab,
     setConnectTab,
+    scheduleTab,
+    setScheduleTab,
     pendingNewTodo,
     consumeNewTodo,
     navigateTo,

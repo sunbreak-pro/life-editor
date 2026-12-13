@@ -52,7 +52,7 @@ import type { ShellNavigation } from "./hooks/useShellNavigation";
  * `useShellNavigation` and the translated defs in `useShellChrome`; a
  * descriptor only names WHICH band its chrome shows, so the two never drift.
  */
-export type TabBandId = "materials" | "briefing" | "connect";
+export type TabBandId = "materials" | "briefing" | "connect" | "schedule";
 
 /**
  * The narrow-layout row that sits above the body (below 768px only — the wide
@@ -197,9 +197,10 @@ export const SECTION_DESCRIPTORS: Readonly<
    */
   schedule: {
     width: "fluid",
-    // #1153: no tab band. The section is one surface again — the Todo board
-    // that was its second tab is retired and its list lives in the section's
-    // own rightSidebar, which is not shell state and needs no band.
+    // #3003: カレンダー / タイムチャート. The band went in #1153 with the Todo
+    // board and came back for the timechart; the todo list stays in the
+    // Calendar's own rightSidebar, which is not shell state.
+    tabBand: "schedule",
     // #1033: was "tabs" — the Calendar body drew a second hamburger of its own,
     // left of the month heading. One hamburger, in the band, like every other
     // section.
@@ -212,6 +213,7 @@ export const SECTION_DESCRIPTORS: Readonly<
               <ScheduleItemsProvider dataService={ds}>
                 <ScheduleScreen
                   dataService={ds}
+                  tab={nav.scheduleTab}
                   pendingNewTodo={nav.pendingNewTodo}
                   onConsumeNewTodo={nav.consumeNewTodo}
                   pendingTodoTray={nav.pendingTodoTray}

@@ -53,8 +53,8 @@ import { signOutWithNotice } from "./hooks/signOutWithNotice";
  * "Materials" section addressed by an in-section tab (`materialsTab`). Todos
  * left that group in #411 for Schedule's second tab, and #1153 retired that
  * tab too: they live in the Schedule section's own rightSidebar now, which is
- * the section's state rather than the shell's — so Schedule appears in no tab
- * band below.
+ * the section's state rather than the shell's. Schedule's band is back since
+ * #3003, for the Calendar / Timechart pair.
  *
  * This host only wires the SHELL. Section identity/order/icons come from the
  * shared registry (SSOT — shared/src/sections.ts, derived inside
@@ -173,6 +173,7 @@ export function MainScreen({ session }: { session: Session }) {
     materialsTabDefs,
     briefingTabDefs,
     connectTabDefs,
+    scheduleTabDefs,
     shellLabels,
   } = useShellChrome();
   // Claude Code launcher (#1211) — `available` is false off the desktop shell.
@@ -247,7 +248,7 @@ export function MainScreen({ session }: { session: Session }) {
     </>
   );
 
-  // The three lifted tab bands, keyed by the id a descriptor names. Building
+  // The four lifted tab bands, keyed by the id a descriptor names. Building
   // them all is free (they are plain objects over already-memoised defs) and
   // keeps the lookup total — a descriptor can never name a band that has no
   // state behind it.
@@ -270,6 +271,12 @@ export function MainScreen({ session }: { session: Session }) {
       onSelect: nav.setConnectTab,
       label: t("connect.tabsLabel"),
     }),
+    schedule: {
+      defs: scheduleTabDefs,
+      active: nav.scheduleTab,
+      onSelect: (id) => nav.setScheduleTab(id as typeof nav.scheduleTab),
+      label: t("scheduleScreen.tabsLabel"),
+    },
   };
   const band = descriptor.tabBand ? tabBands[descriptor.tabBand] : undefined;
 
