@@ -115,17 +115,21 @@ export function BriefingCarryoverPanel({
             <span className="w-10 flex-shrink-0 whitespace-nowrap text-xs font-bold tabular-nums text-lumen-briefing-shu">
               {item.daysLabel}
             </span>
-            {/* `-mx-0.5` (#2992) pulls the checkbox's padding toward its
-                neighbours, not its box: the 44px Desktop / 40px phone hit
+            {/* The negative margins (#2992) pull the checkbox's padding toward
+                its neighbours, not its box: the 44px Desktop / 40px phone hit
                 area is TodoStatusCheckbox's, shared with every todo list,
-                and stays as it is. */}
+                and stays as it is. On Desktop the left one is deeper (#3036):
+                the 44px area leaves about 14px of padding before the circle,
+                which with the gap read as a hole after the date. The area
+                now overlaps the date rail's empty right end, which is not a
+                control. The phone's 40px area already sat close enough. */}
             <TodoStatusCheckbox
               status={item.completed ? "DONE" : "NOT_STARTED"}
               onChange={() => onToggleTodo(item.id)}
               labels={labels}
               label={labels.todoStatus}
               accentClassName="text-lumen-briefing-shu"
-              className="-mx-0.5"
+              className="-mr-0.5 -ml-2 max-md:-ml-0.5"
             />
             <button
               type="button"
