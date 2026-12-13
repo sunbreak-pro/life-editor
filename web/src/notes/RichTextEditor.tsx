@@ -471,8 +471,8 @@ export function RichTextEditor({
         }),
         // callout container — registered unconditionally for the same reason
         // as the two atoms above, and here it is the whole point: the MCP
-        // server writes callouts (`generate_content`, `wrap_callout`, and a
-        // `> [!NOTE]` line in any markdown-taking tool) but nothing in the
+        // server writes callouts (a `> [!NOTE]` line in any markdown-taking
+        // tool; `generate_content` did too until #3044) but nothing in the
         // editor creates one, so this node exists purely so those documents
         // open instead of failing the schema check and being autosaved away
         // as blank (#1521).
@@ -489,8 +489,8 @@ export function RichTextEditor({
         }),
         // table container + row / header cell / cell — registered
         // unconditionally for the same reason as callout above, and for the
-        // same failure: `generate_content` writes a `table` block (the tool
-        // descriptions send writers there for tables specifically), the schema
+        // same failure: the MCP server writes tables (`generate_content` until
+        // #3044, a GFM `| a | b |` table in markdown since then), the schema
         // did not know the four nodes, so the whole document failed the check
         // and was autosaved away as blank (#1579). Since #1903 the "/" menu
         // makes one too, and the two arrive in the same shape.

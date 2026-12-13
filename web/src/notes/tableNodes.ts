@@ -12,13 +12,12 @@ import {
  * table / tableRow / tableHeader / tableCell — the four nodes the MCP server
  * writes for a `table` block (#1579).
  *
- * `generate_content` has always taken a `table` block (handlers/
- * contentHandlers.ts) and `tiptapJsonBuilder.table()` turns it into exactly
- * this shape: a `table` of `tableRow`s, the first row built from `tableHeader`
- * cells and the rest from `tableCell`s, each cell holding a paragraph. Four
- * more tool descriptions ("For toggle lists, tables, or complex layouts, use
- * generate_content instead") point writers at it. The web editor's schema knew
- * none of the four.
+ * The MCP server writes tables through `tiptapJsonBuilder.table()`, which
+ * builds exactly this shape: a `table` of `tableRow`s, the first row built
+ * from `tableHeader` cells and the rest from `tableCell`s, each cell holding a
+ * paragraph. `generate_content` fed it a `table` block until #3044 retired the
+ * tool; since then `markdownToTiptap` builds it from a GFM `| a | b |` table.
+ * The web editor's schema knew none of the four.
  *
  * That is not a table drawing badly. RichTextEditor sets
  * `enableContentCheck: true`, so ONE unknown node rejects the WHOLE document;

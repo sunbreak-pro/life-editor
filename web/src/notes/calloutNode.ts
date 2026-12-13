@@ -3,10 +3,11 @@ import { Node, mergeAttributes } from "@tiptap/core";
 /*
  * callout — block container node for the MCP server's callout blocks (#1521).
  *
- * The MCP server has always been able to write callouts: `generate_content`
- * takes a `callout` block, `format_content` has a `wrap_callout` action, and
- * `markdownToTiptap` turns a GitHub-style `> [!NOTE]` alert into one (every
- * markdown-taking tool advertises that syntax in its description). The web
+ * The MCP server has always been able to write callouts: `markdownToTiptap`
+ * turns a GitHub-style `> [!NOTE]` alert into one (every markdown-taking tool
+ * advertises that syntax in its description), and until #3044 retired them
+ * `generate_content` took a `callout` block and `format_content` had a
+ * `wrap_callout` action. The web
  * editor's schema never knew the node, so `enableContentCheck: true` rejected
  * the WHOLE document and RichTextEditor's onContentError only logged it — the
  * note opened blank and the next autosave wrote that blank back over the real
@@ -50,8 +51,9 @@ export const CALLOUT_NODE_TYPE = "callout";
  * Colours the MCP side can emit: `tiptapJsonBuilder.callout()` defaults to
  * "default", and `markdownToTiptap`'s ALERT_MAP uses the other five. The list
  * is a display concern only — an unknown value is kept in the JSON and simply
- * falls back to the neutral treatment in CSS, because `generate_content` takes
- * a free-form string and must never cost the user their document.
+ * falls back to the neutral treatment in CSS, because notes written by the
+ * retired `generate_content` (#3044) can hold a free-form string and must
+ * never cost the user their document.
  */
 export const CALLOUT_COLORS = [
   "default",

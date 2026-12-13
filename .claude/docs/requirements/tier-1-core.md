@@ -466,6 +466,7 @@ Claude Code に対し life-editor データを CRUD させるための MCP イ�
   - 外部 HTTP（Supabase 以外への外向きの通信は持たない）。ツール呼び出しの受け口は、stdio（Desktop 専用）と Remote MCP（Cloudflare Workers・共有シークレットの URL 認証）の 2 本で、verification harness は `node:fs` が要るので stdio だけに出す
   - 拡張アプリ（別リポジトリ）の受け口: ~~専用の Worker を 3 本目の入口として別に立てる（D-20261007-main-3 = A）~~ → **退役（2026-11-16 #2720）**。拡張アプリを使わないと決めたため（2026-11-12 こうだいさんの決定・A 案）、窓口の Worker（`gatewayWorker.ts` など）・重複防止のキー・外部の参照 id の道具をまとめて消した。経緯は計画書 [`2026-10-07-extension-app-gateway.md`](../../archive/2026-10-07-extension-app-gateway.md)（archive 済み）。Cloudflare に立てた窓口の Worker の停止は、こうだいさんの作業
   - Event 本文への構造化コンテンツ書き込み（`generate_content` / `format_content` の `schedule` ターゲットは #360 で退役 — 統合スキーマの `events_payload` に content 列が無いため。Event のテキストは `update_schedule_item` の `memo`）
+  - `generate_content` / `format_content` の 2 本: **退役（2026-12-13 #3044）**。表・注記・折りたたみは、本文を Markdown で受け取るツール（`create_note`・`update_note`・`create_todo`・`update_todo`・`upsert_daily`）で書く。書式を保った編集は `get_note` / `get_todo` の `contentText`（Markdown）を直して書き戻す（#3043）
   - タグ付与元の区別（legacy の `source` 列は統合スキーマに無く、#360 で出力から削除）
 
 ### Acceptance Criteria
