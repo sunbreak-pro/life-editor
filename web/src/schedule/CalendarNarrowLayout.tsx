@@ -89,17 +89,19 @@ const ICON_BTN =
   "flex size-8 min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center rounded-lumen-md border border-lumen-border-strong text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
 
 /**
- * The tag filter's entry on narrow (#2079). Desktop has had one in its toolbar
- * since #1173 / #1639; narrow had none, so the lens could not be applied — or
- * cleared — from a phone at all. Same panel, same state, same badge.
+ * The filters' entry on narrow. #2079 put a tag-filter button here, because
+ * narrow had no way to apply or clear the lens; #3041 points it at the drawer
+ * instead, which carries every filter (the same run as Desktop's side column)
+ * and opens the tag dialog from its own 「タグで絞り込む」.
  */
 export interface CalendarNarrowFilter {
+  /** Opens the drawer — not the tag dialog (#3041). */
   onOpen: () => void;
-  /** Whether a tag filter is narrowing the month (lights the button). */
+  /** Whether any filter is narrowing the month (lights the button). */
   active: boolean;
-  /** Tags in the filter — the badge. 0 draws none. */
+  /** Filters on — kind, holidays, repeats, tags — as the badge. 0 draws none. */
   count: number;
-  /** Accessible name: "filter by tag", or "filtered by N tags" while active. */
+  /** Accessible name: "filters", or "filtering (N)" while active. */
   label: string;
 }
 
@@ -195,40 +197,45 @@ export function CalendarNarrowLayout({
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-lumen-text">
             {header.periodLabel}
           </h2>
-          {/* #2673: the three touch — each is a finger wide on its own, so
-              the gap between them was only air. */}
+          {/* #3041 (asked for in #2981): the filter button stands apart from
+              the steppers by the row's own gap-2 (0.5rem), where it used to
+              touch the ‹. It opens the drawer rather than paging the month,
+              so it is not one of the pair. */}
+          {header.filter && (
+            <button
+              type="button"
+              // The count rides the NAME, as on Desktop's toolbar: the badge
+              // is aria-hidden, so a screen reader hears the sentence once.
+              aria-label={header.filter.label}
+              aria-pressed={header.filter.active}
+              onClick={header.filter.onOpen}
+              className={cn(
+                ICON_BTN,
+                // `relative` so the badge hangs off this button's corner.
+                "relative",
+                header.filter.active &&
+                  "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent hover:text-lumen-accent",
+              )}
+            >
+              <ListFilter aria-hidden className="size-4" />
+              {header.filter.count > 0 && (
+                <span
+                  aria-hidden
+                  data-filter-count={header.filter.count}
+                  // ScheduleToolbar's badge: opaque accent (§5), tabular
+                  // digits, a 1rem floor so a single digit stays a circle.
+                  // It hangs past the button's edge into the gap, so it takes
+                  // no press.
+                  className="pointer-events-none absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums"
+                >
+                  {header.filter.count}
+                </span>
+              )}
+            </button>
+          )}
+          {/* #2673: the two steppers touch — each is a finger wide on its
+              own, so the gap between them was only air. */}
           <div className="flex">
-            {header.filter && (
-              <button
-                type="button"
-                // The count rides the NAME, as on Desktop's toolbar: the badge
-                // is aria-hidden, so a screen reader hears the sentence once.
-                aria-label={header.filter.label}
-                aria-pressed={header.filter.active}
-                onClick={header.filter.onOpen}
-                className={cn(
-                  ICON_BTN,
-                  // `relative` so the badge hangs off this button's corner.
-                  "relative",
-                  header.filter.active &&
-                    "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent hover:text-lumen-accent",
-                )}
-              >
-                <ListFilter aria-hidden className="size-4" />
-                {header.filter.count > 0 && (
-                  <span
-                    aria-hidden
-                    data-filter-count={header.filter.count}
-                    // ScheduleToolbar's badge: opaque accent (§5), tabular
-                    // digits, a 1rem floor so a single digit stays a circle.
-                    // It hangs over the stepper beside it, so it takes no press.
-                    className="pointer-events-none absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums"
-                  >
-                    {header.filter.count}
-                  </span>
-                )}
-              </button>
-            )}
             <button
               type="button"
               aria-label={t("scheduleScreen.prev")}

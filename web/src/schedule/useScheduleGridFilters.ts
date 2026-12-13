@@ -43,7 +43,8 @@ import {
  *      narrowed with tags picked would have been left filtered with nothing
  *      on screen able to clear it. #2079 gave narrow its own filter button
  *      (lit, with the count, while a filter is on), so both widths can clear
- *      it and the gate went.
+ *      it and the gate went. Since #3041 that button opens the drawer, which
+ *      carries the same filters as Desktop's side column.
  *   3. Flipping the repeat filter ON drops a repeat-generated selection
  *      (#466). The popover and the editor both read the selection, so leaving
  *      it would point them at a row that is no longer drawn.
@@ -324,6 +325,20 @@ export function useScheduleGridFilters({
     holidaysHidden ||
     selectedTagIds.length > 0 ||
     kind !== "all";
+  /**
+   * #3041: how many filters are on — narrow's header button carries it as its
+   * badge and in its name, so a month missing rows says why from outside the
+   * drawer. A kind other than すべて, hidden holidays and hidden repeats count
+   * one each. The lens counts its resolved tags, which is how Desktop's toolbar
+   * badge counts (#1639): a saved group adds no 1 of its own, because applying
+   * it only copies its tags into the tick list (rule 5) and counting it again
+   * would make one tap read as two filters.
+   */
+  const activeFilterCount =
+    (kind !== "all" ? 1 : 0) +
+    (holidaysHidden ? 1 : 0) +
+    (repeatsHidden ? 1 : 0) +
+    selectedTagIds.length;
 
   /*
    * Holidays go FIRST on both surfaces, and on the month grid that is not a
@@ -559,6 +574,7 @@ export function useScheduleGridFilters({
     hiddenByTags,
     hiddenTotal,
     anyHidden,
+    activeFilterCount,
     gridRangeItems,
     gridTodoChips,
     gridItems,

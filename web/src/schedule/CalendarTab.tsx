@@ -515,6 +515,7 @@ export function CalendarTab({
     hiddenByTags,
     hiddenTotal,
     anyHidden,
+    activeFilterCount,
     gridItems,
     monthItems,
     tagColors,
@@ -953,9 +954,31 @@ export function CalendarTab({
    * #2990: Desktop's side column carries the filters and the add button while
    * it is open; the toolbar and the lens row carry them while it is closed, so
    * closing the column takes nothing away. Narrow is a drawer over the month,
-   * and its header keeps its own filter button (#3041 is where that moves).
+   * and its header's filter button opens that drawer (#3041).
    */
   const sideColumnOpen = isWide && (rightSidebar?.isOpen ?? false);
+
+  /*
+   * #3041: narrow's header button opens the drawer, where every filter lives;
+   * the tag dialog is one step further in, from 「タグで絞り込む」. The badge
+   * and the name count every filter that is on, not the tags alone: a shortcut
+   * or a link can leave the kind on Todo (#2990), and with the drawer closed
+   * the month would be missing its events with nothing lit to say so.
+   * Without the shell's Provider there is no drawer, so no button.
+   */
+  const narrowFilter = openSidebar
+    ? {
+        onOpen: openSidebar,
+        active: activeFilterCount > 0,
+        count: activeFilterCount,
+        label:
+          activeFilterCount > 0
+            ? t("scheduleScreen.narrowFilterActive", {
+                count: activeFilterCount,
+              })
+            : t("scheduleScreen.narrowFilter"),
+      }
+    : undefined;
 
   // The tag button's accessible name has to start with its visible text
   // (label-in-name), so the count is said after 「タグで絞り込む」.
@@ -1297,16 +1320,7 @@ export function CalendarTab({
             onPrev: () => step(-1),
             onNext: () => step(1),
             onToday: goToday,
-            // #2079: the same panel and state the Desktop toolbar opens.
-            filter: {
-              onOpen: () => setTagFilterOpen(true),
-              active: selectedTagIds.length > 0,
-              count: selectedTagIds.length,
-              label:
-                selectedTagIds.length > 0
-                  ? toolbarLabels.filterActive
-                  : toolbarLabels.openFilter,
-            },
+            filter: narrowFilter,
           }}
           banner={rangeErrorBanner}
           state={{ loading: showLoading, error: showError, onRetry: reload }}

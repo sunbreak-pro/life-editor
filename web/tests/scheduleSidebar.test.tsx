@@ -202,6 +202,18 @@ describe("ScheduleSidebar — the kind tabs (#3007)", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Todos" }));
     expect(onChange).toHaveBeenCalledWith("todos");
   });
+
+  it("floors each tab at 44px on narrow, by its box (#3041)", () => {
+    // SegmentedControl's "md" floor (#1832). A box rather than a
+    // TAP_TARGET_TALL ::after, whose hit area would hang past the track onto
+    // the filter stack above and the day's caption below.
+    render(<ScheduleSidebar {...makeProps({ isWide: false })} />);
+    for (const tab of screen.getAllByRole("tab")) {
+      const cls = tab.className.split(" ");
+      expect(cls).toContain("max-md:min-h-11");
+      expect(cls).not.toContain("min-h-11");
+    }
+  });
 });
 
 /*

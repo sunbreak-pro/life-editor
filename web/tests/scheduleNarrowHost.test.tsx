@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  RightSidebarProvider,
+  useRightSidebarOptional,
+  type ScheduleItem,
+} from "@life-editor/shared";
 import { CalendarTab } from "../src/schedule/CalendarTab";
 import { stubDataService } from "./helpers";
 import { harness, resetHarness } from "./helpers/calendarTabHarness";
@@ -46,11 +51,59 @@ vi.mock("../src/wikitag/TagColorControls", () => ({
 }));
 
 const ADD = "scheduleScreen.addEvent";
+const FILTER = "scheduleScreen.narrowFilter";
+const FILTER_ON = "scheduleScreen.narrowFilterActive";
+
+/**
+ * Says whether the shell's drawer is open, and closes it on demand. The real
+ * Provider is mounted (only its portal is stubbed, by the harness), so this
+ * reads the same `isOpen` the shell's MobileDrawer does.
+ */
+function DrawerProbe() {
+  const sidebar = useRightSidebarOptional();
+  return (
+    <>
+      <output data-testid="drawer">{sidebar?.isOpen ? "open" : "closed"}</output>
+      <button type="button" onClick={() => sidebar?.close()}>
+        probe-close
+      </button>
+    </>
+  );
+}
 
 function mountNarrow() {
   harness.isWide = false;
-  return render(<CalendarTab dataService={stubDataService()} />);
+  return render(
+    <RightSidebarProvider>
+      <CalendarTab dataService={stubDataService()} />
+      <DrawerProbe />
+    </RightSidebarProvider>,
+  );
 }
+
+const drawerState = () => screen.getByTestId("drawer").textContent;
+
+/** The month header's filter button, whichever name it carries. */
+const filterButton = () =>
+  screen.getByRole("button", { name: new RegExp(`^${FILTER}`) });
+
+/** A plain event on the day narrow opens on (the harness's today). */
+const EVENT: ScheduleItem = {
+  id: "event-1",
+  date: "2026-09-26",
+  title: "Dentist",
+  startTime: "10:00",
+  endTime: "11:00",
+  completed: false,
+  completedAt: null,
+  routineId: null,
+  templateId: null,
+  memo: null,
+  noteId: null,
+  content: null,
+  createdAt: "2026-09-01T00:00:00.000Z",
+  updatedAt: "2026-09-01T00:00:00.000Z",
+};
 
 /** The narrow layout's own root: the lowest element holding its chrome and its grid. */
 function narrowLayoutRoot(): HTMLElement {
@@ -76,6 +129,8 @@ function dateRow(): HTMLElement {
 
 beforeEach(() => {
   resetHarness();
+  // Hidden holidays are a stored pref (#1802); one case turns them off.
+  localStorage.clear();
 });
 
 describe("narrow Schedule add affordance (#1034 / #2990)", () => {
@@ -130,10 +185,12 @@ describe("narrow Schedule add affordance (#1034 / #2990)", () => {
 
 describe("narrow Schedule hamburger (#1033) — the date row", () => {
   it("no longer draws its own toggle in the date row", () => {
-    // The row holds the three steppers and the tag filter (#2079) and
-    // nothing else. A drawer toggle put back into it — from either file — is
-    // one more control, and it is also the only thing in the row that would
-    // carry `aria-expanded` (the filter is a toggle by `aria-pressed`).
+    // The row holds the three steppers and the filter button (#2079 / #3041)
+    // and nothing else. The filter opens the drawer since #3041, but it is
+    // not a hamburger: it only opens, and it says what is filtered. A drawer
+    // toggle put back into the row — from either file — is one more control,
+    // and it is also the only thing in the row that would carry
+    // `aria-expanded` (the filter is a toggle by `aria-pressed`).
     mountNarrow();
     const row = dateRow();
     const names = Array.from(row.querySelectorAll("button"))
@@ -142,7 +199,7 @@ describe("narrow Schedule hamburger (#1033) — the date row", () => {
     expect(names).toEqual(
       [
         "scheduleScreen.next",
-        "scheduleScreen.openFilter",
+        FILTER,
         "scheduleScreen.prev",
         "scheduleScreen.today",
       ].sort(),
@@ -161,5 +218,145 @@ describe("narrow Schedule hamburger (#1033) — the date row", () => {
     expect(container.textContent).not.toMatch(
       /scheduleScreen\.(open|close)Menu/,
     );
+  });
+});
+
+/*
+ * #3041 — the header's filter button opens the drawer, where every filter
+ * lives, and its badge counts every filter that is on. The tag dialog stays,
+ * one step further in, behind the drawer's 「タグで絞り込む」.
+ *
+ * The count used to be the tags alone. #2990 made a shortcut or a link set the
+ * kind to Todo and open the drawer; closing it then left a month with no
+ * events and nothing lit to say why. That is the scenario the last case
+ * replays.
+ */
+describe("narrow Schedule filter button (#3041)", () => {
+  it("opens the drawer, not the tag dialog", () => {
+    mountNarrow();
+    expect(drawerState()).toBe("closed");
+    act(() => {
+      fireEvent.click(filterButton());
+    });
+    expect(drawerState()).toBe("open");
+    expect(harness.props.overlays?.tagFilter.open).toBe(false);
+  });
+
+  it("leaves the tag dialog to the drawer's 「タグで絞り込む」", () => {
+    mountNarrow();
+    act(() => {
+      fireEvent.click(filterButton());
+    });
+    const stack = document.querySelector(
+      "[data-schedule-filter-stack]",
+    ) as HTMLElement;
+    act(() => {
+      fireEvent.click(
+        within(stack).getByRole("button", { name: "scheduleScreen.openFilter" }),
+      );
+    });
+    expect(harness.props.overlays?.tagFilter.open).toBe(true);
+  });
+
+  it("is plain with nothing filtered", () => {
+    mountNarrow();
+    const btn = filterButton();
+    expect(btn.getAttribute("aria-label")).toBe(FILTER);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(btn.querySelector("[data-filter-count]")).toBeNull();
+  });
+
+  it("lights up for a kind left on Todo after the drawer closes", () => {
+    mountNarrow();
+    act(() => {
+      fireEvent.click(filterButton());
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("tab", { name: "scheduleScreen.kindTodos" }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "probe-close" }));
+    });
+    expect(drawerState()).toBe("closed");
+    const btn = filterButton();
+    expect(btn.getAttribute("aria-label")).toBe(FILTER_ON);
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(btn.querySelector("[data-filter-count]")?.textContent).toBe("1");
+  });
+
+  it("counts the kind, hidden holidays and hidden repeats together", () => {
+    mountNarrow();
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("tab", { name: "scheduleScreen.kindEvents" }),
+      );
+    });
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: /filterStackHolidays/ }),
+      );
+    });
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: /filterStackRepeats/ }),
+      );
+    });
+    expect(
+      filterButton().querySelector("[data-filter-count]")?.textContent,
+    ).toBe("3");
+    // 「すべて表示」 puts them all back, and the button goes plain again.
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "scheduleScreen.groupFilterShow" }),
+      );
+    });
+    expect(filterButton().getAttribute("aria-label")).toBe(FILTER);
+  });
+});
+
+/*
+ * #3007, narrow half — the kind tabs sit right above the drawer's day list,
+ * and a press narrows the list and the month together.
+ */
+describe("narrow Schedule kind tabs (#3007)", () => {
+  beforeEach(() => {
+    Object.assign(harness.range, { rangeItems: [EVENT] });
+  });
+
+  const month = () =>
+    screen.getByRole("grid", { name: "scheduleScreen.calendar" });
+  const list = () => screen.getByRole("tabpanel");
+
+  it("sit right above the day's list", () => {
+    mountNarrow();
+    const tablist = screen.getByRole("tablist", {
+      name: "scheduleScreen.kindTabsLabel",
+    });
+    const panel = list();
+    expect(
+      tablist.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Nothing between them: the panel is the tabs' next sibling.
+    expect(tablist.nextElementSibling).toBe(panel);
+  });
+
+  it("narrow the list and the month together", () => {
+    mountNarrow();
+    expect(within(list()).queryAllByText("Dentist")).not.toHaveLength(0);
+    expect(within(month()).queryAllByText("Dentist")).not.toHaveLength(0);
+
+    act(() => {
+      fireEvent.click(screen.getByRole("tab", { name: "scheduleScreen.kindTodos" }));
+    });
+    expect(within(list()).queryAllByText("Dentist")).toHaveLength(0);
+    expect(within(month()).queryAllByText("Dentist")).toHaveLength(0);
+
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("tab", { name: "scheduleScreen.kindEvents" }),
+      );
+    });
+    expect(within(list()).queryAllByText("Dentist")).not.toHaveLength(0);
+    expect(within(month()).queryAllByText("Dentist")).not.toHaveLength(0);
   });
 });
