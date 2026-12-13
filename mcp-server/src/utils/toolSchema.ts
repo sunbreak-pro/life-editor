@@ -47,7 +47,7 @@ export type BooleanSchema = {
 
 export type ArraySchema = {
   type: "array";
-  /** Omitted = element shape is unconstrained (see `format_content`). */
+  /** Omitted = element shape is unconstrained. */
   items?: JsonSchema;
   description?: string;
 };
@@ -59,7 +59,7 @@ export type ArraySchema = {
  */
 export type ObjectSchema = {
   type: "object";
-  /** Omitted = any object is accepted (see `format_content`'s `block`). */
+  /** Omitted = any object is accepted. */
   properties?: Record<string, JsonSchema>;
   required?: string[];
   description?: string;

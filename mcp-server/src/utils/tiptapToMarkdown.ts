@@ -16,8 +16,9 @@ import type { TipTapNode } from "./tiptapJsonBuilder.js";
  * the usual blank separator line would grow the note by one empty paragraph
  * per block on every round trip.
  *
- * Whatever the parser cannot read back (tables, [[item links]], attachments,
- * link cards, nested lists, hard breaks, link marks, …) is still rendered as
+ * Whatever the parser cannot read back ([[item links]], attachments, link
+ * cards, nested lists, hard breaks, link marks, tables it cannot spell, …) is
+ * still rendered as
  * readable text, and `roundTripsThroughMarkdown` reports that writing it back
  * would change the document, so the caller is told instead of losing it
  * silently.
@@ -100,13 +101,21 @@ function renderItem(item: TipTapNode, marker: string): string[] {
   return [marker.trimEnd(), ...indent(renderBlocks(children(item)))];
 }
 
+/*
+ * A GFM table, which the parser reads back (#3044). Only a table whose first
+ * row is its header and whose cells hold one paragraph each comes back the
+ * same; anything else (no header row, a header column, merged cells, a list
+ * in a cell) is still written as pipe rows and fails the round-trip check.
+ */
 function renderTable(node: TipTapNode): string[] {
   const lines: string[] = [];
   children(node).forEach((row, i) => {
     const cells = children(row).map((cell) =>
       children(cell)
         .map((b) => renderInline(children(b), " "))
-        .join(" "),
+        .join(" ")
+        // A bare pipe would end the cell early when read back.
+        .replace(/\|/g, "\\|"),
     );
     lines.push(`| ${cells.join(" | ")} |`);
     if (i === 0 && children(row).some((c) => c.type === "tableHeader")) {
@@ -233,6 +242,15 @@ function keyAttrs(node: TipTapNode): Record<string, unknown> {
       return { language: a.language || null };
     case "orderedList":
       return { start: a.start ?? 1 };
+    // A table's name (#2011) and merged cells have no Markdown spelling, so
+    // they count; column widths are layout, like a callout's color.
+    case "table": {
+      const named = typeof a.name === "string" && a.name.trim() !== "";
+      return { name: named ? a.name : null };
+    }
+    case "tableHeader":
+    case "tableCell":
+      return { colspan: a.colspan ?? 1, rowspan: a.rowspan ?? 1 };
     default:
       return {};
   }

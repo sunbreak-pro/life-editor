@@ -2,6 +2,7 @@ import {
   toggleList,
   callout,
   paragraph,
+  table,
   type TipTapNode,
   type TipTapDoc,
 } from "./tiptapJsonBuilder.js";
@@ -111,6 +112,78 @@ const ALERT_MAP: Record<string, { iconName: string; color: string }> = {
   IMPORTANT: { iconName: "AlertCircle", color: "purple" },
   CAUTION: { iconName: "ShieldAlert", color: "red" },
 };
+
+/* GFM table delimiter row: `| --- | :-: |`, the outer pipes optional. */
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/**
+ * One GFM table row → its cell texts. `\|` is a pipe inside a cell, which is
+ * also how tiptapToMarkdown writes one; any other backslash is kept as typed.
+ */
+function splitTableRow(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  const cells: string[] = [];
+  let cell = "";
+  for (let k = 0; k < row.length; k++) {
+    if (row[k] === "\\" && row[k + 1] === "|") {
+      cell += "|";
+      k++;
+    } else if (row[k] === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += row[k];
+    }
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+/**
+ * A GFM table starting at `start`, or null when the lines there are not one.
+ * The header and delimiter rows must have the same number of cells (GFM's own
+ * rule); body rows are padded or cut to that width, and the table ends at a
+ * blank line or a line without a pipe.
+ */
+function readTable(
+  lines: string[],
+  start: number,
+): { node: TipTapNode; nextIndex: number } | null {
+  const header = lines[start];
+  const delimiter = lines[start + 1];
+  if (
+    delimiter === undefined ||
+    !header.includes("|") ||
+    !delimiter.includes("|") ||
+    !TABLE_DELIMITER.test(delimiter)
+  ) {
+    return null;
+  }
+  const headers = splitTableRow(header);
+  if (splitTableRow(delimiter).length !== headers.length) return null;
+
+  const rows: string[][] = [];
+  let i = start + 2;
+  while (
+    i < lines.length &&
+    lines[i].trim() !== "" &&
+    lines[i].includes("|")
+  ) {
+    const cells = splitTableRow(lines[i]).slice(0, headers.length);
+    while (cells.length < headers.length) cells.push("");
+    rows.push(cells);
+    i++;
+  }
+  return {
+    node: table(
+      headers.map(paragraphWithInline),
+      rows.map((row) => row.map(paragraphWithInline)),
+    ),
+    nextIndex: i,
+  };
+}
 
 export function markdownToTiptap(text: string): TipTapDoc {
   const lines = text.split("\n");
@@ -278,6 +351,14 @@ export function markdownToTiptap(text: string): TipTapDoc {
         type: "blockquote",
         content: bqLines.map((l) => paragraphWithInline(l)),
       });
+      continue;
+    }
+
+    // GFM table: | a | b | over | --- | --- |
+    const tableBlock = readTable(lines, i);
+    if (tableBlock) {
+      content.push(tableBlock.node);
+      i = tableBlock.nextIndex;
       continue;
     }
 

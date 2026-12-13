@@ -82,8 +82,8 @@ describe("tiptapToMarkdown", () => {
             color: "red",
           },
         ),
-        // The builder's default (what generate_content writes) has no kind
-        // of its own; the icon names it.
+        // The builder's default (what the retired generate_content wrote)
+        // has no kind of its own; the icon names it.
         callout([
           { type: "paragraph", content: [{ type: "text", text: "b" }] },
         ]),
@@ -148,6 +148,72 @@ describe("tiptapToMarkdown", () => {
   });
 });
 
+/*
+ * Tables (#3044): get_note → update_note has to keep a table a table, now
+ * that the parser reads GFM tables and generate_content is gone.
+ */
+describe("tiptapToMarkdown — tables", () => {
+  const cell = (
+    type: "tableHeader" | "tableCell",
+    paragraphContent: TipTapNode[],
+  ): TipTapNode => ({
+    type,
+    // What the web editor stores on every cell.
+    attrs: { colspan: 1, rowspan: 1, colwidth: null },
+    content: [{ type: "paragraph", content: paragraphContent }],
+  });
+
+  it("writes a table as GFM and reads the same table back", () => {
+    const stored = doc(table(["名前", "数"], [["牛乳", "2"]]));
+    const md = tiptapToMarkdown(stored);
+    expect(md).toBe("| 名前 | 数 |\n| --- | --- |\n| 牛乳 | 2 |");
+    expect(markdownToTiptap(md)).toEqual(stored);
+    expect(roundTripsThroughMarkdown(stored)).toBe(true);
+  });
+
+  it("round-trips the table the editor stores, attrs and all", () => {
+    const stored = doc({
+      type: "table",
+      attrs: { name: null },
+      content: [
+        {
+          type: "tableRow",
+          content: [
+            cell("tableHeader", [{ type: "text", text: "品目" }]),
+            cell("tableHeader", [{ type: "text", text: "メモ" }]),
+          ],
+        },
+        {
+          type: "tableRow",
+          content: [
+            cell("tableCell", [
+              { type: "text", text: "A|B", marks: [{ type: "bold" }] },
+            ]),
+            cell("tableCell", []),
+          ],
+        },
+      ],
+    });
+    const md = tiptapToMarkdown(stored);
+    // The pipe inside the cell is escaped, the empty cell stays a cell.
+    expect(md.split("\n")[2]).toBe("| **A\\|B** |  |");
+    expect(roundTripsThroughMarkdown(stored)).toBe(true);
+  });
+
+  it("keeps the blocks around a table in place", () => {
+    const body = "# 買い物\n| 品目 | 数 |\n| --- | --- |\n| 卵 | 6 |\n\n後の段落";
+    const stored = markdownToTiptap(body);
+    expect(stored.content.map((n) => n.type)).toEqual([
+      "heading",
+      "table",
+      "paragraph",
+      "paragraph",
+    ]);
+    expect(tiptapToMarkdown(stored)).toBe(body);
+    expect(roundTripsThroughMarkdown(stored)).toBe(true);
+  });
+});
+
 describe("roundTripsThroughMarkdown — what Markdown cannot carry back", () => {
   const para = (...content: TipTapNode[]): TipTapNode => ({
     type: "paragraph",
@@ -159,11 +225,35 @@ describe("roundTripsThroughMarkdown — what Markdown cannot carry back", () => 
     ...(marks ? { marks: marks.map((type) => ({ type })) } : {}),
   });
 
-  it("flags a table, rendered as pipe rows", () => {
-    const stored = doc(table(["名前", "数"], [["牛乳", "2"]]));
-    expect(tiptapToMarkdown(stored)).toBe(
-      "| 名前 | 数 |\n| --- | --- |\n| 牛乳 | 2 |",
-    );
+  it("flags a table without a header row, which GFM cannot spell", () => {
+    const stored = doc({
+      type: "table",
+      content: [
+        {
+          type: "tableRow",
+          content: [{ type: "tableCell", content: [para(text("牛乳"))] }],
+        },
+      ],
+    });
+    expect(tiptapToMarkdown(stored)).toBe("| 牛乳 |");
+    expect(roundTripsThroughMarkdown(stored)).toBe(false);
+  });
+
+  it("flags merged cells and a table name", () => {
+    const merged = doc(table(["a", "b"], [["1", "2"]]));
+    merged.content[0].content![1].content![0].attrs = { colspan: 2 };
+    expect(roundTripsThroughMarkdown(merged)).toBe(false);
+
+    const named = doc({
+      ...table(["a"], [["1"]]),
+      attrs: { name: "買い物" },
+    });
+    expect(roundTripsThroughMarkdown(named)).toBe(false);
+  });
+
+  it("flags a cell holding more than one paragraph", () => {
+    const stored = doc(table(["a"], [["1"]]));
+    stored.content[0].content![1].content![0].content!.push(para(text("2")));
     expect(roundTripsThroughMarkdown(stored)).toBe(false);
   });
 

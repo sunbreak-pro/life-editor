@@ -23,8 +23,6 @@ const { getNoteContext } =
 const { searchAll } = await import("../src/handlers/searchHandlers.js");
 const { getDaily, upsertDaily } =
   await import("../src/handlers/dailyHandlers.js");
-const { formatContent, generateContent } =
-  await import("../src/handlers/contentHandlers.js");
 const { writeBriefing } = await import("../src/handlers/briefingHandlers.js");
 const { FOCUS_NOTE_ID } = await import("../src/utils/focusSection.js");
 
@@ -323,33 +321,6 @@ describe("the write paths", () => {
   it("refuses delete_note", async () => {
     install();
     const error = await rejection(deleteNote({ id: LOCKED_NOTE }));
-    expect(error.message).toContain("password-protected");
-    expect(stub.writes()).toEqual([]);
-  });
-
-  it("refuses format_content, which would hand the document back", async () => {
-    install();
-    const error = await rejection(
-      formatContent({
-        target: "note",
-        target_id: LOCKED_NOTE,
-        operations: [{ action: "add_heading", text: "h" }],
-      }),
-    );
-    expect(error.message).toContain("password-protected");
-    expect(bodyReadsFor("notes_payload", LOCKED_NOTE)).toEqual([]);
-    expect(stub.writes()).toEqual([]);
-  });
-
-  it("refuses generate_content overwriting a locked note", async () => {
-    install();
-    const error = await rejection(
-      generateContent({
-        target: "note",
-        target_id: LOCKED_NOTE,
-        structure: [{ type: "paragraph", text: "overwrite" }],
-      }),
-    );
     expect(error.message).toContain("password-protected");
     expect(stub.writes()).toEqual([]);
   });

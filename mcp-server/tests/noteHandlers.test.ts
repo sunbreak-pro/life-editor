@@ -6,7 +6,7 @@ vi.mock("../src/supabase.js", () => ({
   getSupabase: async () => stub,
 }));
 
-const { getNote, updateNote, deleteNote } = await import(
+const { getNote, createNote, updateNote, deleteNote } = await import(
   "../src/handlers/noteHandlers.js"
 );
 const { isLegacyFolder } = await import("../src/utils/items.js");
@@ -145,6 +145,25 @@ const RICH_BODY = markdownToTiptap(
   ].join("\n"),
 );
 
+/** The table web/src/notes/tableNodes.ts reads: header row, then cells. */
+const cellOf = (type: string, text: string) => ({
+  type,
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+const TABLE_NODE = {
+  type: "table",
+  content: [
+    {
+      type: "tableRow",
+      content: [cellOf("tableHeader", "品目"), cellOf("tableHeader", "数")],
+    },
+    {
+      type: "tableRow",
+      content: [cellOf("tableCell", "牛乳"), cellOf("tableCell", "2")],
+    },
+  ],
+};
+
 describe("get_note → update_note", () => {
   it("writes back the same document when contentText is passed as-is", async () => {
     const rows = (call: { table: string }) =>
@@ -166,28 +185,37 @@ describe("get_note → update_note", () => {
     expect(write?.values?.p_content).toEqual(RICH_BODY);
   });
 
-  it("says so when the body holds a part Markdown cannot carry back", async () => {
+  it("keeps a table a table through the write-back (#3044)", async () => {
     const withTable = {
+      type: "doc",
+      content: [...RICH_BODY.content, TABLE_NODE],
+    };
+    const rows = (call: { table: string }) =>
+      call.table === "items_meta"
+        ? noteRows(call)
+        : { ...(noteRows(call) as object), content_json: withTable };
+    stub = createSupabaseStub(rows, () => ({
+      data: [{ saved: true, updated_at: "2026-08-01T00:00:01Z" }],
+    }));
+
+    const read = await getNote({ id: "note-1" });
+    expect(read).not.toHaveProperty("contentTextLossy");
+    if (!("contentText" in read)) throw new Error("note body missing");
+    await updateNote({ id: "note-1", content: read.contentText });
+
+    const write = stub.writes().find((c) => c.op === "rpc");
+    expect(write?.values?.p_content).toEqual(withTable);
+  });
+
+  it("says so when the body holds a part Markdown cannot carry back", async () => {
+    const withLink = {
       type: "doc",
       content: [
         ...RICH_BODY.content,
         {
-          type: "table",
+          type: "paragraph",
           content: [
-            {
-              type: "tableRow",
-              content: [
-                {
-                  type: "tableHeader",
-                  content: [
-                    {
-                      type: "paragraph",
-                      content: [{ type: "text", text: "h" }],
-                    },
-                  ],
-                },
-              ],
-            },
+            { type: "itemLink", attrs: { targetId: "note-2", label: "設計" } },
           ],
         },
       ],
@@ -195,11 +223,34 @@ describe("get_note → update_note", () => {
     const rows = (call: { table: string }) =>
       call.table === "items_meta"
         ? noteRows(call)
-        : { ...(noteRows(call) as object), content_json: withTable };
+        : { ...(noteRows(call) as object), content_json: withLink };
     stub = createSupabaseStub(rows);
 
     const read = await getNote({ id: "note-1" });
 
     expect(read).toMatchObject({ contentTextLossy: true });
+  });
+});
+
+/*
+ * Tables in Markdown (#3044): create_note used to turn `| a | b |` into
+ * paragraphs of pipes, and generate_content was the only way to write one.
+ */
+describe("create_note with a Markdown table", () => {
+  it("stores the table nodes the editor reads", async () => {
+    stub = createSupabaseStub(noteRows);
+
+    await createNote({
+      title: "買い物",
+      content: "| 品目 | 数 |\n| --- | --- |\n| 牛乳 | 2 |",
+    });
+
+    const write = stub
+      .writes()
+      .find((c) => c.table === "notes_payload" && c.op === "insert");
+    expect(write?.values?.content_json).toEqual({
+      type: "doc",
+      content: [TABLE_NODE],
+    });
   });
 });
