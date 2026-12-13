@@ -79,6 +79,12 @@ export interface TabBand {
    * here until #2224 took them off; no band uses it now.
    */
   readonly trailing?: ReactNode;
+  /**
+   * `false` drops the tab glyphs on the narrow row only. Schedule's pair
+   * (カレンダー / タイムチャート) is 9px wider than the 234px track at 390px
+   * with them, and the track then wraps into two rows (#3073).
+   */
+  readonly narrowIcons?: boolean;
 }
 
 /**
@@ -121,7 +127,8 @@ export function TabBandHeader({
  * (Briefing / Materials / Connect), so the labels' min-content fits the track
  * with room to spare: flex-1 segments keep an equal share until a label needs
  * more, and only then does the longer one take it — the track's flex-wrap
- * never comes into play. The type and the 44px TAP_TARGET_TALL hit area are
+ * never comes into play. Schedule's longer pair fits only without its glyphs,
+ * so that band turns them off here (`narrowIcons`, #3073). The type and the 44px TAP_TARGET_TALL hit area are
  * the "sm" row's as before.
  */
 export function NarrowTabBand({
@@ -137,7 +144,11 @@ export function NarrowTabBand({
       size="sm"
       singleLineLabels
       className="flex-1"
-      options={band.defs}
+      options={
+        band.narrowIcons === false
+          ? band.defs.map((def) => ({ ...def, icon: undefined }))
+          : band.defs
+      }
       value={band.active}
       onChange={band.onSelect}
       label={band.label}
@@ -276,6 +287,7 @@ export function MainScreen({ session }: { session: Session }) {
       active: nav.scheduleTab,
       onSelect: (id) => nav.setScheduleTab(id as typeof nav.scheduleTab),
       label: t("scheduleScreen.tabsLabel"),
+      narrowIcons: false,
     },
   };
   const band = descriptor.tabBand ? tabBands[descriptor.tabBand] : undefined;
