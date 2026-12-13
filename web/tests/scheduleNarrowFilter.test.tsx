@@ -95,6 +95,17 @@ describe("narrow's filter button (#2079 / #3041)", () => {
     expect(badge?.className).toContain("pointer-events-none");
   });
 
+  it("hangs the badge on the top-right corner, like the toolbar's (#2980)", () => {
+    renderWith({ active: true, count: 2 });
+    const classes = (
+      document.querySelector("[data-filter-count]")?.className ?? ""
+    ).split(/\s+/);
+    // -right-1 is the overhang the gap to the ‹ › group already absorbs; only
+    // the vertical edge moved.
+    expect(classes).toEqual(expect.arrayContaining(["-top-1", "-right-1"]));
+    expect(classes).not.toContain("-bottom-1");
+  });
+
   it("is off and badge-less with no filter", () => {
     renderWith();
     const btn = screen.getByRole("button", { name: "Filters" });

@@ -222,11 +222,12 @@ export function CalendarNarrowLayout({
                 <span
                   aria-hidden
                   data-filter-count={header.filter.count}
-                  // ScheduleToolbar's badge: opaque accent (§5), tabular
-                  // digits, a 1rem floor so a single digit stays a circle.
-                  // It hangs past the button's edge into the gap, so it takes
-                  // no press.
-                  className="pointer-events-none absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums"
+                  // ScheduleToolbar's badge (COUNT_BADGE, which the shared
+                  // barrel does not export): opaque accent (§5), tabular
+                  // digits, a 1rem floor so a single digit stays a circle,
+                  // top-right like the toolbar's (#2980). It hangs past the
+                  // button's edge into the gap, so it takes no press.
+                  className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums"
                 >
                   {header.filter.count}
                 </span>

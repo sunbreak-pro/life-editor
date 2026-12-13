@@ -76,6 +76,24 @@ export const TITLE_LINE_FIELD =
 /** The add forms' title field (#3024): TITLE_LINE_FIELD at FIELD's size. */
 export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm max-md:min-h-11`;
 
+/**
+ * A count hung on a button's top-right corner (#1639, #2980): the tag filter,
+ * the hidden repeats and the hidden holidays on the schedule toolbar all wear
+ * this one, so the three numbers read as the same kind of mark. The button
+ * must be `relative`; the badge should be `aria-hidden`, with the count in the
+ * button's name instead, so a screen reader hears it once.
+ *
+ * Opaque accent fill (§5: no transparency on a surface that has to stay
+ * legible over the toolbar), `tabular-nums` so 1 and 2 do not shift its width,
+ * and a 1rem floor so a single digit is still a circle. It overhangs the
+ * corner by 0.25rem on both axes, which the toolbar's gaps absorb; the
+ * horizontal overhang has to stay that small so it never reaches the next
+ * button. `pointer-events-none` because the overhanging part sits outside the
+ * button and must not swallow a press meant for the gap or a neighbour.
+ */
+export const COUNT_BADGE =
+  "pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums";
+
 /** Caption label above a FIELD input. */
 export const FIELD_LABEL = "text-xs text-lumen-text-secondary";
 
