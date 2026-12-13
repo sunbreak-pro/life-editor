@@ -23,8 +23,12 @@ export const TIMECHART_BAR_LOOK: Readonly<
     box: "border border-dashed border-lumen-border-strong bg-lumen-bg-secondary",
     fill: null,
   },
+  // Striped where no progress covers it: in the light theme the warning and
+  // accent colours are both a dark orange, so colour alone cannot tell a late
+  // bar from a current one (#3074). The stripes are a background image, so
+  // they sit with the background colour without the two competing.
   late: {
-    box: "border border-solid border-lumen-warning bg-lumen-warning-subtle",
+    box: "border border-solid border-lumen-warning bg-lumen-warning-subtle bg-[repeating-linear-gradient(135deg,var(--color-lumen-warning)_0_2px,transparent_2px_7px)]",
     fill: "bg-lumen-warning",
   },
   done: {
