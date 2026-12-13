@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  frequencyLabel,
   nextRoutineOccurrence,
   todayCalendarKey,
   useTranslation,
@@ -12,7 +11,7 @@ import {
   type ScheduleItem,
 } from "@life-editor/shared";
 import { pickRepeatOccurrence } from "./repeatOccurrence";
-import { formatRepeatCycle } from "./scheduleCopy";
+import { buildRepeatRows } from "./repeatRows";
 import {
   deleteRepeatSeries,
   type DeleteRepeatSeriesArgs,
@@ -151,30 +150,20 @@ export function useScheduleRepeats({
   // The scan is skipped unless the tab is showing: a routine that fires on no
   // day walks the full year before answering, so an unopened panel would pay
   // that on every routine write.
+  //
+  // The rows themselves are built by repeatRows.ts, which the Settings card
+  // shares (#3040).
   const repeatRows = useMemo<RepeatListRow[]>(
     () =>
       sidebarTab !== "repeats"
         ? []
-        : routines
-            .slice()
-            .sort((a, b) => a.order - b.order)
-            .map((r) => {
-              const next = nextRoutineOccurrence(r, listDate);
-              return {
-                id: r.id,
-                title: r.title || t("scheduleScreen.untitled"),
-                timeLabel: r.startTime ?? "",
-                endTimeLabel: r.endTime ?? "",
-                frequencyLabel: frequencyLabel(r, freqCopy, weekdayLabels),
-                cycleLabel: formatRepeatCycle(
-                  r,
-                  freqCopy,
-                  weekdayLabels,
-                  (days) => t("scheduleScreen.repeatCycleWeekly", { days }),
-                ),
-                nextLabel: next ? formatFullDay(next) : null,
-              };
-            }),
+        : buildRepeatRows(routines, listDate, {
+            freq: freqCopy,
+            weekdayLabels,
+            formatFullDay,
+            untitled: t("scheduleScreen.untitled"),
+            weekly: (days) => t("scheduleScreen.repeatCycleWeekly", { days }),
+          }),
     [sidebarTab, routines, listDate, t, freqCopy, weekdayLabels, formatFullDay],
   );
 

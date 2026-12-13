@@ -222,6 +222,8 @@ export const SECTION_DESCRIPTORS: Readonly<
                   onConsumePendingEvent={nav.consumeItemNav}
                   pendingLinkFocus={nav.pendingLinkFocus}
                   onConsumeLinkFocus={nav.consumeItemNav}
+                  pendingRepeatReveal={nav.pendingRepeatReveal}
+                  onConsumeRepeatReveal={nav.consumeRepeatReveal}
                   // A "[[" in a todo body is a link like any other (#2393).
                   onNavigateToItem={nav.navigateToLinkedItem}
                   onTodoDetailClose={nav.returnFromItem}
@@ -345,6 +347,8 @@ export const SECTION_DESCRIPTORS: Readonly<
    * copy into the shared pure primitives. No extra Provider needed. The
    * sidebar's account row asks for the Profile category through
    * `pendingProfile` (#1624), since the category is the screen's own state.
+   * The repeat list's 「次の回を表示」 goes the other way (#3040): only the
+   * shell can switch to Schedule, which then consumes `pendingRepeatReveal`.
    */
   settings: {
     width: "wide",
@@ -353,6 +357,7 @@ export const SECTION_DESCRIPTORS: Readonly<
       <SettingsScreen
         pendingProfile={nav.pendingProfile}
         onConsumeProfile={nav.consumeProfile}
+        onShowRepeatNext={nav.showRepeatNext}
       />
     ),
   },

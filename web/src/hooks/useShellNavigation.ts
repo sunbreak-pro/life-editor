@@ -200,6 +200,16 @@ export function useShellNavigation({
    * above, the shell asks and the screen consumes.
    */
   const [pendingProfile, setPendingProfile] = useState(false);
+  /*
+   * "Show this repeat's next occurrence" (#3040), raised by the Settings
+   * repeat list. The jump itself lives in the Schedule (useScheduleRepeats'
+   * requestReveal materialises the destination day before moving there), and
+   * Settings sits outside every Schedule Provider, so the shell carries the
+   * routine id across and CalendarTab consumes it once.
+   */
+  const [pendingRepeatReveal, setPendingRepeatReveal] = useState<
+    string | null
+  >(null);
 
   // Startup section (§216): remember the last-visited section so the "resume"
   // startup preference can restore it on the next launch. Writes on every
@@ -384,6 +394,22 @@ export function useShellNavigation({
   }, [guarded, applyDestination]);
   const consumeProfile = useCallback(() => setPendingProfile(false), []);
 
+  // Repeat-row executor (#3040). Inside the guard like handleNewTodo: a
+  // refused navigation must not leave a jump waiting for the next visit.
+  const showRepeatNext = useCallback(
+    (routineId: string) => {
+      guarded(() => {
+        applyDestination({ section: "schedule" });
+        setPendingRepeatReveal(routineId);
+      });
+    },
+    [guarded, applyDestination],
+  );
+  const consumeRepeatReveal = useCallback(
+    () => setPendingRepeatReveal(null),
+    [],
+  );
+
   // "[[" wiki-link navigation (Issue #285). A resolved link click in the Notes
   // or Daily editor routes here; the shell owns the section + tab switch (the
   // target view lives behind a different domain Provider), then stashes a
@@ -521,6 +547,7 @@ export function useShellNavigation({
       setPendingTodoTray(false);
       setPendingProfile(false);
       setPendingConnectTag(null);
+      setPendingRepeatReveal(null);
     });
   }, [guarded, previousScreen]);
 
@@ -573,6 +600,9 @@ export function useShellNavigation({
     pendingProfile,
     openProfile,
     consumeProfile,
+    pendingRepeatReveal,
+    showRepeatNext,
+    consumeRepeatReveal,
     openTagInConnect,
     pendingConnectTag,
     consumeConnectTag,

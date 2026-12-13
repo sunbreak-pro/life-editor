@@ -313,6 +313,13 @@ export {
   type SettingsScheduleProps,
 } from "./SettingsSchedule";
 export {
+  SettingsRepeatList,
+  type SettingsRepeatListProps,
+  type SettingsRepeatListLabels,
+  type SettingsRepeatListRow,
+  type SettingsRepeatListStatus,
+} from "./SettingsRepeatList";
+export {
   SettingsSegment,
   type SettingsSegmentProps,
   type SettingsSegmentOption,
