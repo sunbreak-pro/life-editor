@@ -877,6 +877,8 @@
     },
     "barName": "{{kind}}「{{title}}」 {{start}} – {{end}}、{{state}}",
     "barNameWithProgress": "{{name}}、Todo {{done}}/{{total}} 完了",
+    "barHint": "ドラッグで期間ごと動かし、端をドラッグするとその日だけが動きます。フォーカスがあるときは ← / → で 1 日ずつ動き、Shift + ← / → で終了日だけが動きます。Esc で元に戻ります。",
+    "barRange": "{{start}} – {{end}}",
     "markName": "Todo「{{title}}」 {{date}}、{{state}}",
     "expand": "開く: {{title}}",
     "collapse": "閉じる: {{title}}"
@@ -897,6 +899,7 @@
       "deleteTodo": "Todo の削除",
       "createGoal": "目標の作成",
       "renameGoal": "目標の名前の変更",
+      "changeGoalDates": "目標の期間の変更",
       "moveGoal": "目標の移動",
       "toggleGoalAchieved": "目標の達成切替",
       "deleteGoal": "目標の削除",

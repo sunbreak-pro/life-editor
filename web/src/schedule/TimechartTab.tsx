@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   dateFromKey,
   TimechartView,
@@ -20,12 +20,17 @@ import {
   type TodoNode,
 } from "@life-editor/shared";
 import { formatShortDate } from "./scheduleCopy";
+import {
+  useTimechartGoalMoves,
+  type GoalRangeFields,
+} from "./useTimechartGoalMoves";
 
 /*
  * Schedule's Timechart tab host (#3003). Reads what Connect's "Goals & Todos"
  * tab reads — every live goal, the todo list and the links between them — and
  * hands it to the pure shared `TimechartView`, with the copy resolved here
- * (§6.4). Read only in this step: nothing here writes.
+ * (§6.4). The one write is a goal's range, when its bar is moved (#3067,
+ * `useTimechartGoalMoves`).
  *
  * Re-read on the `goals` / `todos` sync domains, so a goal set on the Connect
  * tree or through MCP shows up without a reload. A re-read keeps the chart on
@@ -83,6 +88,24 @@ export function TimechartTab({
   // Only when nothing ever arrived: after one good read, a failed re-read
   // keeps the last chart on screen.
   const loadFailed = error !== null && !hasLoaded;
+
+  const reload = useCallback(() => setReloadTick((n) => n + 1), []);
+  const patchGoal = useCallback(
+    (goalId: string, fields: GoalRangeFields) =>
+      setSources((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === goalId ? { ...g, ...fields } : g,
+        ),
+      })),
+    [],
+  );
+  const { goals, moveGoal } = useTimechartGoalMoves({
+    dataService,
+    goals: sources.goals,
+    patchGoal,
+    reload,
+  });
 
   const todayKey = todayDateKey();
   const language = i18n.language;
@@ -201,22 +224,29 @@ export function TimechartTab({
       expand: (title) => t("timechart.expand", { title }),
       collapse: (title) => t("timechart.collapse", { title }),
       barName,
+      barHint: t("timechart.barHint"),
+      barRange: (start, end) =>
+        t("timechart.barRange", {
+          start: formatShortDate(language, start),
+          end: formatShortDate(language, end),
+        }),
       markName,
     };
   }, [t, language]);
 
   return (
     <TimechartView
-      goals={sources.goals}
+      goals={goals}
       links={sources.links}
       todos={sources.todos}
       todayKey={todayKey}
       narrow={narrow}
       isLoading={isLoading}
       loadFailed={loadFailed}
-      onRetry={() => setReloadTick((n) => n + 1)}
+      onRetry={reload}
       retrying={isLoading}
       labels={labels}
+      onMoveGoal={moveGoal}
     />
   );
 }

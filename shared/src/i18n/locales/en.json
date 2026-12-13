@@ -887,6 +887,8 @@
     },
     "barName": "{{kind}} \"{{title}}\" {{start}} – {{end}}, {{state}}",
     "barNameWithProgress": "{{name}}, todos {{done}}/{{total}} done",
+    "barHint": "Drag to move the period, or drag an end to change only that day. With focus, ← / → move it by a day and Shift + ← / → move only the end; Esc puts it back.",
+    "barRange": "{{start}} – {{end}}",
     "markName": "Todo \"{{title}}\" {{date}}, {{state}}",
     "expand": "Expand: {{title}}",
     "collapse": "Collapse: {{title}}"
@@ -907,6 +909,7 @@
       "deleteTodo": "todo deletion",
       "createGoal": "goal creation",
       "renameGoal": "goal rename",
+      "changeGoalDates": "goal dates change",
       "moveGoal": "goal move",
       "toggleGoalAchieved": "goal achieved toggle",
       "deleteGoal": "goal deletion",

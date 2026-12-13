@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   CalendarRange,
@@ -31,12 +31,14 @@ import {
   type TimechartScale,
   type TimechartTick,
 } from "./timechartScale";
+import { useGoalBarMove, type TimechartGoalMove } from "./useGoalBarMove";
 
 /*
  * The Schedule timechart (#3003): goals as bars over their period and todos as
- * ◆ on their day, on a week / month / year axis. Read only in this step — a bar
- * is named but does nothing when pressed (dragging is #3067, picking one for
- * the side panel #3068).
+ * ◆ on their day, on a week / month / year axis. A goal's bar moves (#3067):
+ * dragged whole or by an end, or with ← / → while it has focus, and the host
+ * saves the new first and last day. A ◆ does not move, and pressing either
+ * picks nothing yet (the side panel is #3068).
  *
  * No frame around the chart (the 2026-12-09 comment on the prototype): the
  * axis row's line and each row's line carry the structure. Wide, the label
@@ -82,6 +84,10 @@ export interface TimechartLabels {
   collapse: (title: string) => string;
   /** A bar's accessible name: title, period and state. */
   barName: (row: TimechartGoalRow) => string;
+  /** How a bar is moved, read out after its name. */
+  barHint: string;
+  /** A moving bar's days, written beside it ("12/1 – 12/31"). */
+  barRange: (start: string, end: string) => string;
   /** A ◆'s accessible name: title, day and state. */
   markName: (row: TimechartTodoRow) => string;
 }
@@ -100,6 +106,12 @@ export interface TimechartViewProps {
   onRetry: () => void;
   retrying?: boolean;
   labels: TimechartLabels;
+  /**
+   * Save a goal's moved bar. The host shows the move at once and puts the bar
+   * back (and says so) when the write fails; the bar waits for it to settle
+   * before it takes another move.
+   */
+  onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
 }
 
 /** The label column's width, wide only. */
@@ -172,6 +184,7 @@ export function TimechartView({
   onRetry,
   retrying = false,
   labels,
+  onMoveGoal,
 }: TimechartViewProps): React.JSX.Element {
   // Month first, as the prototype opens: a quarter around today.
   const [scale, setScale] = useState<TimechartScale>("month");
@@ -182,6 +195,7 @@ export function TimechartView({
   // Bumped by 「今日」 and a scale change: both bring today back into view.
   const [scrollRequest, setScrollRequest] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  const barHintId = useId();
 
   const range = useMemo(
     () => timechartRange(scale, todayKey, shift),
@@ -322,6 +336,9 @@ export function TimechartView({
       </div>
 
       <TimechartLegend labels={labels} />
+      <span id={barHintId} hidden>
+        {labels.barHint}
+      </span>
 
       {loadFailed ? (
         <LoadErrorCard
@@ -418,6 +435,8 @@ export function TimechartView({
                     labelWidth={labelWidth}
                     trackWidth={trackWidth}
                     onToggle={toggle}
+                    onMoveGoal={onMoveGoal}
+                    barHintId={barHintId}
                     labels={labels}
                   />
                 ))}
@@ -616,6 +635,8 @@ function TimechartRowItem({
   labelWidth,
   trackWidth,
   onToggle,
+  onMoveGoal,
+  barHintId,
   labels,
 }: {
   row: TimechartRow;
@@ -625,6 +646,8 @@ function TimechartRowItem({
   labelWidth: number;
   trackWidth: number;
   onToggle: (goalId: string) => void;
+  onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
+  barHintId: string;
   labels: TimechartLabels;
 }): React.JSX.Element {
   const depth = row.kind === "looseHead" ? 0 : row.depth;
@@ -673,7 +696,17 @@ function TimechartRowItem({
           )}
           style={{ width: trackWidth }}
         >
-          {row.kind === "goal" && <GoalBar row={row} range={range} labels={labels} />}
+          {row.kind === "goal" && (
+            <GoalBar
+              row={row}
+              range={range}
+              narrow={narrow}
+              trackWidth={trackWidth}
+              onMove={onMoveGoal}
+              hintId={barHintId}
+              labels={labels}
+            />
+          )}
           {row.kind === "todo" && (
             <TodoMark row={row} range={range} todayKey={todayKey} labels={labels} />
           )}
@@ -770,36 +803,97 @@ function TodoLabel({
   );
 }
 
+/**
+ * How far an end's grip reaches out past the bar, and at most how far into it
+ * (never more than a quarter of the bar, so a short bar keeps a middle to
+ * drag whole). Wider on a phone, where a finger has to find it.
+ */
+const EDGE_GRIP_PX: Readonly<Record<"wide" | "narrow", number>> = {
+  wide: 6,
+  narrow: 10,
+};
+
 function GoalBar({
   row,
   range,
+  narrow,
+  trackWidth,
+  onMove,
+  hintId,
   labels,
 }: {
   row: TimechartGoalRow;
   range: TimechartRange;
+  narrow: boolean;
+  trackWidth: number;
+  onMove: (move: TimechartGoalMove) => Promise<void>;
+  hintId: string;
   labels: TimechartLabels;
 }): ReactNode {
-  const span = barSpan(row.start, row.end, range);
+  const saved = useMemo(
+    () => ({ start: row.start, end: row.end }),
+    [row.start, row.end],
+  );
+  const bounds = useMemo(
+    () => ({ first: range.start, last: range.last }),
+    [range.start, range.last],
+  );
+  const { draft, dragging, busy, handlers } = useGoalBarMove({
+    goal: row.goal,
+    span: saved,
+    // The track's own px per day: its width was rounded from the scale's.
+    pxPerDay: trackWidth / range.days,
+    bounds,
+    onMove,
+  });
+  const shown = draft ?? saved;
+  const span = barSpan(shown.start, shown.end, range);
   if (!span) return null;
+  // Where the bar was before this move, left faint under the moving one.
+  const ghost = draft ? barSpan(saved.start, saved.end, range) : null;
   const look = BAR_LOOK[row.state];
   const ratio =
     row.progress.total > 0 ? row.progress.done / row.progress.total : 0;
+  const reach = EDGE_GRIP_PX[narrow ? "narrow" : "wide"];
+  const gripWidth =
+    reach + Math.min(reach, ((span.widthPct / 100) * trackWidth) / 4);
   return (
     <>
+      {ghost && (
+        <span
+          aria-hidden
+          data-bar-ghost
+          className="pointer-events-none absolute top-1/2 h-[1.125rem] -translate-y-1/2 rounded border border-dashed border-lumen-border-strong"
+          style={{ left: pct(ghost.leftPct), width: pct(ghost.widthPct) }}
+        />
+      )}
       {/*
-       * role="img", not a button: nothing happens on a press yet. A button
-       * that does nothing would invite one; #3068 makes it pick the goal.
+       * A button so it takes focus and the arrow keys. Pressing it picks
+       * nothing yet (#3068); a drag past the threshold is never a press.
+       * `touch-pan-y`: on a phone a sideways swipe on the bar moves the bar,
+       * while an up-and-down one still scrolls the chart.
        */}
-      <span
-        role="img"
-        aria-label={labels.barName(row)}
+      <button
+        type="button"
+        aria-label={labels.barName(
+          draft ? { ...row, start: shown.start, end: shown.end } : row,
+        )}
+        aria-describedby={hintId}
+        aria-busy={busy || undefined}
         data-bar-state={row.state}
+        data-bar-moving={draft ? true : undefined}
         data-clipped-start={span.clippedStart || undefined}
         data-clipped-end={span.clippedEnd || undefined}
+        {...handlers}
         className={cn(
-          "absolute top-1/2 z-[1] h-[1.125rem] -translate-y-1/2 overflow-hidden",
+          "absolute top-1/2 block h-[1.125rem] -translate-y-1/2 touch-pan-y select-none p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
           span.clippedStart ? "rounded-l-none" : "rounded-l",
           span.clippedEnd ? "rounded-r-none" : "rounded-r",
+          dragging
+            ? "z-[2] cursor-grabbing shadow-lumen-md"
+            : busy
+              ? "z-[1] cursor-progress"
+              : "z-[1] cursor-grab",
           look.box,
         )}
         style={{ left: pct(span.leftPct), width: pct(span.widthPct) }}
@@ -807,18 +901,48 @@ function GoalBar({
         {look.fill && ratio > 0 && (
           <span
             aria-hidden
-            data-bar-fill
-            className={cn("absolute inset-y-0 left-0", look.fill)}
-            style={{ width: pct(Math.round(ratio * 100)) }}
+            className="absolute inset-0 overflow-hidden rounded-[inherit]"
+          >
+            <span
+              data-bar-fill
+              className={cn("absolute inset-y-0 left-0", look.fill)}
+              style={{ width: pct(Math.round(ratio * 100)) }}
+            />
+          </span>
+        )}
+        {/*
+         * No grip on an end cut by the track: its day is off screen, and
+         * dragging the visible edge would move a date the user cannot see.
+         * The whole bar still moves.
+         */}
+        {!span.clippedStart && (
+          <span
+            aria-hidden
+            data-edge="start"
+            className="absolute inset-y-0 cursor-ew-resize"
+            style={{ left: -reach, width: gripWidth }}
           />
         )}
-      </span>
+        {!span.clippedEnd && (
+          <span
+            aria-hidden
+            data-edge="end"
+            className="absolute inset-y-0 cursor-ew-resize"
+            style={{ right: -reach, width: gripWidth }}
+          />
+        )}
+      </button>
       <span
         aria-hidden
-        className="pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-1.5 text-xs text-lumen-text-secondary"
+        className={cn(
+          "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-1.5 text-xs",
+          draft
+            ? "font-semibold tabular-nums text-lumen-accent"
+            : "text-lumen-text-secondary",
+        )}
         style={{ left: pct(span.leftPct + span.widthPct) }}
       >
-        {row.title}
+        {draft ? labels.barRange(shown.start, shown.end) : row.title}
       </span>
     </>
   );

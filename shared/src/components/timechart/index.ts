@@ -17,6 +17,20 @@ export {
   type TimechartTodoRow,
 } from "./buildTimechartRows";
 export {
+  dragDayDelta,
+  moveDaySpan,
+  passedDragThreshold,
+  sameDaySpan,
+  TIMECHART_DRAG_THRESHOLD_PX,
+  type TimechartDayBounds,
+  type TimechartDaySpan,
+  type TimechartDragMode,
+} from "./timechartDrag";
+export {
+  TIMECHART_KEY_COMMIT_DELAY_MS,
+  type TimechartGoalMove,
+} from "./useGoalBarMove";
+export {
   barSpan,
   dayCenterPct,
   overlapsRange,

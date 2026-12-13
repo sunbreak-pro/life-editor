@@ -179,7 +179,7 @@ describe("TimechartTab — the four states (#3003)", () => {
 describe("TimechartTab — bars and marks (#3003)", () => {
   it("names each bar with its title, period, state and progress", async () => {
     renderTab(makeDS());
-    const bar = await screen.findByRole("img", {
+    const bar = await screen.findByRole("button", {
       name: "月の目標「Ship the timechart」 12/1 – 12/31、取り組み中、Todo 1/2 完了",
     });
     expect(bar.getAttribute("data-bar-state")).toBe("now");
@@ -191,7 +191,13 @@ describe("TimechartTab — bars and marks (#3003)", () => {
       (bar.querySelector("[data-bar-fill]") as HTMLElement).style.width,
     ).toBe("50%");
 
-    const late = screen.getByRole("img", {
+    // How it moves is its description, read after the name (#3067).
+    const hint = document.getElementById(
+      bar.getAttribute("aria-describedby") ?? "",
+    );
+    expect(hint?.textContent).toBe(i18n.t("timechart.barHint"));
+
+    const late = screen.getByRole("button", {
       name: "月の目標「Clear the backlog」 11/1 – 11/30、期間を過ぎた",
     });
     expect(late.getAttribute("data-bar-state")).toBe("late");
@@ -256,7 +262,9 @@ describe("TimechartTab — bars and marks (#3003)", () => {
       screen.getByRole("tab", { name: i18n.t("timechart.scales.week") }),
     );
     // Five weeks from Sunday 12-06: December is cut at both ends.
-    const bar = screen.getByRole("img", { name: /Ship the timechart/ });
+    const bar = screen.getByRole("button", {
+      name: /^月の目標「Ship the timechart」/,
+    });
     expect(bar.getAttribute("data-clipped-start")).toBe("true");
     expect(bar.getAttribute("data-clipped-end")).toBeNull();
     expect(bar.style.left).toBe("0%");
