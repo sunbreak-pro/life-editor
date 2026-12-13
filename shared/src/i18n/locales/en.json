@@ -530,6 +530,8 @@
       "detailsTitle": "Day details",
       "eveningMood": "Mood",
       "moodHint": "Press the same star again to clear it",
+      "saveFailed": "Could not save this day's entry. What you wrote is still on screen, but it is not stored yet. It is tried again the next time you edit; copy it somewhere before you leave the page.",
+      "moodSaveFailed": "Could not save your mood. The stars on screen are not stored yet. The next edit to the entry tries to save them again with it.",
       "figuresLabel": "The day in numbers",
       "figureEvents": "Events",
       "figureTodos": "Todos",

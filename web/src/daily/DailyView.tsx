@@ -74,6 +74,7 @@ import {
 import { AttachmentUploadStatus } from "../notes/AttachmentUploadStatus";
 import { useInlineItemLinks } from "../hooks/useInlineItemLinks";
 import { useDayFigures } from "./useDayFigures";
+import { useDailySaveNotice } from "./useDailySaveNotice";
 
 /*
  * Web Daily tab (Materials mini-plan Step 4). Re-shaped to the target-IA
@@ -351,6 +352,8 @@ export function DailyView({
   // itself and the save-time delete-sync are the shared ones.
   const { mirrorInlineLink, syncSavedBody } = useInlineItemLinks("DailyView");
   const { t, i18n } = useTranslation();
+  // A save the server refused is told on screen (#3071); see the hook.
+  const saveNotice = useDailySaveNotice();
   const isWide = useMediaQuery(WIDE_QUERY, true);
   // Null-safe, like RightSidebarPortal's own read: this tab renders standalone
   // in tests and has never required the panel Provider to draw its editor.
@@ -667,7 +670,8 @@ export function DailyView({
       const edited = writeDailyText(from, json);
       const onMerge = mergeDocBlocks(from, edited, merge.body).merged;
       if (edited !== from && !sameDocContent(onMerge, merge.body)) {
-        void upsertDaily(date, onMerge);
+        const settle = saveNotice.track("body", date);
+        void upsertDaily(date, onMerge).then((saved) => settle(saved !== null));
       }
       return;
     }
@@ -685,7 +689,12 @@ export function DailyView({
     const full = writeDailyText(base, json);
     if (full === base) return;
     recordEmitted(date, full, base);
+    // null is a save the server refused; a held one (`queued`) resolves to its
+    // node and is not a failure here (#3071). The text stays in the editor
+    // either way, and its next emission tries again.
+    const settle = saveNotice.track("body", date);
     void upsertDaily(date, full).then((saved) => {
+      settle(saved !== null);
       flushPendingLinks(date, saved, full);
       // #372: drop inline-origin edges whose "[[ ]]" left the text. Edges the
       // flush just created are not candidates — their targets are in `full`
@@ -805,6 +814,13 @@ export function DailyView({
     const next = prev === n ? null : n;
     const landed = writeMood(date, next);
     if (!landed) return;
+    // Only the tap speaks (#3071). An undo / redo that fails is reported by
+    // the undo manager itself, so a toast from here would say it twice.
+    const settle = saveNotice.track("mood", date);
+    void landed.then(
+      () => settle(true),
+      () => settle(false),
+    );
     pushUndo?.("daily", {
       label: "setDailyMood",
       // #1682 / #1750: wait for the write being reversed (a reversal that
