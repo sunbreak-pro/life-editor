@@ -203,6 +203,28 @@ describe("TimechartTab — bars and marks (#3003)", () => {
     expect(late.getAttribute("data-bar-state")).toBe("late");
   });
 
+  it("stripes a late bar and its legend swatch, and no other state (#3074)", async () => {
+    renderTab(makeDS());
+    const late = await screen.findByRole("button", {
+      name: "月の目標「Clear the backlog」 11/1 – 11/30、期間を過ぎた",
+    });
+    const now = screen.getByRole("button", {
+      name: "月の目標「Ship the timechart」 12/1 – 12/31、取り組み中、Todo 1/2 完了",
+    });
+    // jsdom applies no stylesheet, so the class is as far as this can see.
+    const striped = (el: Element | null | undefined): boolean =>
+      el?.className.includes("repeating-linear-gradient") ?? false;
+    expect(striped(late)).toBe(true);
+    expect(striped(now)).toBe(false);
+
+    // The legend reads the same look, so the swatch cannot drift from the bar.
+    const legend = document.querySelector("[data-timechart-legend]");
+    const stripedSwatches = [...(legend?.querySelectorAll("li") ?? [])]
+      .filter((li) => striped(li.querySelector("span")))
+      .map((li) => li.textContent);
+    expect(stripedSwatches).toEqual([i18n.t("timechart.legend.late")]);
+  });
+
   it("names each ◆ with its title, day and state", async () => {
     renderTab(makeDS());
     // A button since #3068: pressing it picks the todo.
