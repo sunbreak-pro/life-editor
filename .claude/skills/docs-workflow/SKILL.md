@@ -104,6 +104,13 @@ GitHub Actions は、支払いのロックで 2026-11-05 から動いていま�
 
 ユーザー判断の聞き方は、対話のチャットと無人の実行で分かれます。対話のチャットは、最後の報告のあとに AskUserQuestion で聞きます。無人の実行は質問を出せないので、`.claude/comm/decisions/` に書いて残し、次の作業へ進みます（事前決裁 = `decisions/POLICY.md`・行動規定 = `rules/decision-queue.md`・設計 = `docs/vision/plans/2026-07-28-loop-engineering-harness.md`）。
 
+無人の実行が判断に当たったとき（`rules/decision-queue.md` から移した決まり）:
+
+- 判断が割れる点は置き場 `.claude/comm/decisions/chat-<self>.md` にエントリで書き（形式は `comm/decisions/README.md`）、その作業は保留して次へ進みます。`.claude/` に書けない実行は、報告の末尾の「判断キュー行き」節に書きます（`automation/routine-night.md`）。
+- 実装中に計画外の変更が浮上したら、実装しません。置き場に書いて、現計画を続けます。Scope と AC の自己免除はしません（方針「実装中スコープ凍結」）。
+- エントリの「放置時」は必ず安全側（保留・別作業へ）にします。無回答で作業が勝手に進む設計にしません。
+- 不可逆操作は、置き場に書かず、保留して報告します。
+
 回答が付いて実装 Issue を起票する前に、`gh issue list -R sunbreak-pro/life-editor --state closed --search <キーワード>` で先行着地が無いか確かめる（裁定は数日〜数週間寝るので、待っている間に別の担当のチャットが直していることがある — Connect グラフのダブルクリックの判断（`.claude/decisions/D-20260801-sched-2.md`）は回答の 10 日前に PR #547 で着地済みで、#741 が重複起票になった）。
 
 回答が付いたらキューを消す前に確定台帳へ昇格する（決定の台帳を新しく作る決定）。**手順・書式・INDEX の扱いの元になる文書 = [`.claude/decisions/README.md`](../../decisions/README.md)**。過去の判断の Why・却下案を探すときは grep でなく `.claude/decisions/INDEX.md` の Active 表・Topic 逆引きから辿る。
