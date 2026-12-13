@@ -226,15 +226,14 @@ export async function upsertDaily(args: { date: string; content: string }) {
 
 /**
  * Write a TipTap document into a date's daily, creating the item when the
- * date has none yet. Shared with generate_content / format_content, which
- * build the document structurally instead of from markdown.
+ * date has none yet.
  */
 export async function upsertDailyContent(date: string, contentJson: unknown) {
   const { client } = await getSupabase();
 
   const existing = await findDailyPayload(date);
-  // One guard for every daily writer — upsert_daily, generate_content and
-  // format_content all land here (#1763).
+  // Guard here rather than in upsertDaily so any writer of a daily body
+  // passes it (#1763).
   if (existing?.has_password) throw lockedBodyError("Daily", existing.item_id);
   if (existing) {
     const { error } = await client
