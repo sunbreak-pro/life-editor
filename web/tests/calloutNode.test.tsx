@@ -188,8 +188,9 @@ describe("callout node (#1521)", () => {
   });
 
   it("keeps an unknown colour rather than normalising it away", async () => {
-    // generate_content takes a free-form colour string; anything the CSS map
-    // does not cover has to stay in the document and fall back visually.
+    // Notes written by the retired generate_content (#3044) can carry a
+    // free-form colour string; anything the CSS map does not cover has to
+    // stay in the document and fall back visually.
     const { container } = renderEditor(
       docWithCallout({ iconName: "Sparkles", color: "chartreuse" }),
       () => {},
