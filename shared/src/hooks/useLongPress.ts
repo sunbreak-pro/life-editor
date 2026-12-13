@@ -35,6 +35,11 @@ import {
  *     onClick never sees it). A keyboard click has detail 0 and never follows
  *     a hold, so it is left alone.
  *   - Android's `contextmenu` for the same hold.
+ * The tail is timed from the LIFT, not from the moment the press fired: a
+ * user watches the sheet open before letting go, and a finger that stays down
+ * a second longer would otherwise send its click after the tail had run out —
+ * onto the row (completing the todo) or onto the sheet's backdrop (closing
+ * it). While the finger that fired is still down, everything belongs to it.
  * The tail is reset on the next press, so a quick tap after a hold is a tap.
  *
  * jsdom has no PointerEvent, so tests send MouseEvents typed "pointerdown":
@@ -48,7 +53,7 @@ export const LONG_PRESS_DELAY_MS = 500;
 /** Travel that turns a press into a scroll or a drag and cancels it. */
 export const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
 
-/** How long after a press fired the events that follow still belong to it. */
+/** How long after the lift the events that follow still belong to the press. */
 const LONG_PRESS_TAIL_MS = 800;
 
 export interface LongPressBinding {
@@ -80,6 +85,8 @@ export function useLongPress<K>(
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const firedAt = useRef(Number.NEGATIVE_INFINITY);
+  // The finger that fired is still on the glass.
+  const held = useRef(false);
   const stopWatchingScroll = useRef<(() => void) | null>(null);
 
   const cancel = useCallback(() => {
@@ -95,17 +102,26 @@ export function useLongPress<K>(
   useEffect(() => cancel, [cancel]);
 
   const inTail = (): boolean =>
-    Date.now() - firedAt.current < LONG_PRESS_TAIL_MS;
+    held.current || Date.now() - firedAt.current < LONG_PRESS_TAIL_MS;
 
   const fire = (key: K, element: HTMLElement): void => {
     cancel();
     firedAt.current = Date.now();
+    held.current = true;
     callback.current(key, element);
+  };
+
+  // The end of a press, however it ends. One that fired starts its tail here.
+  const lift = (): void => {
+    if (held.current) firedAt.current = Date.now();
+    held.current = false;
+    cancel();
   };
 
   return (key: K): LongPressBinding => ({
     onPointerDown: (event) => {
       cancel();
+      held.current = false;
       firedAt.current = Number.NEGATIVE_INFINITY;
       // A mouse has the right-click; a secondary button is that right-click.
       if (event.pointerType === "mouse" || event.button > 0) return;
@@ -125,9 +141,9 @@ export function useLongPress<K>(
       const travel = Math.hypot(event.clientX - from.x, event.clientY - from.y);
       if (travel > LONG_PRESS_MOVE_TOLERANCE_PX) cancel();
     },
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    onPointerLeave: cancel,
+    onPointerUp: lift,
+    onPointerCancel: lift,
+    onPointerLeave: lift,
     onTouchEnd: (event) => {
       if (inTail() && event.cancelable) event.preventDefault();
     },

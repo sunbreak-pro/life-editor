@@ -117,6 +117,28 @@ describe("useLongPress — the hold (#3006)", () => {
     expect(notCancelled).toBe(false);
   });
 
+  it("swallows the click of a finger that stayed down long after the hold fired", () => {
+    const { onLongPress, onClick, button } = setup();
+    pointer(button("a"), "pointerdown");
+    act(() => void vi.advanceTimersByTime(LONG_PRESS_DELAY_MS));
+    // The user watches the sheet open before letting go: far past the tail.
+    act(() => void vi.advanceTimersByTime(3000));
+    pointer(button("a"), "pointerup");
+    const notCancelled = fireEvent.touchEnd(button("a"));
+    fireEvent.click(button("a"), TAP);
+    expect(notCancelled).toBe(false);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("does not open twice when a contextmenu arrives while the finger is still down", () => {
+    const { onLongPress, row } = setup();
+    pointer(row("a"), "pointerdown");
+    act(() => void vi.advanceTimersByTime(LONG_PRESS_DELAY_MS + 3000));
+    fireEvent.contextMenu(row("a"));
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+  });
+
   it("lets the next tap through after a hold", () => {
     const { onClick, button } = setup();
     pointer(button("a"), "pointerdown");
