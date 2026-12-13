@@ -14,20 +14,30 @@ import { useToastOptional, useTranslation } from "@life-editor/shared";
  * is NOT a failure here: the connection band already counts it, and a toast
  * on top would say the same thing twice.
  *
- * One toast per failing streak. The editor saves on every debounce, so a
- * server that keeps refusing would otherwise stack a toast per pause in the
- * typing — the toast stack does not merge repeats. Any save that lands (or is
- * held) ends the streak, for both kinds: a body save carries the mood line
- * too, so it has saved the stars as well.
+ * One toast per failing streak OF A DAY. The editor saves on every debounce,
+ * so a server that keeps refusing would otherwise stack a toast per pause in
+ * the typing — the toast stack does not merge repeats. The streak is per day
+ * because the text at risk is: a refusal on another day is another text the
+ * reader has not been told about. A save of the day that lands (or is held)
+ * ends its streak for both kinds: a body save carries the mood line too, so it
+ * has saved the stars as well.
+ *
+ * Only the newest save of a day says whether that day is stored. Saves of one
+ * day run side by side and each writes the whole day, so an older one that
+ * fails after a newer one landed has lost nothing (speaking would be a false
+ * alarm), and an older one that lands after a newer one failed has not stored
+ * the newer text (ending the streak would silence the next refusal's toast
+ * for the wrong reason).
  */
 
 export type DailySaveKind = "body" | "mood";
 
 export interface DailySaveNotice {
-  /** A save of this kind landed or was held: the next refusal speaks again. */
-  saved: () => void;
-  /** A save of this kind was refused. Speaks once until something saves. */
-  failed: (kind: DailySaveKind) => void;
+  /**
+   * Call as a save of `date` starts, and call what it returns with whether
+   * that save landed (a held one counts as landed).
+   */
+  track: (kind: DailySaveKind, date: string) => (landed: boolean) => void;
 }
 
 export function useDailySaveNotice(): DailySaveNotice {
@@ -35,27 +45,38 @@ export function useDailySaveNotice(): DailySaveNotice {
   // Optional: the screen renders without a ToastProvider in tests and
   // standalone, and a failure path must not crash for want of one.
   const showToast = useToastOptional()?.showToast;
-  const failingRef = useRef(new Set<DailySaveKind>());
+  const seqRef = useRef(0);
+  const newestRef = useRef(new Map<string, number>());
+  const failingRef = useRef(new Set<string>());
 
-  const saved = useCallback(() => {
-    failingRef.current.clear();
-  }, []);
-
-  const failed = useCallback(
-    (kind: DailySaveKind) => {
-      if (failingRef.current.has(kind)) return;
-      failingRef.current.add(kind);
-      // Same duration as the paper's: not a receipt, but the only notice that
-      // what is on screen is not stored.
-      // One literal key per branch: the typed `t` does not take a union of keys.
-      const message =
-        kind === "body"
-          ? t("materials.daily.saveFailed")
-          : t("materials.daily.moodSaveFailed");
-      showToast?.("danger", message, { durationMs: 8000 });
+  const track = useCallback(
+    (kind: DailySaveKind, date: string) => {
+      const seq = ++seqRef.current;
+      newestRef.current.set(date, seq);
+      return (landed: boolean): void => {
+        if (newestRef.current.get(date) !== seq) return;
+        const failing = failingRef.current;
+        if (landed) {
+          failing.delete(`body:${date}`);
+          failing.delete(`mood:${date}`);
+          return;
+        }
+        const key = `${kind}:${date}`;
+        if (failing.has(key)) return;
+        failing.add(key);
+        // Same duration as the paper's: not a receipt, but the only notice
+        // that what is on screen is not stored.
+        // One literal key per branch: the typed `t` does not take a union of
+        // keys.
+        const message =
+          kind === "body"
+            ? t("materials.daily.saveFailed")
+            : t("materials.daily.moodSaveFailed");
+        showToast?.("danger", message, { durationMs: 8000 });
+      };
     },
     [showToast, t],
   );
 
-  return useMemo(() => ({ saved, failed }), [saved, failed]);
+  return useMemo(() => ({ track }), [track]);
 }

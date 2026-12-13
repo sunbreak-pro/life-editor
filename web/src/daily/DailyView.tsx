@@ -640,14 +640,6 @@ export function DailyView({
   const editorContent = readDailyText(selectedContent) ?? undefined;
   const editorKey = `${selectedDate}:${editorGen}`;
 
-  // null is a save the server refused; a held one (`queued`) resolves to its
-  // node and is not a failure here (#3071). The text stays in the editor
-  // either way, and its next emission tries again.
-  const noteBodySave = (saved: DailyNode | null): void => {
-    if (saved) saveNotice.saved();
-    else saveNotice.failed("body");
-  };
-
   const handleEditorUpdate = (json: string) => {
     // The emission takes over from the keystroke mark (#1954).
     setDirtyDate(null);
@@ -678,7 +670,8 @@ export function DailyView({
       const edited = writeDailyText(from, json);
       const onMerge = mergeDocBlocks(from, edited, merge.body).merged;
       if (edited !== from && !sameDocContent(onMerge, merge.body)) {
-        void upsertDaily(date, onMerge).then(noteBodySave);
+        const settle = saveNotice.track("body", date);
+        void upsertDaily(date, onMerge).then((saved) => settle(saved !== null));
       }
       return;
     }
@@ -696,8 +689,12 @@ export function DailyView({
     const full = writeDailyText(base, json);
     if (full === base) return;
     recordEmitted(date, full, base);
+    // null is a save the server refused; a held one (`queued`) resolves to its
+    // node and is not a failure here (#3071). The text stays in the editor
+    // either way, and its next emission tries again.
+    const settle = saveNotice.track("body", date);
     void upsertDaily(date, full).then((saved) => {
-      noteBodySave(saved);
+      settle(saved !== null);
       flushPendingLinks(date, saved, full);
       // #372: drop inline-origin edges whose "[[ ]]" left the text. Edges the
       // flush just created are not candidates — their targets are in `full`
@@ -819,7 +816,11 @@ export function DailyView({
     if (!landed) return;
     // Only the tap speaks (#3071). An undo / redo that fails is reported by
     // the undo manager itself, so a toast from here would say it twice.
-    void landed.then(saveNotice.saved, () => saveNotice.failed("mood"));
+    const settle = saveNotice.track("mood", date);
+    void landed.then(
+      () => settle(true),
+      () => settle(false),
+    );
     pushUndo?.("daily", {
       label: "setDailyMood",
       // #1682 / #1750: wait for the write being reversed (a reversal that

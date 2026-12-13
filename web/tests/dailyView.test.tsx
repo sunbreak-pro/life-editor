@@ -2115,6 +2115,29 @@ describe("DailyView — a save the server refused (#3071)", () => {
     expect(toasts(BODY_FAILED)).toHaveLength(2);
   });
 
+  it("stays quiet when an older save fails after a newer one landed", async () => {
+    // Saves of one day run side by side, and the newer one wrote the older
+    // one's text too — nothing is lost, so a toast would be a false alarm.
+    let failOlder: (v: null) => void = () => {};
+    state.upsertDaily.mockReturnValueOnce(
+      new Promise<null>((resolve) => {
+        failOlder = resolve;
+      }),
+    );
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    // Landed (the default stub answer), while the first is still out.
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+    failOlder(null);
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(2);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
   it("says so when a mood write is refused", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     state.dailies = [daily(YESTERDAY)];
