@@ -9,6 +9,7 @@ import {
   type ItemCreatePanelLabels,
   type ItemCreateRepeatField,
   type RoutineNode,
+  type ScheduleKindFilter,
   type SegmentedOption,
   type TodoScheduleSlot,
 } from "@life-editor/shared";
@@ -56,8 +57,8 @@ export function formatInstantShortDate(language: string, iso: string): string {
 }
 
 /**
- * Numeric month/day and the short weekday, as two strings — the Todo tab's
- * heading for a day that is not today (#2281). Split rather than formatted in
+ * Numeric month/day and the short weekday, as two strings, for a heading that
+ * names a day (#2281 drew the first one). Split rather than formatted in
  * one go because the catalog owns the punctuation around them: ja wants
  * full-width brackets (「10/21（火）」) where Intl prints half-width ones.
  */
@@ -218,7 +219,7 @@ export function formatPeriodLabel({
 }
 
 export interface ScheduleCopyOptions {
-  /** Wide layout — narrow drops the sidebar's Todo tab. */
+  /** Wide layout. */
   isWide: boolean;
   /** The note list failed to load; the picker must not claim "no notes yet". */
   notesError: boolean;
@@ -244,7 +245,8 @@ export interface ScheduleCopy {
     filterActive: string;
     view: string;
   };
-  sidebarTabs: { id: string; label: string }[];
+  /** The side column's kind tabs (#3007), ids as ScheduleKindFilter. */
+  kindTabs: { id: ScheduleKindFilter; label: string }[];
   repeatLabels: FrequencyEditorLabels;
   createPanelLabels: ItemCreatePanelLabels;
   /** #2406: the creation panel's repeat field — the editor's own copy. */
@@ -314,18 +316,15 @@ export function useScheduleCopy({
   );
 
   /*
-   * The same three tabs at both widths since #1153.
-   *
-   * Narrow used to get two: the Todo tab was Desktop-only because the phone
-   * reached its todos through the section's own Todo tab instead. That tab is
-   * retired, so withholding this one would leave narrow with no route to a
-   * todo at all — which is a removal, not the reduction the Issue asked for.
+   * #3007: the same three kinds at both widths. #2990 replaced the column's
+   * three page tabs (今日の流れ / Todo / 繰り返し) with these, which narrow the
+   * day's list and the calendar together.
    */
-  const sidebarTabs = useMemo(
+  const kindTabs = useMemo<ScheduleCopy["kindTabs"]>(
     () => [
-      { id: "flow", label: t("scheduleScreen.todayFlow") },
-      { id: "todo", label: t("scheduleScreen.tabTodo") },
-      { id: "repeats", label: t("scheduleScreen.tabRepeats") },
+      { id: "all", label: t("scheduleScreen.kindAll") },
+      { id: "events", label: t("scheduleScreen.kindEvents") },
+      { id: "todos", label: t("scheduleScreen.kindTodos") },
     ],
     [t],
   );
@@ -446,7 +445,7 @@ export function useScheduleCopy({
     freqCopy,
     desktopViewOptions,
     toolbarLabels,
-    sidebarTabs,
+    kindTabs,
     repeatLabels,
     createPanelLabels,
     createRepeatField,

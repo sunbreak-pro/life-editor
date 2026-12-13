@@ -23,8 +23,8 @@ import {
  * different list from the one the grid draws: the provider is anchored on today
  * (MainScreen injects no `date`), while the grid reads its own visible range
  * through useVisibleRangeItems. Reading the wrong one of the two is the mistake
- * this grouping is here to make visible — the flow tab always lists today, even
- * with the grid parked on another week.
+ * this grouping is here to make visible — Desktop's day list always shows
+ * today, even with the grid parked on another week.
  *
  * `toAgenda` comes out with them although the narrow day list also calls it on
  * the ANCHOR day's rows: it is the merge itself (schedule items + todo chips,
@@ -34,8 +34,8 @@ import {
  *
  * The memo boundaries and dependency lists below are exactly the ones that
  * stood in CalendarTab, and they are load-bearing rather than decorative:
- * `todayItems` feeds useScheduleRepeats' summary, `todayAgenda` feeds both the
- * flow tab and its counters, and each is reachable from a keystroke somewhere
+ * `todayItems` feeds useScheduleRepeats' summary, `todayAgenda` feeds the
+ * side column's day list, and each is reachable from a keystroke somewhere
  * else in the host. Widening one of these lists re-derives the sidebar on every
  * character typed into the memo field.
  *
@@ -70,6 +70,15 @@ export interface UseScheduleTodayAgendaArgs {
    * a row cannot be one colour in the agenda and another on the grid.
    */
   tagColors: ScheduleTagColors;
+  /**
+   * #2990: the side column's filters (useScheduleGridFilters' filterDayRows),
+   * applied to the agenda only. The skipped list stays outside them: it is the
+   * one way back for a row the user skipped, whatever is being filtered.
+   */
+  filterRows: (
+    items: ScheduleItem[],
+    chips: TodoCalendarChip[],
+  ) => { items: ScheduleItem[]; todoChips: TodoCalendarChip[] };
 }
 
 export function useScheduleTodayAgenda({
@@ -83,6 +92,7 @@ export function useScheduleTodayAgenda({
   weekdayLabels,
   handleTodoToggleComplete,
   tagColors,
+  filterRows,
 }: UseScheduleTodayAgendaArgs) {
   // Merge schedule items + todo chips into a single sorted agenda.
   //
@@ -120,10 +130,10 @@ export function useScheduleTodayAgenda({
     },
     [undismiss, reload],
   );
-  const todayAgenda = useMemo(
-    () => toAgenda(todayItems, todayTodoChips),
-    [todayItems, todayTodoChips, toAgenda],
-  );
+  const todayAgenda = useMemo(() => {
+    const shown = filterRows(todayItems, todayTodoChips);
+    return toAgenda(shown.items, shown.todoChips);
+  }, [todayItems, todayTodoChips, toAgenda, filterRows]);
   const originDetail = useMemo(() => {
     if (!selected || selected.routineId == null) return undefined;
     const r = routines.find((x) => x.id === selected.routineId);
@@ -141,7 +151,7 @@ export function useScheduleTodayAgenda({
    *
    * It lives with `toAgenda` rather than at the host's call site for the same
    * reason that merge does: it is the merged agenda's toggle, answering for
-   * both lists the merge produces (the flow tab's and the narrow day list's).
+   * both lists the merge produces (Desktop's today and narrow's picked day).
    */
   const handleAgendaToggle = useCallback(
     (id: string) => {

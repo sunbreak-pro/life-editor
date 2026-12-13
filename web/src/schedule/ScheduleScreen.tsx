@@ -23,7 +23,7 @@ import { CalendarTab } from "./CalendarTab";
  * running. DataService is injected (§6.4) and only reaches the shared hooks
  * through the domain Providers MainScreen wraps around this screen — including
  * the TodoTree + WikiTags pair, which the calendar was already using for its
- * todo chips and which the tray and the todo detail now read too.
+ * todo chips and which 「その他の Todo」 and the todo detail now read too.
  *
  * The four pending-intent props are the shell's todo entries (#1153). They used
  * to be consumed by the Kanban; they pass straight through to CalendarTab,

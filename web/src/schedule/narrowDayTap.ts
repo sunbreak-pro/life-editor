@@ -1,9 +1,7 @@
-import type { ScheduleSidebarTabId } from "./ScheduleSidebar";
-
 /*
  * What a narrow month-cell tap does (#1148).
  *
- * Three lines, in their own file, for the reason D-20260812-refactor-2 allows
+ * Two lines, in their own file, for the reason D-20260812-refactor-2 allows
  * one: CalendarTab needs the full Provider chain plus real layout to mount, so
  * no web test renders it (rules/frontend.md §テスト環境の制約). This is the
  * Issue's headline gesture — "tap a day, see that day" — and leaving it inside
@@ -19,8 +17,6 @@ import type { ScheduleSidebarTabId } from "./ScheduleSidebar";
 export interface NarrowDayTap {
   /** Move the calendar's anchor. `pickMonthDay` from useCalendarNav. */
   pickDay: (dateKey: string) => void;
-  /** The drawer's tab state. */
-  setSidebarTab: (tab: ScheduleSidebarTabId) => void;
   /**
    * Open the drawer. OPTIONAL for the same reason the host reads
    * `useRightSidebarOptional`: a section body has to survive being rendered
@@ -33,13 +29,12 @@ export interface NarrowDayTap {
 /**
  * Move the anchor to `dateKey` and put that day's plans on screen.
  *
- * The tab is forced to "flow" rather than left as the user last had it. The
- * gesture promises one specific answer — what is on this day — and the drawer
- * remembers its tab, so without this a tap made while 繰り返し was selected
- * opens a routine list and reads as the tap having done nothing.
+ * #2990 took the drawer's tabs away, so the day's list is always what the
+ * drawer shows and there is no tab left to force back to it. The kind the user
+ * picked stays: it filters the month behind the drawer too, so resetting it
+ * here would change the calendar under their finger.
  */
 export function selectNarrowDay(deps: NarrowDayTap, dateKey: string): void {
   deps.pickDay(dateKey);
-  deps.setSidebarTab("flow");
   deps.openSidebar?.();
 }

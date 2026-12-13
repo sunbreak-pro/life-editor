@@ -1,20 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { AddPill } from "@life-editor/shared";
 import { CalendarTab } from "../src/schedule/CalendarTab";
 import { stubDataService } from "./helpers";
 import { harness, resetHarness } from "./helpers/calendarTabHarness";
 
 /*
- * #1034 / #1148 — narrow Schedule creates events from the flow tab's heading
- * row (beside the day caption, outside the scroller), not from a floating "+".
+ * #1034 / #1148 / #2990 — narrow Schedule creates events from the side
+ * column's 「予定を追加」 (the drawer's top), not from a floating "+".
+ *
+ * #1148 put narrow's create pill on the day list's heading row; #2990 moved
+ * the add to the top of the side column for both widths and took that pill
+ * away, so the drawer has one create control and it is the column's.
  *
  * #1642 P1 replaced the source-text reads of the three files involved (host,
  * narrow layout, sidebar) with one render of them together: CalendarTab
  * mounts through `helpers/calendarTabHarness` at narrow width with the REAL
- * sidebar and narrow layout. A resurrected FAB, a re-inlined copy of the pill
- * and the FAB's 96px bottom clearance each show up in that DOM. The pill
- * itself is covered in shared/tests/addPill.test.tsx.
+ * sidebar and narrow layout. A resurrected FAB, a second create control and
+ * the FAB's 96px bottom clearance each show up in that DOM.
  *
  * The same render carries the departure half of #1033 (narrow Schedule draws
  * ONE hamburger, the shell's): the date row must not grow its own toggle
@@ -43,7 +45,7 @@ vi.mock("../src/wikitag/TagColorControls", () => ({
   TagColorControls: () => null,
 }));
 
-const ADD_CTA = "scheduleScreen.addCta";
+const ADD = "scheduleScreen.addEvent";
 
 function mountNarrow() {
   harness.isWide = false;
@@ -76,51 +78,37 @@ beforeEach(() => {
   resetHarness();
 });
 
-describe("narrow Schedule add affordance (#1034)", () => {
-  it("no longer hosts the floating +", () => {
-    // One create control on the whole narrow screen, and it is the pill. A FAB
-    // coming back in any of the three files would be a second one.
+describe("narrow Schedule add affordance (#1034 / #2990)", () => {
+  it("has one create control, the side column's", () => {
+    // A FAB, or the day row's old pill, coming back would be a second one.
     mountNarrow();
     const creators = screen
       .getAllByRole("button")
       .filter((b) => /add/i.test(b.textContent ?? ""));
     expect(creators).toHaveLength(1);
-    expect(creators[0].textContent).toContain(ADD_CTA);
+    expect(creators[0].textContent).toContain(ADD);
+    expect(screen.queryByText("scheduleScreen.addCta")).toBeNull();
   });
 
-  it("uses the shared pill with the new label, wired to the creation panel", () => {
+  it("opens the creation panel from it", () => {
     mountNarrow();
-    const pill = screen.getByText(ADD_CTA).closest("button");
-    expect(pill).not.toBeNull();
-
-    // The host hands it the toolbar's add: pressing it opens the panel.
+    const add = screen.getByRole("button", { name: ADD });
     expect(harness.props.overlays?.create.panel).toBeNull();
     act(() => {
-      if (pill) fireEvent.click(pill);
+      fireEvent.click(add);
     });
     expect(harness.props.overlays?.create.panel).not.toBeNull();
   });
 
-  it("does not re-inline the pill's recipe", () => {
-    // The accent-pill class string exists once on screen — on the part — and
-    // the button carrying it is byte-for-byte what AddPill renders. A copy
-    // of the recipe means the extraction was undone locally, which is what
-    // the DoD's 「同一の部品」 forbids.
-    const { container } = mountNarrow();
-    const recipe = container.querySelectorAll(
-      ".text-lumen-on-accent.shadow-lumen-sm",
-    );
-    expect(recipe).toHaveLength(1);
-
-    const reference = render(
-      <AddPill
-        onClick={() => {}}
-        label={ADD_CTA}
-        className="max-md:min-h-11"
-      />,
-    );
-    const expected = reference.container.querySelector("button")?.className;
-    expect(recipe[0].className).toBe(expected);
+  it("puts it at the top of the side column, above the day's list", () => {
+    mountNarrow();
+    const add = screen.getByRole("button", { name: ADD });
+    expect(add.closest("[data-schedule-filter-stack]")).not.toBeNull();
+    // The caption is the picked day on narrow (#1148) — today, on mount.
+    const caption = screen.getByText(/26/, { selector: "p" });
+    expect(
+      add.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("drops the clearance the FAB needed", () => {
@@ -130,25 +118,13 @@ describe("narrow Schedule add affordance (#1034)", () => {
     expect(container.querySelector(".pb-24")).toBeNull();
   });
 
-  it("puts the pill in the flow tab's heading row, beside the day caption", () => {
-    // Same row, not position within it: where the pill sits in the row is
-    // flex order, which jsdom cannot answer.
+  it("keeps the add button out of the grid's layout", () => {
+    // #1148 removed narrow's day list from the main area. An add appearing in
+    // the layout would mean the list came back with it, or that a second
+    // create route was added where the ruling put none.
     mountNarrow();
-    const pill = screen.getByText(ADD_CTA).closest("button");
-    const row = pill?.parentElement;
-    const label = row?.querySelector("p")?.textContent ?? "";
-    expect(label.length).toBeGreaterThan(0);
-    // The caption is the picked day on narrow (#1148) — today, on mount.
-    expect(label).toMatch(/26/);
-  });
-
-  it("keeps the pill out of the grid's layout", () => {
-    // #1148 removed narrow's day list. A pill reappearing in the layout would
-    // mean the list came back with it, or that a second create route was added
-    // where the ruling put none.
-    mountNarrow();
-    const pill = screen.getByText(ADD_CTA);
-    expect(narrowLayoutRoot().contains(pill)).toBe(false);
+    const add = screen.getByRole("button", { name: ADD });
+    expect(narrowLayoutRoot().contains(add)).toBe(false);
   });
 });
 

@@ -125,7 +125,7 @@ function renderDesktop(
     state?: Partial<ScheduleLoadState>;
     banner?: ReactNode;
     toolbar?: Partial<CalendarDesktopLayoutProps["toolbar"]>;
-    lens?: Partial<CalendarDesktopLayoutProps["lens"]>;
+    lens?: Partial<NonNullable<CalendarDesktopLayoutProps["lens"]>> | null;
     data?: Partial<CalendarDesktopLayoutProps["data"]>;
   } = {},
 ) {
@@ -165,15 +165,18 @@ function renderDesktop(
       ...toolbarSpies,
       ...over.toolbar,
     },
-    lens: {
-      chips: [],
-      activeId: null,
-      hiddenCount: 0,
-      onChange: vi.fn(),
-      filtered: false,
-      onClear: vi.fn(),
-      ...over.lens,
-    },
+    lens:
+      over.lens === null
+        ? null
+        : {
+            chips: [],
+            activeId: null,
+            hiddenCount: 0,
+            onChange: vi.fn(),
+            filtered: false,
+            onClear: vi.fn(),
+            ...over.lens,
+          },
     banner: over.banner ?? null,
     state: { loading: false, error: false, ...over.state, onRetry },
     data: {
@@ -392,6 +395,30 @@ describe("CalendarDesktopLayout — the view decides which grid", () => {
       screen.getByText("scheduleScreen.repeatFilterHidden:3"),
     ).toBeTruthy();
     expect(screen.getByText("scheduleScreen.groupFilterHidden:5")).toBeTruthy();
+  });
+
+  /*
+   * #2990: while the side column is open it carries the filters and the add
+   * button, and the host leaves their handlers and the lens row off here. The
+   * toolbar keeps only 今日・‹ ›・期間・週 / 月.
+   */
+  it("leaves the filters, the add and the lens row off when the host does", () => {
+    renderDesktop({
+      toolbar: {
+        onToggleRepeats: undefined,
+        onToggleHolidays: undefined,
+        onOpenFilter: undefined,
+        onAddEvent: undefined,
+      },
+      lens: null,
+    });
+    expect(screen.queryByText("scheduleScreen.addEvent")).toBeNull();
+    expect(screen.queryByLabelText(TOOLBAR_LABELS.openFilter)).toBeNull();
+    expect(screen.queryByText("scheduleScreen.repeatFilterHide")).toBeNull();
+    expect(screen.queryByText("scheduleScreen.holidayFilterHide")).toBeNull();
+    // The period controls stay.
+    screen.getByLabelText(TOOLBAR_LABELS.next);
+    screen.getByText(TOOLBAR_LABELS.today);
   });
 });
 

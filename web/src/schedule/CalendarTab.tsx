@@ -43,7 +43,6 @@ import {
 } from "./useScheduleOverlays";
 import { useItemConversion } from "./useItemConversion";
 import { useScheduleTodoChips } from "./useScheduleTodoChips";
-import { useTodoFilterTags, useTodoTabFilter } from "./useTodoTabFilter";
 import { useScheduleRepeats } from "./useScheduleRepeats";
 import { useScheduleGridFilters } from "./useScheduleGridFilters";
 import { useExistingEventPool } from "./useExistingEventPool";
@@ -131,13 +130,13 @@ export function CalendarTab({
    * one is the same pending-flag idiom the event intent above uses — consumed
    * once, so re-entering the section never re-fires it.
    */
-  /** global:new-task — open the tray and its create dialog. */
+  /** global:new-task — show the todos and open the create dialog. */
   pendingNewTodo?: boolean;
   onConsumeNewTodo?: () => void;
   /** A todo to open, from a "[[" link click or the palette (#370 / #507). */
   pendingSelectTodoId?: string | null;
   onConsumePendingSelect?: () => void;
-  /** nav:tasks — just show the tray. */
+  /** nav:tasks — just show the todos (the side column's Todo kind). */
   pendingTodoTray?: boolean;
   onConsumeTodoTray?: () => void;
   /** A todo or event a link asks to show (#2393 → useScheduleLinkFocus). */
@@ -259,9 +258,9 @@ export function CalendarTab({
   // #1148: narrow's day list is gone, so a month-cell tap is what puts a day's
   // plans on screen — it opens the same drawer.
   //
-  // #1153: the todo tray is a sidebar tab now, so the intents that used to
-  // switch to a whole section have to be able to OPEN it too. A no-op on
-  // Desktop, where the panel is pushed in and already on screen.
+  // #1153: the todos live in the side column, so the intents that used to
+  // switch to a whole section have to be able to OPEN it too. Desktop's panel
+  // opens if the user had closed it.
   const openSidebar = rightSidebar?.open;
   // #889: everything that can be covering the grid — the single-click bubble
   // (#299), the detail overlay, the creation panel (target day + prefilled
@@ -375,7 +374,7 @@ export function CalendarTab({
 
   /*
    * The TODO half of this host (#675 → useScheduleTodoChips): the chips derived
-   * from scheduled TodoNodes, the "本日の Todo" tray they back, and every
+   * from scheduled TodoNodes, the "その他の Todo" list, and every
    * gesture that writes a TodoNode. None of it reads `rangeItems`, the repeat
    * machinery or the mutation layer, which is what let it come out whole.
    *
@@ -385,11 +384,6 @@ export function CalendarTab({
   const {
     rangeTodoChips,
     todayTodoChips,
-    todoPlaced,
-    todoUnplaced,
-    trayDay,
-    stepTrayDay,
-    resetTrayDay,
     todoAddable,
     findTodoChip,
     todoDetailId,
@@ -400,7 +394,6 @@ export function CalendarTab({
     handleTodoCalendarDrop,
     handleTodoToggleComplete,
     handleTodoAddCandidate,
-    handleTodoMoveOut,
     handleTodoRename,
     handleTodoDelete,
     handleTodoDetailDelete,
@@ -430,8 +423,6 @@ export function CalendarTab({
   const {
     selectedId,
     setSelectedId,
-    sidebarTab,
-    setSidebarTab,
     handleSelectItem,
     handleItemActivate,
     handleItemOpenDetail,
@@ -493,7 +484,7 @@ export function CalendarTab({
   // #466: the grid's view of the range. The filter is applied HERE and nowhere
   // upstream — `rangeItems` stays the whole truth for `selected`, the mutation
   // layer and the context menu, so hiding a row never changes what an edit
-  // writes and a hidden item stays editable from the flow tab. `hiddenRepeats`
+  // writes and a hidden item stays editable once revealed. `hiddenRepeats`
   // rides along from the same call, so the toolbar's count cannot disagree
   // with what the grid actually dropped.
   // #1626: the one colour every holiday wears. Read here rather than inside
@@ -511,28 +502,38 @@ export function CalendarTab({
     // `holidaysHidden` is NOT re-read here: it came from the pref above and
     // the hook only passes it through (#1802).
     hiddenHolidays,
+    holidayCount,
+    repeatCount,
     handleToggleHolidays,
+    kind,
+    setKind,
+    hiddenByKind,
     selectedTagIds,
     activeGroupId,
     groupChips,
     tagCounts,
     hiddenByTags,
+    hiddenTotal,
+    anyHidden,
     gridItems,
     monthItems,
     tagColors,
-    anchorDayItems,
+    filterDayRows,
+    filterOtherTodos,
     handleToggleRepeats,
     handleSelectGroup,
     handleToggleTag,
     revealOnGrid,
     clearTagLens,
+    clearForCreate,
+    clearLensAndKind,
+    showAll,
   } = useScheduleGridFilters({
     rangeItems,
     rangeTodoChips,
     tagGroups,
     allTags,
     allAssignments,
-    anchorDate,
     rangeStart,
     rangeEnd,
     holidayColor,
@@ -573,7 +574,7 @@ export function CalendarTab({
       revealOnGrid,
       setAnchorDate,
       setSelectedId,
-      setSidebarTab,
+      setKind,
       openSidebar,
       closeSidebar,
       isWide,
@@ -595,7 +596,7 @@ export function CalendarTab({
     setAnchorDate,
     setView,
     setSelectedId,
-    setSidebarTab,
+    setKind,
     openSidebar,
     setPopover,
     setOverlayOpen,
@@ -703,7 +704,9 @@ export function CalendarTab({
     attachNote,
     attachNoteAlongside,
     onAttachError: handleAttachError,
-    clearTagLens,
+    // #506 / #2990: a create clears the lens and the kind, either of which
+    // would hide the new row the moment it lands.
+    clearTagLens: clearForCreate,
     tags: createTags,
     // #2406: the todo tab's "and open" lands in the in-Schedule todo detail.
     openTodoDetail: setTodoDetailId,
@@ -733,7 +736,7 @@ export function CalendarTab({
     freqCopy,
     desktopViewOptions,
     toolbarLabels,
-    sidebarTabs,
+    kindTabs,
     repeatLabels,
     createPanelLabels,
     createRepeatField,
@@ -753,15 +756,13 @@ export function CalendarTab({
    *
    * The dependency lists came out unchanged, deliberately: they are what keeps
    * the calendar from re-formatting itself on every keystroke elsewhere in
-   * this file (`formatFullDay` alone feeds useScheduleRepeats' copy bundle).
+   * this file (`formatFullDay` alone feeds both grids' day names).
    */
   const {
     formatDayDate,
     periodLabel,
     todayLabel,
     anchorDayLabel,
-    trayDayLabel,
-    trayDayHeading,
     formatFullDay,
     agendaLabels,
     anchorAgendaLabels,
@@ -773,7 +774,6 @@ export function CalendarTab({
     weekStart,
     weekEnd,
     nowMinutes,
-    trayDay,
   });
 
   /*
@@ -789,16 +789,16 @@ export function CalendarTab({
   const handleNarrowSelectDay = useCallback(
     (dateKey: string) =>
       selectNarrowDay(
-        { pickDay: pickMonthDay, setSidebarTab, openSidebar },
+        { pickDay: pickMonthDay, openSidebar },
         dateKey,
       ),
-    [openSidebar, pickMonthDay, setSidebarTab],
+    [openSidebar, pickMonthDay],
   );
 
   // A Desktop month cell's "他 N 件" (#1829) is answered inside
   // CalendarDesktopLayout since #2049: a panel beside the cell, whose rows
   // reach this host only as `handleItemActivate`. #1973's answer — pointing
-  // the flow tab at that day — went with it, so the flow tab is today again.
+  // the day's list at that day — went with it, so Desktop's list is today.
 
   // #889: TODAY, as the rightSidebar shows it — the merged agenda, its two
   // counters, the skipped list and its restore, and the editor's "generated
@@ -822,6 +822,8 @@ export function CalendarTab({
     weekdayLabels,
     handleTodoToggleComplete,
     tagColors,
+    // #2990: the column's filters reach today's list too.
+    filterRows: filterDayRows,
   });
 
   /*
@@ -840,35 +842,19 @@ export function CalendarTab({
   const { openTodoAdd, todoAddDialog } = useTodoAddDialog({
     pendingNewTodo,
     addNode,
-    updateNode,
-    // #2281: the first list's pill adds to the day that list is showing.
-    trayDay,
     setTodoDetailId,
   });
 
   const editorItem: EventEditorItem | null = toEditorItem(selected);
 
   // ── Repeat section (#185 Step 3 / #408 / #889) ─────────────────────────────
-  const {
-    repeatValue,
-    listDate,
-    repeatRows,
-    repeatPanel,
-    closeRepeatPanel,
-    handleRepeatRowPress,
-    requestReveal,
-    requestEditDetail,
-    handleDeleteRepeat,
-  } = useScheduleRepeats({
+  const { repeatValue, listDate, requestReveal } = useScheduleRepeats({
     routines,
     selected,
-    sidebarTab,
     now,
-    copy: { freq: freqCopy, weekdayLabels, formatFullDay },
     nav: { setAnchorDate, revealOnGrid, isWide, closeSidebar },
     writes: {
       ensureRoutineItemsForDateRange,
-      deleteRoutine,
       reload,
       showToast,
     },
@@ -876,14 +862,11 @@ export function CalendarTab({
       rangeItems,
       anchorDate,
       select: setSelectedId,
-      openDetail: handleItemOpenDetail,
     },
-    // #1279: the series delete asks through the same dialog as everything else
-    // on this screen — the row used to arm itself in place instead.
-    askConfirm,
   });
 
-  // Settings' 「次の回を表示」 (#3040) lands on the same jump the panel makes.
+  // Settings' 「次の回を表示」 (#3040). The side column's repeat list and its
+  // row panel went with #2990, so this is the jump's one caller.
   useRepeatRevealIntent({
     pendingRepeatReveal,
     onConsumeRepeatReveal,
@@ -918,14 +901,6 @@ export function CalendarTab({
     push: undoRedo?.push,
   });
 
-  /*
-   * #1641: the Todo tab's filter — which of the two lists, and which tags.
-   * Independent of the grid's own lens (useScheduleGridFilters): narrowing the
-   * tray to read it must not empty the calendar beside it.
-   */
-  const todoTabFilter = useTodoTabFilter(allAssignments);
-  const todoFilterTags = useTodoFilterTags(allTags);
-
   const showLoading = isLoading && rangeItems.length === 0;
   // Full-screen error only when there is nothing to show; a range-fetch
   // failure with stale items on screen degrades to the retry banner below
@@ -947,40 +922,94 @@ export function CalendarTab({
     ) : null;
 
   /*
-   * #1148: what the flow tab shows on NARROW — the anchor day rather than
+   * #1148: what the day's list shows on NARROW — the anchor day rather than
    * today, because narrow no longer has a second list to read a picked day
    * from. Desktop is untouched: it keeps today, its own labels and its
    * now-line, which is why every field below is a fold rather than a
    * replacement.
    *
-   * Both are computed behind `isWide` on purpose. The merge and the two counts
-   * used to sit in the narrow JSX branch, where an untaken ternary is simply
-   * never evaluated; hoisting them up here without the guard would make
-   * Desktop pay for a list it does not draw.
+   * Computed behind `isWide` on purpose. The merge used to sit in the narrow
+   * JSX branch, where an untaken ternary is simply never evaluated; hoisting
+   * it up here without the guard would make Desktop pay for a list it does not
+   * draw. #2990 put it through the column's filters, as today's list is.
    */
-  const narrowDayAgenda = isWide
-    ? null
-    : toAgenda(
-        anchorDayItems,
-        rangeTodoChips.filter((c) => c.date === anchorDate),
-      );
+  const narrowDayAgenda = useMemo(() => {
+    if (isWide) return null;
+    const shown = filterDayRows(
+      rangeItems.filter((i) => i.date === anchorDate),
+      rangeTodoChips.filter((c) => c.date === anchorDate),
+    );
+    return toAgenda(shown.items, shown.todoChips);
+  }, [isWide, filterDayRows, rangeItems, rangeTodoChips, anchorDate, toAgenda]);
+
+  // 「その他の Todo」 under the column's tag filter (#2990). The create panel's
+  // todo pool below keeps the whole list: it is a picker, not a view.
+  const otherTodos = useMemo(
+    () => filterOtherTodos(todoAddable),
+    [filterOtherTodos, todoAddable],
+  );
+
+  /*
+   * #2990: Desktop's side column carries the filters and the add button while
+   * it is open; the toolbar and the lens row carry them while it is closed, so
+   * closing the column takes nothing away. Narrow is a drawer over the month,
+   * and its header keeps its own filter button (#3041 is where that moves).
+   */
+  const sideColumnOpen = isWide && (rightSidebar?.isOpen ?? false);
+
+  // The tag button's accessible name has to start with its visible text
+  // (label-in-name), so the count is said after 「タグで絞り込む」.
+  const tagFilterName =
+    selectedTagIds.length > 0
+      ? t("scheduleScreen.filterStackTagName", {
+          count: selectedTagIds.length,
+        })
+      : t("scheduleScreen.openFilter");
 
   // Shared rightSidebar (AppShell owns the frame -- a push-in panel on
   // Desktop, a drawer on Mobile). One portal either way so contentCount stays
   // 1 (#299 removed the old detail tab -- item detail now lives in a
-  // body-level overlay). #889 moved the three tab bodies into
-  // <ScheduleSidebar>; the layout fold that decides which one renders moved
-  // with them.
+  // body-level overlay). #889 moved what it draws into <ScheduleSidebar>, and
+  // #2990 made that one run: filters, kind tabs, the day's list.
   const sidebarPortal = (
     <RightSidebarPortal>
       <ScheduleSidebar
         isWide={isWide}
-        tabs={sidebarTabs}
-        tab={sidebarTab}
-        onTabChange={setSidebarTab}
+        filters={{
+          onAdd: handleToolbarAdd,
+          holidaysShown: !holidaysHidden,
+          holidayCount,
+          onToggleHolidays: handleToggleHolidays,
+          repeatsShown: !repeatsHidden,
+          repeatCount,
+          onToggleRepeats: handleToggleRepeats,
+          groupChips,
+          activeGroupId,
+          onSelectGroup: handleSelectGroup,
+          tagCount: selectedTagIds.length,
+          onOpenTagFilter: () => setTagFilterOpen(true),
+          hiddenCount: hiddenTotal,
+          anyHidden,
+          onShowAll: showAll,
+          labels: {
+            add: t("scheduleScreen.addEvent"),
+            section: t("scheduleScreen.filterStackLabel"),
+            heading: t("scheduleScreen.filterStackHeading"),
+            showAll: t("scheduleScreen.groupFilterShow"),
+            holidays: t("scheduleScreen.filterStackHolidays"),
+            repeats: t("scheduleScreen.filterStackRepeats"),
+            groups: t("scheduleScreen.groupFilterLabel"),
+            tagFilter: t("scheduleScreen.openFilter"),
+            tagFilterName,
+            hidden: t("scheduleScreen.filterStackHidden", {
+              count: hiddenTotal,
+            }),
+          },
+        }}
+        kind={{ value: kind, tabs: kindTabs, onChange: setKind }}
         flow={{
           // #1148: narrow follows the picked day; Desktop stays on today
-          // (#2049 took back #1973's "他 N 件" route into this tab).
+          // (#2049 took back #1973's "他 N 件" route into this list).
           todayLabel: isWide ? todayLabel : anchorDayLabel,
           agenda: narrowDayAgenda ?? todayAgenda,
           // The anchor variant's empty state names the day it is showing
@@ -994,58 +1023,22 @@ export function CalendarTab({
           // grid, so its rows carry their duration and the gaps between them.
           dayflow: !isWide,
           formatGapLabel: isWide ? undefined : formatGapLabel,
-          // #1148 option A: the phone's only create route now lives on this
-          // heading row. Desktop keeps the toolbar button and gets no second
-          // one.
-          onAdd: isWide ? undefined : handleToolbarAdd,
-          addLabel: isWide ? undefined : t("scheduleScreen.addCta"),
           skipped: skippedToday,
           onToggleComplete: handleAgendaToggle,
           onItemActivate: handleItemActivate,
           onItemDoubleClick: handleItemOpenDetail,
           onRestoreSkipped: handleRestoreSkipped,
         }}
-        repeats={{
-          hidden: repeatsHidden,
-          rows: repeatRows,
-          // #1678: the press opens the row's panel on Desktop; #2083: narrow
-          // has no panel, so there the press opens the series' editor.
-          onOpen: handleRepeatRowPress,
-          onShowHidden: handleToggleRepeats,
-        }}
         todo={{
-          placed: todoPlaced,
-          unplaced: todoUnplaced,
-          addable: todoAddable,
+          addable: otherTodos,
           onToggleComplete: handleTodoToggleComplete,
           onAddCandidate: handleTodoAddCandidate,
-          onMoveOut: handleTodoMoveOut,
-          // #1153: both groups open the same overlay. They used to jump to the
-          // Kanban tab, which no longer exists — and the overlay was already
-          // the surface a chip press opened, so this makes one detail answer
-          // for every route into a todo rather than two that could drift.
-          onOpenTodo: setTodoDetailId,
+          // #1153: every route into a todo opens the same overlay.
           onOpenAddable: setTodoDetailId,
           onDelete: handleTodoDelete,
-          // #1640 moved the single create pill into the two headings, so the
-          // tab has one per list and each says which list it adds to.
-          onAdd: () => openTodoAdd("other"),
-          onAddToday: () => openTodoAdd("today"),
-          // #1641: the tab's own filter. The state lives here so the sidebar
-          // stays Provider-free; the rows above are handed over unfiltered and
-          // the panel narrows them.
-          filter: todoTabFilter,
-          filterTags: todoFilterTags,
-          // #2393: the todo a link pointed at, above the lists.
+          onAdd: openTodoAdd,
+          // #2393: the todo a link pointed at, above the list.
           focus: todoFocus,
-          // #2281: the first list's own day, apart from the flow tab's.
-          day: {
-            label: trayDayLabel,
-            heading: trayDayHeading,
-            onPrev: () => stepTrayDay(-1),
-            onNext: () => stepTrayDay(1),
-            onToday: resetTrayDay,
-          },
         }}
       />
     </RightSidebarPortal>
@@ -1189,20 +1182,6 @@ export function CalendarTab({
         labels: createPanelLabels,
         repeat: createRepeatField,
       }}
-      repeatPanel={{
-        state: repeatPanel,
-        row: repeatRows.find((r) => r.id === repeatPanel?.id) ?? null,
-        // #2574: a series' tags hang off the routine itself (#1632).
-        tags: repeatPanel
-          ? bubbleTags(getTagsForItem(repeatPanel.id), allTags)
-          : undefined,
-        onClose: closeRepeatPanel,
-        // #1830 / #1678: both jump to the series' next occurrence; the hook
-        // waits for that day's range and then selects it or opens it.
-        onShowNext: requestReveal,
-        onEditDetail: requestEditDetail,
-        onDelete: isWide ? handleDeleteRepeat : undefined,
-      }}
       tagFilter={{
         open: tagFilterOpen,
         onClose: () => setTagFilterOpen(false),
@@ -1257,25 +1236,34 @@ export function CalendarTab({
             onPrev: () => step(-1),
             onNext: () => step(1),
             onChangeView: setView,
-            onToggleRepeats: handleToggleRepeats,
-            onToggleHolidays: handleToggleHolidays,
-            onOpenFilter: () => setTagFilterOpen(true),
+            // #2990: these four live in the side column while it is open.
+            onToggleRepeats: sideColumnOpen ? undefined : handleToggleRepeats,
+            onToggleHolidays: sideColumnOpen ? undefined : handleToggleHolidays,
+            onOpenFilter: sideColumnOpen
+              ? undefined
+              : () => setTagFilterOpen(true),
             filterActive: selectedTagIds.length > 0,
             // #1639: the number on the icon. `selectedTagIds` is the resolved
             // tick list — a saved group is counted as the tags it expands to,
             // and a tag deleted mid-session has already dropped out of it, so
             // the badge can never name a filter the grid is not applying.
             filterCount: selectedTagIds.length,
-            onAddEvent: handleToolbarAdd,
+            onAddEvent: sideColumnOpen ? undefined : handleToolbarAdd,
           }}
-          lens={{
-            chips: groupChips,
-            activeId: activeGroupId,
-            hiddenCount: hiddenByTags,
-            onChange: handleSelectGroup,
-            filtered: selectedTagIds.length > 0,
-            onClear: clearTagLens,
-          }}
+          lens={
+            sideColumnOpen
+              ? null
+              : {
+                  chips: groupChips,
+                  activeId: activeGroupId,
+                  // The kind has no button on the toolbar, so the lens row's
+                  // "N hidden" and its 「すべて表示」 cover it too (#2990).
+                  hiddenCount: hiddenByTags + hiddenByKind,
+                  onChange: handleSelectGroup,
+                  filtered: selectedTagIds.length > 0 || kind !== "all",
+                  onClear: clearLensAndKind,
+                }
+          }
           banner={rangeErrorBanner}
           state={{ loading: showLoading, error: showError, onRetry: reload }}
           data={{

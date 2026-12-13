@@ -8,6 +8,7 @@ import {
   useTranslation,
   type DataService,
   type ScheduleItem,
+  type ScheduleKindFilter,
   type TodoNode,
   type ToastVariant,
 } from "@life-editor/shared";
@@ -19,8 +20,8 @@ import { formatTodoSchedule } from "./scheduleCopy";
  * Where a LINK lands in the Schedule (#2393, Claude Design's B4): the week the
  * item's day is in, a mark on the item for about six seconds, the grid scrolled
  * to it (WeekTimeGrid's reveal, #1830), and a toast that says so. A todo also
- * appears in the right panel's Todo tab, and a todo with no day appears only
- * there.
+ * appears in the side column under the Todo kind (#2990), and a todo with no
+ * day appears only there.
  *
  * A separate path from useScheduleShellIntents, and it stays separate: that one
  * is "open this todo in its overlay", which Connect's side trip (#2143) is built
@@ -35,8 +36,9 @@ import { formatTodoSchedule } from "./scheduleCopy";
  *     are loaded a window at a time, so there is nothing in memory to read.
  *
  * NARROW has no week grid (#878), so there is no block to frame. The day still
- * moves, which is the month's selected cell. A todo opens the drawer on its tab,
- * and an event opens its sheet through the selection, as a tap would.
+ * moves, which is the month's selected cell. A todo opens the drawer on the
+ * Todo kind, and an event opens its sheet through the selection, as a tap
+ * would.
  */
 
 /** How long the mark stays. The ring is over well before it comes off. */
@@ -58,7 +60,8 @@ export interface UseScheduleLinkFocusArgs {
   setAnchorDate: (key: string) => void;
   setView: (view: string) => void;
   setSelectedId: (id: string | null) => void;
-  setSidebarTab: (tab: "flow" | "todo" | "repeats") => void;
+  /** The side column's kind; a todo lands under "todos" (#2990). */
+  setKind: (kind: ScheduleKindFilter) => void;
   /** Undefined outside the shell's RightSidebar Provider. */
   openSidebar: (() => void) | undefined;
   setPopover: (popover: null) => void;
@@ -69,7 +72,7 @@ export interface UseScheduleLinkFocusArgs {
 export interface ScheduleLinkFocusApi {
   /** The grid id to mark (a chip id for a todo), or null. */
   markedId: string | null;
-  /** The todo for the Todo tab's card, or null. */
+  /** The todo for the card above 「その他の Todo」, or null. */
   todoFocus: ScheduleSidebarTodoFocus | null;
 }
 
@@ -128,7 +131,7 @@ export function useScheduleLinkFocus({
   setAnchorDate,
   setView,
   setSelectedId,
-  setSidebarTab,
+  setKind,
   openSidebar,
   setPopover,
   setOverlayOpen,
@@ -181,11 +184,13 @@ export function useScheduleLinkFocus({
     (node: TodoNode) => {
       clearSurfaces();
       setFocusedTodoId(node.id);
-      setSidebarTab("todo");
-      openSidebar?.();
       const title = titled(node.title);
       const slot = todoScheduleSlot(node);
       if (slot) moveToDay(slot.date);
+      // After the move: moveToDay's reveal puts the kind back on "all", and
+      // the Todo kind is where the card and 「その他の Todo」 show.
+      setKind("todos");
+      openSidebar?.();
       if (slot && isWide) {
         mark(todoChipId(node.id));
         showToast("info", t("scheduleScreen.linkFocusTodoMarked", { title }));
@@ -200,7 +205,7 @@ export function useScheduleLinkFocus({
       moveToDay,
       openSidebar,
       setFocusedTodoId,
-      setSidebarTab,
+      setKind,
       showToast,
       t,
       titled,

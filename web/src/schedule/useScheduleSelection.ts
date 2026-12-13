@@ -7,8 +7,7 @@ import type { SchedulePopover } from "./useScheduleOverlays";
  * What the Calendar has PICKED, and the four gestures that pick it (#889,
  * extracted from CalendarTab).
  *
- * The selection, the rightSidebar tab, and the tap / activate / open-detail /
- * context-menu handlers were spread across three hundred lines of the host with
+ * The selection and the tap / activate / open-detail / context-menu handlers were spread across three hundred lines of the host with
  * the mutation layer, the filters and the creation flow interleaved between
  * them — and the four handlers answer ONE question with three near-identical
  * bodies:
@@ -25,10 +24,6 @@ import type { SchedulePopover } from "./useScheduleOverlays";
  * tap beside it because they were written twenty lines apart. `itemTapRoute` is
  * shared by the tap and the long press for exactly that reason, and having the
  * pair in one file is what keeps the next rule from landing on only one of them.
- *
- * `sidebarTab` comes along because it is the other thing this screen has
- * selected and the state had nowhere else to be; it is read only by
- * useScheduleRepeats and <ScheduleSidebar>.
  *
  * Deliberately NOT here: the `pendingSelectEvent` effect (#503). It needs the
  * grid filters' `revealOnGrid`, and useScheduleGridFilters already takes this
@@ -63,17 +58,6 @@ export function useScheduleSelection({
   setTodoDetailId,
 }: UseScheduleSelectionArgs) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  // Which rightSidebar tab is showing ("今日の流れ" / "本日の Todo" — the A-3
-  // tray, #298). The old "詳細" tab was removed in #299 (item detail now lives
-  // in a body-level overlay, not the rightSidebar).
-  // #408 added "repeats" — with the Routines header tab retired this is the
-  // only route to a routine whose occurrences are not in the visible range.
-  // #467 gave Mobile the same drawer minus "todo" (the Todo board is its own
-  // section tab there), so the value is normalised per layout at render.
-  const [sidebarTab, setSidebarTab] = useState<"flow" | "todo" | "repeats">(
-    "flow",
-  );
 
   // Selection = highlight only (#299). The grid ring follows selectedId; the
   // duplicate handler re-selects the copy. Bubble / overlay opening is handled
@@ -203,8 +187,6 @@ export function useScheduleSelection({
   return {
     selectedId,
     setSelectedId,
-    sidebarTab,
-    setSidebarTab,
     handleSelectItem,
     handleItemActivate,
     handleItemOpenDetail,
