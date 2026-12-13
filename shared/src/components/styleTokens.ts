@@ -61,13 +61,17 @@ export const FIELD = `${FIELD_MULTILINE} max-md:min-h-11`;
  * size, weight, vertical padding and phone floor, because those stay what
  * they were per field and `cn` cannot override a size already in here.
  *
- * Focus thickens the rule to 2px accent rather than drawing a ring. The extra
- * pixel is an inset shadow sitting on the 1px border, so the field's box does
+ * The resting rule is 2px in the strong border colour (#3035): at 1px in the
+ * plain border colour it sat about 1.3:1 against the dark surface, and with
+ * the box gone the rule is the only thing that marks the field.
+ *
+ * Focus thickens the rule to 3px accent rather than drawing a ring. The extra
+ * pixel is an inset shadow sitting on the 2px border, so the field's box does
  * not grow and the row under it does not move. Preflight already zeroes the
  * other three borders.
  */
 export const TITLE_LINE_FIELD =
-  "w-full rounded-none border-b border-lumen-border bg-transparent px-0.5 text-lumen-text focus-visible:outline-none focus-visible:border-lumen-accent focus-visible:shadow-[inset_0_-1px_0_0_var(--color-lumen-accent)]";
+  "w-full rounded-none border-b-2 border-lumen-border-strong bg-transparent px-0.5 text-lumen-text focus-visible:outline-none focus-visible:border-lumen-accent focus-visible:shadow-[inset_0_-1px_0_0_var(--color-lumen-accent)]";
 
 /** The add forms' title field (#3024): TITLE_LINE_FIELD at FIELD's size. */
 export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm max-md:min-h-11`;

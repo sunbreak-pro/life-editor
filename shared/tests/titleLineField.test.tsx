@@ -59,17 +59,20 @@ function expectBox(className: string): void {
 }
 
 describe("the title line shape", () => {
-  it("keeps only a 1px bottom rule, transparent, with a narrow inset", () => {
+  it("keeps only a 2px strong bottom rule, transparent, with a narrow inset", () => {
     const classes = classesOf(TITLE_LINE_FIELD);
     expect(classes).toEqual(
       expect.arrayContaining([
-        "border-b",
-        "border-lumen-border",
+        "border-b-2",
+        "border-lumen-border-strong",
         "bg-transparent",
         "rounded-none",
         "px-0.5",
       ]),
     );
+    // 1px in the plain border colour read as no rule at all on dark (#3035).
+    expect(classes).not.toContain("border-b");
+    expect(classes).not.toContain("border-lumen-border");
     for (const c of BOX_CLASSES) expect(classes).not.toContain(c);
     // No resting shadow: the only one is the focus rule below.
     expect(classes.filter((c) => /(^|:)shadow/.test(c))).toEqual([
@@ -77,18 +80,19 @@ describe("the title line shape", () => {
     ]);
   });
 
-  it("thickens the rule to 2px accent on focus instead of drawing a ring", () => {
+  it("thickens the rule to 3px accent on focus instead of drawing a ring", () => {
     const focus = classesOf(TITLE_LINE_FIELD).filter((c) =>
       c.startsWith("focus-visible:"),
     );
-    // The 1px border turns accent and a 1px inset shadow sits on top of it,
-    // so the line is 2px without the box growing.
+    // The 2px border turns accent and a 1px inset shadow sits on top of it,
+    // so the line is 3px without the box growing.
     expect(focus).toEqual([
       "focus-visible:outline-none",
       "focus-visible:border-lumen-accent",
       "focus-visible:shadow-[inset_0_-1px_0_0_var(--color-lumen-accent)]",
     ]);
-    expect(focus.some((c) => c.includes("border-b-2"))).toBe(false);
+    // The width stays the resting one: a focus-only width would grow the box.
+    expect(focus.some((c) => /:border-b(-|$)/.test(c))).toBe(false);
   });
 });
 
