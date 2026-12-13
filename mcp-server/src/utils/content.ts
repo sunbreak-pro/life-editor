@@ -36,7 +36,8 @@ export function contentPlainText(value: unknown): string {
  * The editable half of a single-item read (#3043): `contentText` is the body
  * as the Markdown update_note / update_todo take, so it can be written back
  * as-is. `contentTextLossy` appears only when the body holds something that
- * Markdown cannot carry back (a table, an item link, a nested list, …) —
+ * Markdown cannot carry back (an item link, a nested list, a table with
+ * merged cells, …) —
  * writing `contentText` back would then change the document.
  *
  * A body that is not TipTap JSON (legacy plain text) is passed through.
@@ -86,6 +87,6 @@ export function contentPreview(
 
 /*
  * There is deliberately no string→jsonb helper here: every write path
- * already holds a TipTap document object (markdownToTiptap / the
- * generate_content builders) and hands it to PostgREST as-is.
+ * already holds a TipTap document object (markdownToTiptap) and hands it to
+ * PostgREST as-is.
  */

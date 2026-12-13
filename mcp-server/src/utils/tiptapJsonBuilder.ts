@@ -123,12 +123,26 @@ export function horizontalRule(): TipTapNode {
   return { type: "horizontalRule" };
 }
 
-export function table(headers: string[], rows: string[][]): TipTapNode {
+/** A cell's text, or the paragraph it holds when it carries marks. */
+export type TableCellInput = string | TipTapNode;
+
+function cellBlock(cell: TableCellInput): TipTapNode {
+  return typeof cell === "string" ? paragraph(cell) : cell;
+}
+
+/**
+ * The shape web/src/notes/tableNodes.ts reads: the first row is built from
+ * `tableHeader` cells, the rest from `tableCell`s, one paragraph per cell.
+ */
+export function table(
+  headers: TableCellInput[],
+  rows: TableCellInput[][],
+): TipTapNode {
   const headerRow: TipTapNode = {
     type: "tableRow",
     content: headers.map((h) => ({
       type: "tableHeader",
-      content: [paragraph(h)],
+      content: [cellBlock(h)],
     })),
   };
 
@@ -136,7 +150,7 @@ export function table(headers: string[], rows: string[][]): TipTapNode {
     type: "tableRow",
     content: row.map((cell) => ({
       type: "tableCell",
-      content: [paragraph(cell)],
+      content: [cellBlock(cell)],
     })),
   }));
 

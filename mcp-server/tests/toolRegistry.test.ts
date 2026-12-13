@@ -310,36 +310,6 @@ const VALID_CALLS: Array<[string, Record<string, unknown>]> = [
   ["write_briefing", { focus: "one thing", paragraphs: ["a", "b"] }],
   ["search_all", { query: "q", domains: ["todos", "notes"], limit: 5 }],
   ["search_all", { query: "q", limit: 5, offset: 5 }],
-  [
-    "generate_content",
-    {
-      target: "note",
-      title: "generated",
-      structure: [
-        { type: "heading", level: 2, text: "Heading" },
-        { type: "bulletList", items: ["one", "two"] },
-        {
-          type: "taskList",
-          todos: [{ text: "do it", checked: false }],
-        },
-        {
-          type: "callout",
-          color: "blue",
-          iconName: "Lightbulb",
-          content: [{ type: "paragraph", text: "nested" }],
-        },
-        { type: "codeBlock", code: "const a = 1;", language: "typescript" },
-        {
-          type: "table",
-          headers: ["a", "b"],
-          rows: [
-            ["1", "2"],
-            ["3", "4"],
-          ],
-        },
-      ],
-    },
-  ],
   ["list_wiki_tags", { query: "life" }],
   [
     "tag_entity",
@@ -349,19 +319,6 @@ const VALID_CALLS: Array<[string, Record<string, unknown>]> = [
   ["search_by_tag", { tag_name: "life" }],
   ["get_todo_tree", { root_id: "task-1", include_done: false, max_depth: 2 }],
   ["get_entity_tags", { entity_id: "task-1" }],
-  [
-    "format_content",
-    {
-      target: "daily",
-      target_date: "2026-08-11",
-      operations: [
-        { action: "add_heading", level: 2, text: "朝刊", position: "start" },
-        { action: "wrap_callout", iconName: "Sun", color: "yellow" },
-        { action: "insert_block", block: { type: "paragraph", text: "x" } },
-        { action: "replace_all", structure: [{ type: "paragraph" }] },
-      ],
-    },
-  ],
   // The #700 verification trio. Args only — the handlers refuse to run outside
   // verification mode, which is exactly what the other suites cover.
   [
