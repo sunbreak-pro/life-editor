@@ -33,6 +33,11 @@ import {
  * While a pointer drag is live, and while a save is waiting on the host, the
  * bar takes no second move: a second write racing the first could land in
  * either order.
+ *
+ * A press picks the bar's goal (#3068): the bar is a button, so a click, Enter
+ * and Space all reach `onPress`. A drag past the threshold is not a press,
+ * though the browser still sends a click after its pointerup; that one click
+ * is swallowed.
  */
 
 /** A goal's new first and last day, both `YYYY-MM-DD`. */
@@ -58,6 +63,8 @@ export interface UseGoalBarMoveOptions {
    * write fails; the bar only waits for it to settle.
    */
   onMove: (move: TimechartGoalMove) => Promise<void>;
+  /** The bar was pressed, not dragged. */
+  onPress?: () => void;
 }
 
 export interface GoalBarMoveHandlers {
@@ -68,6 +75,7 @@ export interface GoalBarMoveHandlers {
   onLostPointerCapture: (e: ReactPointerEvent<HTMLElement>) => void;
   onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
   onBlur: () => void;
+  onClick: () => void;
 }
 
 export interface GoalBarMove {
@@ -94,6 +102,7 @@ export function useGoalBarMove({
   pxPerDay,
   bounds,
   onMove,
+  onPress,
 }: UseGoalBarMoveOptions): GoalBarMove {
   const [draft, setDraftState] = useState<TimechartDaySpan | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -101,10 +110,12 @@ export function useGoalBarMove({
 
   // The handlers and the timer read these, so a callback made in an earlier
   // render never acts on an earlier goal, span or host.
-  const latest = useRef({ goal, span, pxPerDay, bounds, onMove });
+  const latest = useRef({ goal, span, pxPerDay, bounds, onMove, onPress });
   useLayoutEffect(() => {
-    latest.current = { goal, span, pxPerDay, bounds, onMove };
+    latest.current = { goal, span, pxPerDay, bounds, onMove, onPress };
   });
+  // Set when a drag ends: the click the browser sends after its pointerup.
+  const swallowClick = useRef(false);
   const draftRef = useRef<TimechartDaySpan | null>(null);
   const dragRef = useRef<PointerDrag | null>(null);
   const busyRef = useRef(false);
@@ -175,6 +186,8 @@ export function useGoalBarMove({
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>): void => {
     // Ctrl + click is the context menu on macOS: its press arrives as button
     // 0 and the release may never follow.
+    // A drag that sent no click (a touch) must not eat the next press.
+    swallowClick.current = false;
     if (e.button !== 0 || e.ctrlKey || busyRef.current || dragRef.current) {
       return;
     }
@@ -255,6 +268,7 @@ export function useGoalBarMove({
     const drag = endDrag(e);
     // Not past the threshold: a press, which moves nothing.
     if (!drag || !drag.moved) return;
+    swallowClick.current = true;
     const final = draftRef.current;
     if (final) commit(final);
   };
@@ -274,6 +288,8 @@ export function useGoalBarMove({
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
+    // Enter and Space after a drag are presses of their own.
+    swallowClick.current = false;
     if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       if (dragRef.current) {
@@ -320,6 +336,13 @@ export function useGoalBarMove({
       onLostPointerCapture,
       onKeyDown,
       onBlur: flushKeys,
+      onClick: () => {
+        if (swallowClick.current) {
+          swallowClick.current = false;
+          return;
+        }
+        latest.current.onPress?.();
+      },
     },
   };
 }

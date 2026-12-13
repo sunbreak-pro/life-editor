@@ -877,11 +877,64 @@
     },
     "barName": "{{kind}}「{{title}}」 {{start}} – {{end}}、{{state}}",
     "barNameWithProgress": "{{name}}、Todo {{done}}/{{total}} 完了",
-    "barHint": "ドラッグで期間ごと動かし、端をドラッグするとその日だけが動きます。フォーカスがあるときは ← / → で 1 日ずつ動き、Shift + ← / → で終了日だけが動きます。Esc で元に戻ります。",
+    "barHint": "押すと詳しい内容が出ます。ドラッグで期間ごと動かし、端をドラッグするとその日だけが動きます。フォーカスがあるときは ← / → で 1 日ずつ動き、Shift + ← / → で終了日だけが動きます。Esc で元に戻ります。",
     "barRange": "{{start}} – {{end}}",
     "markName": "Todo「{{title}}」 {{date}}、{{state}}",
-    "expand": "開く: {{title}}",
-    "collapse": "閉じる: {{title}}"
+    "scrollLabel": "タイムチャートの表示（横に動かせます）",
+    "filter": {
+      "open": "表示の絞り込み",
+      "openActive_other": "表示の絞り込み（{{count}} 件）",
+      "legendHeading": "バーの見方",
+      "heading": "表示するもの",
+      "kinds": {
+        "year": "年の目標",
+        "month": "月の目標",
+        "week": "週の目標",
+        "todo": "Todo"
+      },
+      "showDone": "達成・完了したもの",
+      "tagsHeading": "タグで絞り込む",
+      "tagsHint": "タグは Todo に付きます。目標は、つないだ Todo のどれかが当てはまると残ります。",
+      "tagsLoading": "タグを読み込んでいます",
+      "noTags": "タグはまだありません",
+      "clearTags": "解除",
+      "reset": "すべて表示する",
+      "unavailable": "目標と Todo を読み込めていないため、まだ絞り込めません。"
+    },
+    "panel": {
+      "back": "見方と絞り込みへ戻る"
+    },
+    "range": {
+      "heading": "期間",
+      "ownNote": "この目標だけの期間です。2 つとも消すと、区切りの期間に戻ります。",
+      "periodNote": "区切りの期間です。日付を変えると、この目標だけの期間になります。",
+      "incomplete": "開始日と終了日の両方を入れると保存します。",
+      "reversed": "終了日を開始日と同じか後の日にすると保存します。"
+    },
+    "add": {
+      "button": "追加",
+      "menuLabel": "追加するもの",
+      "goal": "目標を立てる",
+      "todo": "Todo を追加",
+      "goalBadge": "目標",
+      "todoBadge": "Todo",
+      "todoUnder": "Todo → {{title}}",
+      "goalPlaceholder": "届きたいところを書いて Enter",
+      "todoPlaceholder": "Todo を書いて Enter",
+      "periodLabel": "区切り",
+      "periods": {
+        "year": "今年の目標",
+        "month": "今月の目標",
+        "week": "今週の目標"
+      },
+      "parentLabel": "上の目標",
+      "parentNone": "上の目標なし",
+      "dateLabel": "日付",
+      "submit": "追加",
+      "submitting": "追加しています",
+      "cancel": "やめる",
+      "todoFailed": "Todo を追加できませんでした。通信を確認して、もう一度操作してください。"
+    }
   },
   "undoRedo": {
     "undone": "元に戻しました: {{label}}",

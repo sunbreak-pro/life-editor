@@ -887,11 +887,65 @@
     },
     "barName": "{{kind}} \"{{title}}\" {{start}} – {{end}}, {{state}}",
     "barNameWithProgress": "{{name}}, todos {{done}}/{{total}} done",
-    "barHint": "Drag to move the period, or drag an end to change only that day. With focus, ← / → move it by a day and Shift + ← / → move only the end; Esc puts it back.",
+    "barHint": "Press it to see its details. Drag to move the period, or drag an end to change only that day. With focus, ← / → move it by a day and Shift + ← / → move only the end; Esc puts it back.",
     "barRange": "{{start}} – {{end}}",
     "markName": "Todo \"{{title}}\" {{date}}, {{state}}",
-    "expand": "Expand: {{title}}",
-    "collapse": "Collapse: {{title}}"
+    "scrollLabel": "Timechart view (scrolls sideways)",
+    "filter": {
+      "open": "Filter the view",
+      "openActive_one": "Filter the view ({{count}} filter on)",
+      "openActive_other": "Filter the view ({{count}} filters on)",
+      "legendHeading": "Reading the bars",
+      "heading": "Show",
+      "kinds": {
+        "year": "Year goals",
+        "month": "Month goals",
+        "week": "Week goals",
+        "todo": "Todos"
+      },
+      "showDone": "Achieved and done items",
+      "tagsHeading": "Filter by tag",
+      "tagsHint": "Tags go on todos. A goal stays when any of its linked todos matches.",
+      "tagsLoading": "Loading tags",
+      "noTags": "No tags yet",
+      "clearTags": "Clear",
+      "reset": "Show everything",
+      "unavailable": "Goals and todos haven't loaded, so there is nothing to filter yet."
+    },
+    "panel": {
+      "back": "Back to legend and filters"
+    },
+    "range": {
+      "heading": "Period",
+      "ownNote": "This goal has its own period. Clear both to go back to its timeframe's days.",
+      "periodNote": "These are its timeframe's days. Change them to give this goal its own period.",
+      "incomplete": "Enter both the start and the end to save.",
+      "reversed": "Set the end on or after the start to save."
+    },
+    "add": {
+      "button": "Add",
+      "menuLabel": "What to add",
+      "goal": "Set a goal",
+      "todo": "Add a todo",
+      "goalBadge": "Goal",
+      "todoBadge": "Todo",
+      "todoUnder": "Todo → {{title}}",
+      "goalPlaceholder": "Write where you want to get, then Enter",
+      "todoPlaceholder": "Write a todo, then Enter",
+      "periodLabel": "Timeframe",
+      "periods": {
+        "year": "This year's goal",
+        "month": "This month's goal",
+        "week": "This week's goal"
+      },
+      "parentLabel": "Goal above",
+      "parentNone": "No goal above",
+      "dateLabel": "Date",
+      "submit": "Add",
+      "submitting": "Adding",
+      "cancel": "Cancel",
+      "todoFailed": "Could not add the todo. Check your connection and try again."
+    }
   },
   "undoRedo": {
     "undone": "Undid: {{label}}",

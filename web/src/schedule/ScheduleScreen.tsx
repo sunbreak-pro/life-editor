@@ -104,7 +104,10 @@ export function ScheduleScreen({
           RoutineScheduleSync.tsx). Renders nothing. */}
       <RoutineScheduleSync dataService={dataService} />
       {tab === "timechart" ? (
-        <TimechartTab dataService={dataService} />
+        <TimechartTab
+          dataService={dataService}
+          onNavigateToItem={onNavigateToItem}
+        />
       ) : (
         <CalendarTab
           dataService={dataService}

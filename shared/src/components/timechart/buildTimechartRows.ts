@@ -72,6 +72,10 @@ export interface TimechartTodoRow {
 export interface TimechartLooseHeadRow {
   kind: "looseHead";
   key: string;
+  /** Its todos are folded away (`foldTimechartRows`, #3068). */
+  collapsed?: boolean;
+  /** How many todos it holds, folded or not (`foldTimechartRows`). */
+  count?: number;
 }
 
 export type TimechartRow =
