@@ -23,12 +23,14 @@ import { useUndoRedoOptional } from "@life-editor/shared";
  * `undoRedo.labels.<label>` and falls back to the raw key, so the list is kept
  * as an array a catalog test can walk. A todo write reuses the todo tree's
  * own labels ("todoTreeChange" also covers adding one), so the same act reads
- * the same in every section.
+ * the same in every section. "changeGoalDates" is the Schedule timechart's
+ * (#3067): a goal bar dragged or moved with the arrow keys.
  */
 export const GOALS_UNDO_LABELS = [
   "createGoal",
   "renameGoal",
   "moveGoal",
+  "changeGoalDates",
   "toggleGoalAchieved",
   "deleteGoal",
   "linkGoalTodos",

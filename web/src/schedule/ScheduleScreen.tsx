@@ -1,7 +1,13 @@
+import { useState } from "react";
 import type { DataService } from "@life-editor/shared";
-import type { ScheduleLinkTarget } from "../hooks/useShellNavigation";
+import type {
+  ScheduleLinkTarget,
+  ScheduleTab,
+} from "../hooks/useShellNavigation";
 import { RoutineScheduleSync } from "./RoutineScheduleSync";
 import { CalendarTab } from "./CalendarTab";
+import { TimechartTab } from "./TimechartTab";
+import { createCalendarNavMemory } from "./useCalendarNav";
 
 /*
  * Schedule section host.
@@ -14,7 +20,8 @@ import { CalendarTab } from "./CalendarTab";
  *
  * #1153 finished that move rather than reversing it: the board is retired and
  * what the daily loop actually used — "which of these am I doing today" — is
- * the rightSidebar tray, which was already there. So the section has no band,
+ * the rightSidebar tray, which was already there. So the section had no band
+ * until #3003 put one back (see the end of this comment),
  * and this file is the mount point for the two things that must not be tied to
  * a tab: the calendar and the generator.
  *
@@ -23,14 +30,27 @@ import { CalendarTab } from "./CalendarTab";
  * running. DataService is injected (§6.4) and only reaches the shared hooks
  * through the domain Providers MainScreen wraps around this screen — including
  * the TodoTree + WikiTags pair, which the calendar was already using for its
- * todo chips and which the tray and the todo detail now read too.
+ * todo chips and which 「その他の Todo」 and the todo detail now read too.
  *
  * The four pending-intent props are the shell's todo entries (#1153). They used
  * to be consumed by the Kanban; they pass straight through to CalendarTab,
  * which owns the sidebar and the detail overlay they address.
+ *
+ * #3003 put a band back: Calendar / Timechart, the tab held by the shell
+ * (`useShellNavigation`). The tab not shown is unmounted, as in Materials, so
+ * the two never put a panel in the rightSidebar at once. The shell switches to
+ * the Calendar whenever it raises one of the intents above, since only
+ * CalendarTab consumes them. The generator stays outside the tabs.
+ *
+ * #3081: unmounting the Calendar dropped the month it was on, so a look at the
+ * Timechart cost the place in the calendar. This host outlives both tabs and
+ * keeps that place; it is gone with the section, so coming back from another
+ * section still opens on today. An intent that names a day lands after the
+ * mount and moves the anchor as before, so it wins over what was kept.
  */
 export function ScheduleScreen({
   dataService,
+  tab = "calendar",
   pendingNewTodo,
   onConsumeNewTodo,
   pendingTodoTray,
@@ -41,11 +61,15 @@ export function ScheduleScreen({
   onConsumePendingEvent,
   pendingLinkFocus,
   onConsumeLinkFocus,
+  pendingRepeatReveal,
+  onConsumeRepeatReveal,
   onNavigateToItem,
   onTodoDetailClose,
   onOpenTag,
 }: {
   dataService: DataService;
+  /** Which tab is shown (#3003). */
+  tab?: ScheduleTab;
   /** Shell "new todo" intent (global:new-task). */
   pendingNewTodo?: boolean;
   onConsumeNewTodo?: () => void;
@@ -61,6 +85,9 @@ export function ScheduleScreen({
   /** A todo or event to show from a link: marked, and in the panel (#2393). */
   pendingLinkFocus?: ScheduleLinkTarget | null;
   onConsumeLinkFocus?: () => void;
+  /** A repeat whose next occurrence Settings asked to show (#3040). */
+  pendingRepeatReveal?: string | null;
+  onConsumeRepeatReveal?: () => void;
   /**
    * Navigate to a "[[" link target from a todo body (#507) — the detail needs
    * it for the same reason Notes and Daily do: only MainScreen knows how to
@@ -78,28 +105,39 @@ export function ScheduleScreen({
    * drawn.
    */
   onOpenTag?: (tagId: string) => void;
-}) {
+}): React.JSX.Element {
+  const [calendarNavMemory] = useState(createCalendarNavMemory);
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Headless generator — mount continuity (Issue: infinite-loop history in
           RoutineScheduleSync.tsx). Renders nothing. */}
       <RoutineScheduleSync dataService={dataService} />
-      <CalendarTab
-        dataService={dataService}
-        pendingNewTodo={pendingNewTodo}
-        onConsumeNewTodo={onConsumeNewTodo}
-        pendingTodoTray={pendingTodoTray}
-        onConsumeTodoTray={onConsumeTodoTray}
-        pendingSelectTodoId={pendingSelectTodoId}
-        onConsumePendingSelect={onConsumePendingSelect}
-        pendingSelectEvent={pendingSelectEvent}
-        onConsumePendingEvent={onConsumePendingEvent}
-        pendingLinkFocus={pendingLinkFocus}
-        onConsumeLinkFocus={onConsumeLinkFocus}
-        onNavigateToItem={onNavigateToItem}
-        onTodoDetailClose={onTodoDetailClose}
-        onOpenTag={onOpenTag}
-      />
+      {tab === "timechart" ? (
+        <TimechartTab
+          dataService={dataService}
+          onNavigateToItem={onNavigateToItem}
+        />
+      ) : (
+        <CalendarTab
+          dataService={dataService}
+          pendingNewTodo={pendingNewTodo}
+          onConsumeNewTodo={onConsumeNewTodo}
+          pendingTodoTray={pendingTodoTray}
+          onConsumeTodoTray={onConsumeTodoTray}
+          pendingSelectTodoId={pendingSelectTodoId}
+          onConsumePendingSelect={onConsumePendingSelect}
+          pendingSelectEvent={pendingSelectEvent}
+          onConsumePendingEvent={onConsumePendingEvent}
+          pendingLinkFocus={pendingLinkFocus}
+          onConsumeLinkFocus={onConsumeLinkFocus}
+          pendingRepeatReveal={pendingRepeatReveal}
+          onConsumeRepeatReveal={onConsumeRepeatReveal}
+          onNavigateToItem={onNavigateToItem}
+          onTodoDetailClose={onTodoDetailClose}
+          onOpenTag={onOpenTag}
+          navMemory={calendarNavMemory}
+        />
+      )}
     </div>
   );
 }

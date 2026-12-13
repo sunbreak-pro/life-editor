@@ -1,5 +1,6 @@
 import { Rocket } from "lucide-react";
 import { cn } from "./cn";
+import { FIELD_FOCUS_RING } from "./styleTokens";
 
 export interface SettingsGeneralOption {
   /** "last" or a SectionId. */
@@ -55,7 +56,7 @@ export function SettingsGeneral({
           onChange={(e) => onChange(e.target.value)}
           className={cn(
             "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-2 text-sm text-lumen-text",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            FIELD_FOCUS_RING,
           )}
         >
           {options.map((option) => (

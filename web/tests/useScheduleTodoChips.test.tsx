@@ -149,28 +149,7 @@ describe("the two chip windows", () => {
   });
 });
 
-describe("the Todo tray's lists", () => {
-  // 案 c staging (#298): a time = placed, all-day = a candidate still waiting
-  // for one. Get this split backwards and the tray reads as full when nothing
-  // has actually been scheduled.
-  it("splits today's chips by whether they have a time yet", () => {
-    const { hook } = renderChips([
-      timed("placed", TODAY, "14:30"),
-      allDay("candidate", TODAY),
-    ]);
-    expect(hook.result.current.todoPlaced).toEqual([
-      {
-        id: "placed",
-        title: "placed",
-        timeLabel: "14:30",
-        completed: false,
-      },
-    ]);
-    expect(hook.result.current.todoUnplaced).toEqual([
-      { id: "candidate", title: "candidate", completed: false },
-    ]);
-  });
-
+describe("the その他の Todo list", () => {
   // The "other" list draws from the WHOLE tree, not from today (#1406): work
   // with no day yet AND work parked on some other day, the latter saying where.
   it("lists every open leaf that is not on today, with where it sits", () => {
@@ -189,59 +168,6 @@ describe("the Todo tray's lists", () => {
       { id: "already-placed", title: "already-placed", meta: "12/24 14:00" },
       { id: "some-day", title: "some-day", meta: "12/24" },
     ]);
-  });
-});
-
-// #2281: the first list follows the tab's day; "その他" and the flow tab's
-// today chips do not.
-describe("the tray's day (#2281)", () => {
-  const nodes = () => [
-    timed("today-timed", TODAY, "09:00"),
-    allDay("tomorrow-allday", "2026-08-14"),
-    timed("tomorrow-timed", "2026-08-14", "10:30"),
-    todo("free"),
-  ];
-
-  it("starts on today", () => {
-    const { hook } = renderChips(nodes());
-    expect(hook.result.current.trayDay).toBe(TODAY);
-    expect(hook.result.current.todoPlaced.map((r) => r.id)).toEqual([
-      "today-timed",
-    ]);
-  });
-
-  it("lists the stepped-to day's todos in the first list", () => {
-    const { hook } = renderChips(nodes());
-    act(() => hook.result.current.stepTrayDay(1));
-    expect(hook.result.current.trayDay).toBe("2026-08-14");
-    expect(hook.result.current.todoPlaced.map((r) => r.id)).toEqual([
-      "tomorrow-timed",
-    ]);
-    expect(hook.result.current.todoUnplaced.map((r) => r.id)).toEqual([
-      "tomorrow-allday",
-    ]);
-  });
-
-  it("leaves the flow tab's today chips and the その他 list where they were", () => {
-    const { hook } = renderChips(nodes());
-    const addableBefore = hook.result.current.todoAddable;
-    act(() => hook.result.current.stepTrayDay(1));
-    expect(hook.result.current.todayTodoChips.map((c) => c.id)).toEqual([
-      "today-timed",
-    ]);
-    expect(hook.result.current.todoAddable).toEqual(addableBefore);
-  });
-
-  it("comes back to today from either direction, and on reset", () => {
-    const { hook } = renderChips(nodes());
-    act(() => hook.result.current.stepTrayDay(-1));
-    expect(hook.result.current.trayDay).toBe("2026-08-12");
-    expect(hook.result.current.todoPlaced).toEqual([]);
-    act(() => hook.result.current.stepTrayDay(1));
-    expect(hook.result.current.trayDay).toBe(TODAY);
-    act(() => hook.result.current.stepTrayDay(3));
-    act(() => hook.result.current.resetTrayDay());
-    expect(hook.result.current.trayDay).toBe(TODAY);
   });
 });
 
@@ -454,16 +380,6 @@ describe("the chip gestures", () => {
         isAllDay: false,
       },
       { undoLabel: "todoAddToToday" },
-    );
-  });
-
-  it("takes a today row off today by clearing its day", () => {
-    const { hook, updateNode } = renderChips([timed("on-today", TODAY)]);
-    act(() => hook.result.current.handleTodoMoveOut("on-today"));
-    expect(updateNode).toHaveBeenCalledWith(
-      "on-today",
-      { scheduledAt: undefined, scheduledEndAt: undefined, isAllDay: false },
-      { undoLabel: "todoRemoveFromToday" },
     );
   });
 

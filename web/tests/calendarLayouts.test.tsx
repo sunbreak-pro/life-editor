@@ -125,7 +125,7 @@ function renderDesktop(
     state?: Partial<ScheduleLoadState>;
     banner?: ReactNode;
     toolbar?: Partial<CalendarDesktopLayoutProps["toolbar"]>;
-    lens?: Partial<CalendarDesktopLayoutProps["lens"]>;
+    lens?: Partial<NonNullable<CalendarDesktopLayoutProps["lens"]>> | null;
     data?: Partial<CalendarDesktopLayoutProps["data"]>;
   } = {},
 ) {
@@ -165,15 +165,18 @@ function renderDesktop(
       ...toolbarSpies,
       ...over.toolbar,
     },
-    lens: {
-      chips: [],
-      activeId: null,
-      hiddenCount: 0,
-      onChange: vi.fn(),
-      filtered: false,
-      onClear: vi.fn(),
-      ...over.lens,
-    },
+    lens:
+      over.lens === null
+        ? null
+        : {
+            chips: [],
+            activeId: null,
+            hiddenCount: 0,
+            onChange: vi.fn(),
+            filtered: false,
+            onClear: vi.fn(),
+            ...over.lens,
+          },
     banner: over.banner ?? null,
     state: { loading: false, error: false, ...over.state, onRetry },
     data: {
@@ -388,10 +391,67 @@ describe("CalendarDesktopLayout — the view decides which grid", () => {
         filtered: true,
       },
     });
-    expect(
-      screen.getByText("scheduleScreen.repeatFilterHidden:3"),
-    ).toBeTruthy();
+    // #2980: the repeat count rides the button's name and its corner badge;
+    // the drawn words are the way back.
+    const repeat = screen.getByRole("button", {
+      name: "scheduleScreen.repeatFilterHidden:3",
+    });
+    expect(repeat.textContent).toContain("scheduleScreen.repeatFilterShow");
+    expect(repeat.querySelector("[data-repeat-count]")?.textContent).toBe("3");
     expect(screen.getByText("scheduleScreen.groupFilterHidden:5")).toBeTruthy();
+  });
+
+  /*
+   * #2980: the holiday count reaches the toolbar too, and from its own field —
+   * crossed with the repeat count, each badge would show the other's number.
+   */
+  it("hands the holiday count to its own button, words and badge", () => {
+    renderDesktop({
+      toolbar: {
+        repeatsHidden: true,
+        hiddenRepeats: 3,
+        holidaysHidden: true,
+        hiddenHolidays: 2,
+      },
+    });
+    const holiday = screen.getByRole("button", {
+      name: "scheduleScreen.holidayFilterHidden:2",
+    });
+    expect(holiday.getAttribute("title")).toBe(
+      "scheduleScreen.holidayFilterHidden:2",
+    );
+    expect(holiday.textContent).toContain("scheduleScreen.holidayFilterShow");
+    expect(holiday.querySelector("[data-holiday-count]")?.textContent).toBe(
+      "2",
+    );
+    const repeat = screen.getByRole("button", {
+      name: "scheduleScreen.repeatFilterHidden:3",
+    });
+    expect(repeat.querySelector("[data-repeat-count]")?.textContent).toBe("3");
+  });
+
+  /*
+   * #2990: while the side column is open it carries the filters and the add
+   * button, and the host leaves their handlers and the lens row off here. The
+   * toolbar keeps only 今日・‹ ›・期間・週 / 月.
+   */
+  it("leaves the filters, the add and the lens row off when the host does", () => {
+    renderDesktop({
+      toolbar: {
+        onToggleRepeats: undefined,
+        onToggleHolidays: undefined,
+        onOpenFilter: undefined,
+        onAddEvent: undefined,
+      },
+      lens: null,
+    });
+    expect(screen.queryByText("scheduleScreen.addEvent")).toBeNull();
+    expect(screen.queryByLabelText(TOOLBAR_LABELS.openFilter)).toBeNull();
+    expect(screen.queryByText("scheduleScreen.repeatFilterHide")).toBeNull();
+    expect(screen.queryByText("scheduleScreen.holidayFilterHide")).toBeNull();
+    // The period controls stay.
+    screen.getByLabelText(TOOLBAR_LABELS.next);
+    screen.getByText(TOOLBAR_LABELS.today);
   });
 });
 
@@ -885,5 +945,28 @@ describe("CalendarDesktopLayout — the week grid's capability switches", () => 
     // The default the flag replaces. Left in place, the calendar tab draws a
     // 60vh grid with dead space under it however tall the window is.
     expect(scroller.className).not.toContain("max-h-[60vh]");
+  });
+
+  /*
+   * #2991: the frameless week grid reaches 12px past the page's side gutter
+   * and through its bottom padding. jsdom has no layout, so this pins the
+   * classes that do it; the real distances are a browser check.
+   */
+  it("lets the week grid reach past the page's gutter and bottom padding (#2991)", () => {
+    const { container } = renderDesktop({ view: "week" });
+    const root = container.querySelector('[data-week-grid="scroll"]')
+      ?.parentElement as HTMLElement;
+    const wrapper = root.parentElement as HTMLElement;
+
+    expect(wrapper.classList.contains("-mx-3")).toBe(true);
+    expect(wrapper.classList.contains("-mb-4")).toBe(true);
+  });
+
+  it("keeps the month view inside the gutter (#2991)", () => {
+    renderDesktop({ view: "month" });
+    const wrapper = screen.getByRole("grid").parentElement as HTMLElement;
+
+    expect(wrapper.classList.contains("-mx-3")).toBe(false);
+    expect(wrapper.classList.contains("-mb-4")).toBe(false);
   });
 });

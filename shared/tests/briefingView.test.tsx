@@ -250,12 +250,13 @@ describe("One checkbox on the whole paper (#1442)", () => {
     // Identical class lists: the same component with the same props, not a
     // lookalike that happens to measure 44px today. Both are NOT_STARTED in
     // the fixture, so any difference is the styling, not the status. The one
-    // difference allowed is the carryover row's `-mx-0.5` (#2992): a margin
-    // that tucks the box toward its date, leaving the box itself alone.
+    // difference allowed is the carryover row's margins (#2992, #3036): they
+    // tuck the box toward its date, leaving the box itself alone.
+    const margins = ["-mr-0.5", "-ml-2", "max-md:-ml-0.5"];
     const carryover = checkboxIn("Old todo").className.split(" ");
-    expect(carryover).toContain("-mx-0.5");
+    for (const c of margins) expect(carryover).toContain(c);
     expect(checkboxIn("Write report").className).toBe(
-      carryover.filter((c) => c !== "-mx-0.5").join(" "),
+      carryover.filter((c) => !margins.includes(c)).join(" "),
     );
   });
 

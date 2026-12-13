@@ -52,7 +52,7 @@ import type { ShellNavigation } from "./hooks/useShellNavigation";
  * `useShellNavigation` and the translated defs in `useShellChrome`; a
  * descriptor only names WHICH band its chrome shows, so the two never drift.
  */
-export type TabBandId = "materials" | "briefing" | "connect";
+export type TabBandId = "materials" | "briefing" | "connect" | "schedule";
 
 /**
  * The narrow-layout row that sits above the body (below 768px only — the wide
@@ -197,9 +197,10 @@ export const SECTION_DESCRIPTORS: Readonly<
    */
   schedule: {
     width: "fluid",
-    // #1153: no tab band. The section is one surface again — the Todo board
-    // that was its second tab is retired and its list lives in the section's
-    // own rightSidebar, which is not shell state and needs no band.
+    // #3003: カレンダー / タイムチャート. The band went in #1153 with the Todo
+    // board and came back for the timechart; the todo list stays in the
+    // Calendar's own rightSidebar, which is not shell state.
+    tabBand: "schedule",
     // #1033: was "tabs" — the Calendar body drew a second hamburger of its own,
     // left of the month heading. One hamburger, in the band, like every other
     // section.
@@ -212,6 +213,7 @@ export const SECTION_DESCRIPTORS: Readonly<
               <ScheduleItemsProvider dataService={ds}>
                 <ScheduleScreen
                   dataService={ds}
+                  tab={nav.scheduleTab}
                   pendingNewTodo={nav.pendingNewTodo}
                   onConsumeNewTodo={nav.consumeNewTodo}
                   pendingTodoTray={nav.pendingTodoTray}
@@ -222,6 +224,8 @@ export const SECTION_DESCRIPTORS: Readonly<
                   onConsumePendingEvent={nav.consumeItemNav}
                   pendingLinkFocus={nav.pendingLinkFocus}
                   onConsumeLinkFocus={nav.consumeItemNav}
+                  pendingRepeatReveal={nav.pendingRepeatReveal}
+                  onConsumeRepeatReveal={nav.consumeRepeatReveal}
                   // A "[[" in a todo body is a link like any other (#2393).
                   onNavigateToItem={nav.navigateToLinkedItem}
                   onTodoDetailClose={nav.returnFromItem}
@@ -345,6 +349,8 @@ export const SECTION_DESCRIPTORS: Readonly<
    * copy into the shared pure primitives. No extra Provider needed. The
    * sidebar's account row asks for the Profile category through
    * `pendingProfile` (#1624), since the category is the screen's own state.
+   * The repeat list's 「次の回を表示」 goes the other way (#3040): only the
+   * shell can switch to Schedule, which then consumes `pendingRepeatReveal`.
    */
   settings: {
     width: "wide",
@@ -353,6 +359,7 @@ export const SECTION_DESCRIPTORS: Readonly<
       <SettingsScreen
         pendingProfile={nav.pendingProfile}
         onConsumeProfile={nav.consumeProfile}
+        onShowRepeatNext={nav.showRepeatNext}
       />
     ),
   },

@@ -53,8 +53,8 @@ import { signOutWithNotice } from "./hooks/signOutWithNotice";
  * "Materials" section addressed by an in-section tab (`materialsTab`). Todos
  * left that group in #411 for Schedule's second tab, and #1153 retired that
  * tab too: they live in the Schedule section's own rightSidebar now, which is
- * the section's state rather than the shell's — so Schedule appears in no tab
- * band below.
+ * the section's state rather than the shell's. Schedule's band is back since
+ * #3003, for the Calendar / Timechart pair.
  *
  * This host only wires the SHELL. Section identity/order/icons come from the
  * shared registry (SSOT — shared/src/sections.ts, derived inside
@@ -79,6 +79,12 @@ export interface TabBand {
    * here until #2224 took them off; no band uses it now.
    */
   readonly trailing?: ReactNode;
+  /**
+   * `false` drops the tab glyphs on the narrow row only. Schedule's pair
+   * (カレンダー / タイムチャート) is 9px wider than the 234px track at 390px
+   * with them, and the track then wraps into two rows (#3073).
+   */
+  readonly narrowIcons?: boolean;
 }
 
 /**
@@ -121,7 +127,8 @@ export function TabBandHeader({
  * (Briefing / Materials / Connect), so the labels' min-content fits the track
  * with room to spare: flex-1 segments keep an equal share until a label needs
  * more, and only then does the longer one take it — the track's flex-wrap
- * never comes into play. The type and the 44px TAP_TARGET_TALL hit area are
+ * never comes into play. Schedule's longer pair fits only without its glyphs,
+ * so that band turns them off here (`narrowIcons`, #3073). The type and the 44px TAP_TARGET_TALL hit area are
  * the "sm" row's as before.
  */
 export function NarrowTabBand({
@@ -137,7 +144,11 @@ export function NarrowTabBand({
       size="sm"
       singleLineLabels
       className="flex-1"
-      options={band.defs}
+      options={
+        band.narrowIcons === false
+          ? band.defs.map((def) => ({ ...def, icon: undefined }))
+          : band.defs
+      }
       value={band.active}
       onChange={band.onSelect}
       label={band.label}
@@ -173,6 +184,7 @@ export function MainScreen({ session }: { session: Session }) {
     materialsTabDefs,
     briefingTabDefs,
     connectTabDefs,
+    scheduleTabDefs,
     shellLabels,
   } = useShellChrome();
   // Claude Code launcher (#1211) — `available` is false off the desktop shell.
@@ -247,7 +259,7 @@ export function MainScreen({ session }: { session: Session }) {
     </>
   );
 
-  // The three lifted tab bands, keyed by the id a descriptor names. Building
+  // The four lifted tab bands, keyed by the id a descriptor names. Building
   // them all is free (they are plain objects over already-memoised defs) and
   // keeps the lookup total — a descriptor can never name a band that has no
   // state behind it.
@@ -270,6 +282,13 @@ export function MainScreen({ session }: { session: Session }) {
       onSelect: nav.setConnectTab,
       label: t("connect.tabsLabel"),
     }),
+    schedule: {
+      defs: scheduleTabDefs,
+      active: nav.scheduleTab,
+      onSelect: (id) => nav.setScheduleTab(id as typeof nav.scheduleTab),
+      label: t("scheduleScreen.tabsLabel"),
+      narrowIcons: false,
+    },
   };
   const band = descriptor.tabBand ? tabBands[descriptor.tabBand] : undefined;
 

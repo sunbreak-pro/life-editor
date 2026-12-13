@@ -4,6 +4,7 @@ import {
   applyRepeatFilter,
   applyCalendarFilter,
   applyCalendarLens,
+  applyKindFilter,
   buildTagMemberIds,
   pickGroupTagIds,
 } from "../src/utils/scheduleGridFilter";
@@ -314,5 +315,35 @@ describe("applyCalendarLens", () => {
     expect(lens.todoChips).toEqual([]);
     expect(lens.visibleCount).toBe(0);
     expect(lens.hiddenCount).toBe(rows.length + todoChips.length);
+  });
+});
+
+/*
+ * #3007 — the side column's kind tabs. Run last, after the repeat filter and
+ * the lens, so the count is only what those two left.
+ */
+describe("applyKindFilter", () => {
+  const events = [{ id: "si-1" }, { id: "si-2" }];
+  const chips = [{ id: "todo:task-1" }];
+
+  it("is the identity case under すべて (same references)", () => {
+    const out = applyKindFilter(events, chips, "all");
+    expect(out.events).toBe(events);
+    expect(out.todoChips).toBe(chips);
+    expect(out.hiddenCount).toBe(0);
+  });
+
+  it("keeps the events under 予定 and counts the chips it took", () => {
+    const out = applyKindFilter(events, chips, "events");
+    expect(out.events).toBe(events);
+    expect(out.todoChips).toEqual([]);
+    expect(out.hiddenCount).toBe(1);
+  });
+
+  it("keeps the chips under Todo and counts the events it took", () => {
+    const out = applyKindFilter(events, chips, "todos");
+    expect(out.events).toEqual([]);
+    expect(out.todoChips).toBe(chips);
+    expect(out.hiddenCount).toBe(2);
   });
 });

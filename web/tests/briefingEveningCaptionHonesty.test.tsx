@@ -16,22 +16,21 @@ import { BriefingScreen } from "../src/briefing/BriefingScreen";
 await import("../src/notes/RichTextEditor");
 
 /*
- * 夕刊「CLOSING THE DAY」says only what it knows (#1822).
+ * 夕刊「CLOSING THE DAY」prints no save caption (#3011).
  *
- * The caption was an unconditional ternary over `eveningSaved`, and
- * `eveningSaved` was true in two situations that are not "saved":
+ * The caption once said「保存済み / 未保存」and had to be kept honest on an
+ * untouched day and during the editor's 800ms debounce (#1822). #3011 removed
+ * it: saves are automatic, a failed one has its own toast
+ * (useSaveFailureReport), and the band speaks when the connection is in
+ * trouble. What is pinned here is that no caption comes back in either of
+ * those two states, and that the typing is still saved after the debounce.
  *
- *   1. Nothing has ever been written. Every term is vacuously true, so an
- *      untouched day showed「Saved」— a receipt for a write that never
- *      happened. The 宣言 block has answered this since #427 by printing no
- *      caption at all while there is nothing to report.
- *   2. A key has just been pressed. `onUpdate` is debounced by 800ms, so for
- *      that window the last EMITTED body is still the stored one and the
- *      comparison says「Saved」over text that is only on screen.
- *
- * briefingEveningSavedCaption.test.tsx owns the third state (the write is in
- * flight → Saved once it lands) and drives the same real ProseMirror.
+ * briefingEveningSavedCaption.test.tsx drives the same real ProseMirror
+ * through the write landing.
  */
+
+/** Any form the caption took: the en / ja copy, or a key with no copy. */
+const SAVE_CAPTION = /\bSaved\b|\bUnsaved\b|保存済み|未保存|materials\.daily\./;
 
 const TODAY = todayDateKey();
 
@@ -91,17 +90,14 @@ function makeDS(initial: string | null) {
 }
 
 async function renderEvening(initial: string | null) {
+  const ds = makeDS(initial);
   const view = render(
     <SyncContext.Provider value={syncValue}>
-      <BriefingScreen
-        dataService={makeDS(initial)}
-        onNavigate={vi.fn()}
-        tab="evening"
-      />
+      <BriefingScreen dataService={ds} onNavigate={vi.fn()} tab="evening" />
     </SyncContext.Provider>,
   );
   await waitFor(() => expect(screen.getByText("CLOSING THE DAY")).toBeTruthy());
-  return view;
+  return { ...view, upsert: vi.mocked(ds.upsertDailyByDateUnified) };
 }
 
 /** Swap the reflection preview for the real editor (#1115) and wait for it. */
@@ -127,36 +123,39 @@ function typeInto(container: HTMLElement) {
   });
 }
 
-describe("夕刊 caption honesty (#1822)", () => {
+describe("夕刊 save caption (#1822, removed by #3011)", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("prints no caption at all on a day with nothing written", async () => {
-    await renderEvening(null);
-    expect(screen.queryByText("Saved")).toBeNull();
-    expect(screen.queryByText("Unsaved")).toBeNull();
+  it("prints no caption on a day with nothing written", async () => {
+    const { container } = await renderEvening(null);
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
   });
 
-  it("says Unsaved from the keystroke, not from the debounce", async () => {
-    // A day that HAS a reflection, so the caption is on screen to be wrong:
-    // it reads「Saved」until something changes.
-    const { container } = await renderEvening(WITH_REFLECTION);
+  it("prints no caption while typing, and still saves after the debounce", async () => {
+    const { container, upsert } = await renderEvening(WITH_REFLECTION);
     await openEditor(container);
-    expect(screen.getByText("Saved")).toBeTruthy();
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
 
     vi.useFakeTimers();
     typeInto(container);
-    // The 800ms debounce has NOT fired yet — this is the window the caption
-    // used to spend claiming「Saved」over text that was only on screen.
-    expect(screen.getByText("Unsaved")).toBeTruthy();
-    expect(screen.queryByText("Saved")).toBeNull();
+    // The 800ms debounce has not fired: nothing written, nothing said.
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
+    expect(upsert).not.toHaveBeenCalled();
 
-    // Fire the debounce and let the write behind it land: Saved again. (The
-    // in-flight state between those two is pinned by
-    // briefingEveningSavedCaption.test.tsx, which owns that half.)
     act(() => {
       vi.advanceTimersByTime(800);
     });
     vi.useRealTimers();
-    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
+    await waitFor(() => expect(upsert).toHaveBeenCalledTimes(1));
+    const [date, written] = upsert.mock.calls[0] ?? [];
+    expect(date).toBe(TODAY);
+    // The Enter split the reflection's paragraph: the stored text gained one.
+    expect(written).toContain("hello");
+    expect(
+      (JSON.parse(written ?? "{}") as { content: unknown[] }).content.length,
+    ).toBeGreaterThan(
+      (JSON.parse(WITH_REFLECTION) as { content: unknown[] }).content.length,
+    );
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
   });
 });

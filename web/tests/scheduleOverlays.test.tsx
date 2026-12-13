@@ -1,14 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import {
-  buildWeekdayLabels,
-  i18n,
-  type ScheduleItem,
-  type TodoCalendarChip,
-} from "@life-editor/shared";
+import type { ScheduleItem, TodoCalendarChip } from "@life-editor/shared";
 import { ScheduleOverlays } from "../src/schedule/ScheduleOverlays";
-import { formatRepeatCycle } from "../src/schedule/scheduleCopy";
 import { SCHEDULE_ITEM_PANEL_WIDTH } from "../src/schedule/todoChipPanel";
+import { AGENDA_ROW_PANEL_WIDTH } from "../src/schedule/useScheduleSelection";
 import type { ScheduleOverlaysProps } from "../src/schedule/ScheduleOverlays";
 
 /*
@@ -111,7 +106,6 @@ function renderOverlays(
   overrides: {
     isWide?: boolean;
     popover?: Partial<ScheduleOverlaysProps["popover"]>;
-    repeatPanel?: Partial<ScheduleOverlaysProps["repeatPanel"]>;
     create?: Partial<ScheduleOverlaysProps["create"]>;
     tagFilter?: Partial<ScheduleOverlaysProps["tagFilter"]>;
     scope?: Partial<ScheduleOverlaysProps["scope"]>;
@@ -123,12 +117,6 @@ function renderOverlays(
     onQuickEdit: vi.fn(),
     onDuplicate: vi.fn(),
     onConvertToTodo: vi.fn(),
-    onDelete: vi.fn(),
-  };
-  const repeatPanelActions = {
-    onClose: vi.fn(),
-    onShowNext: vi.fn(),
-    onEditDetail: vi.fn(),
     onDelete: vi.fn(),
   };
   const todoActions = {
@@ -154,12 +142,6 @@ function renderOverlays(
       itemActions,
       todoActions,
       ...overrides.popover,
-    },
-    repeatPanel: {
-      state: null,
-      row: null,
-      ...repeatPanelActions,
-      ...overrides.repeatPanel,
     },
     create: {
       panel: null,
@@ -197,7 +179,6 @@ function renderOverlays(
     ...utils,
     props,
     itemActions,
-    repeatPanelActions,
     todoActions,
     onResolve,
   };
@@ -813,28 +794,6 @@ describe("ScheduleOverlays — the bubble's frame (#2564)", () => {
     });
   });
 
-  it("leads the repeat row panel's actions with an icon", () => {
-    renderOverlays({
-      repeatPanel: {
-        state: { id: "r-1", x: 10, y: 20 },
-        row: {
-          title: "Morning run",
-          cycleLabel: "Daily",
-          timeLabel: "7:00",
-          endTimeLabel: "7:30",
-          nextLabel: "x",
-        },
-      },
-    });
-    const panel = screen.getByRole("dialog", {
-      name: "scheduleScreen.repeatPanelLabel",
-    });
-    expect(rowsWithIcons(panel)).toEqual({
-      "scheduleScreen.repeatShowNext": true,
-      "scheduleScreen.delete": true,
-    });
-  });
-
   it("puts 詳細を編集 at the bottom as the filled button", () => {
     renderOverlays({ popover: { state: POPOVER, selected: ITEM } });
     const panel = screen.getByRole("dialog", {
@@ -853,9 +812,10 @@ describe("ScheduleOverlays — the bubble's frame (#2564)", () => {
 /*
  * #2935 — every Desktop bubble on the Schedule is one narrow, tall column:
  * the summary, then the action rows, then 詳細を編集. Checked on each of the
- * four because they are four separate <ItemActionPopover> call sites, and the
+ * three because they are separate <ItemActionPopover> call sites, and the
  * one that drifts back to #1625's 520px two columns would be the one not
- * looked at.
+ * looked at. (#2990 removed the fourth, the repeat row's panel, with the
+ * side column's repeat list.)
  */
 describe("ScheduleOverlays — the bubbles stack in one column (#2935)", () => {
   const AT = { x: 10, y: 20 };
@@ -898,25 +858,6 @@ describe("ScheduleOverlays — the bubbles stack in one column (#2935)", () => {
           popover: {
             state: { ...AT, id: "holiday-2026-11-03" },
             onHideHolidays: vi.fn(),
-          },
-        }),
-    },
-    {
-      name: "repeat row",
-      label: "scheduleScreen.repeatPanelLabel",
-      title: "Morning run",
-      editDetail: true,
-      open: () =>
-        renderOverlays({
-          repeatPanel: {
-            state: { ...AT, id: "r-1" },
-            row: {
-              title: "Morning run",
-              cycleLabel: "Daily",
-              timeLabel: "7:00",
-              endTimeLabel: "7:30",
-              nextLabel: "x",
-            },
           },
         }),
     },
@@ -963,6 +904,23 @@ describe("ScheduleOverlays — the bubbles stack in one column (#2935)", () => {
       expect(follows(rows[rows.length - 1], button!)).toBe(true);
     },
   );
+
+  // #3006: the side column's row panel asks for its own width; the grid's
+  // bubbles, which ask for none, keep the shared one (the case above).
+  it.each([
+    ["event", ITEM.id, "scheduleScreen.itemActionsLabel"],
+    ["todo", CHIP.id, "scheduleScreen.todoActionsLabel"],
+  ])("opens the %s bubble at the width its state asks for (#3006)", (_, id, label) => {
+    renderOverlays({
+      popover: {
+        state: { ...AT, id, width: AGENDA_ROW_PANEL_WIDTH },
+        selected: id === ITEM.id ? ITEM : null,
+        todoChip: id === CHIP.id ? CHIP : null,
+      },
+    });
+    const panel = screen.getByRole("dialog", { name: label });
+    expect(panel.style.width).toBe(`${AGENDA_ROW_PANEL_WIDTH}px`);
+  });
 
   it("keeps the in-place edit on a double-click of the summary (#2222)", () => {
     const { itemActions } = PANELS[0].open();
@@ -1468,185 +1426,6 @@ describe("ScheduleOverlays — the repeat scope dialog (#279)", () => {
     expect(
       screen.getByRole("button", { name: "itemConvert.toTodo" }),
     ).toBeTruthy();
-  });
-});
-
-/*
- * #1678 — the panel a repeat row opens.
- *
- * The row used to BE the jump to the next occurrence, which made the series
- * unreadable from the list: to see what it was you had to travel to a day it
- * fired on and find the occurrence there. The press opens the grid item's own
- * panel now, and the jump is one action inside it.
- */
-describe("ScheduleOverlays — the repeat row's panel (#1678)", () => {
-  const ROW = {
-    title: "Morning run",
-    cycleLabel: "Daily",
-    timeLabel: "7:00",
-    endTimeLabel: "7:30",
-    nextLabel: "July 28 (Tue)",
-  };
-  const STATE = { id: "r-1", x: 10, y: 20 };
-  const FREQ = {
-    daily: "毎日",
-    weekdaysFallback: "曜日",
-    intervalEvery: "",
-    intervalDays: "日ごと",
-  };
-
-  it("is Desktop-only, like the grid's bubble", () => {
-    renderOverlays({
-      isWide: false,
-      repeatPanel: { state: STATE, row: ROW },
-    });
-    expect(screen.queryByText("Morning run")).toBeNull();
-  });
-
-  it("names the series and its cycle, and hands the jump back", () => {
-    const { repeatPanelActions } = renderOverlays({
-      repeatPanel: { state: STATE, row: ROW },
-    });
-    expect(screen.getByText("Morning run")).toBeTruthy();
-    expect(
-      screen.getByText(
-        `scheduleScreen.repeatBubbleWhen ${JSON.stringify({
-          cycle: "Daily",
-          time: "7:00–7:30",
-        })}`,
-      ),
-    ).toBeTruthy();
-    // #2574: the next date is the row's to say, beside this panel.
-    expect(screen.queryByText("July 28 (Tue)")).toBeNull();
-
-    fireEvent.click(screen.getByText("scheduleScreen.repeatShowNext"));
-    expect(repeatPanelActions.onShowNext).toHaveBeenCalledWith("r-1");
-  });
-
-  it("leads with the repeat badge and draws the series' tags (#2574)", () => {
-    renderOverlays({
-      repeatPanel: {
-        state: STATE,
-        row: ROW,
-        tags: [{ id: "t-health", name: "健康", color: null, icon: "Heart" }],
-      },
-    });
-    const panel = screen.getByRole("dialog", {
-      name: "scheduleScreen.repeatPanelLabel",
-    });
-    const badge = panel.querySelector(
-      '[data-bubble-kind="routine"]',
-    ) as HTMLElement;
-    expect(badge.textContent).toBe("scheduleScreen.chipKindRoutine");
-    const tagRow = panel.querySelector("[data-bubble-tags]") as HTMLElement;
-    expect(within(tagRow).getByText("健康")).toBeTruthy();
-  });
-
-  it("closes up without tags, and without a time says the cycle alone (#2574)", () => {
-    renderOverlays({
-      repeatPanel: {
-        state: STATE,
-        row: { ...ROW, timeLabel: "", endTimeLabel: "" },
-      },
-    });
-    expect(screen.getByText("Daily")).toBeTruthy();
-    const summary = screen.getByText("Morning run").parentElement!;
-    expect(summary.children).toHaveLength(3);
-  });
-
-  it("says the start alone for a series with no end time (#2574)", () => {
-    renderOverlays({
-      repeatPanel: { state: STATE, row: { ...ROW, endTimeLabel: "" } },
-    });
-    expect(
-      screen.getByText(
-        `scheduleScreen.repeatBubbleWhen ${JSON.stringify({
-          cycle: "Daily",
-          time: "7:00",
-        })}`,
-      ),
-    ).toBeTruthy();
-  });
-
-  /*
-   * The words themselves, through the real catalogs and the host's own
-   * formatter — everything above reads the keys back.
-   */
-  it.each([
-    ["ja", [0], "毎週日曜 · 21:00–21:30"],
-    ["ja", [5, 1, 3], "毎週月・水・金曜 · 21:00–21:30"],
-    ["en", [0], "Weekly on Sun · 21:00–21:30"],
-  ])("the %s catalog reads days %j as %s (#2574)", (lang, days, out) => {
-    const t = i18n.getFixedT(lang);
-    const cycle = formatRepeatCycle(
-      { frequencyType: "weekdays", frequencyDays: days, frequencyInterval: null },
-      FREQ,
-      buildWeekdayLabels(t),
-      (names) => t("scheduleScreen.repeatCycleWeekly", { days: names }),
-    );
-    expect(
-      t("scheduleScreen.repeatBubbleWhen", { cycle, time: "21:00–21:30" }),
-    ).toBe(out);
-  });
-
-  it("wraps only a weekday repeat that has days to name (#2574)", () => {
-    const weekly = vi.fn((days: string) => `weekly ${days}`);
-    const cycle = (routine: Parameters<typeof formatRepeatCycle>[0]) =>
-      formatRepeatCycle(routine, FREQ, [], weekly);
-    expect(
-      cycle({ frequencyType: "daily", frequencyDays: [], frequencyInterval: null }),
-    ).toBe("毎日");
-    expect(
-      cycle({ frequencyType: "interval", frequencyDays: [], frequencyInterval: 3 }),
-    ).toBe("3 日ごと");
-    expect(
-      cycle({
-        frequencyType: "weekdays",
-        frequencyDays: [],
-        frequencyInterval: null,
-      }),
-    ).toBe("曜日");
-    expect(weekly).not.toHaveBeenCalled();
-  });
-
-  it("opens the next occurrence's editor from the panel's primary action", () => {
-    const { repeatPanelActions } = renderOverlays({
-      repeatPanel: { state: STATE, row: ROW },
-    });
-    fireEvent.click(screen.getByText("scheduleScreen.editDetail"));
-    expect(repeatPanelActions.onEditDetail).toHaveBeenCalledWith("r-1");
-  });
-
-  it("opens for a row with no occurrence, with only that action off", () => {
-    renderOverlays({
-      repeatPanel: { state: STATE, row: { ...ROW, nextLabel: null } },
-    });
-    // The panel is the place that can SAY there is no occurrence.
-    expect(screen.getByText("scheduleScreen.repeatNeverFires")).toBeTruthy();
-    expect(
-      (
-        screen
-          .getByText("scheduleScreen.repeatShowNext")
-          .closest("button") as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    // Nothing to open either, so the hand-off is not offered at all.
-    expect(screen.queryByText("scheduleScreen.editDetail")).toBeNull();
-  });
-
-  it("offers the series delete only when the host supplies one", () => {
-    const { repeatPanelActions } = renderOverlays({
-      repeatPanel: { state: STATE, row: ROW },
-    });
-    fireEvent.click(screen.getByText("scheduleScreen.delete"));
-    expect(repeatPanelActions.onDelete).toHaveBeenCalledWith("r-1");
-
-    renderOverlays({
-      repeatPanel: { state: STATE, row: ROW, onDelete: undefined },
-    });
-    // Two panels are mounted by now (one per render); the second has no
-    // delete, so the count stays at the first one's single row.
-    expect(screen.getAllByText("scheduleScreen.delete")).toHaveLength(1);
   });
 });
 

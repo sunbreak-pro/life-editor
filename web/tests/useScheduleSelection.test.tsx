@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { todoChipId } from "@life-editor/shared";
-import { useScheduleSelection } from "../src/schedule/useScheduleSelection";
+import {
+  useScheduleSelection,
+  agendaRowPanelAnchor,
+  AGENDA_ROW_PANEL_WIDTH,
+} from "../src/schedule/useScheduleSelection";
 import type { SchedulePopover } from "../src/schedule/useScheduleOverlays";
 
 /*
@@ -230,5 +234,90 @@ describe("useScheduleSelection — opening the detail surface", () => {
     expect(setTodoDetailId).toHaveBeenCalledWith(TODO_ID);
     expect(setOverlayOpen).not.toHaveBeenCalled();
     expect(result.current.selectedId).toBeNull();
+  });
+});
+
+/*
+ * #3006 — the side column's day list edits on a right-click (a long press on
+ * a phone). Desktop places the panel against the row, to the left of the
+ * column; narrow goes exactly where handleItemContextMenu goes.
+ *
+ * The rects are stubbed on the elements, not read from a layout jsdom does
+ * not have: what is pinned is which element each number comes from, and the
+ * arithmetic on them. Whether the panel lands where it should on screen is
+ * checked in a real browser.
+ */
+describe("useScheduleSelection — a day-list row's right-click (#3006)", () => {
+  function columnWithRow(rowTop: number, columnLeft: number) {
+    const aside = document.createElement("aside");
+    const row = document.createElement("li");
+    aside.appendChild(row);
+    document.body.appendChild(aside);
+    aside.getBoundingClientRect = () =>
+      ({ left: columnLeft, top: 0, right: columnLeft + 320 }) as DOMRect;
+    row.getBoundingClientRect = () =>
+      ({ left: columnLeft + 12, top: rowTop, right: columnLeft + 308 }) as DOMRect;
+    return { aside, row };
+  }
+
+  it("puts the panel left of the column, level with the row, 360px wide", () => {
+    expect(agendaRowPanelAnchor({ top: 240 }, { left: 1000 })).toEqual({
+      x: 1000 - AGENDA_ROW_PANEL_WIDTH - 8,
+      y: 240,
+    });
+    expect(AGENDA_ROW_PANEL_WIDTH).toBe(360);
+  });
+
+  it("opens the bubble against the row on Desktop, selected and focused", () => {
+    const { row, aside } = columnWithRow(240, 1000);
+    const { result, setPopover } = setup(true);
+    act(() => result.current.handleAgendaRowContextMenu(EVENT_ID, row));
+
+    expect(result.current.selectedId).toBe(EVENT_ID);
+    expect(setPopover).toHaveBeenCalledTimes(1);
+    expect(setPopover).toHaveBeenCalledWith({
+      id: EVENT_ID,
+      x: 1000 - AGENDA_ROW_PANEL_WIDTH - 8,
+      y: 240,
+      // Focus moves in: from Shift+F10 the panel is otherwise out of reach.
+      focus: true,
+      width: AGENDA_ROW_PANEL_WIDTH,
+    });
+    aside.remove();
+  });
+
+  it("opens a todo row's bubble the same way on Desktop", () => {
+    const { row, aside } = columnWithRow(100, 900);
+    const { result, setPopover, setTodoDetailId } = setup(true);
+    act(() => result.current.handleAgendaRowContextMenu(CHIP_ID, row));
+
+    expect(setPopover).toHaveBeenCalledWith(
+      expect.objectContaining({ id: CHIP_ID, width: AGENDA_ROW_PANEL_WIDTH }),
+    );
+    expect(setTodoDetailId).not.toHaveBeenCalled();
+    aside.remove();
+  });
+
+  it("goes where the long press goes on narrow: the todo sheet, unwrapped", () => {
+    const { row, aside } = columnWithRow(100, 900);
+    const { result, setPopover, setTodoDetailId } = setup(false);
+    act(() => result.current.handleAgendaRowContextMenu(CHIP_ID, row));
+
+    expect(setTodoDetailId).toHaveBeenCalledWith(TODO_ID);
+    expect(result.current.selectedId).toBeNull();
+    expect(setPopover).toHaveBeenCalledWith(null);
+    aside.remove();
+  });
+
+  it("opens an event's editor sheet on narrow, with no bubble", () => {
+    const { row, aside } = columnWithRow(100, 900);
+    const { result, setPopover } = setup(false);
+    act(() => result.current.handleAgendaRowContextMenu(EVENT_ID, row));
+
+    expect(result.current.selectedId).toBe(EVENT_ID);
+    expect(setPopover).not.toHaveBeenCalledWith(
+      expect.objectContaining({ id: EVENT_ID }),
+    );
+    aside.remove();
   });
 });

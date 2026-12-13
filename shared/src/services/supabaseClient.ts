@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveAuthStorage } from "./supabaseAuthStorage";
+import { trackedFetch } from "../state/connectionNotice";
 
 /*
  * Single shared Supabase browser client.
@@ -59,6 +60,9 @@ export function getSupabaseClient(): SupabaseClient {
       storageKey: authStorageKey() ?? undefined,
       ...(storage ? { storage } : {}),
     },
+    // Requests failing in a row are one of the band's signals that the line
+    // is up but the server is not reachable (#3011).
+    global: { fetch: trackedFetch },
   });
   return cached;
 }

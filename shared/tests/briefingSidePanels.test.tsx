@@ -132,7 +132,10 @@ describe("持ち越し in the panel (#2285)", () => {
     expect([...day.classList].filter((c) => c.startsWith("@"))).toEqual([]);
 
     const box = within(row!).getByRole("checkbox");
-    expect(box).toHaveClass("-mx-0.5");
+    // Desktop pulls the circle further toward the date (#3036); the phone
+    // keeps the margin #2992 gave it.
+    expect(box).toHaveClass("-mr-0.5", "-ml-2", "max-md:-ml-0.5");
+    expect(box).not.toHaveClass("-mx-0.5");
     // The press area is the shared control's, untouched: 44px on Desktop,
     // the 40px token on a phone.
     expect(box).toHaveClass(

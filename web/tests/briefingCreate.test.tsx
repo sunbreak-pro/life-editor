@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { useEffect } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   ItemPanelProvider,
   SyncContext,
@@ -113,6 +119,19 @@ function renderScreen(today: string, withPanel = true) {
   return { onNavigate };
 }
 
+/**
+ * The paper reads one step at a time (#2989) and opens on「ゆうべの自分から」:
+ * the table and its column「+」are on the schedule step.
+ */
+async function toScheduleStep(): Promise<void> {
+  const band = await screen.findByRole("navigation", {
+    name: "Morning paper contents",
+  });
+  fireEvent.click(
+    within(band).getByRole("button", { name: "TODAY'S SCHEDULE" }),
+  );
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
 });
@@ -124,6 +143,7 @@ describe("Briefing create panel (#623 → #2223)", () => {
   it("opens the panel on today from the events column, at the next half hour", async () => {
     const today = at(10, 10);
     const { onNavigate } = renderScreen(today);
+    await toScheduleStep();
     await screen.findByText("Dentist");
     fireEvent.click(screen.getByRole("button", { name: "Add an event" }));
     await waitFor(() => expect(lastRequest).not.toBeNull());
@@ -141,6 +161,7 @@ describe("Briefing create panel (#623 → #2223)", () => {
   it("opens the same panel from the todos column", async () => {
     const today = at(10, 10);
     renderScreen(today);
+    await toScheduleStep();
     await screen.findByText("Dentist");
     fireEvent.click(screen.getByRole("button", { name: "Add a todo" }));
     await waitFor(() =>
@@ -154,6 +175,7 @@ describe("Briefing create panel (#623 → #2223)", () => {
   it("starts at the NEXT mark when the clock sits on one", async () => {
     const today = at(10, 0);
     renderScreen(today);
+    await toScheduleStep();
     await screen.findByText("Dentist");
     fireEvent.click(screen.getByRole("button", { name: "Add an event" }));
     await waitFor(() =>
@@ -166,6 +188,7 @@ describe("Briefing create panel (#623 → #2223)", () => {
   it("keeps the start and the end inside the day late in the evening", async () => {
     const today = at(23, 20);
     renderScreen(today);
+    await toScheduleStep();
     await screen.findByText("Dentist");
     fireEvent.click(screen.getByRole("button", { name: "Add an event" }));
     await waitFor(() =>
@@ -178,6 +201,7 @@ describe("Briefing create panel (#623 → #2223)", () => {
   it("goes to Schedule where no panel can be opened", async () => {
     const today = at(10, 10);
     const { onNavigate } = renderScreen(today, false);
+    await toScheduleStep();
     await screen.findByText("Dentist");
     fireEvent.click(screen.getByRole("button", { name: "Add an event" }));
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith({ section: "schedule" });

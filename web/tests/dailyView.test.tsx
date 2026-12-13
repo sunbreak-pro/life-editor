@@ -13,6 +13,7 @@ import {
   extractEveningSection,
   readDailyText,
   writeDailyText,
+  ToastProvider,
   UndoRedoManager,
   type AttachmentRef,
   type DailyNode,
@@ -211,6 +212,9 @@ vi.mock("../src/notes/RichTextEditor", () => ({
   ),
 }));
 
+/** The caption #3011 removed, as the stub `t` would have drawn it. */
+const SAVE_CAPTION = /^materials\.daily\.(un)?saved$/;
+
 /** The view's own date math, so "today" means the same thing on both sides. */
 function isoDay(offsetDays: number): string {
   const d = new Date();
@@ -325,13 +329,14 @@ describe("DailyView — the open day", () => {
     expect(panel?.contains(cta)).toBe(true);
   });
 
-  it("reads as saved before anything is typed", () => {
+  // #3011: saves are automatic; the date row says nothing about them.
+  it("says nothing about saving on a day with an entry", () => {
     render(<DailyView />);
-    screen.getByText("materials.daily.saved");
+    expect(screen.queryByText(SAVE_CAPTION)).toBeNull();
   });
 
   /*
-   * #1839 — the caption is a claim about a row. On a day nobody has written
+   * #1839 — the caption was a claim about a row. On a day nobody has written
    * on there is no row, and "Saved" was a claim about nothing.
    */
   it("says nothing about saving on a day with no entry", () => {
@@ -446,14 +451,6 @@ describe("DailyView — the empty body's placeholder (#2592)", () => {
   });
 });
 
-/*
- * #1954 — the caption during the editor's 800ms debounce.
- *
- * The editor emits only when its debounce fires, so for that whole window the
- * last emitted body still matched the stored one and the caption said "Saved"
- * over text that was not saved yet. The editor reports the keystroke itself
- * through `onDirty`; the stub above fires it and then emits 800ms later.
- */
 describe("DailyView — a merge from the outbox (#2336)", () => {
   const paragraph = (text: string) => ({
     type: "paragraph",
@@ -519,12 +516,20 @@ describe("DailyView — a merge from the outbox (#2336)", () => {
   });
 });
 
-describe("DailyView — the caption while a save is pending (#1954)", () => {
+/*
+ * #1954 — a keystroke during the editor's 800ms debounce.
+ *
+ * The editor emits only when its debounce fires. It reports the keystroke
+ * itself through `onDirty`; the stub above fires it and then emits 800ms
+ * later. Until #3011 a caption said「未保存」over that window; now nothing is
+ * said, and the save is what is pinned.
+ */
+describe("DailyView — a save while typing (#1954)", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("does not say Saved before the debounce fires, and does after the save", async () => {
+  it("saves once the debounce fires, and says nothing about it", async () => {
     const { rerender } = render(<DailyView />);
     const type = await screen.findByTestId("type");
     vi.useFakeTimers();
@@ -533,36 +538,44 @@ describe("DailyView — the caption while a save is pending (#1954)", () => {
     act(() => {
       vi.advanceTimersByTime(799);
     });
-    expect(screen.queryByText("materials.daily.saved")).toBeNull();
-    screen.getByText("materials.daily.unsaved");
+    expect(screen.queryByText(SAVE_CAPTION)).toBeNull();
     expect(state.upsertDaily).not.toHaveBeenCalled();
 
     await act(async () => {
       vi.advanceTimersByTime(1);
     });
     expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    const [date, written] = state.upsertDaily.mock.calls[0] as unknown as [
+      string,
+      string,
+    ];
+    expect(date).toBe(YESTERDAY);
+    expect(written).toContain("see");
 
     // The save lands: the context now holds what was written.
-    const written = state.upsertDaily.mock.calls[0]?.[1] as string;
     state.dailies = (state.dailies as DailyNode[]).map((d) =>
       d.date === YESTERDAY ? { ...d, content: written } : d,
     );
     rerender(<DailyView />);
 
-    screen.getByText("materials.daily.saved");
-    expect(screen.queryByText("materials.daily.unsaved")).toBeNull();
+    expect(screen.queryByText(SAVE_CAPTION)).toBeNull();
   });
 
-  it("reports the first keystroke on a day with no entry as unsaved", async () => {
+  it("saves the first keystroke on a day with no entry, and says nothing", async () => {
     state.selectedDate = LONG_AGO;
     render(<DailyView />);
     const type = await screen.findByTestId("type");
     vi.useFakeTimers();
 
     fireEvent.click(type);
+    expect(screen.queryByText(SAVE_CAPTION)).toBeNull();
 
-    screen.getByText("materials.daily.unsaved");
-    expect(screen.queryByText("materials.daily.saved")).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(state.upsertDaily.mock.calls[0]?.[0]).toBe(LONG_AGO);
+    expect(screen.queryByText(SAVE_CAPTION)).toBeNull();
   });
 });
 
@@ -597,14 +610,15 @@ describe("DailyView — an older save's echo does not remount the editor (#2289)
     store(saved(0));
     rerender(<DailyView />);
     expect(screen.getByTestId("editor")).toBe(editor);
-    // Save 2 has not come back yet, so the caption must not claim it has.
-    screen.getByText("materials.daily.unsaved");
+    // The stale echo is not written back over save 2.
+    expect(state.upsertDaily).toHaveBeenCalledTimes(2);
 
     // Save 2's own echo follows.
     store(saved(1));
     rerender(<DailyView />);
     expect(screen.getByTestId("editor")).toBe(editor);
-    screen.getByText("materials.daily.saved");
+    expect(state.upsertDaily).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(SAVE_CAPTION)).toBeNull();
   });
 
   it("still remounts on a body this editor never emitted", async () => {
@@ -1725,12 +1739,12 @@ describe("DailyView — the day-details dialog (#2627)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("shows the day's save caption in the dialog", () => {
+  // #3011: the dialog carried the same caption as the date row.
+  it("shows no save caption in the dialog", () => {
     render(<DailyView />);
     const dialog = openDetails();
-    expect(within(dialog).getByRole("status").textContent).toBe(
-      "materials.daily.saved",
-    );
+    expect(within(dialog).queryByRole("status")).toBeNull();
+    expect(within(dialog).queryByText(SAVE_CAPTION)).toBeNull();
   });
 
   it("reports nothing on a day nobody has written on (#1839)", () => {
@@ -1991,6 +2005,170 @@ describe("DailyView — the day's mood and figures (#2123)", () => {
     expect(manager.canRedo()).toBe(false);
     expect(manager.canUndo()).toBe(true);
     errors.mockRestore();
+  });
+});
+
+/*
+ * #3071 — a save the server refused said nothing: upsertDaily logs it and
+ * resolves null, and the screen carried on as if the text were stored. Now the
+ * red toast speaks, once per failing streak. A held save (a network failure
+ * that went into the send-later box) resolves to a `queued` node instead, and
+ * the connection band already counts it, so it stays quiet here. The split
+ * between the two is pinned at the service (offlineDaily.test.tsx, "holds on a
+ * network failure, and rejects a real refusal") and at the hook
+ * (dailiesUpsertPromise.test.tsx).
+ */
+describe("DailyView — a save the server refused (#3071)", () => {
+  const BODY_FAILED = "materials.daily.saveFailed";
+  const MOOD_FAILED = "materials.daily.moodSaveFailed";
+
+  /** The screen under the real toast stack, as the host mounts it. */
+  const view = () => (
+    <ToastProvider>
+      <DailyView />
+    </ToastProvider>
+  );
+  const toasts = (text: string) =>
+    screen.queryAllByRole("alert").filter((el) => el.textContent === text);
+  /** Let the resolved save reach its `.then`. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+  it("says so when the server refuses a body save", async () => {
+    state.upsertDaily.mockResolvedValue(null);
+    render(view());
+    await screen.findByTestId("editor");
+    expect(toasts(BODY_FAILED)).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+  });
+
+  it("keeps the written text in the editor and tries again on the next edit", async () => {
+    state.upsertDaily.mockResolvedValue(null);
+    const { rerender } = render(view());
+    const editor = await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    const written = state.upsertDaily.mock.calls[0]?.[1] as string;
+    // The optimistic update upsertDaily makes is not rolled back.
+    state.dailies = (state.dailies as DailyNode[]).map((d) =>
+      d.date === YESTERDAY ? { ...d, content: written } : d,
+    );
+    rerender(view());
+    await settle();
+
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+    // Not remounted: the editor that holds the draft is the same one.
+    expect(screen.getByTestId("editor")).toBe(editor);
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    expect(state.upsertDaily).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet for a save held in the send-later box", async () => {
+    state.upsertDaily.mockResolvedValue(daily(YESTERDAY, { queued: true }));
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  it("does not stack a toast per save while the refusals go on", async () => {
+    state.upsertDaily.mockResolvedValue(null);
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(3);
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+  });
+
+  it("speaks again for a refusal after a save that landed", async () => {
+    state.upsertDaily.mockResolvedValueOnce(null);
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+    // Landed (the default stub answer).
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+    state.upsertDaily.mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(3);
+    expect(toasts(BODY_FAILED)).toHaveLength(2);
+  });
+
+  it("stays quiet when an older save fails after a newer one landed", async () => {
+    // Saves of one day run side by side, and the newer one wrote the older
+    // one's text too — nothing is lost, so a toast would be a false alarm.
+    let failOlder: (v: null) => void = () => {};
+    state.upsertDaily.mockReturnValueOnce(
+      new Promise<null>((resolve) => {
+        failOlder = resolve;
+      }),
+    );
+    render(view());
+    await screen.findByTestId("editor");
+
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    // Landed (the default stub answer), while the first is still out.
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+    failOlder(null);
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(2);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  it("says so when a mood write is refused", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.dailies = [daily(YESTERDAY)];
+    state.upsertDaily.mockResolvedValue(null);
+    render(view());
+    openDetails();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "briefing.evening.moodStar|3" }),
+    );
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(toasts(MOOD_FAILED)).toHaveLength(1);
+    expect(toasts(BODY_FAILED)).toHaveLength(0);
+    errors.mockRestore();
+  });
+
+  it("stays quiet for a mood write that landed or was held", async () => {
+    state.dailies = [daily(YESTERDAY)];
+    state.upsertDaily.mockResolvedValue(daily(YESTERDAY, { queued: true }));
+    render(view());
+    openDetails();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "briefing.evening.moodStar|3" }),
+    );
+    await settle();
+
+    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
   });
 });
 

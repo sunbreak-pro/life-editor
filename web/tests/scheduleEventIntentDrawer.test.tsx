@@ -24,7 +24,7 @@ function targets(isWide: boolean) {
     revealOnGrid: vi.fn(),
     setAnchorDate: vi.fn(),
     setSelectedId: vi.fn(),
-    setSidebarTab: vi.fn(),
+    setKind: vi.fn(),
     openSidebar: vi.fn(),
     closeSidebar: vi.fn(),
     isWide,

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, cleanup, within } from "@testing-library/react";
+import { render, cleanup, within, fireEvent } from "@testing-library/react";
 import { TagHubItemGroups, type TagHubGroup } from "../src/components";
 import { TAG_HUB_LABELS as LABELS, formatCount } from "./tagHubLabels";
 
@@ -73,7 +73,7 @@ function renderRows(
       onItemMenu={wide ? undefined : vi.fn()}
       formatItemMenu={(title) => `${title}: Item actions`}
       onSelectItem={wide ? vi.fn() : undefined}
-      formatOpenItem={(title) => `Open “${title}”`}
+      formatGoToItem={(label, title) => `${label}: “${title}”`}
       onToggleTodoStatus={vi.fn()}
     />,
   );
@@ -216,5 +216,84 @@ describe("TagHubItemGroups — wide rows keep their own left edge (#2498)", () =
     const chip = within(row("task-done")).getByText("Done");
     expect(titleColumn("task-done").contains(chip)).toBe(false);
     expect(chip.parentElement?.tagName).toBe("BUTTON");
+  });
+});
+
+describe("TagHubItemGroups — the wide row's “Go to …” button (#2999)", () => {
+  const goButton = (id: string): HTMLElement => {
+    const el = row(id).querySelector("[data-taghub-go]");
+    if (!(el instanceof HTMLElement)) throw new Error(`no go button on ${id}`);
+    return el;
+  };
+
+  it("prints where it goes per kind, and leads its name with those words", () => {
+    renderRows(true);
+    const cases = [
+      ["task-done", "Go to todo"],
+      ["event-rep", "Go to event"],
+      ["note-1", "Go to note"],
+    ] as const;
+    for (const [id, words] of cases) {
+      const button = goButton(id);
+      const title = GROUPS.flatMap((g) => g.items).find((i) => i.id === id)!
+        .title;
+      expect(button.tagName).toBe("BUTTON");
+      expect(button.textContent).toBe(words);
+      // The name starts with the printed words, so it survives them hiding.
+      expect(button.getAttribute("aria-label")).toBe(`${words}: “${title}”`);
+      expect(button.getAttribute("title")).toBe(`${words}: “${title}”`);
+      expect(button.querySelector("svg.lucide-arrow-right")).not.toBeNull();
+      // The bare chevron is gone from the wide row.
+      expect(row(id).querySelector("svg.lucide-chevron-right")).toBeNull();
+    }
+  });
+
+  it("drops the words, never the arrow, in a cramped frame", () => {
+    // jsdom evaluates no container query, so the rule is pinned as the class
+    // on the words alone; the frame it measures is the group's @container.
+    renderRows(true);
+    const button = goButton("note-1");
+    const words = button.querySelector("[data-taghub-go-text]");
+    expect(words?.textContent).toBe("Go to note");
+    expect(words?.getAttribute("class")).toContain("@max-[21rem]:hidden");
+    const arrow = button.querySelector("svg.lucide-arrow-right");
+    expect(arrow?.getAttribute("class") ?? "").not.toContain("hidden");
+    expect(button.closest("section")?.className).toContain("@container");
+  });
+
+  it("opens the item, as the chevron did, and never selects it", () => {
+    const onOpenItem = vi.fn();
+    const onSelectItem = vi.fn();
+    render(
+      <TagHubItemGroups
+        groups={[
+          {
+            role: "daily",
+            items: [{ id: "daily-2026-08-29", role: "daily", title: "Aug 29" }],
+          },
+        ]}
+        onOpenItem={onOpenItem}
+        formatCount={formatCount}
+        wide
+        labels={LABELS}
+        onSelectItem={onSelectItem}
+      />,
+    );
+    // Without a formatter the name still leads with the words.
+    const button = within(row("daily-2026-08-29")).getByRole("button", {
+      name: "Go to daily: Aug 29",
+    });
+    expect(button.textContent).toBe("Go to daily");
+    fireEvent.click(button);
+    expect(onOpenItem).toHaveBeenCalledTimes(1);
+    expect(onOpenItem.mock.calls[0]![0]).toMatchObject({
+      id: "daily-2026-08-29",
+    });
+    expect(onSelectItem).not.toHaveBeenCalled();
+  });
+
+  it("is not drawn on narrow, which keeps its own chevron", () => {
+    renderRows(false);
+    expect(document.querySelector("[data-taghub-go]")).toBeNull();
   });
 });

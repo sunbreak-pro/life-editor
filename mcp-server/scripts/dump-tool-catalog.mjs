@@ -26,6 +26,11 @@ import { dirname, resolve } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+// The catalog is what an everyday session sees: the verification trio is only
+// listed in verification mode (#3045), so an operator who happens to have the
+// mode exported must not write it into the committed file.
+delete process.env.LIFE_EDITOR_VERIFICATION_MODE;
+
 let TOOLS;
 try {
   ({ TOOLS } = await import("../dist/tools.js"));

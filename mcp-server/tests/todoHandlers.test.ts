@@ -1,9 +1,14 @@
-import { describe, it, expect } from "vitest";
-import {
-  toDbStatus,
-  toToolStatus,
-  rangeBound,
-} from "../src/handlers/todoHandlers.js";
+import { describe, it, expect, vi } from "vitest";
+import { createWritableStub, type SupabaseStub } from "./supabaseStub.js";
+
+let stub: SupabaseStub = createWritableStub({});
+vi.mock("../src/supabase.js", () => ({
+  getSupabase: async () => stub,
+}));
+
+const { toDbStatus, toToolStatus, rangeBound, getTodo, updateTodo } =
+  await import("../src/handlers/todoHandlers.js");
+const { markdownToTiptap } = await import("../src/utils/markdownToTiptap.js");
 
 /*
  * Pure translation seams of the Supabase todo handlers (#360). The status
@@ -68,5 +73,69 @@ describe("rangeBound", () => {
     const iso = "2026-07-26T09:30:00.000Z";
     expect(rangeBound(iso, "start")).toBe(iso);
     expect(rangeBound(iso, "end")).toBe(iso);
+  });
+});
+
+/*
+ * get_todo → update_todo round trip (#3043). get_todo tells the caller to
+ * edit `contentText` and write it back; it used to be the words joined with
+ * spaces, so the write-back flattened the body into one paragraph.
+ */
+describe("get_todo → update_todo", () => {
+  const body = markdownToTiptap(
+    [
+      "## 手順",
+      "- [ ] 下書き",
+      "- [x] 調べもの",
+      "- 箇条",
+      "2. 二番目",
+      "> 引用",
+      "> [!TIP]",
+      "> 注記",
+      "```",
+      "npm test",
+      "```",
+      "<details>",
+      "<summary>メモ</summary>",
+      "*斜体* と `code`",
+      "</details>",
+    ].join("\n"),
+  );
+
+  it("writes back the same document when contentText is passed as-is", async () => {
+    stub = createWritableStub({
+      items_meta: [
+        {
+          id: "task-1",
+          role: "task",
+          title: "T",
+          is_deleted: false,
+          deleted_at: null,
+          created_at: "2026-08-01T00:00:00Z",
+          updated_at: "2026-08-01T00:00:00Z",
+        },
+      ],
+      tasks_payload: [
+        {
+          item_id: "task-1",
+          status: "NOT_STARTED",
+          content: JSON.stringify(body),
+        },
+      ],
+    });
+
+    const read = await getTodo({ id: "task-1" });
+    expect(read).not.toHaveProperty("contentTextLossy");
+    const written = await updateTodo({
+      id: "task-1",
+      content: read.contentText,
+    });
+
+    const write = stub
+      .writes()
+      .find((c) => c.table === "tasks_payload" && c.op === "update");
+    expect(JSON.parse(write?.values?.content as string)).toEqual(body);
+    // And the result reads back as the same Markdown.
+    expect(written.contentText).toBe(read.contentText);
   });
 });

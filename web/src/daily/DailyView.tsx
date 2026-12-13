@@ -74,14 +74,17 @@ import {
 import { AttachmentUploadStatus } from "../notes/AttachmentUploadStatus";
 import { useInlineItemLinks } from "../hooks/useInlineItemLinks";
 import { useDayFigures } from "./useDayFigures";
+import { useDailySaveNotice } from "./useDailySaveNotice";
 
 /*
  * Web Daily tab (Materials mini-plan Step 4). Re-shaped to the target-IA
  * ClaudeDesign import:
  *
  *   - Desktop (isWide): a centered "‹ date ›" row (1.25rem date, arrows to the
- *     previous / next day, #2591) with the saved-state caption + kebab on its
- *     right, over a rich-text body wired to upsertDaily.
+ *     previous / next day, #2591) with the kebab on its right, over a
+ *     rich-text body wired to upsertDaily. No saved-state caption (#3011):
+ *     saves are automatic, and the band says when the connection is in
+ *     trouble.
  *   - Mobile (narrow): the same "‹ date ›" row (compact date) with the kebab,
  *     over the same body.
  *
@@ -349,6 +352,8 @@ export function DailyView({
   // itself and the save-time delete-sync are the shared ones.
   const { mirrorInlineLink, syncSavedBody } = useInlineItemLinks("DailyView");
   const { t, i18n } = useTranslation();
+  // A save the server refused is told on screen (#3071); see the hook.
+  const saveNotice = useDailySaveNotice();
   const isWide = useMediaQuery(WIDE_QUERY, true);
   // Null-safe, like RightSidebarPortal's own read: this tab renders standalone
   // in tests and has never required the panel Provider to draw its editor.
@@ -553,10 +558,11 @@ export function DailyView({
    * The keystroke-to-debounce window (#1954), the Daily half of #1822.
    *
    * The editor emits only after its 800ms debounce, so for that whole window
-   * `lastEmitted` still matched the stored body and the caption said "Saved"
-   * over text that was not saved yet. The editor now reports the change as it
-   * happens (`onDirty`), and this date covers the gap until the emission takes
-   * over. Keyed by date because each date mounts its own editor.
+   * `lastEmitted` still matches the stored body while the editor holds more.
+   * The editor reports the change as it happens (`onDirty`), and this date
+   * covers the gap until the emission takes over: an outside body arriving in
+   * it is held rather than laid over the typing (`holdOutsideBody`). Keyed by
+   * date because each date mounts its own editor.
    */
   const [dirtyDate, setDirtyDate] = useState<string | null>(null);
   const markDirty = useCallback(
@@ -585,8 +591,6 @@ export function DailyView({
           ),
     [emitted, selectedDate, selectedContent],
   );
-  const ownEcho = emitted !== null && echoIndex === emitted.jsons.length - 1;
-
   const outsideBody =
     syncedFrom.date === selectedDate &&
     syncedFrom.content !== selectedContent &&
@@ -613,7 +617,8 @@ export function DailyView({
     if (outsideBody) {
       setEditorGen((g) => g + 1);
       // The remounted editor starts from the outside body, so the emissions
-      // before it are history; the last one stays for the caption.
+      // before it are history; the last one stays, as the body a merge writes
+      // on top of (handleEditorUpdate).
       if (emitted !== null && emitted.jsons.length > 1) {
         setEmitted({ date: emitted.date, jsons: emitted.jsons.slice(-1) });
       }
@@ -636,8 +641,7 @@ export function DailyView({
   const editorKey = `${selectedDate}:${editorGen}`;
 
   const handleEditorUpdate = (json: string) => {
-    // The emission is now the honest source (#1954): `lastEmitted` against the
-    // stored body reads Unsaved until the save echoes back, then Saved.
+    // The emission takes over from the keystroke mark (#1954).
     setDirtyDate(null);
     // The old blur-commit skipped no-op saves; keep its spirit for the one
     // case TipTap still emits without visible content: typing then deleting
@@ -666,7 +670,8 @@ export function DailyView({
       const edited = writeDailyText(from, json);
       const onMerge = mergeDocBlocks(from, edited, merge.body).merged;
       if (edited !== from && !sameDocContent(onMerge, merge.body)) {
-        void upsertDaily(date, onMerge);
+        const settle = saveNotice.track("body", date);
+        void upsertDaily(date, onMerge).then((saved) => settle(saved !== null));
       }
       return;
     }
@@ -684,7 +689,12 @@ export function DailyView({
     const full = writeDailyText(base, json);
     if (full === base) return;
     recordEmitted(date, full, base);
+    // null is a save the server refused; a held one (`queued`) resolves to its
+    // node and is not a failure here (#3071). The text stays in the editor
+    // either way, and its next emission tries again.
+    const settle = saveNotice.track("body", date);
     void upsertDaily(date, full).then((saved) => {
+      settle(saved !== null);
       flushPendingLinks(date, saved, full);
       // #372: drop inline-origin edges whose "[[ ]]" left the text. Edges the
       // flush just created are not candidates — their targets are in `full`
@@ -804,6 +814,13 @@ export function DailyView({
     const next = prev === n ? null : n;
     const landed = writeMood(date, next);
     if (!landed) return;
+    // Only the tap speaks (#3071). An undo / redo that fails is reported by
+    // the undo manager itself, so a toast from here would say it twice.
+    const settle = saveNotice.track("mood", date);
+    void landed.then(
+      () => settle(true),
+      () => settle(false),
+    );
     pushUndo?.("daily", {
       label: "setDailyMood",
       // #1682 / #1750: wait for the write being reversed (a reversal that
@@ -818,37 +835,6 @@ export function DailyView({
       },
     });
   };
-
-  // Saves are automatic (debounced + flushed on unmount). Between a keystroke
-  // and the debounce the caption reads unsaved through `dirty` (#1954); after
-  // the emission it follows `lastEmitted` against the stored body.
-  // ownEcho (semantic compare) rather than byte equality: the canonicalized
-  // jsonb echo would otherwise flip this to "unsaved" after every save.
-  const isSaved =
-    !dirty &&
-    (lastEmitted === null || lastEmitted.date !== selectedDate || ownEcho);
-
-  /*
-   * A day nobody has written on has nothing to report (#1839).
-   *
-   * `isSaved` is read off `lastEmitted`, which is empty until this screen has
-   * emitted something, so picking an untouched date in the picker printed
-   * "Saved" next to an empty page — a claim about a row that does not exist.
-   * The caption is dropped entirely in that case rather than replaced with a
-   * third word: silence is what "there is nothing here yet" looks like.
-   *
-   * Same shape as the morning paper's #427 fix (BriefingScreen), and the same
-   * predicate this file already uses to decide whether there is a body worth
-   * writing back.
-   */
-  // A first keystroke on an empty day is something to report too (#1954).
-  const hasEntryToReport =
-    selectedContent !== "" || lastEmitted?.date === selectedDate || dirty;
-  const savedLabel = !hasEntryToReport
-    ? undefined
-    : isSaved
-      ? t("materials.daily.saved")
-      : t("materials.daily.unsaved");
 
   // ---- date label formatters (host-side; the shared parts stay pure) ----
 
@@ -1245,7 +1231,6 @@ export function DailyView({
       wide={isWide}
       mood={storedMood}
       onSelectMood={handleSelectMood}
-      status={savedLabel}
       figures={
         figures === null
           ? []
@@ -1369,8 +1354,8 @@ export function DailyView({
     </RightSidebarPortal>
   );
 
-  // "‹ date ›" with the saved caption and the kebab on its right (#2591).
-  // Desktop centres the date on a three-column grid so the caption's width
+  // "‹ date ›" with the kebab on its right (#2591).
+  // Desktop centres the date on a three-column grid so the right group's width
   // cannot push it off-centre; Mobile has no room for equal side columns, so
   // the date takes what the right group leaves.
   const stepDay = (offset: number) => {
@@ -1429,11 +1414,6 @@ export function DailyView({
           compact ? "shrink-0" : "min-w-0 justify-end",
         )}
       >
-        {savedLabel != null && (
-          <span className="text-[11.5px] text-lumen-text-tertiary">
-            {savedLabel}
-          </span>
-        )}
         {actions}
       </div>
     </div>

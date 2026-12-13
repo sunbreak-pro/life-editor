@@ -57,6 +57,7 @@
 - 不変式の要約: `lumen-*` トークン必須（色ハードコード禁止）/ i18n は props 経由・en / ja 両 catalog / DataService はコールバック注入 / 主要 UI 背景に透明度禁止
 - TypeScript は、export する関数とコンポーネントの戻り値の型を明示する（公開 API の型を推論に任せない。strict は各パッケージの tsconfig が守る）
 - **新規 UI は `shared/src/components/` に集約**（[UI 部品を shared/ に集める決定](./decisions/D-20260607-main-1.md) → `docs/vision/coding-principles.md §6`）
+- **画面が変わる新機能と改修は、計画書を確定する前に試作の Artifact で UI / UX を確かめてもらう**。手順は [`rules/design-first-planning.md`](./rules/design-first-planning.md)（計画書か `shared/src`・`web/src` を触ると読み込まれる）
 - **Web/Mobile UI デザインの追跡の元 = Epic #321 + [`docs/requirements/mobile-scope.md`](./docs/requirements/mobile-scope.md) + Issue 群**（[追跡の元を付け替える決定](./decisions/D-20260730-tags-1.md)）。ClaudeDesign の brief の作り方だけは [`archive/2026-07-04-claudedesign-screen-design-fanout.md`](./archive/2026-07-04-claudedesign-screen-design-fanout.md) を見る
 
 ## 7. Development Workflows
@@ -72,7 +73,7 @@
 - **作業場所は 2 つで、役割を分ける**（[Orca と Claude Project の役割を分ける決定](./decisions/2026-12-09-split-roles-between-orca-and-claude-project.md)）: Orca（手元の PC）は並列の Issue 処理・DB の操作・大きなタスク・merge・配布を受け持つ。Claude Project（クラウドのスレッド）は、完成した UI/UX かデザイン段階の UI/UX の評価と微調整を受け持ち、PR を開くところで止まる（merge・起票・DB の変更・tracker の更新をしない）
 - **共通の道具の元は claude-dotfiles。報告書のスキル（`html-report`・`report-answers`・`visual-inspect`）だけ、リポジトリにも写しを置く**（[報告書の分だけを残す決定](./decisions/2026-12-09-keep-only-report-skill-copies.md)。写す一覧もそこが元）: 写しはクラウドのスレッドで読むための控えで、直すときは claude-dotfiles を直してから写し直す。`git-workflow`・`lead-pipeline`・`merge-round`・`worktree-policy` などのハーネスの道具と hook は、リポジトリに置かない。写しのスクリプトは `~/.claude/skills/` のパスで書かれているので、クラウドでは `.claude/skills/` に読み替える。Claude Project のスレッドは `.claude/settings.json` の hook も `permissions` も読まないので、止めるものは本ファイルの文面だけになる。claude-dotfiles の無い手元の PC と clone では hook が動かず `permissions.deny` だけが残るので、先に claude-dotfiles の `install.mjs` を流す
 - **プロジェクト固有のスキル / エージェントの実体は repo 内に置く**（[known-issues 031](./docs/known-issues/031-mac-only-symlinked-skills-agents.md)）: `.claude/skills/` と `.claude/agents/` に **repo 外を指す symlink を作らない**（旧 `skill-lib` / `agents-lib` 参照は Windows で解決できず空振りしていた）
-- **ツール実行ハング（応答停止）**: 原因は Claude Code 本体の SSE バグでローカルはシロ（詳細 = `~/.claude/docs/bash-tool-stability.md`）。**運用既定 = 状態変更・複数行系の Bash（git 操作 / build / test / install / コマンド連結）はサブエージェント or background 経由、単発の軽い読み取り（ls / git status / 単発 grep）は直接実行**
+- **ツール実行ハング（応答停止）の対策**（原因はグローバルの CLAUDE.md）: **運用既定 = 状態変更・複数行系の Bash（git 操作 / build / test / install / コマンド連結）はサブエージェント or background 経由、単発の軽い読み取り（ls / git status / 単発 grep）は直接実行**
 - **open bug の確認** = `gh issue list -R sunbreak-pro/life-editor --label type:bug`（過去知見は `--state closed --search` と `docs/known-issues/` grep）
 
 ### 7.1 開発コマンド
@@ -89,7 +90,7 @@
 - **`web` の lint は `web/` 配下しか歩かない**ので、`shared/` に入れた lint error は `cd shared && npm run lint` でしか出ない（2026-07-30 PR #488 で CI だけが落ちた）
 - `web/tsconfig.json` が `../shared` を参照するため、`cd web && npm run build` は shared も **web 側の tsc** で検査する。片方だけ緑でも安心しない
 - `scripts/docs-lint.sh` をローカルで回すときは `LC_ALL=C` を付ける（Git Bash の grep 3.0 + UTF-8 locale では日本語を含む Status 行が偽陽性になる）
-- **ゲートをまとめて回すラッパーを書くなら、`( npm run X | tail )` で終了コードを取らない**（2026-09-02 実測）: 括弧の終了コードは中の**最後のコマンド = `tail`** のものになるので、`npm run` が何本エラーを吐いても常に 0 が返る。エラー本文は画面に出るのに集計行だけが緑になり、PR #1424 / #1433 が「ローカル全緑」の報告のまま CI で落ちた。**出力を先に変数へ取り、`code=$?` を見てから `tail` で表示する**（`set -o pipefail` でも可）。`tsc -b` の `.tsbuildinfo` のキャッシュは原因ではない（#1436 の見立ては誤り）— 温まった状態で import を壊しても `tsc -b` は exit 1 する（実測）
+- **ゲートをまとめて回すラッパーで `( npm run X | tail )` の終了コードを見ない**: 返るのは `tail` の 0 で、PR #1424 / #1433 が「ローカル全緑」のまま CI で落ちた。出力を変数へ取って `code=$?` を見るか、`set -o pipefail` を使う
 
 `web/tests/` は jsdom に**レイアウトが無い**（要素の座標がすべて 0）。ProseMirror の `posAtCoords` のように画面座標を文書位置へ戻す経路はここでは検証できないので、UI の入力経路は座標に依存しない形（DOM イベント + `closest()` 等）で組む — 座標依存のままにするとテストが書けず、#475 のように壊れても気付けない。
 

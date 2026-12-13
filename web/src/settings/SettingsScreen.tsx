@@ -16,6 +16,8 @@ import {
   SettingsShortcuts,
   SettingsGeneral,
   SettingsSchedule,
+  SettingsRepeatList,
+  RoutineProvider,
   SettingsDayStart,
   SettingsReset,
   SettingsTabsNav,
@@ -53,6 +55,9 @@ import {
   type ShortcutCategory,
   type KeyBinding,
   type ShortcutId,
+  type ConfirmRequest,
+  type DataService,
+  type SettingsRepeatListLabels,
   WIDE_QUERY,
 } from "@life-editor/shared";
 import { usePasswordUpdate } from "../hooks/usePasswordUpdate";
@@ -62,6 +67,7 @@ import { signOutWithNotice } from "../hooks/signOutWithNotice";
 import { AiCustomizationHost } from "./AiCustomizationHost";
 import { TrashScreen } from "../trash/TrashScreen";
 import { AttachmentCleanupCard } from "../trash/AttachmentCleanupCard";
+import { useSettingsRepeats } from "./useSettingsRepeats";
 
 /*
  * Settings screen (W1, web host — redesigned; §216 lightweight prefs). This is
@@ -127,11 +133,118 @@ export interface SettingsScreenProps {
    */
   pendingProfile?: boolean;
   onConsumeProfile?: () => void;
+  /**
+   * The repeat list's 「次の回を表示」 (#3040). Only the shell can switch to
+   * the Schedule, which then opens the repeat's next occurrence.
+   */
+  onShowRepeatNext?: (routineId: string) => void;
+}
+
+/*
+ * The Settings "繰り返し" card (#3040). Settings sits outside the Schedule's
+ * Provider chain, so the card mounts its own RoutineProvider — around the card
+ * alone, and only while the Schedule category is open, as ItemPanelHost does
+ * for its panel. The Provider only reads (the occurrence generators live in
+ * ScheduleItemsProvider / RoutineScheduleSync, which are not mounted here);
+ * leaving the category unmounts it and expires its undo entries, the same as
+ * leaving the Schedule section.
+ *
+ * Retrying a failed read remounts the Provider: it exposes no reload of its
+ * own, and a fresh mount is a fresh read.
+ */
+function SettingsRepeatsCard({
+  dataService,
+  askConfirm,
+  language,
+  isWide,
+  onShowNext,
+  className,
+}: {
+  dataService: DataService | null;
+  askConfirm: (request: ConfirmRequest) => Promise<boolean>;
+  language: string;
+  isWide: boolean;
+  onShowNext: (routineId: string) => void;
+  className: string;
+}) {
+  const { t } = useTranslation();
+  const [mountKey, setMountKey] = useState(0);
+  const labels = {
+    heading: t("settings.schedule.repeatsHeading"),
+    description: t("settings.schedule.repeatsDescription"),
+    loading: t("common.loading"),
+    empty: t("settings.schedule.repeatsEmpty"),
+    loadFailed: t("settings.schedule.repeatsLoadFailed"),
+    retry: t("common.retry"),
+    never: t("scheduleScreen.repeatNeverFires"),
+    next: (date: string) => t("scheduleScreen.repeatNext", { date }),
+    showNext: t("scheduleScreen.repeatShowNext"),
+    delete: t("scheduleScreen.delete"),
+    deleting: t("settings.schedule.repeatDeleting"),
+  };
+  return (
+    <div className={className}>
+      {dataService ? (
+        <RoutineProvider key={mountKey} dataService={dataService}>
+          <SettingsRepeatsBody
+            askConfirm={askConfirm}
+            language={language}
+            isWide={isWide}
+            onShowNext={onShowNext}
+            onRetry={() => setMountKey((n) => n + 1)}
+            labels={labels}
+          />
+        </RoutineProvider>
+      ) : (
+        // No Supabase credentials: nothing to read, and nothing a retry fixes.
+        <SettingsRepeatList
+          status="error"
+          rows={[]}
+          onShowNext={onShowNext}
+          labels={labels}
+        />
+      )}
+    </div>
+  );
+}
+
+function SettingsRepeatsBody({
+  askConfirm,
+  language,
+  isWide,
+  onShowNext,
+  onRetry,
+  labels,
+}: {
+  askConfirm: (request: ConfirmRequest) => Promise<boolean>;
+  language: string;
+  isWide: boolean;
+  onShowNext: (routineId: string) => void;
+  onRetry: () => void;
+  labels: SettingsRepeatListLabels;
+}) {
+  const { status, rows, deletingId, deleteRepeat } = useSettingsRepeats({
+    askConfirm,
+    language,
+  });
+  return (
+    <SettingsRepeatList
+      status={status}
+      rows={rows}
+      onShowNext={onShowNext}
+      // #2569: a whole-series delete is not put under a fingertip on narrow.
+      onDelete={isWide ? deleteRepeat : undefined}
+      deletingId={deletingId}
+      onRetry={onRetry}
+      labels={labels}
+    />
+  );
 }
 
 export function SettingsScreen({
   pendingProfile = false,
   onConsumeProfile,
+  onShowRepeatNext,
 }: SettingsScreenProps = {}) {
   const { t } = useTranslation();
   const {
@@ -767,6 +880,20 @@ export function SettingsScreen({
             }}
           />
         </div>
+      )}
+
+      {/* Needs the shell's section switch for its main action, so a bare
+          render (no shell) leaves the card out rather than drawing a
+          button that cannot go anywhere. */}
+      {tab === "schedule" && onShowRepeatNext && (
+        <SettingsRepeatsCard
+          className={cardClass}
+          dataService={dataService}
+          askConfirm={askConfirm}
+          language={language}
+          isWide={isWide}
+          onShowNext={onShowRepeatNext}
+        />
       )}
 
       {/*

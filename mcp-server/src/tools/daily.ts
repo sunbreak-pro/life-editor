@@ -29,7 +29,7 @@ export const DAILY_TOOLS: ToolDefinition[] = [
   defineTool({
     name: "upsert_daily",
     description:
-      "Create or update a daily entry. Content is plain text and will be converted to TipTap JSON.",
+      "Create or update a daily entry. Content is Markdown, converted to the editor's TipTap JSON; it replaces the whole body.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -40,7 +40,7 @@ export const DAILY_TOOLS: ToolDefinition[] = [
         content: {
           type: "string",
           description:
-            "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead.",
+            "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row).",
         },
       },
       required: ["date", "content"],

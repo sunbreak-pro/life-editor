@@ -3,6 +3,7 @@ import type { ToolArgs, ToolDefinition } from "./tools/defineTool.js";
 import { buildRegistry } from "./registry.js";
 import { REMOTE_TOOL_DEFINITIONS } from "./remoteTools.js";
 import { VERIFICATION_TOOLS } from "./tools/verification.js";
+import { verificationModeEnabled } from "./utils/verification.js";
 
 /*
  * The tool registry (#669 / core-refactor C2), split by domain in #895.
@@ -35,9 +36,16 @@ import { VERIFICATION_TOOLS } from "./tools/verification.js";
  * `tests/remoteRegistry.test.ts` pins the difference to exactly the
  * verification tools, so a new domain landing in the wrong file fails there.
  */
+/*
+ * The verification trio is listed only in verification mode (#3045). The mode
+ * is a per-process env var, set on a dedicated .mcp.json entry, so reading it
+ * once at import is enough, and an everyday session no longer carries three
+ * tool definitions it can never run. The handlers still refuse outside the
+ * mode (assertVerificationMode), which stays as the second lock.
+ */
 const TOOL_DEFINITIONS: ToolDefinition[] = [
   ...REMOTE_TOOL_DEFINITIONS,
-  ...VERIFICATION_TOOLS,
+  ...(verificationModeEnabled() ? VERIFICATION_TOOLS : []),
 ];
 
 const registry = buildRegistry(TOOL_DEFINITIONS);

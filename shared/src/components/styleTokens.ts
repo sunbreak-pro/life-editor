@@ -35,18 +35,64 @@ export const FOCUS_RING_ON_ACCENT =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lumen-text";
 
 /**
+ * Focus ring for text fields (input / textarea / select). Drawn inside the
+ * field's edge, because a ring outside it is clipped by any scrolling parent
+ * the field touches without padding (#3023). Buttons keep FOCUS_RING*.
+ */
+export const FIELD_FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent";
+
+/**
  * A multi-line field that sets its own `min-h-*` (#2427). Everything FIELD is
  * except the phone floor: `cn` is a plain join, so a second `min-height` would
  * lose to the `max-md:` one on a phone whatever order they were passed in.
  */
-export const FIELD_MULTILINE =
-  "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-sm text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+export const FIELD_MULTILINE = `w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-sm text-lumen-text ${FIELD_FOCUS_RING}`;
 
 /**
  * Standard form-field shell (schedule editors). `max-md:min-h-11` is the 44px
  * floor on a phone (#2427); it adds height only, so no row gets wider for it.
  */
 export const FIELD = `${FIELD_MULTILINE} max-md:min-h-11`;
+
+/**
+ * An item's title field in the editors and the add forms: one rule under the
+ * text instead of a box (#3024). Shape only — each field adds its own text
+ * size, weight, vertical padding and phone floor, because those stay what
+ * they were per field and `cn` cannot override a size already in here.
+ *
+ * The resting rule is 2px in the strong border colour (#3035): at 1px in the
+ * plain border colour it sat about 1.3:1 against the dark surface, and with
+ * the box gone the rule is the only thing that marks the field.
+ *
+ * Focus thickens the rule to 3px accent rather than drawing a ring. The extra
+ * pixel is an inset shadow sitting on the 2px border, so the field's box does
+ * not grow and the row under it does not move. Preflight already zeroes the
+ * other three borders.
+ */
+export const TITLE_LINE_FIELD =
+  "w-full rounded-none border-b-2 border-lumen-border-strong bg-transparent px-0.5 text-lumen-text focus-visible:outline-none focus-visible:border-lumen-accent focus-visible:shadow-[inset_0_-1px_0_0_var(--color-lumen-accent)]";
+
+/** The add forms' title field (#3024): TITLE_LINE_FIELD at FIELD's size. */
+export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm max-md:min-h-11`;
+
+/**
+ * A count hung on a button's top-right corner (#1639, #2980): the tag filter,
+ * the hidden repeats and the hidden holidays on the schedule toolbar all wear
+ * this one, so the three numbers read as the same kind of mark. The button
+ * must be `relative`; the badge should be `aria-hidden`, with the count in the
+ * button's name instead, so a screen reader hears it once.
+ *
+ * Opaque accent fill (§5: no transparency on a surface that has to stay
+ * legible over the toolbar), `tabular-nums` so 1 and 2 do not shift its width,
+ * and a 1rem floor so a single digit is still a circle. It overhangs the
+ * corner by 0.25rem on both axes, which the toolbar's gaps absorb; the
+ * horizontal overhang has to stay that small so it never reaches the next
+ * button. `pointer-events-none` because the overhanging part sits outside the
+ * button and must not swallow a press meant for the gap or a neighbour.
+ */
+export const COUNT_BADGE =
+  "pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums";
 
 /** Caption label above a FIELD input. */
 export const FIELD_LABEL = "text-xs text-lumen-text-secondary";

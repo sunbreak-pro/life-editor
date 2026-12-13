@@ -17,6 +17,7 @@ import { clampToViewport, useFloatingDismiss } from "./floating";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
 import { hasOpenDialogLayer } from "../../hooks/useDialogA11y";
+import { TITLE_LINE_FIELD } from "../styleTokens";
 
 /*
  * ItemActionPopover (Issue #307) — the generic click bubble for an item.
@@ -114,6 +115,12 @@ export interface ItemActionPopoverProps {
   onEditDetail?: () => void;
   /** Already-translated label for the edit-detail button. */
   editDetailLabel?: string;
+  /**
+   * The edit-detail button's leading icon; a Pencil when omitted. For a host
+   * whose bottom button leaves for the item rather than editing it (#2998:
+   * Connect's "Go to note" takes an ArrowRight). Sized to 3.5 like the Pencil.
+   */
+  editDetailIcon?: ReactNode;
   onClose: () => void;
   /** Already-translated a11y label for the popover. */
   label?: string;
@@ -150,6 +157,9 @@ export interface ItemActionPopoverProps {
 const FIELD =
   "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
 
+/** The in-place form's title: the editors' underline at this size (#3024). */
+const TITLE_FIELD = `${TITLE_LINE_FIELD} py-1 text-xs`;
+
 function sameValue(a: ItemQuickEditValue, b: ItemQuickEditValue): boolean {
   return (
     a.title === b.title &&
@@ -165,6 +175,7 @@ export function ItemActionPopover({
   actions,
   onEditDetail,
   editDetailLabel,
+  editDetailIcon,
   onClose,
   label,
   width = DEFAULT_WIDTH,
@@ -329,7 +340,7 @@ export function ItemActionPopover({
             setEditDraft({ ...editDraft, title: e.target.value })
           }
           aria-label={quickEdit.labels.title}
-          className={FIELD}
+          className={TITLE_FIELD}
         />
         {editDraft.date != null && (
           <input
@@ -494,7 +505,13 @@ export function ItemActionPopover({
           }}
           className="flex w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
         >
-          <Pencil aria-hidden className="size-3.5 shrink-0" />
+          {editDetailIcon ? (
+            <span aria-hidden className="shrink-0 [&_svg]:size-3.5">
+              {editDetailIcon}
+            </span>
+          ) : (
+            <Pencil aria-hidden className="size-3.5 shrink-0" />
+          )}
           {editDetailLabel}
         </button>
       </div>

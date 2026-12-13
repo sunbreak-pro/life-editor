@@ -172,6 +172,43 @@ export interface CalendarLensResult<E, T> {
   visibleCount: number;
 }
 
+/* ── Kind (#2990 / #3007) ───────────────────────────────────────────────────
+ *
+ * The side column's すべて / 予定 / Todo tabs. A kind is a whole LAYER of the
+ * grid, so it drops one of the two lists outright rather than testing rows.
+ * It runs last (repeat → tags → kind), so its count is only what the first two
+ * left on screen and the "N hidden" total never counts a row twice.
+ *
+ * Holidays are not a layer here: they follow their own toggle alone.
+ */
+
+export type ScheduleKindFilter = "all" | "events" | "todos";
+
+export interface KindFilterResult<E, T> {
+  events: E[];
+  todoChips: T[];
+  /** Rows the kind took off, across both layers (0 for "all"). */
+  hiddenCount: number;
+}
+
+/**
+ * Keep only the layer `kind` names. "all" is the identity case and returns the
+ * SAME array references, the contract the two filters above keep.
+ */
+export function applyKindFilter<E, T>(
+  events: E[],
+  todoChips: T[],
+  kind: ScheduleKindFilter,
+): KindFilterResult<E, T> {
+  if (kind === "events") {
+    return { events, todoChips: [], hiddenCount: todoChips.length };
+  }
+  if (kind === "todos") {
+    return { events: [], todoChips, hiddenCount: events.length };
+  }
+  return { events, todoChips, hiddenCount: 0 };
+}
+
 /**
  * Apply the lens to every layer the grid draws.
  *

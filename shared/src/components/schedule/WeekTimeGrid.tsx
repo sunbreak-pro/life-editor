@@ -691,10 +691,13 @@ export function WeekTimeGrid({
     gridTemplateColumns: `${GUTTER} repeat(${days}, minmax(0, 1fr))`,
   };
 
+  // #2991: no outer frame — the hour and day rules inside are the only lines,
+  // so the grid stops reading as a boxed-in card. `overflow-hidden` stays: it
+  // still clips the sticky band and the blocks to the grid's own edges.
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-md border border-lumen-border bg-lumen-bg",
+        "overflow-hidden bg-lumen-bg",
         fillHeight && "flex h-full min-h-0 flex-col",
         dragging && "select-none",
         className,

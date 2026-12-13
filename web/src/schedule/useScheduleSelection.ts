@@ -5,10 +5,10 @@ import type { SchedulePopover } from "./useScheduleOverlays";
 
 /*
  * What the Calendar has PICKED, and the four gestures that pick it (#889,
- * extracted from CalendarTab).
+ * extracted from CalendarTab). #3006 added a fifth for the side column's day
+ * list, which places its panel against the row (handleAgendaRowContextMenu).
  *
- * The selection, the rightSidebar tab, and the tap / activate / open-detail /
- * context-menu handlers were spread across three hundred lines of the host with
+ * The selection and the tap / activate / open-detail / context-menu handlers were spread across three hundred lines of the host with
  * the mutation layer, the filters and the creation flow interleaved between
  * them — and the four handlers answer ONE question with three near-identical
  * bodies:
@@ -26,10 +26,6 @@ import type { SchedulePopover } from "./useScheduleOverlays";
  * shared by the tap and the long press for exactly that reason, and having the
  * pair in one file is what keeps the next rule from landing on only one of them.
  *
- * `sidebarTab` comes along because it is the other thing this screen has
- * selected and the state had nowhere else to be; it is read only by
- * useScheduleRepeats and <ScheduleSidebar>.
- *
  * Deliberately NOT here: the `pendingSelectEvent` effect (#503). It needs the
  * grid filters' `revealOnGrid`, and useScheduleGridFilters already takes this
  * hook's `setSelectedId` — so pulling it in would be a cycle. It stays at the
@@ -43,13 +39,44 @@ import type { SchedulePopover } from "./useScheduleOverlays";
  * the bubble no longer waits for a possible double-click.
  */
 
+/** Width of the panel a side-column row opens with a right-click (#3006). */
+export const AGENDA_ROW_PANEL_WIDTH = 360;
+
+/** Room between that panel and the column it stands beside. */
+const AGENDA_ROW_PANEL_GAP = 8;
+
+/**
+ * The bubble's state, plus the width a row's panel asks for (#3006). Left
+ * out, the bubble keeps the Schedule's own width (SCHEDULE_ITEM_PANEL_WIDTH).
+ * Declared here, beside the one gesture that sets it, so the overlay state
+ * (useScheduleOverlays) stays the plain anchor it was.
+ */
+export interface ScheduleRowPopover extends SchedulePopover {
+  width?: number;
+}
+
+/**
+ * Where a side-column row's panel opens on Desktop (#3006): to the LEFT of
+ * the column, over the calendar, its top level with the row. Viewport rects
+ * in, the panel's top-left out. Running off the bottom of the screen is the
+ * popover's to fix — ItemActionPopover measures itself and moves up
+ * (clampToViewport), as it does for every other anchor.
+ */
+export function agendaRowPanelAnchor(
+  row: { top: number },
+  column: { left: number },
+  width: number = AGENDA_ROW_PANEL_WIDTH,
+): { x: number; y: number } {
+  return { x: column.left - width - AGENDA_ROW_PANEL_GAP, y: row.top };
+}
+
 export interface UseScheduleSelectionArgs {
   isWide: boolean;
   /**
    * Opens / closes the bubble. #1608 made this the ONLY timing there is —
    * every gesture below writes it synchronously (see handleItemActivate).
    */
-  setPopover: (popover: SchedulePopover | null) => void;
+  setPopover: (popover: ScheduleRowPopover | null) => void;
   /** Desktop's detail-edit overlay flag (narrow opens on the selection). */
   setOverlayOpen: (open: boolean) => void;
   /** The todo chip's own detail surface (#626 / #761 — useScheduleTodoChips). */
@@ -63,17 +90,6 @@ export function useScheduleSelection({
   setTodoDetailId,
 }: UseScheduleSelectionArgs) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  // Which rightSidebar tab is showing ("今日の流れ" / "本日の Todo" — the A-3
-  // tray, #298). The old "詳細" tab was removed in #299 (item detail now lives
-  // in a body-level overlay, not the rightSidebar).
-  // #408 added "repeats" — with the Routines header tab retired this is the
-  // only route to a routine whose occurrences are not in the visible range.
-  // #467 gave Mobile the same drawer minus "todo" (the Todo board is its own
-  // section tab there), so the value is normalised per layout at render.
-  const [sidebarTab, setSidebarTab] = useState<"flow" | "todo" | "repeats">(
-    "flow",
-  );
 
   // Selection = highlight only (#299). The grid ring follows selectedId; the
   // duplicate handler re-selects the copy. Bubble / overlay opening is handled
@@ -200,14 +216,51 @@ export function useScheduleSelection({
     [isWide, setPopover, setTodoDetailId],
   );
 
+  /*
+   * #3006: the side column's day list edits on a right-click (a long press on
+   * touch), and its left click completes a todo or only selects an event.
+   *
+   * Desktop opens the same bubble as the grid's right-click, but placed
+   * against the ROW rather than at the pointer: the keyboard's menu key has
+   * no pointer, and a panel at the cursor would cover the column it was
+   * opened from. The column is the RightSidebar's <aside>; outside it (a test,
+   * a standalone render) the row stands in. It takes focus, because a panel
+   * opened from Shift+F10 is otherwise out of the Tab order (it portals to
+   * the end of <body>).
+   *
+   * Narrow is exactly handleItemContextMenu: the todo sheet for a todo, the
+   * editor sheet for an event — the same place the grid's long press goes.
+   */
+  const handleAgendaRowContextMenu = useCallback(
+    (id: string, row: HTMLElement) => {
+      if (!isWide) {
+        handleItemContextMenu(id, { x: 0, y: 0 });
+        return;
+      }
+      const column = row.closest("aside") ?? row;
+      const at = agendaRowPanelAnchor(
+        row.getBoundingClientRect(),
+        column.getBoundingClientRect(),
+      );
+      setSelectedId(id);
+      const popover: ScheduleRowPopover = {
+        id,
+        ...at,
+        focus: true,
+        width: AGENDA_ROW_PANEL_WIDTH,
+      };
+      setPopover(popover);
+    },
+    [isWide, handleItemContextMenu, setPopover],
+  );
+
   return {
     selectedId,
     setSelectedId,
-    sidebarTab,
-    setSidebarTab,
     handleSelectItem,
     handleItemActivate,
     handleItemOpenDetail,
     handleItemContextMenu,
+    handleAgendaRowContextMenu,
   };
 }

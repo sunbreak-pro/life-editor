@@ -63,7 +63,10 @@ export const TODO_TOOLS: ToolDefinition[] = [
     name: "get_todo",
     description:
       "Get a single todo by ID, with its full body. `content` is TipTap JSON (what the editor stores); " +
-      "`contentText` is the same body as plain text — edit that one and write it back via update_todo, which takes Markdown.",
+      "`contentText` is the same body as Markdown (headings, lists, tasks, quotes, `> [!NOTE]` callouts, code, `<details>`, tables) — " +
+      "edit that one and write it back via update_todo, which takes the same Markdown. " +
+      "When the result also has `contentTextLossy: true`, the body holds something that Markdown cannot carry back " +
+      "(a [[link]], an attachment, a nested list, a link, a table with merged cells or no header row, …): writing `contentText` back would lose it.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -129,7 +132,7 @@ export const TODO_TOOLS: ToolDefinition[] = [
         content: {
           type: "string",
           description:
-            "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead.",
+            "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row).",
         },
       },
       required: ["title"],
@@ -162,7 +165,7 @@ export const TODO_TOOLS: ToolDefinition[] = [
         content: {
           type: "string",
           description:
-            "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead.",
+            "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row).",
         },
         // The handler has always written this column; it was simply missing
         // from the schema, so the only caller that reads this schema could

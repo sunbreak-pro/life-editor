@@ -11,7 +11,7 @@ import {
   type ItemsMetaRow,
 } from "../utils/items.js";
 import { localDayUtcRange } from "../utils/localDate.js";
-import { contentPlainText, contentPreview } from "../utils/content.js";
+import { contentPreview, contentTextFields } from "../utils/content.js";
 import {
   fetchAllPages,
   fetchByIdChunks,
@@ -117,18 +117,19 @@ function formatTodoBase(meta: ItemsMetaRow, payload: TasksPayloadRow) {
 }
 
 /**
- * Single-todo result: the stored body plus its plain text (#702 ①).
+ * Single-todo result: the stored body plus its Markdown (#702 ①, #3043).
  *
  * `content` is TipTap JSON while `update_todo` writes Markdown, so reading a
  * todo and feeding `content` straight back would bury the JSON in the
  * document as literal text. `contentText` is the half of that round trip
- * that was missing — it is what a caller edits and writes back.
+ * that was missing — it is what a caller edits and writes back, as Markdown
+ * so headings, lists and paragraph breaks survive the trip.
  */
 export function formatTodo(meta: ItemsMetaRow, payload: TasksPayloadRow) {
   return {
     ...formatTodoBase(meta, payload),
     content: payload.content,
-    contentText: contentPlainText(payload.content),
+    ...contentTextFields(payload.content),
   };
 }
 
@@ -150,7 +151,7 @@ export function formatTodoListEntry(
   return {
     ...base,
     content: payload.content,
-    contentText: contentPlainText(payload.content),
+    ...contentTextFields(payload.content),
   };
 }
 

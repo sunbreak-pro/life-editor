@@ -107,27 +107,17 @@ describe("DailyDayFooter", () => {
     );
   });
 
-  it("shows the save caption only when the host has one", () => {
-    const { rerender } = render(
+  // #3011: saves are automatic, so the details say nothing about them.
+  it("draws no save caption", () => {
+    render(
       <DailyDayFooter
-        mood={null}
+        mood={3}
         onSelectMood={() => {}}
-        figures={[]}
+        figures={FIGURES}
         labels={LABELS}
       />,
     );
     expect(screen.queryByRole("status")).toBeNull();
-
-    rerender(
-      <DailyDayFooter
-        mood={null}
-        onSelectMood={() => {}}
-        figures={[]}
-        status="保存済み"
-        labels={LABELS}
-      />,
-    );
-    expect(screen.getByRole("status").textContent).toBe("保存済み");
   });
 
   /*
@@ -308,7 +298,6 @@ describe("DailyDetailDialog", () => {
         mood={mood}
         onSelectMood={(n) => setMood((prev) => (prev === n ? null : n))}
         figures={FIGURES}
-        status="保存済み"
         labels={DIALOG_LABELS}
       />
     );
@@ -334,9 +323,9 @@ describe("DailyDetailDialog", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "気分 4/5" }));
     expect(pressed()).toEqual(["false", "false", "false", "false", "false"]);
 
-    // The figures and the save caption sit in the same dialog.
+    // The figures sit in the same dialog; a save caption does not (#3011).
     expect(within(dialog).getAllByRole("term")).toHaveLength(4);
-    expect(within(dialog).getByRole("status").textContent).toBe("保存済み");
+    expect(within(dialog).queryByRole("status")).toBeNull();
   });
 
   it("closes from its close button on both widths", () => {

@@ -4,6 +4,7 @@ import type {
   TouchEvent as ReactTouchEvent,
 } from "react";
 import {
+  ArrowRight,
   CalendarDays,
   ChevronRight,
   MoreHorizontal,
@@ -35,9 +36,9 @@ import type { TagHubGroup, TagHubItem, TagHubLabels } from "./types";
  *     struck through with a green "Done" pill;
  *   - the square selection checkbox (#2217) appears only in selection mode,
  *     left of the day, so an ordinary read of a topic is not a column of boxes;
- *   - a right-click (a long press on a phone) asks the host to EDIT the row —
- *     what that means per kind is the host's (the item panel for a todo or an
- *     event, the item's own screen otherwise).
+ *   - a right-click (a long press on a phone) hands the row to the host with
+ *     the point it happened at — what opens there is the host's (#2998: a
+ *     todo's editor, or a small panel of the row's actions on Desktop).
  *
  * The kind is ANNOUNCED by the frame's heading, once per run; the box on each
  * wide row is decoration for the eye.
@@ -68,6 +69,15 @@ const NARROW = {
   done: "@max-[20rem]:order-3",
   chevron: "@max-[20rem]:order-4 @max-[20rem]:ml-auto",
 } as const;
+
+/*
+ * #2999 — the "Go to note" button's words cost the title six or seven
+ * characters, which a frame squeezed by the right panel cannot spare. Under
+ * ~21rem (the prototype's 380px row) the words go and the arrow stays; the
+ * button keeps its name either way. Measured on the same frame as NARROW,
+ * so the step sits just above the two-line wrap.
+ */
+const GO_TEXT_HIDDEN = "@max-[21rem]:hidden";
 
 /*
  * The box's face per kind (#2601): the opaque wash of the hue
@@ -155,13 +165,17 @@ export interface TagHubItemGroupsProps {
   /*
    * Relations selection (#1645 / plan assumption 1). With `onSelectItem` the
    * row's CLICK picks the item for the right panel, and leaving the hub is the
-   * chevron — now a button of its own — or a double click. Without it a click
-   * opens the item, which is what narrow keeps.
+   * "Go to …" button at the row's end (#2999) or a double click. Without it a
+   * click opens the item, which is what narrow keeps.
    */
   activeItemId?: string | null;
   onSelectItem?: (item: TagHubItem) => void;
-  /** The chevron button's name ("Open “Standup”"). */
-  formatOpenItem?: (title: string) => string;
+  /**
+   * The "Go to …" button's name from its printed words and the row's title
+   * ("Go to event: “Standup”"). The words lead so the name starts with what
+   * the button shows.
+   */
+  formatGoToItem?: (label: string, title: string) => string;
   /*
    * The narrow row's "…" (#1646 / M3). The host owns what it offers — the
    * sheet holds actions that write, and this component writes nothing.
@@ -173,9 +187,10 @@ export interface TagHubItemGroupsProps {
   onToggleTodoStatus?: (item: TagHubItem, next: TodoStatus) => void;
   /**
    * Right-click, or a long press on touch (#2224). The browser's own menu is
-   * kept out only when this is given.
+   * kept out only when this is given. `at` is the viewport point of the click
+   * or of the held finger (#2998), for a panel opened where it happened.
    */
-  onItemContextMenu?: (item: TagHubItem) => void;
+  onItemContextMenu?: (item: TagHubItem, at: { x: number; y: number }) => void;
 }
 
 export function TagHubItemGroups({
@@ -191,7 +206,7 @@ export function TagHubItemGroups({
   formatSelectItem,
   activeItemId,
   onSelectItem,
-  formatOpenItem,
+  formatGoToItem,
   onItemMenu,
   formatItemMenu,
   onToggleTodoStatus,
@@ -234,13 +249,12 @@ export function TagHubItemGroups({
           onTouchStart: (e: ReactTouchEvent) => {
             cancelPress();
             const touch = e.touches[0];
-            pressStart.current = touch
-              ? { x: touch.clientX, y: touch.clientY }
-              : null;
+            const at = touch ? { x: touch.clientX, y: touch.clientY } : null;
+            pressStart.current = at;
             pressTimer.current = setTimeout(() => {
               pressTimer.current = null;
               firedAt.current = pressTime();
-              onItemContextMenu(item);
+              onItemContextMenu(item, at ?? { x: 0, y: 0 });
             }, LONG_PRESS_MS);
           },
           onTouchMove: (e: ReactTouchEvent) => {
@@ -275,7 +289,7 @@ export function TagHubItemGroups({
               cancelPress();
               firedAt.current = pressTime();
             }
-            onItemContextMenu(item);
+            onItemContextMenu(item, { x: e.clientX, y: e.clientY });
           },
         }
       : {};
@@ -411,6 +425,12 @@ export function TagHubItemGroups({
               ]
                 .filter(Boolean)
                 .join(", ");
+              const goLabel = labels.goTo[item.role];
+              // The words may be hidden (GO_TEXT_HIDDEN), so the name and the
+              // tooltip carry them along with the title.
+              const goName =
+                formatGoToItem?.(goLabel, item.title) ??
+                `${goLabel}: ${item.title}`;
               return (
                 <li
                   key={item.id}
@@ -600,15 +620,26 @@ export function TagHubItemGroups({
                     // the hub, and a keyboard has no hover to reveal it with.
                     <button
                       type="button"
+                      data-taghub-go=""
                       onClick={() => onOpenItem(item)}
-                      aria-label={formatOpenItem?.(item.title) ?? item.title}
+                      aria-label={goName}
+                      title={goName}
                       className={cn(
-                        "mr-1 shrink-0 rounded-lumen-sm p-1 text-lumen-text-tertiary",
-                        "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+                        "mr-1.5 inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap px-2",
+                        "rounded-lumen-sm border border-lumen-border bg-lumen-bg",
+                        "text-xs font-medium text-lumen-text-secondary",
+                        "transition-colors duration-150",
+                        "hover:bg-lumen-hover hover:text-lumen-text",
                         FOCUS_RING_TIGHT,
                       )}
                     >
-                      <ChevronRight size={14} aria-hidden />
+                      <span data-taghub-go-text="" className={GO_TEXT_HIDDEN}>
+                        {goLabel}
+                      </span>
+                      <ArrowRight
+                        aria-hidden
+                        className="size-[0.8rem] shrink-0"
+                      />
                     </button>
                   )}
                 </li>

@@ -11,15 +11,16 @@ import {
   detachRepeatSeries,
   type DetachRepeatSeriesArgs,
 } from "../src/schedule/repeatSeriesWrites";
-import { useScheduleRepeats } from "../src/schedule/useScheduleRepeats";
 import { useRepeatMutations } from "../src/schedule/useRepeatMutations";
 import { createBumpableSync, stubDataService } from "./helpers";
 
 /*
  * #1642 P5 — the two writes that end a series, each spelled once. The entry
- * suites (useRepeatMutations / useScheduleRepeats) pin what each entry hands
- * over; this one pins the runner, then mounts the REAL routine hook under both
- * delete entries — the repeat list coming back (N-02) is only visible there.
+ * suite (useRepeatMutations) pins what its entry hands over; this one pins the
+ * runner, then mounts the REAL routine hook under the delete entry — the
+ * repeat list coming back (N-02) is only visible there. #2990 removed the
+ * other entry, the side column's repeat list; Settings' list deletes through
+ * useSettingsRepeats (#3040).
  */
 
 vi.mock("@life-editor/shared", async (importOriginal) => ({
@@ -219,11 +220,11 @@ describe("detachRepeatSeries", () => {
 });
 
 /*
- * N-01 / N-02 through both delete entries, with the routine hook itself
+ * N-01 / N-02 through the scope dialog's delete, with the routine hook itself
  * underneath: a delete the DataService refused puts the row back in the
  * repeat list, raises the one toast, and leaves the undo history empty.
  */
-describe("a series delete that did not land, from both entries (#1642 P5)", () => {
+describe("a series delete that did not land (#1642 P5)", () => {
   function failingRoutines() {
     const ds = stubDataService({
       fetchAllRoutines: vi.fn(async () => [routine("routine-1")]),
@@ -238,74 +239,6 @@ describe("a series delete that did not land, from both entries (#1642 P5)", () =
     } as unknown as UndoRedoLike;
     return { ds, undoRedo, pushed };
   }
-
-  it("the sidebar's repeat list", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const { ds, undoRedo, pushed } = failingRoutines();
-    const showToast = vi.fn();
-    const reload = vi.fn();
-    const { wrapper } = createBumpableSync();
-    const view = renderHook(
-      () => {
-        const api = useRoutinesAPI({ dataService: ds, undoRedo });
-        const repeats = useScheduleRepeats({
-          routines: api.routines,
-          selected: null,
-          sidebarTab: "repeats",
-          now: new Date("2026-09-28T09:00:00"),
-          copy: {
-            freq: {
-              daily: "daily",
-              weekdaysFallback: "weekly",
-              intervalEvery: "",
-              intervalDays: "days",
-            },
-            weekdayLabels: ["S", "M", "T", "W", "T", "F", "S"],
-            formatFullDay: (key: string) => key,
-          },
-          nav: {
-            setAnchorDate: vi.fn(),
-            revealOnGrid: vi.fn(),
-            isWide: true,
-            closeSidebar: undefined,
-          },
-          writes: {
-            ensureRoutineItemsForDateRange: vi.fn(() => Promise.resolve(true)),
-            deleteRoutine: api.deleteRoutine,
-            reload,
-            showToast,
-          },
-          landing: {
-            rangeItems: [],
-            anchorDate: "2026-09-28",
-            select: vi.fn(),
-            openDetail: vi.fn(),
-          },
-          askConfirm: () => Promise.resolve(true),
-        });
-        return { api, repeats };
-      },
-      { wrapper },
-    );
-    await waitFor(() =>
-      expect(view.result.current.api.routines).toHaveLength(1),
-    );
-
-    act(() => view.result.current.repeats.handleDeleteRepeat("routine-1"));
-
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(
-        "danger",
-        "scheduleScreen.repeatDeleteFailed",
-      ),
-    );
-    expect(view.result.current.api.routines.map((r) => r.id)).toEqual([
-      "routine-1",
-    ]);
-    expect(view.result.current.repeats.repeatRows).toHaveLength(1);
-    expect(reload).toHaveBeenCalled();
-    expect(pushed).toHaveLength(0);
-  });
 
   it("the scope dialog's 'all'", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

@@ -117,7 +117,7 @@ export interface TagHubViewProps {
    */
   activeItemId?: string | null;
   onSelectItem?: (item: TagHubItem) => void;
-  formatOpenItem?: (title: string) => string;
+  formatGoToItem?: (label: string, title: string) => string;
   /** The narrow row's "…" (#1646 / M3) and that button's name. */
   onItemMenu?: (item: TagHubItem) => void;
   formatItemMenu?: (title: string) => string;
@@ -127,8 +127,8 @@ export interface TagHubViewProps {
   formatDay?: (dayKey: string) => string;
   /** A todo row's round checkbox (#2224). */
   onToggleTodoStatus?: (item: TagHubItem, next: TodoStatus) => void;
-  /** Right-click / long press on a row (#2224). */
-  onItemContextMenu?: (item: TagHubItem) => void;
+  /** Right-click / long press on a row (#2224), with its point (#2998). */
+  onItemContextMenu?: (item: TagHubItem, at: { x: number; y: number }) => void;
 }
 
 export function TagHubView({
@@ -163,7 +163,7 @@ export function TagHubView({
   formatSelectItem,
   activeItemId,
   onSelectItem,
-  formatOpenItem,
+  formatGoToItem,
   onItemMenu,
   formatItemMenu,
   selectionBar,
@@ -395,7 +395,7 @@ export function TagHubView({
                 onItemContextMenu={onItemContextMenu}
                 activeItemId={activeItemId}
                 onSelectItem={onSelectItem}
-                formatOpenItem={formatOpenItem}
+                formatGoToItem={formatGoToItem}
                 onItemMenu={onItemMenu}
                 formatItemMenu={formatItemMenu}
               />

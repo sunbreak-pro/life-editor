@@ -7,6 +7,7 @@ import {
   FIELD,
   FIELD_LABEL,
   FOCUS_RING_ON_ACCENT,
+  FORM_TITLE_FIELD,
 } from "../styleTokens";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
@@ -168,7 +169,7 @@ function QuickCaptureFields({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={submitOnEnter}
-          className={FIELD}
+          className={FORM_TITLE_FIELD}
         />
       </label>
       {/* The full panel's date line, less the all-day check: the wrap

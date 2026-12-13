@@ -14,7 +14,8 @@
  *     Notes sort mode / direction, Notes tree expansion, Notes tag-group
  *     collapse, Daily sort mode / direction)
  *   - `life-editor.` (dot)    — the layout / canvas state (#718): the shell's
- *     sidebar-collapsed flag and right-sidebar width (the Connect graph's
+ *     sidebar-collapsed flag, sidebar width (#2987) and right-sidebar width
+ *     (the Connect graph's
  *     saved node positions and viewport were here until #1152 retired it)
  *
  * The dot family was missed until #718: "reset settings" left the sidebar

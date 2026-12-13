@@ -124,8 +124,9 @@ body {
  *
  * Both colours come from the two custom properties declared on the block
  * itself, so the per-colour rules below are two lines each and an UNKNOWN
- * colour needs no rule at all — `generate_content` takes a free-form string,
- * and anything the map does not cover keeps the neutral values set here.
+ * colour needs no rule at all — notes written before #3044 retired
+ * `generate_content` can hold any free-form string, and anything the map does
+ * not cover keeps the neutral values set here.
  * The `iconName` attribute the node also carries is deliberately not drawn
  * (web/src/notes/calloutNode.ts explains why); it survives in the JSON.
  */
@@ -172,7 +173,7 @@ body {
  *
  * `div.tableWrapper` is the
  * extension's own node view wrapper, and it is the scroll container here: a
- * `generate_content` table can have more columns than the note pane is wide,
+ * table written through MCP can have more columns than the note pane is wide,
  * and the 4rem floor on a cell means a wide one overflows on purpose rather
  * than squeezing every column down to one character. Keeping that scroll
  * INSIDE the wrapper is what stops it from stretching the editor pane.

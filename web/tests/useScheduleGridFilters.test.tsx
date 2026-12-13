@@ -114,7 +114,6 @@ function setup(overrides: Partial<UseScheduleGridFiltersArgs> = {}) {
     tagGroups: [],
     allTags: [],
     allAssignments: [],
-    anchorDate: "2026-08-16",
     // #1626: a window with no holiday in it (8/11 山の日 is just outside),
     // so every case below keeps counting exactly the rows it was written for.
     rangeStart: "2026-08-17",
@@ -389,24 +388,27 @@ describe("useScheduleGridFilters — the two ways filters get cleared", () => {
 });
 
 describe("useScheduleGridFilters — what each surface draws", () => {
-  it("gives the Mobile list only the anchor day, filtered like the grid", () => {
-    const { hook } = setup({
-      rangeItems: [
-        item("today"),
-        item("tomorrow", { date: "2026-08-17" }),
-        item("today-repeat", { routineId: "r" }),
-      ],
-      anchorDate: "2026-08-16",
-    });
-    expect(hook.result.current.anchorDayItems.map((i) => i.id)).toEqual([
-      "today",
-      "today-repeat",
-    ]);
+  it("puts a day's rows through the grid's filters (#2990)", () => {
+    // The side column's list — today's on Desktop, the picked day's on
+    // narrow — hides what the calendar hides.
+    const day = [item("manual"), item("from-repeat", { routineId: "r" })];
+    const chips = [chip("task-1")];
+    const { hook } = setup({ rangeItems: day, rangeTodoChips: chips });
 
     act(() => hook.result.current.handleToggleRepeats());
-    expect(hook.result.current.anchorDayItems.map((i) => i.id)).toEqual([
-      "today",
-    ]);
+    const shown = hook.result.current.filterDayRows(day, chips);
+    expect(shown.items.map((i) => i.id)).toEqual(["manual"]);
+    expect(shown.todoChips.map((c) => c.id)).toEqual(["task-1"]);
+  });
+
+  it("hands a day's rows back untouched with nothing filtering", () => {
+    // Same arrays, so a memo downstream keeps its result.
+    const day = [item("manual")];
+    const chips = [chip("task-1")];
+    const { hook } = setup({ rangeItems: day, rangeTodoChips: chips });
+    const shown = hook.result.current.filterDayRows(day, chips);
+    expect(shown.items).toBe(day);
+    expect(shown.todoChips).toBe(chips);
   });
 
   it("merges events and todo chips into both grids", () => {
@@ -675,12 +677,21 @@ describe("useScheduleGridFilters — holidays (#1626)", () => {
     expect(sameDay.map((i) => i.id)).toEqual(["holiday-2026-09-21", "a", "b"]);
   });
 
-  it("leaves the Mobile day list alone", () => {
-    // `anchorDayItems` feeds the list under the narrow grid, and it is built
-    // from schedule ROWS. A holiday has none, and the narrow layout offers no
-    // toggle to bring one back, so it must not appear there at all.
-    const { hook } = setup({ ...SEPTEMBER, anchorDate: "2026-09-21" });
-    expect(hook.result.current.anchorDayItems).toEqual([]);
+  it("leaves the side column's day list alone", () => {
+    // `filterDayRows` feeds the list in the side column, and it is built from
+    // schedule ROWS. A holiday has none, so it must not appear there at all.
+    const { hook } = setup(SEPTEMBER);
+    const shown = hook.result.current.filterDayRows([], []);
+    expect(shown.items).toEqual([]);
+    expect(shown.todoChips).toEqual([]);
+  });
+
+  it("counts the window's holidays beside 「祝日を表示」, hidden or not", () => {
+    const { hook } = setup(SEPTEMBER);
+    expect(hook.result.current.holidayCount).toBe(3);
+    act(() => hook.result.current.handleToggleHolidays());
+    expect(hook.result.current.holidayCount).toBe(3);
+    expect(hook.result.current.hiddenHolidays).toBe(3);
   });
 });
 
@@ -711,5 +722,238 @@ describe("useScheduleGridFilters — Release and an edited group (#2142)", () =>
       hook.result.current.handleSelectGroup("group-1", ["tag-1", "tag-2"]),
     );
     expect(hook.result.current.selectedTagIds).toEqual(["tag-1", "tag-2"]);
+  });
+});
+
+/*
+ * #3007 / #2990 — the kind tabs すべて / 予定 / Todo. A third filter after the
+ * other two, so its count is only what they left; it closes a bubble on any
+ * change and drops a selection when events stop being drawn.
+ */
+describe("useScheduleGridFilters — the kind (#3007)", () => {
+  it("keeps only events under 予定 and only todo chips under Todo", () => {
+    const { hook } = setup({
+      rangeItems: [item("event-1")],
+      rangeTodoChips: [chip("task-1")],
+    });
+
+    act(() => hook.result.current.setKind("events"));
+    expect(hook.result.current.gridRangeItems.map((i) => i.id)).toEqual([
+      "event-1",
+    ]);
+    expect(hook.result.current.gridTodoChips).toEqual([]);
+    expect(hook.result.current.hiddenByKind).toBe(1);
+
+    act(() => hook.result.current.setKind("todos"));
+    expect(hook.result.current.gridRangeItems).toEqual([]);
+    expect(hook.result.current.gridTodoChips.map((c) => c.id)).toEqual([
+      "task-1",
+    ]);
+    expect(hook.result.current.hiddenByKind).toBe(1);
+  });
+
+  it("does not count a row a filter before it already took away", () => {
+    const { hook } = setup({
+      rangeItems: [item("manual"), item("from-repeat", { routineId: "r" })],
+      rangeTodoChips: [chip("task-1")],
+    });
+    act(() => hook.result.current.handleToggleRepeats());
+    act(() => hook.result.current.setKind("todos"));
+    // The repeat row went with the repeat filter; the kind took only "manual".
+    expect(hook.result.current.hiddenRepeats).toBe(1);
+    expect(hook.result.current.hiddenByKind).toBe(1);
+    expect(hook.result.current.hiddenTotal).toBe(2);
+  });
+
+  it("counts a group chip as what it leaves under the kind", () => {
+    const { hook } = setup({
+      rangeItems: [item("event-1")],
+      rangeTodoChips: [chip("task-1")],
+      tagGroups: [group("group-1", "tag-1")],
+      allTags: [tag("tag-1")],
+      allAssignments: [assign("event-1", "tag-1"), assign("task-1", "tag-1")],
+    });
+    expect(hook.result.current.groupChips[0].count).toBe(2);
+    act(() => hook.result.current.setKind("events"));
+    expect(hook.result.current.groupChips[0].count).toBe(1);
+    expect(hook.result.current.tagCounts.get("tag-1")).toBe(1);
+  });
+
+  it("closes the bubble on any change and drops a selection under Todo", () => {
+    const { hook, setSelectedId, setPopover } = setup({
+      rangeItems: [item("event-1")],
+      selected: item("event-1"),
+    });
+    act(() => hook.result.current.setKind("events"));
+    expect(setPopover).toHaveBeenCalledWith(null);
+    expect(setSelectedId).not.toHaveBeenCalled();
+
+    act(() => hook.result.current.setKind("todos"));
+    expect(setSelectedId).toHaveBeenCalledWith(null);
+  });
+
+  it("puts the day's rows through the kind as well", () => {
+    const day = [item("event-1")];
+    const chips = [chip("task-1")];
+    const { hook } = setup({ rangeItems: day, rangeTodoChips: chips });
+    act(() => hook.result.current.setKind("todos"));
+    const shown = hook.result.current.filterDayRows(day, chips);
+    expect(shown.items).toEqual([]);
+    expect(shown.todoChips.map((c) => c.id)).toEqual(["task-1"]);
+  });
+
+  it("is dropped by revealOnGrid, like the other two (#520)", () => {
+    const { hook } = setup({ rangeItems: [item("event-1")] });
+    act(() => hook.result.current.setKind("todos"));
+    act(() => hook.result.current.revealOnGrid());
+    expect(hook.result.current.kind).toBe("all");
+  });
+
+  it("is dropped with the lens by a create, the repeat filter kept (#506)", () => {
+    const { hook } = setup({
+      rangeItems: [item("occ", { routineId: "r" })],
+      tagGroups: [group("group-1", "tag-1")],
+      allTags: [tag("tag-1")],
+    });
+    act(() => {
+      hook.result.current.handleToggleRepeats();
+      hook.result.current.handleSelectGroup("group-1");
+      hook.result.current.setKind("events");
+    });
+    act(() => hook.result.current.clearForCreate());
+    expect(hook.result.current.kind).toBe("all");
+    expect(hook.result.current.selectedTagIds).toEqual([]);
+    expect(hook.result.current.repeatsHidden).toBe(true);
+  });
+});
+
+/*
+ * #2990 — the side column's 「すべて表示」 and the counts it sits beside.
+ */
+describe("useScheduleGridFilters — showing everything (#2990)", () => {
+  const SEPTEMBER = { rangeStart: "2026-09-01", rangeEnd: "2026-09-30" };
+
+  it("says nothing is hidden until a filter is on", () => {
+    const { hook } = setup(SEPTEMBER);
+    expect(hook.result.current.anyHidden).toBe(false);
+    expect(hook.result.current.hiddenTotal).toBe(0);
+    act(() => hook.result.current.setKind("events"));
+    expect(hook.result.current.anyHidden).toBe(true);
+  });
+
+  it("puts every filter back, holidays included through the host's pref", () => {
+    const setHolidaysHidden = vi.fn();
+    const { hook } = setup({
+      ...SEPTEMBER,
+      rangeItems: [item("occ", { date: "2026-09-02", routineId: "r" })],
+      tagGroups: [group("group-1", "tag-1")],
+      allTags: [tag("tag-1")],
+      holidaysHidden: true,
+      setHolidaysHidden,
+    });
+    act(() => {
+      hook.result.current.handleToggleRepeats();
+      hook.result.current.handleSelectGroup("group-1");
+      hook.result.current.setKind("todos");
+    });
+    expect(hook.result.current.hiddenTotal).toBe(1 + 3);
+
+    act(() => hook.result.current.showAll());
+    expect(hook.result.current.repeatsHidden).toBe(false);
+    expect(hook.result.current.selectedTagIds).toEqual([]);
+    expect(hook.result.current.kind).toBe("all");
+    expect(hook.result.current.holidaysHidden).toBe(false);
+    // The same value Settings' 「祝日を表示」 reads (#1802).
+    expect(setHolidaysHidden).toHaveBeenLastCalledWith(false);
+    expect(hook.result.current.anyHidden).toBe(false);
+  });
+
+  it("counts the repeat rows in the window beside 「繰り返しを表示」", () => {
+    const { hook } = setup({
+      rangeItems: [item("manual"), item("occ", { routineId: "r" })],
+    });
+    expect(hook.result.current.repeatCount).toBe(1);
+    act(() => hook.result.current.handleToggleRepeats());
+    expect(hook.result.current.repeatCount).toBe(1);
+  });
+
+  it("narrows 「その他の Todo」 by the tag lens", () => {
+    const { hook } = setup({
+      tagGroups: [group("group-1", "tag-1")],
+      allTags: [tag("tag-1")],
+      allAssignments: [assign("task-a", "tag-1")],
+    });
+    const rows = [{ id: "task-a" }, { id: "task-b" }];
+    expect(hook.result.current.filterOtherTodos(rows)).toBe(rows);
+    act(() => hook.result.current.handleSelectGroup("group-1"));
+    expect(
+      hook.result.current.filterOtherTodos(rows).map((r) => r.id),
+    ).toEqual(["task-a"]);
+  });
+});
+
+/*
+ * #3041 — the number on narrow's header filter button. Each filter that is on
+ * counts: the kind (anything but すべて), hidden holidays, hidden repeats, and
+ * the lens by its resolved tags. A saved group counts as the tags it expands
+ * to, as Desktop's toolbar badge does (#1639), with no 1 of its own.
+ */
+describe("useScheduleGridFilters — how many filters are on (#3041)", () => {
+  it("is 0 with nothing filtered", () => {
+    const { hook } = setup();
+    expect(hook.result.current.activeFilterCount).toBe(0);
+  });
+
+  it("counts the kind as one, whichever kind it is", () => {
+    const { hook } = setup();
+    act(() => hook.result.current.setKind("todos"));
+    expect(hook.result.current.activeFilterCount).toBe(1);
+    act(() => hook.result.current.setKind("events"));
+    expect(hook.result.current.activeFilterCount).toBe(1);
+    act(() => hook.result.current.setKind("all"));
+    expect(hook.result.current.activeFilterCount).toBe(0);
+  });
+
+  it("counts hidden holidays and hidden repeats as one each", () => {
+    const { hook } = setup({ holidaysHidden: true });
+    expect(hook.result.current.activeFilterCount).toBe(1);
+    act(() => hook.result.current.handleToggleRepeats());
+    expect(hook.result.current.activeFilterCount).toBe(2);
+  });
+
+  it("counts a group as its tags, not as one more", () => {
+    const { hook } = setup({
+      tagGroups: [group("group-1", "tag-work", "tag-home")],
+      allTags: [tag("tag-work"), tag("tag-home")],
+    });
+    act(() => hook.result.current.handleSelectGroup("group-1"));
+    expect(hook.result.current.activeGroupId).toBe("group-1");
+    expect(hook.result.current.activeFilterCount).toBe(2);
+  });
+
+  it("adds every filter together, and drops back to 0 on 「すべて表示」", () => {
+    const { hook } = setup({
+      holidaysHidden: true,
+      allTags: [tag("tag-a"), tag("tag-b"), tag("tag-c")],
+    });
+    act(() => {
+      hook.result.current.setKind("events");
+      hook.result.current.handleToggleRepeats();
+    });
+    act(() => hook.result.current.handleToggleTag("tag-a"));
+    act(() => hook.result.current.handleToggleTag("tag-b"));
+    // kind 1 + holidays 1 + repeats 1 + 2 tags
+    expect(hook.result.current.activeFilterCount).toBe(5);
+    act(() => hook.result.current.showAll());
+    expect(hook.result.current.activeFilterCount).toBe(0);
+  });
+
+  it("does not count a tag that was deleted mid-session", () => {
+    const { hook, args } = setup({ allTags: [tag("tag-a"), tag("tag-b")] });
+    act(() => hook.result.current.handleToggleTag("tag-a"));
+    act(() => hook.result.current.handleToggleTag("tag-b"));
+    expect(hook.result.current.activeFilterCount).toBe(2);
+    hook.rerender({ ...args, allTags: [tag("tag-a")] });
+    expect(hook.result.current.activeFilterCount).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   addDaysKey,
   addMonthsKey,
@@ -18,7 +18,40 @@ import {
  * fetch window, plus prev/next/today stepping. No data access — the range
  * consumer (useVisibleRangeItems) and the mutation layer live separately.
  */
-export function useCalendarNav(isWide: boolean, providerToday?: string) {
+
+/** What the calendar was showing, as the host keeps it across a remount. */
+export interface CalendarNavState {
+  /** null = the calendar sat on today, so it should follow today again. */
+  anchorDate: string | null;
+  view: string;
+}
+
+/*
+ * #3081: Schedule's two tabs unmount each other, and this hook's state went
+ * with the Calendar — a trip to the Timechart and back landed on today's
+ * month. The host (ScheduleScreen) outlives the tabs, so it holds the last
+ * state and hands it back to the next mount. It is a plain object rather than
+ * React state because nothing draws from it: only the next mount reads it.
+ */
+export interface CalendarNavMemory {
+  read: () => CalendarNavState | null;
+  remember: (state: CalendarNavState) => void;
+}
+
+export function createCalendarNavMemory(): CalendarNavMemory {
+  let held: CalendarNavState | null = null;
+  return {
+    read: () => held,
+    remember: (state) => {
+      held = state;
+    },
+  };
+}
+export function useCalendarNav(
+  isWide: boolean,
+  providerToday?: string,
+  memory?: CalendarNavMemory,
+) {
   /*
    * #1642 W10 (H-01): "today" had two owners — the ScheduleItems provider's
    * anchored `date` and a key this hook froze at mount. Past midnight the
@@ -29,7 +62,9 @@ export function useCalendarNav(isWide: boolean, providerToday?: string) {
    */
   const mountToday = useMemo(() => todayCalendarKey(), []);
   const today = providerToday ?? mountToday;
-  const [anchorDate, setAnchorDate] = useState(today);
+  const [anchorDate, setAnchorDate] = useState(
+    () => memory?.read()?.anchorDate ?? today,
+  );
   /*
    * #1174: the opening view is a preference now, not a literal. Seeded from
    * localStorage through the pure resolver (lazy initialiser — read once, on
@@ -38,7 +73,18 @@ export function useCalendarNav(isWide: boolean, providerToday?: string) {
    * switcher owns, so changing the setting applies to the NEXT visit to
    * Schedule rather than yanking the view out from under the user.
    */
-  const [view, setView] = useState<string>(resolveInitialCalendarView);
+  const [view, setView] = useState<string>(
+    () => memory?.read()?.view ?? resolveInitialCalendarView(),
+  );
+
+  // A calendar left on today is remembered as "today", not as that date: the
+  // tab can stay away past midnight, and the day it comes back to has moved.
+  useEffect(() => {
+    memory?.remember({
+      anchorDate: anchorDate === today ? null : anchorDate,
+      view,
+    });
+  }, [memory, anchorDate, today, view]);
 
   const desktopView = normalizeDesktopView(view);
 

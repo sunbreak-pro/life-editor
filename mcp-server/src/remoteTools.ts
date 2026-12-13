@@ -8,7 +8,6 @@ import { SCHEDULE_TOOLS } from "./tools/schedule.js";
 import { ROUTINE_TOOLS } from "./tools/routine.js";
 import { BRIEFING_TOOLS } from "./tools/briefing.js";
 import { SEARCH_TOOLS } from "./tools/search.js";
-import { CONTENT_TOOLS } from "./tools/content.js";
 import { WIKI_TAG_TOOLS } from "./tools/wikiTag.js";
 import { ITEM_LINK_TOOLS } from "./tools/itemLink.js";
 import { TRASH_TOOLS } from "./tools/trash.js";
@@ -46,7 +45,6 @@ export const REMOTE_TOOL_DEFINITIONS: ToolDefinition[] = [
   ...ROUTINE_TOOLS,
   ...BRIEFING_TOOLS,
   ...SEARCH_TOOLS,
-  ...CONTENT_TOOLS,
   ...WIKI_TAG_TOOLS,
   ...ITEM_LINK_TOOLS,
   ...TRASH_TOOLS,

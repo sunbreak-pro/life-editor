@@ -48,7 +48,7 @@
   },
   {
     "name": "get_todo",
-    "description": "Get a single todo by ID, with its full body. `content` is TipTap JSON (what the editor stores); `contentText` is the same body as plain text — edit that one and write it back via update_todo, which takes Markdown.",
+    "description": "Get a single todo by ID, with its full body. `content` is TipTap JSON (what the editor stores); `contentText` is the same body as Markdown (headings, lists, tasks, quotes, `> [!NOTE]` callouts, code, `<details>`, tables) — edit that one and write it back via update_todo, which takes the same Markdown. When the result also has `contentTextLossy: true`, the body holds something that Markdown cannot carry back (a [[link]], an attachment, a nested list, a link, a table with merged cells or no header row, …): writing `contentText` back would lose it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -119,7 +119,7 @@
         },
         "content": {
           "type": "string",
-          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead."
+          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row)."
         }
       },
       "required": [
@@ -159,7 +159,7 @@
         },
         "content": {
           "type": "string",
-          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead."
+          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row)."
         },
         "time_memo": {
           "type": "string",
@@ -205,7 +205,7 @@
   },
   {
     "name": "upsert_daily",
-    "description": "Create or update a daily entry. Content is plain text and will be converted to TipTap JSON.",
+    "description": "Create or update a daily entry. Content is Markdown, converted to the editor's TipTap JSON; it replaces the whole body.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -215,7 +215,7 @@
         },
         "content": {
           "type": "string",
-          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead."
+          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row)."
         }
       },
       "required": [
@@ -247,7 +247,7 @@
   },
   {
     "name": "get_note",
-    "description": "Get a single note by ID, with its full body. `content` is TipTap JSON (what the editor stores); `contentText` is the same body as plain text — edit that one and write it back via update_note, which takes Markdown.",
+    "description": "Get a single note by ID, with its full body. `content` is TipTap JSON (what the editor stores); `contentText` is the same body as Markdown (headings, lists, tasks, quotes, `> [!NOTE]` callouts, code, `<details>`, tables) — edit that one and write it back via update_note, which takes the same Markdown. When the result also has `contentTextLossy: true`, the body holds something that Markdown cannot carry back (a [[link]], an attachment, a nested list, a link, a table with merged cells or no header row, …): writing `contentText` back would lose it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -273,7 +273,7 @@
         },
         "content": {
           "type": "string",
-          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead."
+          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row)."
         }
       },
       "required": [
@@ -297,7 +297,7 @@
         },
         "content": {
           "type": "string",
-          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts). For toggle lists, tables, or complex layouts, use generate_content instead."
+          "description": "Markdown content (# headings, **bold**, *italic*, - lists, - [ ] tasks, > quotes, ```code```, > [!NOTE] callouts, <details> / <summary> toggles, | a | b | tables with a | --- | line under the header row)."
         },
         "color": {
           "type": "string",
@@ -714,247 +714,6 @@
       },
       "required": [
         "query"
-      ]
-    }
-  },
-  {
-    "name": "generate_content",
-    "description": "PREFERRED tool for creating rich content in notes or dailies. Supports headings, lists, toggle lists, callouts, code blocks, tables, and nested structures. Use this instead of create_note/upsert_daily when you need formatted output.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "target": {
-          "type": "string",
-          "enum": [
-            "note",
-            "daily"
-          ],
-          "description": "Target entity type"
-        },
-        "target_id": {
-          "type": "string",
-          "description": "Existing note ID to update (omit to create a new note). Dailies are addressed by target_date instead."
-        },
-        "target_date": {
-          "type": "string",
-          "description": "Date for daily (YYYY-MM-DD). Defaults to today."
-        },
-        "title": {
-          "type": "string",
-          "description": "Title for new note"
-        },
-        "structure": {
-          "type": "array",
-          "description": "Array of content blocks. Each block has a 'type' and type-specific fields.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "heading",
-                  "paragraph",
-                  "bulletList",
-                  "orderedList",
-                  "taskList",
-                  "toggleList",
-                  "callout",
-                  "codeBlock",
-                  "blockquote",
-                  "horizontalRule",
-                  "table"
-                ],
-                "description": "Block type"
-              },
-              "level": {
-                "type": "number",
-                "description": "Heading level (1-3)"
-              },
-              "fontSize": {
-                "type": "string",
-                "description": "Custom font size (e.g. '32px')"
-              },
-              "text": {
-                "type": "string",
-                "description": "Text content for heading, paragraph, callout, blockquote"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "List items for bulletList/orderedList"
-              },
-              "tasks": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "text": {
-                      "type": "string"
-                    },
-                    "checked": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "text",
-                    "checked"
-                  ]
-                },
-                "description": "Task items for taskList"
-              },
-              "summary": {
-                "type": "string",
-                "description": "Toggle list summary text"
-              },
-              "content": {
-                "type": "array",
-                "description": "Nested content blocks (for toggleList, callout, blockquote)"
-              },
-              "code": {
-                "type": "string",
-                "description": "Code content"
-              },
-              "language": {
-                "type": "string",
-                "description": "Code language (e.g. 'typescript')"
-              },
-              "color": {
-                "type": "string",
-                "enum": [
-                  "default",
-                  "blue",
-                  "green",
-                  "yellow",
-                  "red",
-                  "purple"
-                ],
-                "description": "Callout color"
-              },
-              "iconName": {
-                "type": "string",
-                "description": "Callout icon name (Lucide icon, e.g. 'Lightbulb')"
-              },
-              "headers": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Table header cells"
-              },
-              "rows": {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "description": "Table data rows"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          }
-        }
-      },
-      "required": [
-        "target",
-        "structure"
-      ]
-    }
-  },
-  {
-    "name": "format_content",
-    "description": "Read and restructure existing note/daily content. Supports wrapping in callout/toggle, adding headings, inserting blocks, or replacing all content.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "target": {
-          "type": "string",
-          "enum": [
-            "note",
-            "daily"
-          ],
-          "description": "Target entity type"
-        },
-        "target_id": {
-          "type": "string",
-          "description": "Note ID (required when target is note)"
-        },
-        "target_date": {
-          "type": "string",
-          "description": "Daily date (YYYY-MM-DD)"
-        },
-        "operations": {
-          "type": "array",
-          "description": "Operations to apply to content",
-          "items": {
-            "type": "object",
-            "properties": {
-              "action": {
-                "type": "string",
-                "enum": [
-                  "wrap_callout",
-                  "wrap_toggle",
-                  "add_heading",
-                  "insert_block",
-                  "replace_all"
-                ],
-                "description": "Operation type"
-              },
-              "iconName": {
-                "type": "string",
-                "description": "Icon for callout"
-              },
-              "color": {
-                "type": "string",
-                "description": "Color for callout"
-              },
-              "summary": {
-                "type": "string",
-                "description": "Summary for toggle"
-              },
-              "level": {
-                "type": "number",
-                "description": "Heading level"
-              },
-              "text": {
-                "type": "string",
-                "description": "Text content"
-              },
-              "fontSize": {
-                "type": "string",
-                "description": "Font size"
-              },
-              "position": {
-                "type": "string",
-                "enum": [
-                  "start",
-                  "end"
-                ],
-                "description": "Where to add heading"
-              },
-              "block": {
-                "type": "object",
-                "description": "Content block to insert"
-              },
-              "structure": {
-                "type": "array",
-                "description": "Full content structure for replace_all"
-              }
-            },
-            "required": [
-              "action"
-            ]
-          }
-        }
-      },
-      "required": [
-        "target",
-        "operations"
       ]
     }
   },
@@ -1441,121 +1200,6 @@
       "required": [
         "slug"
       ]
-    }
-  },
-  {
-    "name": "seed_verification_state",
-    "description": "VERIFICATION ONLY. Build a known state on one day — todos, events and notes — so a change can be checked without arranging data by hand in the UI. Writes through the ordinary create tools, records every row it creates in a ledger, and returns a run_id; read_verification_state reads that run back and cleanup_verification_state deletes exactly it. Disabled unless the server runs in verification mode against the verification account.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "date": {
-          "type": "string",
-          "description": "Day to place the fixture on, YYYY-MM-DD (default: today in local time)"
-        },
-        "preset": {
-          "type": "string",
-          "enum": [
-            "busy_day"
-          ],
-          "description": "Ready-made fixture. busy_day = two overlapping events + an all-day event + a done todo + an open todo + an undated todo."
-        },
-        "items": {
-          "type": "array",
-          "description": "Items to create, appended after any preset. At least one item (here or from a preset) is required.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "task",
-                  "event",
-                  "note"
-                ],
-                "description": "What to create. Dailies are not seedable: their id comes from the date, so a seeded one cannot be told apart from a real entry."
-              },
-              "title": {
-                "type": "string",
-                "description": "Title (a [verify] marker is prepended). Defaults to 'kind N'."
-              },
-              "content": {
-                "type": "string",
-                "description": "Markdown body (todo and note)"
-              },
-              "status": {
-                "type": "string",
-                "enum": [
-                  "not_started",
-                  "done"
-                ],
-                "description": "Todo status (todo only, default: not_started)"
-              },
-              "start_time": {
-                "type": "string",
-                "description": "HH:MM. Event: its start. Todo: schedules it at that time on the day — a todo with no time and no is_all_day stays undated."
-              },
-              "end_time": {
-                "type": "string",
-                "description": "HH:MM. Event: its end. Todo: its scheduled end."
-              },
-              "is_all_day": {
-                "type": "boolean",
-                "description": "All-day item. An all-day event stores no times; an all-day todo lands on the day's local midnight."
-              },
-              "memo": {
-                "type": "string",
-                "description": "Event memo (event only)"
-              }
-            },
-            "required": [
-              "kind"
-            ]
-          }
-        },
-        "label": {
-          "type": "string",
-          "description": "Free-text note stored with the run (e.g. the Issue being verified)"
-        }
-      }
-    }
-  },
-  {
-    "name": "read_verification_state",
-    "description": "VERIFICATION ONLY. Read what the DB actually stores, without going through the UI: both rows of the 2-row model (items_meta + <role>_payload) in one object per item. Soft-deleted items are included and flagged, so 'the screen stopped showing it' and 'the row is gone' can be told apart. Select by run_id (a seed run), date (everything on one local day), or id (one item) — exactly one of the three.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "run_id": {
-          "type": "string",
-          "description": "A run_id returned by seed_verification_state"
-        },
-        "date": {
-          "type": "string",
-          "description": "Local day (YYYY-MM-DD): events on it plus todos scheduled into it"
-        },
-        "id": {
-          "type": "string",
-          "description": "A single item id"
-        }
-      }
-    }
-  },
-  {
-    "name": "cleanup_verification_state",
-    "description": "VERIFICATION ONLY. Delete the rows seeded earlier — read from the ledger, not from the caller's memory — hard, so nothing is left in the trash. Defaults to every recorded run; pass run_id for one. Rows that fail to delete stay in the ledger so a re-run finishes them. Retire the verification account only after this reports the ledger empty: user_id has no FK to auth.users, so rows outlive a deleted account.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "run_id": {
-          "type": "string",
-          "description": "Clean one run (default: every run in the ledger)"
-        },
-        "dry_run": {
-          "type": "boolean",
-          "description": "Report what would be deleted and delete nothing"
-        }
-      }
     }
   }
 ]

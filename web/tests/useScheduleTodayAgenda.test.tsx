@@ -87,6 +87,11 @@ function chip(
   };
 }
 
+const passThrough: UseScheduleTodayAgendaArgs["filterRows"] = (
+  items,
+  todoChips,
+) => ({ items, todoChips });
+
 function routine(id: string, over: Partial<RoutineNode> = {}): RoutineNode {
   return {
     id,
@@ -134,6 +139,9 @@ function renderAgenda(over: Partial<UseScheduleTodayAgendaArgs> = {}) {
     // handed in rather than rebuilt. Empty here — no case below is about
     // colour, and an empty map is what a user with no coloured tags has.
     tagColors: new Map<string, string>(),
+    // #2990: nothing filtering by default, so every case that is not about
+    // the side column's filters sees the rows it passes in.
+    filterRows: passThrough,
     ...over,
   };
 
@@ -153,6 +161,22 @@ function renderAgenda(over: Partial<UseScheduleTodayAgendaArgs> = {}) {
 }
 
 const ids = (arr: { id: string }[]) => arr.map((i) => i.id);
+
+describe("useScheduleTodayAgenda — the side column's filters (#2990)", () => {
+  it("puts the agenda through them and leaves the skipped list alone", () => {
+    const live = item("event-live");
+    const skipped = item("event-skip", { isDismissed: true });
+    const { result } = renderAgenda({
+      contextItems: [live, skipped],
+      todayTodoChips: [chip("task-1")],
+      // The Todo kind: the events go, the todo stays.
+      filterRows: (_items, chips) => ({ items: [], todoChips: chips }),
+    });
+
+    expect(ids(result.current.todayAgenda)).toEqual([todoChipId("task-1")]);
+    expect(ids(result.current.skippedToday)).toEqual(["event-skip"]);
+  });
+});
 
 describe("useScheduleTodayAgenda — the two lists are one partition (#296)", () => {
   /*

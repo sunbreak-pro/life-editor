@@ -102,7 +102,11 @@ export type TodayTodoExtraRow = Pick<TodayTodoRow, "id" | "title">;
 export interface TodayTodoRowActions {
   /** Accessible name of the edit button. */
   edit: string;
-  moveOutHint: string;
+  /**
+   * The "take off today" button's hint. Only a host that draws today's rows
+   * with `onMoveOut` needs it; the move's name stands in when it is left out.
+   */
+  moveOutHint?: string;
   moveToTodayHint: string;
   editHint: string;
   deleteHint: string;
@@ -574,7 +578,7 @@ function TodoRow({
               <RowActionButton
                 icon={ArrowDownToLine}
                 label={moveOutLabel}
-                hint={rowActions.moveOutHint}
+                hint={rowActions.moveOutHint ?? moveOutLabel}
                 onClick={() => onMoveOut(row.id)}
               />
             )}

@@ -37,6 +37,7 @@ const REAL_KEYS = [
   "life-editor:daily-sort-direction", // web/src/daily/DailyView.tsx
   // dot — layout / canvas state (#718)
   "life-editor.shell.sidebar-collapsed", // components/AppShell.tsx
+  "life-editor.shell.sidebar-width", // components/AppShell.tsx (#2987)
   "life-editor.shell.right-sidebar-width", // context/RightSidebarContext.tsx
 ];
 

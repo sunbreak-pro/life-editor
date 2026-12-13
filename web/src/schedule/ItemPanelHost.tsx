@@ -68,8 +68,15 @@ import type { ScheduleCreatePanel } from "./useScheduleOverlays";
  * edit made here can be undone while the panel is open and not after it — the
  * same rule as leaving the Schedule section.
  *
- * Not for the Schedule section itself, which has its own overlay set: calling
+ * Not for the Schedule's calendar, which has its own overlay set: calling
  * this there would mount the stack twice.
+ *
+ * The timechart tab is the one caller inside the Schedule section (#3068):
+ * the calendar's todo detail is wired into the calendar's own overlays and
+ * could not be lifted out. While its panel is up the stack is mounted twice.
+ * Reads stay right — both copies re-read on the same Realtime counter — but
+ * the unmount below expires the undo domains for the whole app, so closing
+ * the panel also drops the undo entries the Schedule's own Providers hold.
  */
 
 const NOOP = (): void => {};
@@ -389,7 +396,7 @@ function ItemPanelSurface({
   const todoLinking = useTodoLinking({ dataService });
 
   // useScheduleRepeats / useScheduleTodayAgenda derive these two from the
-  // selection, but those hooks also drive the sidebar, which this host lacks.
+  // selection, but those hooks also drive the calendar, which this host lacks.
   const selectedRoutine = useMemo(
     () =>
       selected?.routineId != null
@@ -551,13 +558,6 @@ function ItemPanelSurface({
         formatDuration,
         labels: createPanelLabels,
         repeat: createRepeatField,
-      }}
-      repeatPanel={{
-        state: null,
-        row: null,
-        onClose: NOOP,
-        onShowNext: NOOP,
-        onEditDetail: NOOP,
       }}
       tagFilter={{ open: false, onClose: NOOP, panel: tagFilterPanel }}
       scope={{

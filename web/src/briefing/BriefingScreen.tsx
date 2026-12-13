@@ -37,6 +37,7 @@ import {
   useSyncDomains,
   useTranslation,
   type BriefingColumn,
+  type BriefingSteps,
   type BriefingTab,
   type DataService,
   type EveningScheduleEntry,
@@ -155,9 +156,6 @@ export function BriefingScreen({
     eveningStored,
     eveningGen,
     eveningMood,
-    eveningSaved,
-    hasEveningToReport,
-    markEveningDirty,
     handleEveningUpdate,
     handleSelectMood,
     queueDailyWrite,
@@ -291,6 +289,23 @@ export function BriefingScreen({
   const { detailLabels: goalDetailLabels, linkLabels: goalLinkLabels } =
     useGoalTreeLabels(todayKey);
 
+  // The morning paper read one step at a time (#2989). The step names are the
+  // blocks' own headings; only the goals heading lives outside BriefingLabels.
+  // The last step's button lands on Schedule, where the day is planned.
+  const paperSteps = useMemo<BriefingSteps>(
+    () => ({
+      labels: {
+        nav: t("briefing.steps.nav"),
+        goalsTitle: t("briefing.goalsTitle"),
+        next: (position: string) => t("briefing.steps.next", { position }),
+        back: t("briefing.steps.back"),
+        finish: t("briefing.steps.finish"),
+      },
+      onFinish: () => onNavigate({ section: "schedule" }),
+    }),
+    [t, onNavigate],
+  );
+
   // The chart's copy moved from analytics.* to briefing.todoTrend when the
   // Analytics section was removed (#2754). Since #938 it dresses
   // <BriefingVizPanel> in the detail panel rather than a section of the paper.
@@ -310,14 +325,6 @@ export function BriefingScreen({
         t("briefing.evening.moodStar", { value: n }),
       ),
       reflectionTitle: t("briefing.evening.reflectionTitle"),
-      // No caption at all on a day with nothing written (#1822) — the same
-      // shape the 宣言 caption took (#427): 「保存済み」over an untouched
-      // empty field reads as "already done".
-      savedCaption: !hasEveningToReport
-        ? undefined
-        : eveningSaved
-          ? t("materials.daily.saved")
-          : t("materials.daily.unsaved"),
       focusTitle: t("briefing.evening.focusTitle"),
       focusPlaceholder: t("briefing.evening.focusPlaceholder"),
       todosTitle: t("briefing.evening.todosTitle"),
@@ -363,7 +370,7 @@ export function BriefingScreen({
       openDaily: t("briefing.evening.openDaily"),
       openDailyLabel: t("briefing.evening.openDailyLabel", { date: dateLine }),
     }),
-    [t, eveningSaved, hasEveningToReport, dateLine, goalsFailed],
+    [t, dateLine, goalsFailed],
   );
   const upcomingLabels = useMemo<EveningUpcomingLabels>(
     () => ({
@@ -1081,10 +1088,6 @@ export function BriefingScreen({
                 noteId={`evening-${todayKey}`}
                 initialContent={eveningStored.bodyDocJson ?? undefined}
                 onUpdate={handleEveningUpdate}
-                // The caption's other half (#1822): `onUpdate` is 800ms late,
-                // so without this the page reads「Saved」while the keystroke
-                // is still only on screen.
-                onDirty={markEveningDirty}
                 placeholder={t("briefing.evening.placeholder")}
                 className="min-h-[180px] px-4 py-3"
                 autoFocus={focusOnGen === eveningGen}
@@ -1141,6 +1144,7 @@ export function BriefingScreen({
         onAddItem={openCreate}
         nowMinutes={nowMinutes}
         narrow={narrow}
+        steps={paperSteps}
       />
     </>
   );

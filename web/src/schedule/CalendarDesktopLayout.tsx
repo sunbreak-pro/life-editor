@@ -45,7 +45,13 @@ import type { ScheduleCopy } from "./scheduleCopy";
  * below is the code that stood inline in CalendarTab.
  */
 
-/** The toolbar row: period label, stepping, the view switcher and the filters. */
+/**
+ * The toolbar row: period label, stepping, the view switcher and the filters.
+ *
+ * #2990: the filters and the add button are optional. While the side column is
+ * open it carries them, and the host leaves them off here so the row is only
+ * 今日・‹ ›・期間・週 / 月; closing the column hands them back.
+ */
 export interface CalendarDesktopToolbar {
   /** Already-formatted period label (the host owns the locale). */
   periodLabel: string;
@@ -57,25 +63,25 @@ export interface CalendarDesktopToolbar {
   labels: ScheduleCopy["toolbarLabels"];
   /** Repeat-generated rows are currently folded out of the grid (#466). */
   repeatsHidden: boolean;
-  /** How many rows that filter dropped — the button says the number out loud. */
+  /** How many rows that filter dropped — the button's badge and name (#2980). */
   hiddenRepeats: number;
   onToday: () => void;
   onPrev: () => void;
   onNext: () => void;
   onChangeView: (id: string) => void;
-  onToggleRepeats: () => void;
+  onToggleRepeats?: () => void;
   /** Holidays are currently folded out of the grid (#1626). */
   holidaysHidden: boolean;
-  /** How many the holiday filter dropped — carried by its accessible name. */
+  /** How many the holiday filter dropped — the button's badge and name (#2980). */
   hiddenHolidays: number;
-  onToggleHolidays: () => void;
-  /** Open the calendars modal (the settings gear). */
-  onOpenFilter: () => void;
+  onToggleHolidays?: () => void;
+  /** Open the tag-filter panel. */
+  onOpenFilter?: () => void;
   /** Whether a tag filter is narrowing the grid (lights the button). */
   filterActive: boolean;
   /** How many tags it is narrowing by — the badge on the icon (#1639). */
   filterCount: number;
-  onAddEvent: () => void;
+  onAddEvent?: () => void;
 }
 
 /** #468 calendar lens — the single-select chip row under the toolbar. */
@@ -164,7 +170,11 @@ export interface CalendarDesktopLayoutProps {
    */
   view: DesktopCalendarView;
   toolbar: CalendarDesktopToolbar;
-  lens: CalendarDesktopLens;
+  /**
+   * #468 calendar lens row, or null to leave it out — #2990 moved the group
+   * chips into the side column, so the row shows only while that is closed.
+   */
+  lens: CalendarDesktopLens | null;
   /**
    * The #296 retry banner, or null. A node rather than a flag because the
    * condition behind it — a range fetch failed but there are still rows on
@@ -354,7 +364,10 @@ export function CalendarDesktopLayout({
       ) : (
         // Item detail moved into a body-level overlay (#299), so the grid
         // takes the full width the editor <aside> used to share.
-        <div className="min-h-0 flex-1">
+        // #2991: with its frame gone the grid also reaches past the page's
+        // gutter — 12px into each side and through the 1rem bottom padding to
+        // the screen's edge. The month view keeps its frame and the padding.
+        <div className="-mx-3 -mb-4 min-h-0 flex-1">
           <WeekTimeGrid
             data={{
               weekStart: data.weekStart,
@@ -415,6 +428,7 @@ export function CalendarDesktopLayout({
         hiddenRepeatCount={toolbar.hiddenRepeats}
         onToggleHolidays={toolbar.onToggleHolidays}
         holidaysHidden={toolbar.holidaysHidden}
+        hiddenHolidayCount={toolbar.hiddenHolidays}
         onOpenFilter={toolbar.onOpenFilter}
         filterActive={toolbar.filterActive}
         filterCount={toolbar.filterCount}
@@ -423,6 +437,7 @@ export function CalendarDesktopLayout({
         labels={{
           ...toolbar.labels,
           hideRepeats: t("scheduleScreen.repeatFilterHide"),
+          showRepeats: t("scheduleScreen.repeatFilterShow"),
           // The count comes from the same call that dropped the rows
           // (applyRepeatFilter), so the button can never claim a different
           // number than the grid is missing.
@@ -430,6 +445,7 @@ export function CalendarDesktopLayout({
             count: toolbar.hiddenRepeats,
           }),
           hideHolidays: t("scheduleScreen.holidayFilterHide"),
+          showHolidays: t("scheduleScreen.holidayFilterShow"),
           // Same rule as the repeat pair above: the number comes from the
           // list the toggle dropped, so the name cannot claim a count the
           // grid does not match.
@@ -441,20 +457,22 @@ export function CalendarDesktopLayout({
       {/* #468 calendar lens — Desktop only. Its "why is this empty" rules
           (no chips ⇒ no row; the hidden count is the lens's own, not a
           running total) live in the component now (#889). */}
-      <CalendarLensRow
-        chips={lens.chips}
-        activeId={lens.activeId}
-        onChange={lens.onChange}
-        filtered={lens.filtered}
-        onClear={lens.onClear}
-        labels={{
-          filterLabel: t("scheduleScreen.groupFilterLabel"),
-          hidden: t("scheduleScreen.groupFilterHidden", {
-            count: lens.hiddenCount,
-          }),
-          showAll: t("scheduleScreen.groupFilterShow"),
-        }}
-      />
+      {lens && (
+        <CalendarLensRow
+          chips={lens.chips}
+          activeId={lens.activeId}
+          onChange={lens.onChange}
+          filtered={lens.filtered}
+          onClear={lens.onClear}
+          labels={{
+            filterLabel: t("scheduleScreen.groupFilterLabel"),
+            hidden: t("scheduleScreen.groupFilterHidden", {
+              count: lens.hiddenCount,
+            }),
+            showAll: t("scheduleScreen.groupFilterShow"),
+          }}
+        />
+      )}
       {banner}
       {desktopBody}
     </div>

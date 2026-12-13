@@ -6,7 +6,6 @@ import {
 } from "react";
 import {
   CalendarPlus,
-  CalendarSearch,
   Copy,
   CopyMinus,
   Flag,
@@ -35,7 +34,6 @@ import {
   type ItemCreatePanelPools,
   type ItemAction,
   type ItemCreateRepeatField,
-  type RepeatListRow,
   type ScheduleItem,
   type TagFilterPanelProps,
   type TodoCalendarChip,
@@ -48,10 +46,8 @@ import {
   todoChipPanelModel,
   type ScheduleBubbleTag,
 } from "./todoChipPanel";
-import type {
-  SchedulePopover,
-  ScheduleCreatePanel,
-} from "./useScheduleOverlays";
+import type { ScheduleCreatePanel } from "./useScheduleOverlays";
+import type { ScheduleRowPopover } from "./useScheduleSelection";
 import type { DuplicateOptions } from "./useScheduleMutations";
 
 /*
@@ -117,28 +113,6 @@ export interface ScheduleTodoPopoverActions {
   ) => void;
   onDelete: (id: string) => void;
   onConvertToEvent: (id: string) => void;
-}
-
-/**
- * The repeat tab's row panel (#1678). `row` is the pressed series as the list
- * already formatted it. Since #2574 the panel says the series the way a bubble
- * does — the cycle with its time — and the next date stays on the row.
- */
-export interface ScheduleRepeatPanel {
-  state: { id: string; x: number; y: number } | null;
-  row: Pick<
-    RepeatListRow,
-    "title" | "cycleLabel" | "timeLabel" | "endTimeLabel" | "nextLabel"
-  > | null;
-  /** #2574: the series' own tags. Left out reads as none. */
-  tags?: readonly ScheduleBubbleTag[];
-  onClose: () => void;
-  /** Move the calendar to the next occurrence (the press's old behaviour). */
-  onShowNext: (id: string) => void;
-  /** Open that occurrence's editor — where the repeat settings live. */
-  onEditDetail: (id: string) => void;
-  /** Request deletion of the whole series (Desktop only, like the row's icon). */
-  onDelete?: (id: string) => void;
 }
 
 /*
@@ -219,7 +193,8 @@ export interface ScheduleOverlaysProps {
    */
   frames: { editor: ReactNode; todoDetail: ReactNode };
   popover: {
-    state: SchedulePopover | null;
+    /** `width` is set by the side column's row panel only (#3006). */
+    state: ScheduleRowPopover | null;
     /** The schedule item behind the bubble, or null when it is a todo chip. */
     selected: ScheduleItem | null;
     /**
@@ -253,8 +228,6 @@ export interface ScheduleOverlaysProps {
      */
     onHideHolidays?: () => void;
   };
-  /** #1678: the repeat tab's row panel. */
-  repeatPanel: ScheduleRepeatPanel;
   create: {
     panel: ScheduleCreatePanel | null;
     /** Stands in for the day while the sheet is mounted but closed. */
@@ -298,7 +271,6 @@ export function ScheduleOverlays({
   isWide,
   frames,
   popover,
-  repeatPanel,
   create,
   tagFilter,
   scope,
@@ -397,6 +369,8 @@ export function ScheduleOverlays({
    * law's, not the user's. An id whose day is not a holiday opens nothing.
    */
   const popoverId = popover.state?.id ?? "";
+  // #3006: the side column's row panel is wider than a grid bubble.
+  const bubbleWidth = popover.state?.width ?? SCHEDULE_ITEM_PANEL_WIDTH;
   const holidayDate = popoverId.startsWith(HOLIDAY_ITEM_PREFIX)
     ? popoverId.slice(HOLIDAY_ITEM_PREFIX.length)
     : null;
@@ -443,7 +417,7 @@ export function ScheduleOverlays({
           }
           label={t("scheduleScreen.holidayActionsLabel")}
           onClose={popover.onClose}
-          width={SCHEDULE_ITEM_PANEL_WIDTH}
+          width={bubbleWidth}
         />
       ) : null
     ) : todoChipPanel ? (
@@ -477,7 +451,7 @@ export function ScheduleOverlays({
         // reader the opposite of what the row is.
         label={t("scheduleScreen.todoActionsLabel")}
         onClose={popover.onClose}
-        width={SCHEDULE_ITEM_PANEL_WIDTH}
+        width={bubbleWidth}
       />
     ) : popover.selected && popover.selected.id === popover.state.id ? (
       <ItemActionPopover
@@ -582,89 +556,9 @@ export function ScheduleOverlays({
         editDetailLabel={t("scheduleScreen.editDetail")}
         label={t("scheduleScreen.itemActionsLabel")}
         onClose={popover.onClose}
-        width={SCHEDULE_ITEM_PANEL_WIDTH}
+        width={bubbleWidth}
       />
     ) : null;
-
-  // Either end may be missing on a series, and a lone one takes no dash.
-  const repeatTime = repeatPanel.row
-    ? [repeatPanel.row.timeLabel, repeatPanel.row.endTimeLabel]
-        .filter(Boolean)
-        .join("–")
-    : "";
-
-  /*
-   * #1678 — the repeat row's panel. Desktop only, for the same reason the
-   * grid's bubble is (#299): on narrow the list lives in the drawer that
-   * covers the calendar, so a floating panel would sit over its own list.
-   * Narrow's press goes straight to the series' editor instead
-   * (useScheduleRepeats.handleRepeatRowPress, #2083).
-   *
-   * A row with no occurrence opens this too — the actions that need one are
-   * disabled rather than missing, so the panel can be the place that says why.
-   */
-  const repeatBubble =
-    !isWide || !repeatPanel.state || !repeatPanel.row ? null : (
-      <ItemActionPopover
-        key={repeatPanel.state.id}
-        position={{ x: repeatPanel.state.x, y: repeatPanel.state.y }}
-        summary={
-          <BubbleSummary
-            kind="routine"
-            kindLabel={kindLabels.routine}
-            title={repeatPanel.row.title}
-            when={
-              repeatTime
-                ? t("scheduleScreen.repeatBubbleWhen", {
-                    cycle: repeatPanel.row.cycleLabel,
-                    time: repeatTime,
-                  })
-                : repeatPanel.row.cycleLabel
-            }
-            // #2574 took the next date out (the row says it), not this: the
-            // disabled "show the next one" needs its reason beside it.
-            note={
-              repeatPanel.row.nextLabel == null
-                ? t("scheduleScreen.repeatNeverFires")
-                : undefined
-            }
-            tags={repeatPanel.tags}
-          />
-        }
-        actions={[
-          {
-            id: "showNext",
-            label: t("scheduleScreen.repeatShowNext"),
-            icon: <CalendarSearch aria-hidden />,
-            disabled: repeatPanel.row.nextLabel == null,
-            onSelect: () => repeatPanel.onShowNext(repeatPanel.state!.id),
-          },
-          ...(repeatPanel.onDelete
-            ? [
-                {
-                  id: "deleteSeries",
-                  label: t("scheduleScreen.delete"),
-                  icon: <Trash2 aria-hidden />,
-                  danger: true,
-                  onSelect: () => repeatPanel.onDelete?.(repeatPanel.state!.id),
-                },
-              ]
-            : []),
-        ]}
-        // The occurrence's editor IS the series editor — it holds the repeat
-        // settings (#185 presents a Routine as "an Event with a repeat"), so a
-        // row with no occurrence has nothing to open.
-        onEditDetail={
-          repeatPanel.row.nextLabel == null
-            ? undefined
-            : () => repeatPanel.onEditDetail(repeatPanel.state!.id)
-        }
-        editDetailLabel={t("scheduleScreen.editDetail")}
-        label={t("scheduleScreen.repeatPanelLabel")}
-        onClose={repeatPanel.onClose}
-        width={SCHEDULE_ITEM_PANEL_WIDTH}
-      />
-    );
 
   /*
    * #299 → #376 creation surface. One panel, two frames — the Desktop overlay
@@ -769,7 +663,6 @@ export function ScheduleOverlays({
         <TagFilterPanel {...tagFilter.panel} onClose={tagFilter.onClose} />
       </Modal>
       {bubble}
-      {repeatBubble}
       {createFrame}
       {frames.editor}
       {frames.todoDetail}

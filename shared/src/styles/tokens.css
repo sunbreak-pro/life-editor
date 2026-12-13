@@ -896,6 +896,98 @@
 }
 
 /*
+ * The morning paper read one step at a time (#2989). Three motions carry the
+ * eye from one step to the next:
+ *
+ *   le-step-next / le-step-prev — the step's body slides in from the side the
+ *       reader is heading to: from the right going on, from the left going
+ *       back. The prototype ran it at 320ms; it sits on the normal step, the
+ *       one "a section surfacing" already uses.
+ *   le-step-late — the back / next row rises after the body has settled. It
+ *       holds still and hidden for the first 55% of its run, so the delay is
+ *       inside the keyframes rather than an `animation-delay`; normal + slow
+ *       is the prototype's 650ms exactly.
+ *   le-step-nudge — the next arrow twitches 3px twice, once the row is up
+ *       (the 900ms wait is normal × 2 + slow). Three slow steps a cycle is the
+ *       prototype's 1.2s.
+ *
+ * Fill-mode is `backwards`, not the prototype's `both`, for the reason
+ * `.lumen-section-in` gives (#2497): a held transform makes the step the
+ * containing block of every `position: fixed` inside it, and the goals step
+ * mounts the goals dialog. The nudge takes no fill at all: its first and last
+ * frames are the arrow's own place.
+ *
+ * Reduced motion needs nothing here: the block below cuts every run to
+ * 0.001ms and one iteration, so the body lands in place, the row is simply
+ * there, and the arrow does not move.
+ */
+@keyframes le-step-next {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes le-step-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes le-step-late {
+  0%,
+  55% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes le-step-nudge {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+.le-step-next {
+  animation: le-step-next var(--duration-lumen-normal) var(--ease-lumen-out)
+    backwards;
+}
+
+.le-step-prev {
+  animation: le-step-prev var(--duration-lumen-normal) var(--ease-lumen-out)
+    backwards;
+}
+
+.le-step-late {
+  animation: le-step-late
+    calc(var(--duration-lumen-normal) + var(--duration-lumen-slow))
+    var(--ease-lumen-out) backwards;
+}
+
+.le-step-nudge {
+  animation: le-step-nudge calc(var(--duration-lumen-slow) * 3)
+    var(--ease-lumen-out)
+    calc(var(--duration-lumen-normal) * 2 + var(--duration-lumen-slow)) 2;
+}
+
+/*
  * Reduce-motion — three-state control (§216 lightweight prefs). The user
  * preference is reflected on <html> as data-reduce-motion:
  *   - attribute ABSENT → "system": follow the OS prefers-reduced-motion. The

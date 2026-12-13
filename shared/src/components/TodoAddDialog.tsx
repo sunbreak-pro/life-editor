@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "./cn";
 import { Modal } from "./Modal";
-import { DISABLED_FILLED_BTN } from "./styleTokens";
+import { DISABLED_FILLED_BTN, TITLE_LINE_FIELD } from "./styleTokens";
 import { isImeComposing } from "../utils/imeGuard";
 
 /** The dialog only creates todos now (folders retired — life-tags S1). */
@@ -107,10 +107,7 @@ export function TodoAddDialog({
                 submit();
               }
             }}
-            className={cn(
-              "w-full rounded-md border border-lumen-border bg-lumen-bg px-3 py-1.5 text-sm text-lumen-text",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-            )}
+            className={cn(TITLE_LINE_FIELD, "py-1.5 text-sm")}
           />
         </label>
 

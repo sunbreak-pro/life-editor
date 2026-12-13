@@ -20,17 +20,15 @@ export interface ScheduleSidebarTabsProps {
 }
 
 /*
- * ScheduleSidebarTabs — the frame the Schedule section pushes into the shared
- * rightSidebar detail panel via a SINGLE RightSidebarPortal. A thin switcher
- * over the shell-owned <SegmentedControl> plus a plain body, so the Calendar
- * can flip between "今日の流れ", "本日の Todo" and "繰り返し" inside one portal
- * (contentCount stays 1 — two portals would stack).
+ * ScheduleSidebarTabs — a thin switcher over the shell-owned
+ * <SegmentedControl> plus a plain body. Since #2990 / #3007 the Schedule's side
+ * column uses it for the kind tabs (すべて / 予定 / Todo) right above the day's
+ * list: the tabs narrow that list and the calendar together, so the body is the
+ * list they filter rather than a page of its own.
  *
  * Pure presentation: labels injected already-translated (§6.4), lumen-* tokens
- * only (§5), no DataService (§3.1). The panel body (RightSidebarContents) owns
- * the scroll + padding, so this only lays out switcher-over-body and lets the
- * content flow. With one tab the switcher disappears entirely — the shell
- * panel already shows a "詳細" heading, so any heading here would duplicate it.
+ * only (§5), no DataService (§3.1). With one tab the switcher disappears
+ * entirely.
  */
 export function ScheduleSidebarTabs({
   tabs,
@@ -54,12 +52,9 @@ export function ScheduleSidebarTabs({
           onChange={onChange}
           label={label}
           /*
-           * The three labels are long for the panel they live in — 「今日の流
-           * れ」and「本日の Todo」were breaking mid-label at the default 320px
-           * width while「繰り返し」was not (#1343). That fix wrapped the TRACK
-           * instead, and at the panel's minimum width 繰り返し still ran past
-           * the edge (#2281). The tabs now stay on one row: each shrinks to an
-           * equal share, and a label that still does not fit ends in "…".
+           * One row at the panel's 240px minimum width too (#2281): each tab
+           * shrinks to an equal share, and a label that still does not fit
+           * ends in "…" rather than wrapping the track.
            */
           truncateLabels
         />

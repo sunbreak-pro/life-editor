@@ -13,7 +13,8 @@ import { harness, resetHarness } from "./helpers/calendarTabHarness";
  * `pendingNewTodo` in one update, so CalendarTab MOUNTS with the flag already
  * true and consumes it in an effect straight after. The dialog used to open
  * only on a false → true change seen while mounted, so this route switched to
- * the todo tab and left the dialog shut (S35 in the 2026-10-20 sweep).
+ * the todo tab and left the dialog shut (S35 in the 2026-10-20 sweep). #2990
+ * replaced that tab with the side column's Todo kind.
  *
  * The host stands in for ScheduleScreen's owner of the flag: it consumes the
  * intent the way useShellNavigation does, so the flag really drops back to
@@ -71,7 +72,7 @@ describe("global:new-task into the Schedule (#1642 F3)", () => {
     render(<Host initial />);
 
     expect(consumed).toHaveBeenCalledTimes(1);
-    expect(harness.props.sidebar?.tab).toBe("todo");
+    expect(harness.props.sidebar?.kind.value).toBe("todos");
     expect(harness.props.todoDialog?.open).toBe(true);
   });
 
@@ -82,12 +83,12 @@ describe("global:new-task into the Schedule (#1642 F3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "raise" }));
 
     expect(consumed).toHaveBeenCalledTimes(1);
-    expect(harness.props.sidebar?.tab).toBe("todo");
+    expect(harness.props.sidebar?.kind.value).toBe("todos");
     expect(harness.props.todoDialog?.open).toBe(true);
   });
 
   it("makes the todo for the other list, not today's", () => {
-    // The intent has no list in mind; only the today pill writes a day.
+    // The intent has no day in mind, and #2990 took the today pill away.
     render(<Host initial />);
     expect(harness.props.todoDialog?.open).toBe(true);
 

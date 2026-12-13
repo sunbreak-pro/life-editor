@@ -1,8 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, sep } from "node:path";
-import { TOOLS } from "../src/tools.js";
 import { REMOTE_TOOL_DEFINITIONS, remoteRegistry } from "../src/remoteTools.js";
 import { VERIFICATION_TOOLS } from "../src/tools/verification.js";
 
@@ -27,18 +26,31 @@ import { VERIFICATION_TOOLS } from "../src/tools/verification.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = resolve(here, "../src");
 
+/** The stdio tool names as a process started with this mode value lists them. */
+async function stdioToolNames(mode: string): Promise<string[]> {
+  vi.stubEnv("LIFE_EDITOR_VERIFICATION_MODE", mode);
+  vi.resetModules();
+  const { TOOLS } = await import("../src/tools.js");
+  return TOOLS.map((t) => t.name);
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("the remote registry is the full one minus verification", () => {
-  it("publishes every tool except the verification harness", () => {
+  it("lists the verification harness only in verification mode (#3045)", async () => {
     const verification = VERIFICATION_TOOLS.map((t) => t.name).sort();
     const remote = REMOTE_TOOL_DEFINITIONS.map((t) => t.name).sort();
-    const all = TOOLS.map((t) => t.name).sort();
-
-    expect(remote).toEqual(
-      all.filter((name) => !verification.includes(name)).sort(),
-    );
     // The harness must be a real subtraction, or this suite proves nothing.
     expect(verification.length).toBeGreaterThan(0);
-    for (const name of verification) expect(remote).not.toContain(name);
+
+    const everyday = (await stdioToolNames("")).sort();
+    expect(everyday).toEqual(remote);
+    for (const name of verification) expect(everyday).not.toContain(name);
+
+    const verifying = (await stdioToolNames("1")).sort();
+    expect(verifying).toEqual([...remote, ...verification].sort());
   });
 
   it("hands the Worker a dispatchable registry", () => {
@@ -126,7 +138,8 @@ describe("the remote tool set stays deployable to Workers", () => {
 
   it("would have caught the verification domain", () => {
     // The control: the same walk from tools.ts DOES reach node:fs, which is
-    // what the Worker registry exists to avoid bundling.
+    // what the Worker registry exists to avoid bundling (the import is static,
+    // so it holds whatever the mode is).
     const viaFullRegistry = reachableFrom(resolve(srcDir, "tools.ts"))
       .filter((f) => readFileSync(f, "utf8").includes('"node:fs"'))
       .map(relToSrc);
