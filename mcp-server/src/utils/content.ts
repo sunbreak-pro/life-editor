@@ -1,4 +1,8 @@
 import { extractTextFromTipTap } from "./tiptapText.js";
+import {
+  roundTripsThroughMarkdown,
+  tiptapToMarkdown,
+} from "./tiptapToMarkdown.js";
 
 /*
  * jsonb content helpers (#360).
@@ -26,6 +30,40 @@ export function contentPlainText(value: unknown): string {
   } catch {
     return s;
   }
+}
+
+/**
+ * The editable half of a single-item read (#3043): `contentText` is the body
+ * as the Markdown update_note / update_todo take, so it can be written back
+ * as-is. `contentTextLossy` appears only when the body holds something that
+ * Markdown cannot carry back (a table, an item link, a nested list, …) —
+ * writing `contentText` back would then change the document.
+ *
+ * A body that is not TipTap JSON (legacy plain text) is passed through.
+ */
+export function contentTextFields(value: unknown): {
+  contentText: string;
+  contentTextLossy?: true;
+} {
+  const s = contentJsonToString(value);
+  if (s === "") return { contentText: "" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(s);
+  } catch {
+    return { contentText: s };
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    (parsed as { type?: unknown }).type !== "doc"
+  ) {
+    return { contentText: contentPlainText(value) };
+  }
+  const contentText = tiptapToMarkdown(parsed);
+  return roundTripsThroughMarkdown(parsed)
+    ? { contentText }
+    : { contentText, contentTextLossy: true };
 }
 
 /** Characters of body text a list result carries per item. */
