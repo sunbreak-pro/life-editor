@@ -6,7 +6,6 @@ import {
 } from "@life-editor/shared";
 import { agendaEmptyKey } from "./agendaEmptyLabel";
 import {
-  formatDayHeadingParts,
   formatFullDay as formatFullDayKey,
   formatPeriodLabel,
   formatShortDate,
@@ -62,8 +61,6 @@ export interface UseScheduleDayLabelsArgs {
   weekEnd: string;
   /** Minutes-from-midnight (useMinuteClock) — the now-line's own caption. */
   nowMinutes: number;
-  /** The Todo tab's own day (#2281) — not the anchor, not always today. */
-  trayDay: string;
 }
 
 export function useScheduleDayLabels({
@@ -74,7 +71,6 @@ export function useScheduleDayLabels({
   weekStart,
   weekEnd,
   nowMinutes,
-  trayDay,
 }: UseScheduleDayLabelsArgs) {
   const { t, i18n } = useTranslation();
 
@@ -114,23 +110,6 @@ export function useScheduleDayLabels({
     [anchorDate, i18n.language],
   );
 
-  // #2281: the Todo tab's day, for the stepper between ‹ and ›.
-  const trayDayLabel = useMemo(
-    () => formatFullDayKey(i18n.language, trayDay),
-    [trayDay, i18n.language],
-  );
-
-  // #2281: the first list's heading on a day that is not today
-  // (「10/21（火）の Todo」). null on today, where the list keeps its own
-  // 「本日分の Todo」 — the sidebar reads the null as "this is today".
-  const trayDayHeading = useMemo(() => {
-    if (trayDay === today) return null;
-    return t(
-      "scheduleScreen.todoDayHeading",
-      formatDayHeadingParts(i18n.language, trayDay),
-    );
-  }, [t, trayDay, today, i18n.language]);
-
   // Month-cell accessible names (MonthGrid falls back to the raw ISO key —
   // a screen reader would announce "2026-07-09").
   const formatFullDay = useCallback(
@@ -145,7 +124,7 @@ export function useScheduleDayLabels({
     // #1367: the todo rows wear the 朝刊's checkbox, so they wear the 朝刊's
     // words — the Todos section's own copy, resolved here rather than through
     // a scheduleScreen.* paraphrase of the same two values. The sidebar's
-    // other tab (TodayTodoTray) already speaks todoDetail.* since #1368.
+    // 「その他の Todo」 rows (TodayTodoTray) already speak todoDetail.* since #1368.
     todoStatus: t("todoDetail.status"),
     todoStatusLabels: {
       statusNotStarted: t("todoDetail.statusNotStarted"),
@@ -154,7 +133,7 @@ export function useScheduleDayLabels({
   };
   /*
    * #774: the same labels for the Mobile day list, whose empty state has to
-   * name the day it is actually showing. The list above is the Dayflow tab —
+   * name the day it is actually showing. The list above is Desktop's —
    * always today — so it keeps `emptyToday` as it stands.
    */
   const anchorAgendaLabels: AgendaListLabels = {
@@ -167,8 +146,6 @@ export function useScheduleDayLabels({
     periodLabel,
     todayLabel,
     anchorDayLabel,
-    trayDayLabel,
-    trayDayHeading,
     formatFullDay,
     agendaLabels,
     anchorAgendaLabels,

@@ -389,7 +389,7 @@ function ItemPanelSurface({
   const todoLinking = useTodoLinking({ dataService });
 
   // useScheduleRepeats / useScheduleTodayAgenda derive these two from the
-  // selection, but those hooks also drive the sidebar, which this host lacks.
+  // selection, but those hooks also drive the calendar, which this host lacks.
   const selectedRoutine = useMemo(
     () =>
       selected?.routineId != null
@@ -551,13 +551,6 @@ function ItemPanelSurface({
         formatDuration,
         labels: createPanelLabels,
         repeat: createRepeatField,
-      }}
-      repeatPanel={{
-        state: null,
-        row: null,
-        onClose: NOOP,
-        onShowNext: NOOP,
-        onEditDetail: NOOP,
       }}
       tagFilter={{ open: false, onClose: NOOP, panel: tagFilterPanel }}
       scope={{

@@ -155,7 +155,7 @@ describe("the callers that keep the overlay (#2393)", () => {
 
   it("opens the overlay for that intent and leaves the panel alone", () => {
     const setTodoDetailId = vi.fn();
-    const setSidebarTab = vi.fn();
+    const setKind = vi.fn();
     const setAnchorDate = vi.fn();
     renderHook(() =>
       useScheduleShellIntents(
@@ -168,7 +168,7 @@ describe("the callers that keep the overlay (#2393)", () => {
           revealOnGrid: vi.fn(),
           setAnchorDate,
           setSelectedId: vi.fn(),
-          setSidebarTab,
+          setKind,
           openSidebar: vi.fn(),
           closeSidebar: vi.fn(),
           isWide: true,
@@ -177,7 +177,7 @@ describe("the callers that keep the overlay (#2393)", () => {
       ),
     );
     expect(setTodoDetailId).toHaveBeenCalledWith("t1");
-    expect(setSidebarTab).not.toHaveBeenCalled();
+    expect(setKind).not.toHaveBeenCalled();
     expect(setAnchorDate).not.toHaveBeenCalled();
   });
 });

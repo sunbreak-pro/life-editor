@@ -1,26 +1,26 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import {
   ScheduleSidebarTabs,
   type ScheduleSidebarTab,
 } from "../src/components";
 
 /*
- * ScheduleSidebarTabs — the frame the Schedule section pushes into the shared
- * detail panel. It owns two decisions worth pinning: whether the switcher
- * shows at all, and how its labels are allowed to break.
+ * ScheduleSidebarTabs — the kind tabs at the top of the Schedule's side column
+ * (#3007; #2990 retired the page tabs it used to carry). It owns two decisions
+ * worth pinning: whether the switcher shows at all, and how its labels are
+ * allowed to break.
  *
- * The labels here are the real ja ones on purpose. They are why #1343 exists:
- * at the panel's default 320px, 「今日の流れ」and「本日の Todo」were breaking
- * mid-label while「繰り返し」was not, so the three tabs stopped reading as one
- * control. jsdom has no layout (CLAUDE.md §7.1) — the widths are not
- * observable here, only the contract that fixes them.
+ * The labels are the real ja ones. #1343 is why the label rule exists: at the
+ * panel's default 320px the old page tabs broke mid-label, so they stopped
+ * reading as one control. jsdom has no layout (CLAUDE.md §7.1) — the widths
+ * are not observable here, only the contract that fixes them.
  */
 
 const TABS: ScheduleSidebarTab[] = [
-  { id: "flow", label: "今日の流れ" },
-  { id: "todo", label: "本日の Todo" },
-  { id: "repeats", label: "繰り返し" },
+  { id: "all", label: "すべて" },
+  { id: "events", label: "予定" },
+  { id: "todos", label: "Todo" },
 ];
 
 function renderTabs(tabs: ScheduleSidebarTab[] = TABS) {
@@ -30,7 +30,7 @@ function renderTabs(tabs: ScheduleSidebarTab[] = TABS) {
       tabs={tabs}
       value={tabs[0]?.id ?? ""}
       onChange={onChange}
-      label="詳細パネル"
+      label="表示する種類"
     >
       <p>body</p>
     </ScheduleSidebarTabs>,
@@ -40,8 +40,8 @@ function renderTabs(tabs: ScheduleSidebarTab[] = TABS) {
 
 describe("ScheduleSidebarTabs", () => {
   it("keeps the three tabs on one row and cuts a label that will not fit (#2281)", () => {
-    // #1343 wrapped the track instead, and at the panel's minimum width
-    // 繰り返し still ran past the edge. One row, equal shares, "…" on overrun.
+    // #1343 wrapped the track instead, and at the panel's minimum width the
+    // last tab still ran past the edge. One row, equal shares, "…" on overrun.
     renderTabs();
     expect(screen.getByRole("tablist")).not.toHaveClass("flex-wrap");
     for (const tab of screen.getAllByRole("tab")) {
@@ -61,8 +61,7 @@ describe("ScheduleSidebarTabs", () => {
   });
 
   it("drops the switcher entirely with a single tab", () => {
-    // The shell panel already shows a "詳細" heading, so a one-segment track
-    // would be a control with nothing to choose between.
+    // A one-segment track would be a control with nothing to choose between.
     renderTabs([TABS[0]!]);
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("tabpanel")).toBeNull();
@@ -73,7 +72,16 @@ describe("ScheduleSidebarTabs", () => {
     renderTabs();
     expect(screen.getByRole("tabpanel")).toHaveAttribute(
       "aria-label",
-      "今日の流れ",
+      "すべて",
     );
+  });
+
+  it("moves the choice with the arrow keys, wrapping at the ends (#3007)", () => {
+    const { onChange } = renderTabs();
+    const [first] = screen.getAllByRole("tab");
+    fireEvent.keyDown(first!, { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith("events");
+    fireEvent.keyDown(first!, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith("todos");
   });
 });

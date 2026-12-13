@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
-  addDaysKey,
   isTodoChip,
   pickOtherTodos,
   todosToCalendarChips,
@@ -12,7 +11,6 @@ import {
   type TodoNode,
   type TodoStatus,
   type TodayTodoAddableRow,
-  type TodayTodoRow,
   type TodoCalendarDrop,
   type UpdateNodeOptions,
 } from "@life-editor/shared";
@@ -21,7 +19,6 @@ import {
   todoChipAllDayWrite,
   todoChipMoveWrite,
   todoChipResizeWrite,
-  todoMoveOutWrite,
   todoMoveToTodayWrite,
 } from "./todoChipUndoWiring";
 import {
@@ -37,8 +34,8 @@ import {
  * the ScheduleItems provider through the visible-range store; scheduled
  * TodoNodes come from the TodoTree provider and are turned into blue chips at
  * a derived layer that never touches `rangeItems` (A-1). Everything in this
- * file belongs to the second kind — the chips, the "本日の Todo" tray they
- * back, and every gesture that writes a TodoNode — and none of it reads the
+ * file belongs to the second kind — the chips, the "その他の Todo" list, and
+ * every gesture that writes a TodoNode — and none of it reads the
  * range store, the repeat machinery or the mutation layer. That is the whole
  * reason it comes out as one piece: the two halves shared a file, not a
  * thought.
@@ -84,20 +81,8 @@ export interface UseScheduleTodoChipsArgs {
 export interface ScheduleTodoChipsApi {
   /** The visible range's chips, before the #468 calendar lens. */
   rangeTodoChips: TodoCalendarChip[];
-  /** Today's chips — the "今日の流れ" agenda, outside the lens. */
+  /** Today's chips — the "今日の流れ" agenda, before the side column's filters. */
   todayTodoChips: TodoCalendarChip[];
-  /** The tray's first list — the chips on `trayDay`, split by time (#2281). */
-  todoPlaced: TodayTodoRow[];
-  todoUnplaced: TodayTodoRow[];
-  /**
-   * The day the Todo tab's first list is showing (#2281). Today unless the
-   * user stepped away from it, and independent of the flow tab's day.
-   */
-  trayDay: string;
-  /** Move `trayDay` by `delta` days. */
-  stepTrayDay: (delta: number) => void;
-  /** Put `trayDay` back on today. */
-  resetTrayDay: () => void;
   /** The "その他の Todo" list (#1406): every open leaf not on today. */
   todoAddable: TodayTodoAddableRow[];
   /** Resolve a chip id (as the grid spells it) to the chip behind it. */
@@ -118,8 +103,6 @@ export interface ScheduleTodoChipsApi {
   handleTodoToggleComplete: (todoId: string) => void;
   /** Tray, "move to today" — a date change that keeps the row's time (#1406). */
   handleTodoAddCandidate: (todoId: string) => void;
-  /** Tray, "take off today" — the row goes back to having no day (#1406). */
-  handleTodoMoveOut: (todoId: string) => void;
   /**
    * Chip bubble rename (#1642 W8 / F-04). The only todo write that used to be
    * spelled inline in CalendarTab's JSX instead of here.
@@ -167,8 +150,9 @@ export function useScheduleTodoChips({
   // Scheduled-todo chips (schedule redesign A-1). `rangeTodoChips` is the
   // unfiltered visible range — the grid + month draw its post-lens narrowing
   // (#468). `todayTodoChips` backs the "今日の流れ" flow, which always shows
-  // today regardless of the grid's visible range AND stays outside the lens:
-  // the sidebar is where a hidden row is still reachable. Todo chips are
+  // today regardless of the grid's visible range; since #2990 the host puts it
+  // through the same filters as the grid (useScheduleGridFilters'
+  // filterDayRows), so the list and the calendar agree. Todo chips are
   // merged only at this derived (map) layer — never into `rangeItems` (the
   // optimistic ScheduleItem mutation store).
   const scheduledTodos = useMemo(
@@ -184,57 +168,9 @@ export function useScheduleTodoChips({
     [scheduledTodos, today],
   );
 
-  /*
-   * #2281: the Todo tab's own day — null means today, so a tab left on today
-   * stays on today past midnight. Here rather than in the sidebar, whose body
-   * unmounts on every tab switch; leaving the Schedule unmounts this hook and
-   * so resets it. NOT the flow tab's day: moving one must not move the other.
-   */
-  const [pickedTrayDay, setPickedTrayDay] = useState<string | null>(null);
-  const trayDay = pickedTrayDay ?? today;
-  const stepTrayDay = useCallback(
-    (delta: number) => {
-      setPickedTrayDay((prev) => {
-        const next = addDaysKey(prev ?? today, delta);
-        return next === today ? null : next;
-      });
-    },
-    [today],
-  );
-  const resetTrayDay = useCallback(() => setPickedTrayDay(null), []);
-  const trayTodoChips = useMemo(
-    () =>
-      trayDay === today
-        ? todayTodoChips
-        : todosToCalendarChips(scheduledTodos, trayDay, trayDay),
-    [scheduledTodos, today, todayTodoChips, trayDay],
-  );
-
-  // A-3 (#298) Today's Todo tray groups. Reuse the tray day's chips: a time =
-  // placed, all-day = an unplaced candidate (案 c staging). Since #1406 the
-  // tray shows the two as ONE list (singleList) and, under it, "その他の Todo" —
-  // every open leaf that is not on today (pickOtherTodos), day-less or parked
-  // on another day, the latter saying where it is. "その他" stays on TODAY
-  // whatever day the first list is on (#2281).
-  const todoPlaced = useMemo<TodayTodoRow[]>(
-    () =>
-      trayTodoChips
-        .filter((c) => !c.isAllDay)
-        .map((c) => ({
-          id: c.id,
-          title: c.title,
-          timeLabel: c.startTime,
-          completed: c.completed,
-        })),
-    [trayTodoChips],
-  );
-  const todoUnplaced = useMemo<TodayTodoRow[]>(
-    () =>
-      trayTodoChips
-        .filter((c) => c.isAllDay)
-        .map((c) => ({ id: c.id, title: c.title, completed: c.completed })),
-    [trayTodoChips],
-  );
+  // "その他の Todo" (#1406): every open leaf that is not on today
+  // (pickOtherTodos), day-less or parked on another day, the latter saying
+  // where it is. Today's own todos are rows of the day's list (#2990).
   const todoAddable = useMemo<TodayTodoAddableRow[]>(
     () =>
       pickOtherTodos(todoNodes, today).map((o) => ({
@@ -356,16 +292,6 @@ export function useScheduleTodoChips({
     [todoNodes, today, updateNode],
   );
 
-  // "Take off today" (#1406) — the reverse press on a today row. The write
-  // clears the day (see todoMoveOutWrite for why it cannot keep the time).
-  const handleTodoMoveOut = useCallback(
-    (todoId: string) => {
-      const { patch, options } = todoMoveOutWrite();
-      updateNode(todoId, patch, options);
-    },
-    [updateNode],
-  );
-
   // The catch-all tree label: a rename is not a move, so none of the
   // position-shaped todoChip* words fit (useTodoTreeHistory).
   const handleTodoRename = useCallback(
@@ -435,11 +361,6 @@ export function useScheduleTodoChips({
   return {
     rangeTodoChips,
     todayTodoChips,
-    todoPlaced,
-    todoUnplaced,
-    trayDay,
-    stepTrayDay,
-    resetTrayDay,
     todoAddable,
     findTodoChip,
     todoDetailId,
@@ -450,7 +371,6 @@ export function useScheduleTodoChips({
     handleTodoCalendarDrop,
     handleTodoToggleComplete,
     handleTodoAddCandidate,
-    handleTodoMoveOut,
     handleTodoRename,
     handleTodoDelete,
     handleTodoDetailDelete,

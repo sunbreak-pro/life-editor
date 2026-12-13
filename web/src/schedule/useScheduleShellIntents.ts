@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { ScheduleKindFilter } from "@life-editor/shared";
 
 /*
  * The shell's four intents into the Schedule (#503 / #1153), extracted from
@@ -30,13 +31,13 @@ export interface ScheduleShellIntents {
    */
   pendingSelectEvent?: { id: string; date: string } | null;
   onConsumePendingEvent?: () => void;
-  /** global:new-task — open the tray (the dialog is useTodoAddDialog's). */
+  /** global:new-task — show the todos (the dialog is useTodoAddDialog's). */
   pendingNewTodo: boolean;
   onConsumeNewTodo?: () => void;
   /** A todo to open, from a "[[" link click or the palette (#370 / #507). */
   pendingSelectTodoId: string | null;
   onConsumePendingSelect?: () => void;
-  /** nav:tasks — just show the tray. */
+  /** nav:tasks — just show the todos. */
   pendingTodoTray: boolean;
   onConsumeTodoTray?: () => void;
 }
@@ -46,7 +47,11 @@ export interface ScheduleShellIntentTargets {
   revealOnGrid: () => void;
   setAnchorDate: (key: string) => void;
   setSelectedId: (id: string | null) => void;
-  setSidebarTab: (tab: "flow" | "todo" | "repeats") => void;
+  /**
+   * The side column's kind (#2990). The two todo intents set it to "todos",
+   * which is where 「その他の Todo」 shows.
+   */
+  setKind: (kind: ScheduleKindFilter) => void;
   /** Undefined outside the shell's RightSidebar Provider. */
   openSidebar: (() => void) | undefined;
   /**
@@ -74,7 +79,7 @@ export function useScheduleShellIntents(
     revealOnGrid,
     setAnchorDate,
     setSelectedId,
-    setSidebarTab,
+    setKind,
     openSidebar,
     closeSidebar,
     isWide,
@@ -123,28 +128,30 @@ export function useScheduleShellIntents(
   ]);
 
   /*
-   * #1153: the todo intents. The two tray ones open the tray rather than only
-   * switching state, because on narrow the sidebar is a drawer: setting the
-   * tab of a panel nobody can see would make them read as doing nothing.
+   * #1153: the todo intents. They open the side column rather than only
+   * switching state, because on narrow it is a drawer: narrowing a list
+   * nobody can see would make them read as doing nothing. #2990: the Todo tab
+   * is gone, so "show the todos" is the Todo kind, under which the column
+   * lists today's todos and 「その他の Todo」.
    */
   useEffect(() => {
     if (!pendingTodoTray) return;
-    setSidebarTab("todo");
+    setKind("todos");
     openSidebar?.();
     onConsumeTodoTray?.();
-  }, [onConsumeTodoTray, openSidebar, pendingTodoTray, setSidebarTab]);
+  }, [onConsumeTodoTray, openSidebar, pendingTodoTray, setKind]);
 
   useEffect(() => {
     if (!pendingNewTodo) return;
-    setSidebarTab("todo");
+    setKind("todos");
     openSidebar?.();
     onConsumeNewTodo?.();
-  }, [onConsumeNewTodo, openSidebar, pendingNewTodo, setSidebarTab]);
+  }, [onConsumeNewTodo, openSidebar, pendingNewTodo, setKind]);
 
   useEffect(() => {
     if (!pendingSelectTodoId) return;
-    // The detail is an overlay, not a tab, so this one does not touch the
-    // sidebar: a "[[" click asks for one todo, not for the list.
+    // The detail is an overlay, so this one does not touch the side column:
+    // a "[[" click asks for one todo, not for the list.
     setTodoDetailId(pendingSelectTodoId);
     onConsumePendingSelect?.();
   }, [onConsumePendingSelect, pendingSelectTodoId, setTodoDetailId]);

@@ -156,13 +156,12 @@ describe("useScheduleCopy", () => {
       }),
     ).result.current;
 
-  it("gives the same three sidebar tabs at both widths (#1153)", () => {
-    // The Todo tab used to be withheld from narrow, which reached its todos
-    // through the section's own Todo tab instead. That tab is retired, so
-    // withholding this one would leave the phone with no route to a todo.
-    const ids = ["flow", "todo", "repeats"];
-    expect(render({ isWide: true }).sidebarTabs.map((x) => x.id)).toEqual(ids);
-    expect(render({ isWide: false }).sidebarTabs.map((x) => x.id)).toEqual(ids);
+  it("gives the same three kind tabs at both widths (#3007)", () => {
+    // #2990 replaced the column's page tabs with these. Narrow lists its day
+    // in the same column, so it gets the same three.
+    const ids = ["all", "events", "todos"];
+    expect(render({ isWide: true }).kindTabs.map((x) => x.id)).toEqual(ids);
+    expect(render({ isWide: false }).kindTabs.map((x) => x.id)).toEqual(ids);
   });
 
   it("offers the two desktop views in order (#1628 retired the day)", () => {

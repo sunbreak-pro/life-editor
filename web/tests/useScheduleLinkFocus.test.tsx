@@ -68,7 +68,7 @@ function setup(
     setAnchorDate: vi.fn(),
     setView: vi.fn(),
     setSelectedId: vi.fn(),
-    setSidebarTab: vi.fn(),
+    setKind: vi.fn(),
     openSidebar: vi.fn(),
     setPopover: vi.fn(),
     setOverlayOpen: vi.fn(),
@@ -121,9 +121,13 @@ describe("a todo with a day (#2393)", () => {
     expect(result.current.markedId).toBe(todoChipId("t-dated"));
   });
 
-  it("shows it in the right panel's Todo tab too", () => {
+  it("shows it in the side column under the Todo kind too", () => {
     const { args, result } = setup({ target });
-    expect(args.setSidebarTab).toHaveBeenCalledWith("todo");
+    // After the reveal, which puts the kind back on "all" (#2990).
+    expect(
+      vi.mocked(args.revealOnGrid).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(args.setKind).mock.invocationCallOrder[0]);
+    expect(args.setKind).toHaveBeenCalledWith("todos");
     expect(args.openSidebar).toHaveBeenCalled();
     expect(result.current.todoFocus?.todo.title).toBe("Roof");
   });
@@ -154,7 +158,7 @@ describe("a todo with no day (#2393)", () => {
 
   it("appears in the right panel only", () => {
     const { args, result } = setup({ target });
-    expect(args.setSidebarTab).toHaveBeenCalledWith("todo");
+    expect(args.setKind).toHaveBeenCalledWith("todos");
     expect(args.openSidebar).toHaveBeenCalled();
     expect(result.current.todoFocus?.todo.title).toBe("Someday");
     expect(result.current.todoFocus?.todo.excerpt).toBe("A memo");
@@ -281,7 +285,7 @@ describe("an event (#2393)", () => {
 
   it("does not touch the panel", () => {
     const { args } = setup({ target: dated });
-    expect(args.setSidebarTab).not.toHaveBeenCalled();
+    expect(args.setKind).not.toHaveBeenCalled();
     expect(args.openSidebar).not.toHaveBeenCalled();
   });
 

@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
 import {
   applyCalendarLens,
+  applyKindFilter,
   applyRepeatFilter,
   buildItemTagColors,
   buildTagMemberIds,
   pickGroupTagIds,
   type MonthGridItem,
   type ScheduleItem,
+  type ScheduleKindFilter,
   type StatusFilterChip,
   type TagGroupNode,
   type TodoCalendarChip,
@@ -60,10 +62,15 @@ import {
  * without the other. None of it was reachable from a test: CalendarTab needs
  * the whole Provider stack plus real layout, and jsdom has neither.
  *
- * Neither filter is persisted, and for the same reason: a filter restored at
- * startup shows a calendar that is missing most of the day, and the next event
- * gets booked into a slot that only looks free. The two compose as an AND and
- * neither resets the other.
+ * #2990 / #3007 added a third: the KIND (すべて / 予定 / Todo), which drops a
+ * whole layer. It runs after the other two, so its count is only what they
+ * left. The same three run over the side column's day list (`filterDayRows`),
+ * so the list and the calendar never disagree about what is shown.
+ *
+ * None of the three is persisted, and for the same reason: a filter restored
+ * at startup shows a calendar that is missing most of the day, and the next
+ * event gets booked into a slot that only looks free. They compose as an AND
+ * and none resets another.
  *
  * The holiday filter IS persisted, and the sentence above is exactly why it is
  * the exception (#1802, decision D-20260919-sched-5 = B). What it hides are
@@ -84,8 +91,6 @@ export interface UseScheduleGridFiltersArgs {
   tagGroups: TagGroupNode[];
   allTags: WikiTagUnified[];
   allAssignments: WikiTagAssignmentUnified[];
-  /** The day the Mobile list shows. */
-  anchorDate: string;
   /** Inclusive bounds of the drawn window, for the holiday rows (#1626). */
   rangeStart: string;
   rangeEnd: string;
@@ -115,13 +120,23 @@ function sameTagSet(a: readonly string[], b: readonly string[]): boolean {
   return b.every((id) => seen.has(id));
 }
 
+/** What a kind leaves of a lens result — the number a chip or a tag shows. */
+function visibleAfterKind(
+  lens: { events: unknown[]; todoChips: unknown[] },
+  kind: ScheduleKindFilter,
+): number {
+  return (
+    (kind === "todos" ? 0 : lens.events.length) +
+    (kind === "events" ? 0 : lens.todoChips.length)
+  );
+}
+
 export function useScheduleGridFilters({
   rangeItems,
   rangeTodoChips,
   tagGroups,
   allTags,
   allAssignments,
-  anchorDate,
   rangeStart,
   rangeEnd,
   holidayColor,
@@ -133,10 +148,19 @@ export function useScheduleGridFilters({
 }: UseScheduleGridFiltersArgs) {
   const [repeatsHidden, setRepeatsHidden] = useState(false);
   const [pickedTagIds, setPickedTagIds] = useState<string[]>([]);
+  const [kind, setKindState] = useState<ScheduleKindFilter>("all");
 
   const { visible: repeatFilteredItems, hiddenCount: hiddenRepeats } = useMemo(
     () => applyRepeatFilter(rangeItems, repeatsHidden),
     [rangeItems, repeatsHidden],
+  );
+  /**
+   * Repeat-generated rows in the window, hidden or not — the number beside
+   * the side column's 「繰り返しを表示」, so it says what the tick governs.
+   */
+  const repeatCount = useMemo(
+    () => applyRepeatFilter(rangeItems, true).hiddenCount,
+    [rangeItems],
   );
 
   const activeTagIds = useMemo(
@@ -189,29 +213,41 @@ export function useScheduleGridFilters({
   // `hiddenByTags` is the total across both, so the "N hidden" line counts
   // the todo chips it actually took away.
   const {
-    events: gridRangeItems,
-    todoChips: gridTodoChips,
+    events: lensItems,
+    todoChips: lensTodoChips,
     hiddenCount: hiddenByTags,
   } = useMemo(
     () => applyCalendarLens(repeatFilteredItems, rangeTodoChips, tagMemberIds),
     [repeatFilteredItems, rangeTodoChips, tagMemberIds],
   );
+  // The kind last, so its count is only what the two above left.
+  const {
+    events: gridRangeItems,
+    todoChips: gridTodoChips,
+    hiddenCount: hiddenByKind,
+  } = useMemo(
+    () => applyKindFilter(lensItems, lensTodoChips, kind),
+    [lensItems, lensTodoChips, kind],
+  );
 
   // Chip row data. The count comes out of the SAME call the grid uses, over the
-  // same post-repeat lists, so the number on a chip is exactly what clicking it
-  // leaves on screen — including the todo chips.
+  // same post-repeat lists and under the same kind, so the number on a chip is
+  // exactly what clicking it leaves on screen — including the todo chips.
   const groupChips = useMemo<StatusFilterChip[]>(
     () =>
       liveGroups.map((group) => ({
         id: group.id,
         label: group.name,
-        count: applyCalendarLens(
-          repeatFilteredItems,
-          rangeTodoChips,
-          buildTagMemberIds(allAssignments, group.tagIds),
-        ).visibleCount,
+        count: visibleAfterKind(
+          applyCalendarLens(
+            repeatFilteredItems,
+            rangeTodoChips,
+            buildTagMemberIds(allAssignments, group.tagIds),
+          ),
+          kind,
+        ),
       })),
-    [liveGroups, repeatFilteredItems, rangeTodoChips, allAssignments],
+    [liveGroups, repeatFilteredItems, rangeTodoChips, allAssignments, kind],
   );
 
   // Per-tag counts for the filter panel's checkbox list. Same derivation as a
@@ -223,14 +259,17 @@ export function useScheduleGridFilters({
       new Map(
         allTags.map((tag) => [
           tag.id,
-          applyCalendarLens(
-            repeatFilteredItems,
-            rangeTodoChips,
-            buildTagMemberIds(allAssignments, [tag.id]),
-          ).visibleCount,
+          visibleAfterKind(
+            applyCalendarLens(
+              repeatFilteredItems,
+              rangeTodoChips,
+              buildTagMemberIds(allAssignments, [tag.id]),
+            ),
+            kind,
+          ),
         ]),
       ),
-    [allTags, repeatFilteredItems, rangeTodoChips, allAssignments],
+    [allTags, repeatFilteredItems, rangeTodoChips, allAssignments, kind],
   );
 
   /*
@@ -253,22 +292,38 @@ export function useScheduleGridFilters({
    * Computed from the window's bounds rather than filtered out of
    * `rangeItems`, because there is nothing in `rangeItems` to filter: a
    * holiday has no row anywhere (japaneseHolidays' header). That also keeps
-   * it out of the two filters above — the repeat filter folds away what a
-   * routine generated and the lens keeps what carries a tag, and a holiday is
-   * neither generated nor taggable. Its own toggle is the only thing that
-   * hides it, and the counts of the other two never include it.
+   * it out of the filters above — the repeat filter folds away what a routine
+   * generated, the lens keeps what carries a tag, and the kind (#2990) picks
+   * events or todos; a holiday is none of those. Its own toggle is the only
+   * thing that hides it, and the counts of the others never include it.
    */
   const windowHolidays = useMemo(
     () => toHolidayGridItems(rangeStart, rangeEnd, holidayColor),
     [rangeStart, rangeEnd, holidayColor],
   );
   const holidayItems = holidaysHidden ? NO_HOLIDAYS : windowHolidays;
+  /** Holidays in the window, hidden or not — beside 「祝日を表示」. */
+  const holidayCount = windowHolidays.length;
   /**
    * How many the toggle is currently folding away — the same "N hidden"
    * notice the repeat button carries, for the same #466 reason: an empty slot
    * on a filtered grid otherwise reads as free time.
    */
   const hiddenHolidays = holidaysHidden ? windowHolidays.length : 0;
+
+  /**
+   * Everything the filters take off the window, for the side column's 「この
+   * 期間の N 件を隠しています」. Each filter counts only what the ones before
+   * it left (and holidays are outside all three), so the sum counts no row
+   * twice.
+   */
+  const hiddenTotal = hiddenRepeats + hiddenByTags + hiddenByKind + hiddenHolidays;
+  /** Something is filtered — what 「すべて表示」 is offered for. */
+  const anyHidden =
+    repeatsHidden ||
+    holidaysHidden ||
+    selectedTagIds.length > 0 ||
+    kind !== "all";
 
   /*
    * Holidays go FIRST on both surfaces, and on the month grid that is not a
@@ -294,12 +349,37 @@ export function useScheduleGridFilters({
     [gridRangeItems, gridTodoChips, tagColors, holidayItems],
   );
 
-  // The Mobile day list — #467 made it the only thing narrow draws, so this is
-  // the Mobile grid. Filtered like the Desktop grid is, though Mobile shows
-  // neither toggle; with both filters off it is the same array.
-  const anchorDayItems = useMemo(
-    () => gridRangeItems.filter((i) => i.date === anchorDate),
-    [gridRangeItems, anchorDate],
+  /**
+   * #2990: one day's rows through the same three filters, in the grid's order,
+   * for the side column's list — today's on Desktop, the picked day's on
+   * narrow. The calendar and the list then agree on what a filter hides; the
+   * list used to sit outside every one of them, and narrow's todo rows outside
+   * the lens as well. Holidays are not rows here: the list never drew them.
+   *
+   * With nothing filtering, the same arrays come back (each step keeps the
+   * identity contract), so a memo downstream does not invalidate.
+   */
+  const filterDayRows = useCallback(
+    (
+      items: ScheduleItem[],
+      chips: TodoCalendarChip[],
+    ): { items: ScheduleItem[]; todoChips: TodoCalendarChip[] } => {
+      const repeated = applyRepeatFilter(items, repeatsHidden).visible;
+      const lensed = applyCalendarLens(repeated, chips, tagMemberIds);
+      const kept = applyKindFilter(lensed.events, lensed.todoChips, kind);
+      return { items: kept.events, todoChips: kept.todoChips };
+    },
+    [repeatsHidden, tagMemberIds, kind],
+  );
+
+  /**
+   * #2990: "その他の Todo" under the Todo kind listens to the tag lens too, so
+   * the one 「タグで絞り込む」 in the column narrows everything it sits over.
+   */
+  const filterOtherTodos = useCallback(
+    <T extends { id: string }>(rows: T[]): T[] =>
+      tagMemberIds ? rows.filter((r) => tagMemberIds.has(r.id)) : rows,
+    [tagMemberIds],
   );
 
   // Rule 3 above (#466).
@@ -321,6 +401,21 @@ export function useScheduleGridFilters({
   const handleToggleHolidays = useCallback(
     () => setHolidaysHidden((prev) => !prev),
     [setHolidaysHidden],
+  );
+
+  /*
+   * #3007: the kind tabs, with rule 3's guard. "予定 only" leaves no todo chip
+   * and "Todo only" no event, so a bubble anchored on the grid closes on any
+   * change (the prototype does the same), and an event selection goes when
+   * events stop being drawn.
+   */
+  const setKind = useCallback(
+    (next: ScheduleKindFilter) => {
+      setKindState(next);
+      setPopover(null);
+      if (next === "todos" && selected) setSelectedId(null);
+    },
+    [selected, setSelectedId, setPopover],
   );
 
   /*
@@ -386,18 +481,21 @@ export function useScheduleGridFilters({
   );
 
   /*
-   * #520: both filters dropped together whenever the user is being TAKEN to a
+   * #520: the filters dropped together whenever the user is being TAKEN to a
    * specific row.
    *
-   * Either one alone reproduces the whole bug: land on a row that either
-   * filter excludes and the day changes with nothing on it — the same "the
-   * button did nothing" shape as #434 S-1. Cleared unconditionally rather than
-   * only when the arriving row would be hidden, so the next route that reveals
-   * a row joins this instead of re-opening the hole #506 closed for creation.
+   * Any one alone reproduces the whole bug: land on a row a filter excludes
+   * and the day changes with nothing on it — the same "the button did
+   * nothing" shape as #434 S-1. Cleared unconditionally rather than only when
+   * the arriving row would be hidden, so the next route that reveals a row
+   * joins this instead of re-opening the hole #506 closed for creation. The
+   * kind joined in #2990: under "Todo only" an event jumped to is not drawn.
+   * Holidays stay — they hide no row anyone can be taken to.
    */
   const revealOnGrid = useCallback(() => {
     setRepeatsHidden(false);
     setPickedTagIds([]);
+    setKindState("all");
   }, []);
 
   /*
@@ -412,27 +510,69 @@ export function useScheduleGridFilters({
    */
   const clearTagLens = useCallback(() => setPickedTagIds([]), []);
 
+  /*
+   * #2990: what a create clears — the lens as above, and the kind too, since
+   * "予定 only" hides a new todo and "Todo only" a new event the same way.
+   */
+  const clearForCreate = useCallback(() => {
+    setPickedTagIds([]);
+    setKindState("all");
+  }, []);
+
+  /*
+   * #2990: the closed column's 「すべて表示」 beside "N hidden": the two things
+   * that line counts (the lens and the kind). The toolbar keeps its own
+   * buttons for repeats and holidays then.
+   */
+  const clearLensAndKind = useCallback(() => {
+    setPickedTagIds([]);
+    setKindState("all");
+  }, []);
+
+  /*
+   * #2990: the side column's 「すべて表示」 — every filter back at once.
+   * Holidays included, which writes the Settings pref too: the column's tick
+   * and Settings' switch read the one stored value (#1802).
+   */
+  const showAll = useCallback(() => {
+    setRepeatsHidden(false);
+    setPickedTagIds([]);
+    setKindState("all");
+    setHolidaysHidden(false);
+  }, [setHolidaysHidden]);
+
   return {
     repeatsHidden,
     hiddenRepeats,
+    repeatCount,
     holidaysHidden,
     hiddenHolidays,
+    holidayCount,
     handleToggleHolidays,
+    kind,
+    setKind,
+    hiddenByKind,
     selectedTagIds,
     activeGroupId,
     groupChips,
     tagCounts,
     hiddenByTags,
+    hiddenTotal,
+    anyHidden,
     gridRangeItems,
     gridTodoChips,
     gridItems,
     monthItems,
     tagColors,
-    anchorDayItems,
+    filterDayRows,
+    filterOtherTodos,
     handleToggleRepeats,
     handleSelectGroup,
     handleToggleTag,
     revealOnGrid,
     clearTagLens,
+    clearForCreate,
+    clearLensAndKind,
+    showAll,
   };
 }

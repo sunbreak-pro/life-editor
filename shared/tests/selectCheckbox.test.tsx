@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SelectCheckbox, SelectCheckboxMark } from "../src/components";
-import { TodoFilterPanel } from "../src/components/schedule";
 
 /*
  * #2217 — the square selection checkbox. Completion is the round
@@ -113,41 +112,5 @@ describe("SelectCheckboxMark (#2217)", () => {
     rerender(<SelectCheckboxMark checked />);
     expect(mark.className).toContain("bg-lumen-accent");
     expect(mark.querySelector("svg")).not.toBeNull();
-  });
-});
-
-describe("TodoFilterPanel uses the square box (#2217)", () => {
-  const labels = {
-    panel: "Filter",
-    scopeHeading: "List",
-    scopeBoth: "Both",
-    scopeToday: "Today",
-    scopeOther: "Other",
-    tagsHeading: "Tags",
-    noTags: "No tags",
-    clear: "Clear",
-  };
-
-  it("names each tag box by its row and toggles that tag on a click or Space", () => {
-    const onToggleTag = vi.fn();
-    const { container } = render(
-      <TodoFilterPanel
-        scope="both"
-        onScopeChange={() => {}}
-        tags={[{ id: "tag-1", name: "Errands", color: null, icon: null }]}
-        selectedTagIds={["tag-1"]}
-        onToggleTag={onToggleTag}
-        onClear={() => {}}
-        active
-        labels={labels}
-      />,
-    );
-    // No browser checkbox left behind.
-    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
-    const box = screen.getByRole("checkbox", { name: "Errands" });
-    expect(box).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(box);
-    fireEvent.keyDown(box, { key: " ", code: "Space" });
-    expect(onToggleTag.mock.calls).toEqual([["tag-1"], ["tag-1"]]);
   });
 });

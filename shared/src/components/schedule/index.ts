@@ -96,8 +96,7 @@ export {
   type FrequencyEditorLabels,
   type FrequencyEditorValue,
 } from "./FrequencyEditor";
-// Target-IA rightSidebar frame: the tab switcher the Schedule section portals
-// into the shared detail panel (今日の流れ / 本日の Todo / 繰り返し).
+// The side column's kind tabs over the day's list (すべて / 予定 / Todo, #3007).
 export {
   ScheduleSidebarTabs,
   type ScheduleSidebarTabsProps,
@@ -177,14 +176,13 @@ export {
   type TagFilterPanelTag,
   type TagFilterPanelGroup,
 } from "./TagFilterPanel";
-// #1641: the Todo tab's own filter — which of the two lists, and which tags.
+// #2990: the side column's add button and what the calendar shows.
 export {
-  TodoFilterPanel,
-  type TodoFilterPanelProps,
-  type TodoFilterPanelLabels,
-  type TodoFilterPanelTag,
-} from "./TodoFilterPanel";
-// #2393: the todo a link pointed at, at the top of the Todo tab.
+  ScheduleFilterStack,
+  type ScheduleFilterStackProps,
+  type ScheduleFilterStackLabels,
+} from "./ScheduleFilterStack";
+// #2393: the todo a link pointed at, above "その他の Todo".
 export {
   TodoFocusCard,
   type TodoFocusCardProps,
