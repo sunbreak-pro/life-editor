@@ -3,19 +3,26 @@ import { WifiOff } from "lucide-react";
 import {
   Button,
   NoticePanel,
+  getConnectionNotice,
   getOutboxCounts,
   readFailedOutboxCopy,
   removeFailedOutboxEntries,
+  subscribeConnectionNotice,
   subscribeOutbox,
   useTranslation,
 } from "@life-editor/shared";
-import { useOnlineStatus } from "../hooks/useOnlineStatus";
 
 /*
  * Global connectivity band (S7), and since #2335 the send-later box's too.
  * While offline only a Todo add, a Daily body (#2336), a new note and a pinned
  * note's body (#2337) are held for later, and the copy must not promise more.
  * Hidden when online with an empty box (no layout cost in the common case).
+ *
+ * #3011: the connection half waits until trouble has lasted 5 seconds
+ * (shared's connectionNotice store), so a short cut draws nothing. The box's
+ * counts do not wait: they are about the user's own changes. The unstable copy
+ * promises no later send, because while online most saves are not held for
+ * later.
  *
  * <NoticePanel variant="banner"> (#1184): `warning` while offline because
  * nothing has failed, `info` for changes merely waiting, `danger` for ones the
@@ -41,7 +48,11 @@ interface CopyState {
 
 export function OfflineBanner(): React.JSX.Element | null {
   const { t } = useTranslation();
-  const online = useOnlineStatus();
+  const notice = useSyncExternalStore(
+    subscribeConnectionNotice,
+    getConnectionNotice,
+  );
+  const troubled = notice !== "none";
   const { pending, failed } = useSyncExternalStore(
     subscribeOutbox,
     getOutboxCounts,
@@ -51,7 +62,7 @@ export function OfflineBanner(): React.JSX.Element | null {
   const copied = held?.copied ?? false;
   const manualText = held?.manualText ?? null;
 
-  if (online && pending === 0 && failed === 0) return null;
+  if (!troubled && pending === 0 && failed === 0) return null;
 
   const copy = async (): Promise<void> => {
     const { text, opIds } = await readFailedOutboxCopy();
@@ -73,13 +84,20 @@ export function OfflineBanner(): React.JSX.Element | null {
   const waiting = pending > 0 ? t("offline.pending", { n: pending }) : null;
   return (
     <>
-      {(!online || waiting !== null) && (
+      {(troubled || waiting !== null) && (
         <NoticePanel
           variant="banner"
-          tone={online ? "info" : "warning"}
+          tone={troubled ? "warning" : "info"}
           role="status"
-          icon={online ? undefined : <WifiOff aria-hidden />}
-          message={[online ? null : t("offline.message"), waiting]
+          icon={troubled ? <WifiOff aria-hidden /> : undefined}
+          message={[
+            notice === "offline"
+              ? t("offline.message")
+              : notice === "unstable"
+                ? t("offline.unstable")
+                : null,
+            waiting,
+          ]
             .filter(Boolean)
             .join(" ")}
           className="font-medium"

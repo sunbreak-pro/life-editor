@@ -20,8 +20,7 @@ import { FOCUS_RING_TIGHT, ICON_TAP_NARROW } from "../styleTokens";
  * row go dark under the pointer instead of staying lit until it leaves.
  *
  * The figures arrive as ready-made strings, so the counting and the units
- * stay with the host. So does the save caption: the host already words it for
- * the date row, and a mood press is one of the writes it reports.
+ * stay with the host. There is no save caption (#3011).
  *
  * Pure presentation (§6.4): no DataService, no useTranslation. lumen-* tokens
  * only; 朱 (lumen-briefing-shu) marks the lit stars as on the papers.
@@ -51,12 +50,6 @@ export interface DailyDayFooterProps {
   onSelectMood: (mood: number) => void;
   /** [] while the figures load — the section is then left out. */
   figures: DailyDayFigure[];
-  /**
-   * The day's save caption (「保存済み」/「未保存」), already worded by the
-   * host. Omitted on a day with nothing written, where there is nothing to
-   * report (#1839).
-   */
-  status?: string;
   labels: DailyDayFooterLabels;
   className?: string;
 }
@@ -69,7 +62,6 @@ export function DailyDayFooter({
   mood,
   onSelectMood,
   figures,
-  status,
   labels,
   className,
 }: DailyDayFooterProps): React.JSX.Element {
@@ -153,11 +145,6 @@ export function DailyDayFooter({
             ))}
           </dl>
         </section>
-      )}
-      {status != null && (
-        <p role="status" className="text-[11.5px] text-lumen-text-tertiary">
-          {status}
-        </p>
       )}
     </div>
   );

@@ -217,7 +217,6 @@ describe("useDailySections — 夕刊 saves (#892)", () => {
       result.current.setContent(doc(heading("夕刊"), para("Long day."))),
     );
     expect(result.current.eveningGen).toBe(before);
-    expect(result.current.eveningSaved).toBe(true);
 
     // A Daily-side edit of the same section is a different document — the
     // editor has to pick it up.

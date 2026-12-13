@@ -30,23 +30,28 @@ import { BriefingScreen } from "../src/briefing/BriefingScreen";
 await import("../src/notes/RichTextEditor");
 
 /*
- * 夕刊 (CLOSING THE DAY) の Saved / Unsaved キャプション (#793).
+ * 夕刊 (CLOSING THE DAY): the reflection's save and its echo (#793).
  *
- * The caption asks "has what I just typed been stored?", and the hook answers
- * it by comparing the editor's emitted doc JSON with the doc JSON read back
- * out of the daily. That comparison used to be a raw string ===, which is a
- * promise the storage layer does not keep: `dailies_payload.content_json` is
- * `jsonb`, and Postgres jsonb does NOT preserve object key order (it stores
- * keys sorted by length, then bytewise). A TipTap text node goes down as
- * {"type":"text","text":"…"} and comes back as {"text":"…","type":"text"} —
- * same document, different bytes — so the echo never matched and the caption
- * stayed on Unsaved forever (and every save also looked like an EXTERNAL edit,
- * remounting the editor mid-typing).
+ * The hook tells its own save's echo from an outside edit by comparing the
+ * editor's emitted doc JSON with the doc JSON read back out of the daily. That
+ * comparison used to be a raw string ===, which is a promise the storage layer
+ * does not keep: `dailies_payload.content_json` is `jsonb`, and Postgres jsonb
+ * does NOT preserve object key order (it stores keys sorted by length, then
+ * bytewise). A TipTap text node goes down as {"type":"text","text":"…"} and
+ * comes back as {"text":"…","type":"text"} — same document, different bytes —
+ * so every save looked like an EXTERNAL edit and remounted the editor
+ * mid-typing.
  *
  * The stub below reproduces that normalization, so these tests fail against a
  * byte-wise comparison and pass against the semantic one (`jsonDocEquals`,
  * already the fix #300 applied to the Daily editor for the same reason).
+ *
+ * #3011 removed the「Saved / Unsaved」caption these tests used to read, so
+ * they now read the store and the editor's DOM node instead.
  */
+
+/** Any form the caption took: the en / ja copy, or a key with no copy. */
+const SAVE_CAPTION = /\bSaved\b|\bUnsaved\b|保存済み|未保存|materials\.daily\./;
 
 /** Postgres jsonb key order: by length first, then bytewise. */
 function jsonbKeyOrder(a: string, b: string): number {
@@ -191,30 +196,35 @@ async function renderEvening(wide: boolean) {
 describe.each([
   ["narrow (mobile)", false],
   ["wide (desktop)", true],
-])("evening reflection caption — %s (#793)", (_label, wide) => {
+])("evening reflection save — %s (#793)", (_label, wide) => {
   beforeEach(() => setWidth(wide));
   afterEach(() => vi.useRealTimers());
 
-  it("returns to Saved once the debounced write lands", async () => {
-    const { container } = await renderEvening(wide);
-    // Untouched: nothing is pending, so the paper reports Saved.
-    expect(screen.getByText("Saved")).toBeTruthy();
+  it("writes the edit once the debounce fires, with no caption at any point", async () => {
+    const { container, read } = await renderEvening(wide);
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
 
     vi.useFakeTimers();
     edit(container);
-    // Fire the editor's 800ms debounce but not the write behind it (the sync
-    // timer advance leaves the save's promises unflushed) — honestly Unsaved.
     act(() => {
-      vi.advanceTimersByTime(800);
+      vi.advanceTimersByTime(799);
     });
-    expect(screen.getByText("Unsaved")).toBeTruthy();
+    expect(read()).toBe(INITIAL);
+    // Fire the editor's debounce but not the write behind it (the sync timer
+    // advance leaves the save's promises unflushed).
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
     vi.useRealTimers();
 
-    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
+    await waitFor(() => expect(read()).not.toBe(INITIAL));
+    expect(read()).toContain("hello");
+    expect(container.textContent).not.toMatch(SAVE_CAPTION);
   });
 
   it("keeps the editor mounted across its own save (no external-edit remount)", async () => {
-    const { container } = await renderEvening(wide);
+    const { container, read } = await renderEvening(wide);
     const before = container.querySelector(".tiptap");
 
     vi.useFakeTimers();
@@ -224,7 +234,9 @@ describe.each([
     });
     vi.useRealTimers();
 
-    await waitFor(() => expect(screen.getByText("Saved")).toBeTruthy());
+    // The write has landed and its jsonb-reordered echo is back on the page.
+    await waitFor(() => expect(read()).not.toBe(INITIAL));
+    await act(async () => {});
     // A remount would swap the DOM node out and take the caret / IME state
     // with it — the echo of our own write must not read as an outside edit.
     expect(container.querySelector(".tiptap")).toBe(before);

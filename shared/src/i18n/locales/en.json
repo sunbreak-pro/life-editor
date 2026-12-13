@@ -502,8 +502,6 @@
       "toToday": "Today",
       "prevDay": "Previous day",
       "nextDay": "Next day",
-      "saved": "Saved",
-      "unsaved": "Unsaved",
       "pin": "Pin entry",
       "unpin": "Unpin entry",
       "pinToggle": "Pin",
@@ -945,6 +943,7 @@
   },
   "offline": {
     "message": "Offline — view only. New Todos, Daily edits, new notes and edits to pinned notes are the exceptions: they stay on this device and are sent when you are back online. Other changes need a connection.",
+    "unstable": "The connection is unstable. Changes may not be saved.",
     "pending": "Changes waiting to be sent: {{n}}.",
     "failed": "Changes that could not be sent: {{n}}. Copy the text to keep it.",
     "failedCopyManual": "The text of {{n}} changes that could not be sent was not copied automatically. Select it below and copy it by hand. You can then remove them from this device.",

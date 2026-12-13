@@ -3,6 +3,13 @@ import { act, render, renderHook, screen, fireEvent } from "@testing-library/rea
 import en from "../../shared/src/i18n/locales/en.json";
 import ja from "../../shared/src/i18n/locales/ja.json";
 import { setSessionUnreachable } from "@life-editor/shared";
+import {
+  CONNECTION_NOTICE_DELAY_MS,
+  REQUEST_FAILURE_TTL_MS,
+  reportChannelStatus,
+  resetConnectionNotice,
+  trackedFetch,
+} from "../../shared/src/state/connectionNotice";
 import { OfflineBanner } from "../src/components/OfflineBanner";
 import { useShellChrome } from "../src/hooks/useShellChrome";
 
@@ -10,6 +17,10 @@ import { useShellChrome } from "../src/hooks/useShellChrome";
  * #2335 — the band and the sidebar's sign-out prompt, as the user meets them.
  * The counts come from a stand-in for the outbox's store; the store itself is
  * covered in shared/tests/outbox.test.ts.
+ *
+ * #3011 — the connection half of the band waits 5 seconds; the counts do not.
+ * The waiting is the real connectionNotice store on fake timers (its own rules
+ * are in shared/tests/connectionNotice.test.tsx).
  */
 
 const state = vi.hoisted(() => ({
@@ -39,6 +50,8 @@ const setOnline = (value: boolean) =>
 const writeText = vi.fn();
 
 beforeEach(() => {
+  resetConnectionNotice();
+  setSessionUnreachable(false);
   state.counts = { pending: 0, failed: 0 };
   state.readFailedOutboxCopy.mockResolvedValue({
     text: "title a\n\ntitle b",
@@ -53,7 +66,20 @@ beforeEach(() => {
     value: { writeText },
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  setSessionUnreachable(false);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const wait = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+
+const band = (): string | null =>
+  screen.queryByRole("status")?.textContent ?? null;
 
 const press = (name: string) =>
   act(async () => {
@@ -67,25 +93,120 @@ describe("OfflineBanner", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("follows the session gate while the browser says online", () => {
+  it("follows the session gate while the browser says online, 5 seconds late", () => {
     setOnline(true);
+    vi.useFakeTimers();
     render(<OfflineBanner />);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(band()).toBeNull();
 
     act(() => setSessionUnreachable(true));
-    expect(screen.getByRole("status").textContent).toBe("offline.message");
+    wait(CONNECTION_NOTICE_DELAY_MS - 1);
+    expect(band()).toBeNull();
+    wait(1);
+    expect(band()).toBe("offline.message");
 
+    // Back: gone at once, without waiting.
     act(() => setSessionUnreachable(false));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(band()).toBeNull();
   });
 
-  it("says offline, with the count when Todos wait", () => {
+  it("draws nothing for a cut that heals within 5 seconds", () => {
+    setOnline(true);
+    vi.useFakeTimers();
+    render(<OfflineBanner />);
+
+    act(() => setSessionUnreachable(true));
+    wait(CONNECTION_NOTICE_DELAY_MS - 1);
+    act(() => setSessionUnreachable(false));
+    wait(CONNECTION_NOTICE_DELAY_MS * 3);
+    expect(band()).toBeNull();
+  });
+
+  it("waits 5 seconds on a browser that starts offline", () => {
     setOnline(false);
+    vi.useFakeTimers();
+    render(<OfflineBanner />);
+    wait(CONNECTION_NOTICE_DELAY_MS - 1);
+    expect(band()).toBeNull();
+    wait(1);
+    expect(band()).toBe("offline.message");
+  });
+
+  it("says the waiting count at once, and offline after 5 seconds", () => {
+    setOnline(false);
+    vi.useFakeTimers();
     state.counts = { pending: 2, failed: 0 };
     render(<OfflineBanner />);
-    expect(screen.getByRole("status").textContent).toBe(
-      "offline.message offline.pending|2",
+    expect(band()).toBe("offline.pending|2");
+
+    wait(CONNECTION_NOTICE_DELAY_MS);
+    expect(band()).toBe("offline.message offline.pending|2");
+  });
+
+  it("says unstable when the line is up and only Realtime stays down for 5 seconds", () => {
+    setOnline(true);
+    vi.useFakeTimers();
+    render(<OfflineBanner />);
+
+    act(() => {
+      reportChannelStatus("SUBSCRIBED");
+      reportChannelStatus("CHANNEL_ERROR");
+    });
+    wait(CONNECTION_NOTICE_DELAY_MS - 1);
+    expect(band()).toBeNull();
+    wait(1);
+    expect(band()).toBe("offline.unstable");
+
+    act(() => reportChannelStatus("SUBSCRIBED"));
+    expect(band()).toBeNull();
+  });
+
+  it("says unstable after two requests in a row fail to reach the server", async () => {
+    setOnline(true);
+    vi.useFakeTimers();
+    render(<OfflineBanner />);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
     );
+
+    await act(async () => {
+      await expect(trackedFetch("https://x.test")).rejects.toThrow();
+      await expect(trackedFetch("https://x.test")).rejects.toThrow();
+    });
+    wait(CONNECTION_NOTICE_DELAY_MS - 1);
+    expect(band()).toBeNull();
+    wait(1);
+    expect(band()).toBe("offline.unstable");
+
+    // Nothing more is sent: the signal lapses 30 seconds after the last failure.
+    wait(REQUEST_FAILURE_TTL_MS - CONNECTION_NOTICE_DELAY_MS);
+    expect(band()).toBeNull();
+  });
+
+  it("drops the unstable copy on the first request that gets through", async () => {
+    setOnline(true);
+    vi.useFakeTimers();
+    render(<OfflineBanner />);
+    const fetchStub = vi.fn(() =>
+      Promise.reject(new TypeError("Failed to fetch")),
+    );
+    vi.stubGlobal("fetch", fetchStub);
+    await act(async () => {
+      await expect(trackedFetch("https://x.test")).rejects.toThrow();
+      await expect(trackedFetch("https://x.test")).rejects.toThrow();
+    });
+    wait(CONNECTION_NOTICE_DELAY_MS);
+    expect(band()).toBe("offline.unstable");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response(null, { status: 200 }))),
+    );
+    await act(async () => {
+      await trackedFetch("https://x.test");
+    });
+    expect(band()).toBeNull();
   });
 
   it("keeps the count on screen after coming back online", () => {
@@ -184,6 +305,10 @@ describe("OfflineBanner", () => {
     expect(Object.keys(ja.offline)).toEqual(Object.keys(en.offline));
     expect(en.nav.signOutPromptPending).toContain("{{n}}");
     expect(ja.nav.signOutPromptPending).toContain("{{n}}");
+    // #3011: online saves are not held for later, so the unstable copy
+    // promises no later send.
+    expect(en.offline.unstable).not.toMatch(/sent|later/i);
+    expect(ja.offline.unstable).not.toMatch(/送信|あとで/);
   });
 });
 

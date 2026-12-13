@@ -12,7 +12,6 @@ export const EVENING_LABELS: EveningLabels = {
   moodTitle: "MOOD",
   moodStars: [1, 2, 3, 4, 5].map((n) => `Mood ${n}/5`),
   reflectionTitle: "CLOSING",
-  savedCaption: "Saved",
   focusTitle: "A NOTE TO TOMORROW",
   focusPlaceholder: "Tomorrow's one thing…",
   todosTitle: "REMAINING",
