@@ -204,7 +204,10 @@ export function buildTimechartRows({
     if (link.isDeleted || !goalById.has(link.goalId)) continue;
     const todo = todoEntries.get(link.todoId);
     if (!todo) continue;
-    linkedTodoIds.add(todo.id);
+    // Only a link to a goal drawn here keeps the todo out of the loose list,
+    // as in the Connect tree: one tied only to goals outside the range would
+    // otherwise be on no row at all, even with its day inside the range.
+    if (shown.has(link.goalId)) linkedTodoIds.add(todo.id);
     const list = todosByGoal.get(link.goalId) ?? [];
     if (!list.some((t) => t.id === todo.id)) list.push(todo);
     todosByGoal.set(link.goalId, list);
@@ -285,9 +288,10 @@ export function buildTimechartRows({
   for (const root of roots.sort(compareShown)) walk(root, 0);
 
   /*
-   * A todo linked to no goal is listed when it is still open (dated or not —
-   * an overdue one is exactly the one to see), or when it was done on a day
-   * inside the range. Old done todos would otherwise fill the list forever.
+   * A todo linked to no goal drawn here is listed when it is still open (dated
+   * or not — an overdue one is exactly the one to see), or when it was done on
+   * a day inside the range. Old done todos would otherwise fill the list
+   * forever.
    */
   const loose = [...todoEntries.values()]
     .filter(

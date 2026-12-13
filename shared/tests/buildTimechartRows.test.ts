@@ -169,6 +169,8 @@ describe("buildTimechartRows", () => {
         ["g:own", 0],
         ["g:wNext", 0],
         ["head:loose", null],
+        // Open and linked only to a goal outside the range.
+        ["loose:t:t8", 0],
         ["loose:t:t7", 0],
         ["loose:t:t5", 0],
         // Undated last.
@@ -263,10 +265,12 @@ describe("buildTimechartRows", () => {
     expect(goalRow(rows, "own").depth).toBe(1);
   });
 
-  it("lists as loose only the todos linked to no goal", () => {
+  it("lists as loose the todos linked to no goal that is drawn", () => {
     const keys = build().map((r) => r.key);
-    // t8 is linked to a goal outside the range: it is not loose either.
+    // t8 is linked only to a goal outside the range. It is open, so it must
+    // be on a row somewhere: the loose list, as in the Connect tree.
     expect(keys.filter((k) => k.startsWith("loose:"))).toEqual([
+      "loose:t:t8",
       "loose:t:t7",
       "loose:t:t5",
       "loose:t:t4",

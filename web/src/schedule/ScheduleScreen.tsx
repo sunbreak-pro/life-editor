@@ -18,7 +18,8 @@ import { TimechartTab } from "./TimechartTab";
  *
  * #1153 finished that move rather than reversing it: the board is retired and
  * what the daily loop actually used — "which of these am I doing today" — is
- * the rightSidebar tray, which was already there. So the section has no band,
+ * the rightSidebar tray, which was already there. So the section had no band
+ * until #3003 put one back (see the end of this comment),
  * and this file is the mount point for the two things that must not be tied to
  * a tab: the calendar and the generator.
  *

@@ -40,7 +40,6 @@ function tabGlyph(Icon: LucideIcon): ReactElement {
   return <Icon />;
 }
 
-
 export function useShellChrome() {
   const { t } = useTranslation();
   const outboxPending = useSyncExternalStore(
