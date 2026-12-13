@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { DataService } from "@life-editor/shared";
 import type {
   ScheduleLinkTarget,
@@ -6,6 +7,7 @@ import type {
 import { RoutineScheduleSync } from "./RoutineScheduleSync";
 import { CalendarTab } from "./CalendarTab";
 import { TimechartTab } from "./TimechartTab";
+import { createCalendarNavMemory } from "./useCalendarNav";
 
 /*
  * Schedule section host.
@@ -39,6 +41,12 @@ import { TimechartTab } from "./TimechartTab";
  * the two never put a panel in the rightSidebar at once. The shell switches to
  * the Calendar whenever it raises one of the intents above, since only
  * CalendarTab consumes them. The generator stays outside the tabs.
+ *
+ * #3081: unmounting the Calendar dropped the month it was on, so a look at the
+ * Timechart cost the place in the calendar. This host outlives both tabs and
+ * keeps that place; it is gone with the section, so coming back from another
+ * section still opens on today. An intent that names a day lands after the
+ * mount and moves the anchor as before, so it wins over what was kept.
  */
 export function ScheduleScreen({
   dataService,
@@ -98,6 +106,7 @@ export function ScheduleScreen({
    */
   onOpenTag?: (tagId: string) => void;
 }): React.JSX.Element {
+  const [calendarNavMemory] = useState(createCalendarNavMemory);
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Headless generator — mount continuity (Issue: infinite-loop history in
@@ -126,6 +135,7 @@ export function ScheduleScreen({
           onNavigateToItem={onNavigateToItem}
           onTodoDetailClose={onTodoDetailClose}
           onOpenTag={onOpenTag}
+          navMemory={calendarNavMemory}
         />
       )}
     </div>

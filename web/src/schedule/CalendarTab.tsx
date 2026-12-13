@@ -31,7 +31,7 @@ import { ScheduleOverlayHost } from "./ScheduleOverlayHost";
 import { useCreatePanelNotes } from "./useCreatePanelNotes";
 import { useCreatePanelMemoNote } from "./useCreatePanelMemoNote";
 import { useCreatePanelTags } from "./useCreatePanelTags";
-import { useCalendarNav } from "./useCalendarNav";
+import { useCalendarNav, type CalendarNavMemory } from "./useCalendarNav";
 import { useTagFilterPanel } from "./useTagFilterPanel";
 import { useVisibleRangeItems } from "./useVisibleRangeItems";
 import { useRoutineRangeFill } from "./useRoutineRangeFill";
@@ -113,6 +113,7 @@ export function CalendarTab({
   onNavigateToItem,
   onTodoDetailClose,
   onOpenTag,
+  navMemory,
 }: {
   dataService: DataService;
   /**
@@ -151,6 +152,11 @@ export function CalendarTab({
   onTodoDetailClose?: (todoId: string) => void;
   /** 「タグの色を変える →」 in the event editor (#2407) — see ScheduleScreen. */
   onOpenTag?: (tagId: string) => void;
+  /**
+   * Where the calendar was when it was last unmounted (#3081). The host keeps
+   * it across the tab switch; omit and every mount opens on today.
+   */
+  navMemory?: CalendarNavMemory;
 }) {
   const { t } = useTranslation();
   const isWide = useMediaQuery(WIDE_QUERY, true);
@@ -246,7 +252,7 @@ export function CalendarTab({
     // second switch here. A cell tap moves the anchor — which is the day the
     // list under the grid shows.
     pickMonthDay,
-  } = useCalendarNav(isWide, providerToday);
+  } = useCalendarNav(isWide, providerToday, navMemory);
 
   // #467: jumping to a repeat's next occurrence has to put the calendar on
   // screen, and on Mobile the list that was tapped is a drawer sitting over it.
