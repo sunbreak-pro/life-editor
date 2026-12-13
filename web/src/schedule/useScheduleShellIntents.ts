@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useDeferredValue, useEffect, useRef } from "react";
 
 /*
  * The shell's four intents into the Schedule (#503 / #1153), extracted from
@@ -176,6 +176,14 @@ export interface RepeatRevealIntent {
  * the intent. A routine the settled list does not hold (deleted elsewhere in
  * the meantime) is dropped rather than left pending.
  *
+ * "Settled" is read one render late. A mount that may skip its read (a fresh
+ * snapshot — exactly what the Settings card leaves behind a moment before the
+ * jump) reports `confirmed` from its first render, while the snapshot's list
+ * is only handed over in a layout effect, one render later. Trusting the flag
+ * in that first effect pass saw an empty, "settled" list and dropped every
+ * jump Settings asked for. The deferred value starts false and turns true in
+ * a later render, by which time the list is in.
+ *
  * The ref runs the jump once per intent. The consume is the shell's state, so
  * the intent can still be up when a dependency moves again (the routine list
  * re-reading, StrictMode's doubled effect), and each jump runs a materialising
@@ -189,6 +197,7 @@ export function useRepeatRevealIntent({
   requestReveal,
 }: RepeatRevealIntent): void {
   const handledRef = useRef<string | null>(null);
+  const settled = useDeferredValue(routinesSettled, false);
   useEffect(() => {
     if (!pendingRepeatReveal) {
       handledRef.current = null;
@@ -196,7 +205,7 @@ export function useRepeatRevealIntent({
     }
     if (handledRef.current === pendingRepeatReveal) return;
     const known = routines.some((r) => r.id === pendingRepeatReveal);
-    if (!known && !routinesSettled) return;
+    if (!known && !settled) return;
     handledRef.current = pendingRepeatReveal;
     if (known) requestReveal(pendingRepeatReveal);
     onConsumeRepeatReveal?.();
@@ -204,7 +213,7 @@ export function useRepeatRevealIntent({
     pendingRepeatReveal,
     onConsumeRepeatReveal,
     routines,
-    routinesSettled,
+    settled,
     requestReveal,
   ]);
 }
