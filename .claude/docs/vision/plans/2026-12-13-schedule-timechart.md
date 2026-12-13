@@ -22,7 +22,7 @@ Owner-chat: main
 - **タブ**: タブの状態は、素材と朝刊と同じく `web/src/hooks/useShellNavigation.ts` の `useState` で持ちます。`web/src/sectionDescriptors.tsx` の予定の定義に帯の名前を足し、`ScheduleScreen` がタブで `CalendarTab` と `TimechartTab` を出し分けます。`shared/src/sections.ts` と `HeaderTabs.tsx` は変えません（表示だけの部品で、タブの定義を持たないため）。
 - **読み取り**: `TimechartTab` が、つながりの画面と同じ 3 つ（目標・Todo の木・目標と Todo の結び付き）を `useDomainLoad` で読みます。行の組み立ては、新しい純関数 `buildTimechartRows` が受け持ちます。今ある `buildGoalTreeModel` は「今日の年・月・週の目標」だけを出すので、変えずにそのまま残します。
 - **位置**: 「日付 → 横の位置」は純関数が % で返し、部品はそれを `style` に書くだけにします。jsdom にはレイアウトが無いので、% にしておくとテストで位置を確かめられます。
-- **保存**: 帯を動かすと、今ある目標の更新（`updateGoal`）に開始日と終了日を対で渡します。`period_key` は更新の型に入っていないので、書けません。取り消しは、つながりの画面が使っている `useGoalsUndo` の記録の形をそのまま使います。
+- **保存**: 帯を動かすと、今ある目標の更新（`updateGoal`）に開始日と終了日を対で渡します。`period_key` は更新の型に入っていないので、書けません。取り消しは、つながりの画面が使っている `useGoalsUndo` の `record` に、前の値と後の値を持つ 1 手を渡します。
 
 ---
 
@@ -149,12 +149,13 @@ web/tests/**
 - pointer の処理は、週の表示（`useWeekTimeGridDrag.ts`）と同じ自前の作りにします。`@dnd-kit` は shared に無いので使いません。
 - キーボード: ← / → で 1 日、Shift を押しながらだと終了日だけ。押し終えて 600ms たつか、フォーカスが外れたら 1 回だけ保存。Escape で動かす前に戻す。IME の変換中のキーは無視します。
 - 保存に失敗したら、帯を元の位置に戻し、今あるエラーの知らせを出します。
-- 取り消し: `useGoalsUndo` の `goalUpdated(id, before, after)` で 1 手として記録します。
+- 取り消し: `useGoalsUndo` の `record` で 1 手として記録します。1 手の作り方（前の値へ戻す・後の値へ進める）は、今はつながりの画面（`GoalsTodosScreen.tsx` の `steps.goalUpdated`）の中にあります。つながりの画面は触らず、同じ形を予定の側に書きます。取り消しの名前を `useGoalsUndo.ts` の `GOALS_UNDO_LABELS` に 1 つ足し、文言を `undoRedo.labels` の en / ja に足します。名前の一覧と catalog を突き合わせる今の検査（`web/tests/connectGoalsUndo.test.tsx`）が通ることを確かめます。
 
 ### 3. 右の欄・絞り込み・追加・スマホ幅のシート（#3068）
 
 - 右の欄は `RightSidebarPortal`、スマホ幅の詳細は `BottomSheet` を使います。並べ方の手本は、つながりの画面（`GoalsTodosScreen.tsx` の 960〜973 行）です。
 - 目標の詳細は `GoalDetailPanel` を使い、開始日と終了日の欄を足します。つながりの画面では、この欄を出さない既定にします。
+- 「追加」の部品は、`shared/src/components/timechart/` に新しく作ります。今ある目標の作り方は `GoalTreeView.tsx` の中にあり、木の state と絡んでいて単独では使えないためです。`GoalTreeView.tsx` は触りません。区切りから期間を出す計算は、今ある `goalPeriodBounds` を使います。
 - 絞り込みの状態は、カレンダーとは別に持ちます。カレンダーの種類は「予定 / Todo」で、タイムチャートの種類は「年・月・週の目標 / Todo」と中身が違うためです。タグの判定は、今ある純関数 `buildTagMemberIds` を使い回します。
 
 ---
@@ -199,9 +200,13 @@ web/tests/**
 - [ ] `shared/tests/timechartDrag.test.ts`: 移動量から日数、3 つの動かし方、終了日が開始日より前にならない
 - [ ] 帯を矢印キーで動かして確定すると、目標の更新が開始日と終了日の対で 1 回だけ呼ばれる
 - [ ] 取り消しで、動かす前の値（範囲なしを含む）に戻る
+- [ ] `shared/tests/timechartFilter.test.ts`: 種類・達成済み・タグの絞り込みで、出る行が変わる
+- [ ] `web/tests/timechartSidePanel.test.tsx`: 行を選ぶと、Desktop は右の欄に、スマホ幅は下からのシートに詳細が出る / 何も選んでいないとき凡例と絞り込みが出る
+- [ ] 詳細で開始日と終了日を変えると、目標の更新が 2 列の対で呼ばれる
+- [ ] 「追加」から目標と Todo を足すと、DataService の作る口が呼ばれる
 - [ ] つながりの「目標と Todo」の今のテストが、変えずに通る
 - [ ] 文言のキーが en / ja の両方にある（`shared/tests/i18n.test.ts`）
-- [ ] 完了時: この計画書と `memory/chat-main.md` の Status を更新した
+- [ ] 完了時: この計画書の Status と `memory/chat-main.md` を、記録用のブランチで更新した（実装の PR には載せない）
 
 ---
 
@@ -239,3 +244,4 @@ web/tests/**
 ## Worklog
 
 - 2026-12-13: 計画書を書いた。コードの調査（タブの状態の置き場、目標の更新の口、ドラッグの既存の作り）と、試作の読み取りをもとにした。#3067 と #3068 を起票した。
+- 2026-12-13: 判定役の指摘で 3 か所を直した。取り消しの 1 手の作り方は `useGoalsUndo.ts` ではなくつながりの画面の中にあるので、予定の側に同じ形を書く。「追加」の部品は新しく作る。3 本目の完了条件 4 つを足した。
