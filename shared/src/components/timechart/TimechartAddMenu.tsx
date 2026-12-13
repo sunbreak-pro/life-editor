@@ -1,0 +1,299 @@
+import { useId, useRef, useState } from "react";
+import { ListTodo, Plus, Target, X } from "lucide-react";
+import { cn } from "../cn";
+import { Button } from "../Button";
+import { Menu, MenuItem } from "../Menu";
+import type { GoalPeriodKind } from "../../types/goal";
+import { isImeComposing } from "../../utils/imeGuard";
+
+/*
+ * The timechart's 「追加」 (#3068): a menu on the toolbar offering a goal or a
+ * todo, and the one-line box that takes it, under the toolbar as the
+ * prototype draws it.
+ *
+ * A goal takes its title, its period (the one holding today, as on the
+ * Connect tree) and, optionally, a goal above it. A todo takes its title and,
+ * optionally, a day; with a goal picked on the chart, it is linked to that
+ * goal, and the box says so.
+ *
+ * Pure presentation (§6.4): the host writes and says what failed; a write that
+ * fails leaves the box open with the typing in it.
+ */
+
+export type TimechartAddKind = "goal" | "todo";
+
+export interface TimechartAddLabels {
+  add: string;
+  /** Names the menu. */
+  menuLabel: string;
+  addGoal: string;
+  addTodo: string;
+  goalBadge: string;
+  todoBadge: string;
+  /** The badge when the todo goes under the picked goal. */
+  formatTodoUnder: (goalTitle: string) => string;
+  goalPlaceholder: string;
+  todoPlaceholder: string;
+  periodLabel: string;
+  /** 「今週の目標」 — the period holding today, by kind. */
+  periods: Readonly<Record<GoalPeriodKind, string>>;
+  parentLabel: string;
+  parentNone: string;
+  kinds: Readonly<Record<GoalPeriodKind, string>>;
+  dateLabel: string;
+  submit: string;
+  submitting: string;
+  cancel: string;
+}
+
+export interface TimechartAddParentOption {
+  id: string;
+  title: string;
+  periodKind: GoalPeriodKind;
+}
+
+export interface TimechartAddMenuProps {
+  onPick: (kind: TimechartAddKind) => void;
+  narrow: boolean;
+  labels: TimechartAddLabels;
+}
+
+export function TimechartAddMenu({
+  onPick,
+  narrow,
+  labels,
+}: TimechartAddMenuProps): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pick = (kind: TimechartAddKind): void => {
+    setOpen(false);
+    onPick(kind);
+  };
+  return (
+    <div className="relative shrink-0">
+      <Button
+        ref={trigger}
+        size="sm"
+        variant="primary"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        leadingIcon={<Plus size={14} aria-hidden />}
+        className={narrow ? "min-h-11" : undefined}
+      >
+        {labels.add}
+      </Button>
+      <Menu
+        open={open}
+        onClose={() => setOpen(false)}
+        anchorRef={trigger}
+        align="end"
+        label={labels.menuLabel}
+      >
+        <MenuItem
+          icon={<Target size={14} aria-hidden />}
+          onSelect={() => pick("goal")}
+        >
+          {labels.addGoal}
+        </MenuItem>
+        <MenuItem
+          icon={<ListTodo size={14} aria-hidden />}
+          onSelect={() => pick("todo")}
+        >
+          {labels.addTodo}
+        </MenuItem>
+      </Menu>
+    </div>
+  );
+}
+
+export interface TimechartNewGoal {
+  title: string;
+  periodKind: GoalPeriodKind;
+  parentGoalId: string | null;
+}
+
+export interface TimechartNewTodo {
+  title: string;
+  /** `YYYY-MM-DD`, or null for none. */
+  date: string | null;
+}
+
+export interface TimechartAddBoxProps {
+  kind: TimechartAddKind;
+  /** The goal picked on the chart: a todo is linked to it. */
+  linkGoal: { id: string; title: string; periodKind: GoalPeriodKind } | null;
+  /** The goals a new goal of `periodKind` may hang under. */
+  parentOptions: (periodKind: GoalPeriodKind) => TimechartAddParentOption[];
+  /** Resolves true when the write landed. */
+  onCreateGoal: (goal: TimechartNewGoal) => Promise<boolean>;
+  onCreateTodo: (todo: TimechartNewTodo) => Promise<boolean>;
+  onClose: () => void;
+  narrow: boolean;
+  labels: TimechartAddLabels;
+}
+
+/** The next shorter period: what a goal added under `kind` usually is. */
+function shorterKind(kind: GoalPeriodKind): GoalPeriodKind {
+  return kind === "year" ? "month" : "week";
+}
+
+const PERIOD_KINDS: readonly GoalPeriodKind[] = ["year", "month", "week"];
+
+export function TimechartAddBox({
+  kind,
+  linkGoal,
+  parentOptions,
+  onCreateGoal,
+  onCreateTodo,
+  onClose,
+  narrow,
+  labels,
+}: TimechartAddBoxProps): React.JSX.Element {
+  const isGoal = kind === "goal";
+  // With a goal picked, a new goal starts as its child: one period shorter,
+  // under it — when it may hang there at all.
+  const [periodKind, setPeriodKind] = useState<GoalPeriodKind>(() =>
+    linkGoal ? shorterKind(linkGoal.periodKind) : "week",
+  );
+  const [parentId, setParentId] = useState<string>(() =>
+    linkGoal &&
+    parentOptions(shorterKind(linkGoal.periodKind)).some(
+      (o) => o.id === linkGoal.id,
+    )
+      ? linkGoal.id
+      : "",
+  );
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const titleId = useId();
+  const options = isGoal ? parentOptions(periodKind) : [];
+  // A parent the new period cannot hang under is dropped, not sent.
+  const parent = options.some((o) => o.id === parentId) ? parentId : "";
+  const blank = title.trim() === "";
+
+  const submit = async (): Promise<void> => {
+    const text = title.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    const ok = isGoal
+      ? await onCreateGoal({
+          title: text,
+          periodKind,
+          parentGoalId: parent || null,
+        })
+      : await onCreateTodo({ title: text, date: date || null });
+    setBusy(false);
+    if (ok) onClose();
+  };
+
+  const field = cn(
+    "rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+    narrow ? "h-11 text-base" : "h-7",
+  );
+  const badge = isGoal
+    ? labels.goalBadge
+    : linkGoal
+      ? labels.formatTodoUnder(linkGoal.title)
+      : labels.todoBadge;
+
+  return (
+    <div
+      role="group"
+      aria-label={isGoal ? labels.addGoal : labels.addTodo}
+      data-timechart-add-box={kind}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || isImeComposing(e)) return;
+        e.stopPropagation();
+        onClose();
+      }}
+      className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary p-2"
+    >
+      <span className="inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-full border border-lumen-border px-2 py-0.5 text-xs text-lumen-briefing-kohaku">
+        {isGoal ? (
+          <Target aria-hidden className="size-3.5 shrink-0" />
+        ) : (
+          <ListTodo aria-hidden className="size-3.5 shrink-0" />
+        )}
+        <span className="truncate">{badge}</span>
+      </span>
+      {isGoal && (
+        <select
+          aria-label={labels.periodLabel}
+          value={periodKind}
+          onChange={(e) => setPeriodKind(e.target.value as GoalPeriodKind)}
+          className={field}
+        >
+          {PERIOD_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {labels.periods[k]}
+            </option>
+          ))}
+        </select>
+      )}
+      {isGoal && options.length > 0 && (
+        <select
+          aria-label={labels.parentLabel}
+          value={parent}
+          onChange={(e) => setParentId(e.target.value)}
+          className={cn(field, "max-w-[14rem]")}
+        >
+          <option value="">{labels.parentNone}</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {`${labels.kinds[o.periodKind]}: ${o.title}`}
+            </option>
+          ))}
+        </select>
+      )}
+      <input
+        id={titleId}
+        // The box opens to be typed into.
+        autoFocus
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void submit();
+          }
+        }}
+        placeholder={isGoal ? labels.goalPlaceholder : labels.todoPlaceholder}
+        aria-label={isGoal ? labels.addGoal : labels.addTodo}
+        className={cn(field, "min-w-[8rem] flex-1", narrow && "basis-full")}
+      />
+      {!isGoal && (
+        <input
+          type="date"
+          aria-label={labels.dateLabel}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          className={field}
+        />
+      )}
+      <Button
+        size="sm"
+        variant="primary"
+        onClick={() => void submit()}
+        disabled={blank}
+        busy={busy}
+        busyLabel={labels.submitting}
+        className={narrow ? "min-h-11" : undefined}
+      >
+        {labels.submit}
+      </Button>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={labels.cancel}
+        title={labels.cancel}
+        className="grid size-7 shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:size-11"
+      >
+        <X aria-hidden className="size-3.5" />
+      </button>
+    </div>
+  );
+}

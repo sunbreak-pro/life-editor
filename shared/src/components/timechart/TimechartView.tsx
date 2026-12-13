@@ -1,4 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import {
   CalendarRange,
@@ -16,10 +23,18 @@ import {
   buildTimechartRows,
   type TimechartBarState,
   type TimechartGoalRow,
-  type TimechartMarkState,
+  type TimechartLooseHeadRow,
   type TimechartRow,
   type TimechartTodoRow,
 } from "./buildTimechartRows";
+import {
+  DEFAULT_TIMECHART_FILTER,
+  filterTimechartRows,
+  foldTimechartRows,
+  type TimechartFilter,
+} from "./timechartFilter";
+import { TimechartLegendList } from "./TimechartFilterPanel";
+import { TIMECHART_BAR_LOOK, TIMECHART_MARK_LOOK } from "./timechartLook";
 import {
   barSpan,
   dayCenterPct,
@@ -37,8 +52,16 @@ import { useGoalBarMove, type TimechartGoalMove } from "./useGoalBarMove";
  * The Schedule timechart (#3003): goals as bars over their period and todos as
  * ◆ on their day, on a week / month / year axis. A goal's bar moves (#3067):
  * dragged whole or by an end, or with ← / → while it has focus, and the host
- * saves the new first and last day. A ◆ does not move, and pressing either
- * picks nothing yet (the side panel is #3068).
+ * saves the new first and last day. A ◆ does not move.
+ *
+ * Pressing a bar, a ◆, the 「日付なし」 tag or a row's title picks that row
+ * (#3068), and pressing it again lets it go; the host shows the pick's details
+ * beside the chart. The pick is the row's key, so the same todo under two
+ * goals is two picks. A picked row that a re-read or the filter takes away is
+ * let go; one that has not been drawn yet (a goal just added) is kept.
+ *
+ * The rows go through the host's filter, then the folds (`timechartFilter`).
+ * The heading over the todos linked to no goal folds as a goal does.
  *
  * No frame around the chart (the 2026-12-09 comment on the prototype): the
  * axis row's line and each row's line carry the structure. Wide, the label
@@ -80,17 +103,22 @@ export interface TimechartLabels {
   /** A goal or todo with no title. */
   untitled: string;
   kinds: Readonly<Record<GoalPeriodKind, string>>;
-  expand: (title: string) => string;
-  collapse: (title: string) => string;
+  /** Names the chart's scroll box, which the arrow keys move. */
+  scrollLabel: string;
   /** A bar's accessible name: title, period and state. */
   barName: (row: TimechartGoalRow) => string;
   /** How a bar is moved, read out after its name. */
   barHint: string;
   /** A moving bar's days, written beside it ("12/1 – 12/31"). */
   barRange: (start: string, end: string) => string;
-  /** A ◆'s accessible name: title, day and state. */
+  /** A ◆'s (or a 「日付なし」 tag's) accessible name: title, day and state. */
   markName: (row: TimechartTodoRow) => string;
 }
+
+/** A picked row: a goal, or a todo under a goal or under none. */
+export type TimechartSelection =
+  | { key: string; kind: "goal"; goalId: string }
+  | { key: string; kind: "todo"; todoId: string; goalId: string | null };
 
 export interface TimechartViewProps {
   goals: readonly Goal[];
@@ -112,50 +140,36 @@ export interface TimechartViewProps {
    * before it takes another move.
    */
   onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
+  /** What is drawn of the rows. Absent, everything. */
+  filter?: TimechartFilter;
+  /** The ids carrying one of the filter's tags (`buildTagMemberIds`). */
+  tagMembers?: ReadonlySet<string> | null;
+  /** The picked row's key, or null. */
+  selectedKey?: string | null;
+  /** A row was picked, or the pick let go (null). */
+  onSelect?: (selection: TimechartSelection | null) => void;
+  /**
+   * Draw the legend above the chart. Off where the side panel is open and
+   * shows it there.
+   */
+  legendShown?: boolean;
+  /** At the end of the toolbar: the add menu and the filter button. */
+  toolbarEnd?: ReactNode;
+  /** Under the toolbar: the add box while it is open. */
+  belowToolbar?: ReactNode;
 }
 
 /** The label column's width, wide only. */
 const LABEL_WIDTH_PX = 300;
 
-/*
- * One whole class string per state rather than a base plus an override: `cn`
- * is a plain join, so two border or background classes on one element would
- * be settled by Tailwind's emit order (rules/frontend.md §Gotchas).
- */
-const BAR_LOOK: Readonly<
-  Record<TimechartBarState, { box: string; fill: string | null }>
-> = {
-  now: {
-    box: "border border-solid border-lumen-accent bg-lumen-accent-subtle",
-    fill: "bg-lumen-accent",
-  },
-  future: {
-    box: "border border-dashed border-lumen-border-strong bg-lumen-bg-secondary",
-    fill: null,
-  },
-  late: {
-    box: "border border-solid border-lumen-warning bg-lumen-warning-subtle",
-    fill: "bg-lumen-warning",
-  },
-  done: {
-    box: "border border-solid border-lumen-border-strong bg-lumen-border-strong",
-    fill: null,
-  },
-};
+const BAR_LOOK = TIMECHART_BAR_LOOK;
+const MARK_LOOK = TIMECHART_MARK_LOOK;
 
-const MARK_LOOK: Readonly<Record<TimechartMarkState, string>> = {
-  scheduled: "bg-lumen-chip-task-dot",
-  late: "bg-lumen-warning",
-  done: "bg-lumen-border-strong",
-  undated: "bg-lumen-chip-task-dot",
-};
-
-const BAR_STATES: readonly TimechartBarState[] = [
-  "now",
-  "future",
-  "late",
-  "done",
-];
+function toSelection(row: TimechartGoalRow | TimechartTodoRow): TimechartSelection {
+  return row.kind === "goal"
+    ? { key: row.key, kind: "goal", goalId: row.goal.id }
+    : { key: row.key, kind: "todo", todoId: row.todoId, goalId: row.goalId };
+}
 
 // No text colour here: the 今日 button and the arrows each pick their own,
 // since `cn` cannot override one (rules/frontend.md §Gotchas).
@@ -185,6 +199,13 @@ export function TimechartView({
   retrying = false,
   labels,
   onMoveGoal,
+  filter = DEFAULT_TIMECHART_FILTER,
+  tagMembers = null,
+  selectedKey = null,
+  onSelect,
+  legendShown = true,
+  toolbarEnd,
+  belowToolbar,
 }: TimechartViewProps): React.JSX.Element {
   // Month first, as the prototype opens: a quarter around today.
   const [scale, setScale] = useState<TimechartScale>("month");
@@ -201,9 +222,36 @@ export function TimechartView({
     () => timechartRange(scale, todayKey, shift),
     [scale, todayKey, shift],
   );
-  const pxPerDay = TIMECHART_PX_PER_DAY[scale][narrow ? "narrow" : "wide"];
-  const trackWidth = Math.round(range.days * pxPerDay);
+  const hasAnything =
+    goals.some((g) => !g.isDeleted) || todos.some((t) => !t.isDeleted);
+  const showChart = !loadFailed && (isLoading || hasAnything);
+
+  /*
+   * The chart's own width, so the track can stretch to fill a wide screen
+   * rather than leave a gap after it (the 1864px check of #3003), and follow
+   * the right panel opening and closing. Layout-only: jsdom measures 0, which
+   * leaves the scale's own px per day.
+   */
+  const [viewWidth, setViewWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = (): void => setViewWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [showChart]);
+
   const labelWidth = narrow ? 0 : LABEL_WIDTH_PX;
+  const trackWidth = Math.max(
+    Math.round(
+      range.days * TIMECHART_PX_PER_DAY[scale][narrow ? "narrow" : "wide"],
+    ),
+    viewWidth - labelWidth,
+  );
+  const pxPerDay = trackWidth / range.days;
   const axis = useMemo(
     () =>
       timechartAxis(scale, range, {
@@ -212,7 +260,9 @@ export function TimechartView({
       }),
     [scale, range, narrow, pxPerDay],
   );
-  const rows = useMemo(
+  // Built unfolded: the filter decides what is left, and only then do the
+  // folds know which goal still has something under it.
+  const built = useMemo(
     () =>
       buildTimechartRows({
         goals,
@@ -220,15 +270,41 @@ export function TimechartView({
         todos,
         todayKey,
         range,
-        collapsed,
         untitled: labels.untitled,
       }),
-    [goals, links, todos, todayKey, range, collapsed, labels.untitled],
+    [goals, links, todos, todayKey, range, labels.untitled],
+  );
+  const filtered = useMemo(
+    () => filterTimechartRows(built, filter, tagMembers),
+    [built, filter, tagMembers],
+  );
+  const rows = useMemo(
+    () => foldTimechartRows(filtered, collapsed),
+    [filtered, collapsed],
   );
   const todayPct = dayCenterPct(todayKey, range);
-  const hasAnything =
-    goals.some((g) => !g.isDeleted) || todos.some((t) => !t.isDeleted);
-  const showChart = !loadFailed && (isLoading || hasAnything);
+
+  // Let a pick go once its row is gone — but not a row still to come: a goal
+  // just added is picked before the re-read brings it. So the pick goes when
+  // its row was drawn and no longer is, or when the read has it and the
+  // filters hide it (something added while its kind is filtered out).
+  const drawnKeys = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const keys = new Set(filtered.map((row) => row.key));
+    const before = drawnKeys.current;
+    drawnKeys.current = keys;
+    if (!selectedKey || keys.has(selectedKey)) return;
+    if (
+      before.has(selectedKey) ||
+      built.some((row) => row.key === selectedKey)
+    ) {
+      onSelect?.(null);
+    }
+  }, [built, filtered, selectedKey, onSelect]);
+
+  const pick = (row: TimechartGoalRow | TimechartTodoRow): void => {
+    onSelect?.(selectedKey === row.key ? null : toSelection(row));
+  };
 
   /*
    * Today a quarter of the way into the visible track, as the prototype
@@ -249,11 +325,12 @@ export function TimechartView({
     setShift(0);
     setScrollRequest((n) => n + 1);
   };
-  const toggle = (goalId: string): void => {
+  /** Fold a goal (by its id) or the loose heading (by its key). */
+  const toggle = (id: string): void => {
     setCollapsed((prev) => {
       const next = new Set(prev);
-      if (next.has(goalId)) next.delete(goalId);
-      else next.add(goalId);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -323,19 +400,28 @@ export function TimechartView({
             {labels.formatRange(range, scale)}
           </span>
         </div>
-        <SegmentedControl
-          options={TIMECHART_SCALES.map((id) => ({
-            id,
-            label: labels.scales[id],
-          }))}
-          value={scale}
-          onChange={pickScale}
-          label={labels.scaleGroup}
-          className={narrow ? "w-full" : undefined}
-        />
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-2",
+            narrow && "w-full",
+          )}
+        >
+          <SegmentedControl
+            options={TIMECHART_SCALES.map((id) => ({
+              id,
+              label: labels.scales[id],
+            }))}
+            value={scale}
+            onChange={pickScale}
+            label={labels.scaleGroup}
+            className={narrow ? "min-w-0 flex-1" : undefined}
+          />
+          {toolbarEnd}
+        </div>
       </div>
 
-      <TimechartLegend labels={labels} />
+      {belowToolbar}
+      {legendShown && <TimechartLegendList labels={labels.legend} inline />}
       <span id={barHintId} hidden>
         {labels.barHint}
       </span>
@@ -357,7 +443,12 @@ export function TimechartView({
         <div
           ref={scroller}
           data-timechart-scroll
-          className="min-h-0 min-w-0 flex-1 overflow-auto bg-lumen-bg"
+          // Focusable and named, so the keyboard can scroll it sideways even
+          // when no fold button or bar takes the focus first (#3068).
+          role="region"
+          aria-label={labels.scrollLabel}
+          tabIndex={0}
+          className="min-h-0 min-w-0 flex-1 overflow-auto bg-lumen-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent"
         >
           <div
             className="relative min-h-full"
@@ -436,6 +527,8 @@ export function TimechartView({
                     trackWidth={trackWidth}
                     onToggle={toggle}
                     onMoveGoal={onMoveGoal}
+                    selected={row.key === selectedKey}
+                    onPick={pick}
                     barHintId={barHintId}
                     labels={labels}
                   />
@@ -446,45 +539,6 @@ export function TimechartView({
         </div>
       )}
     </div>
-  );
-}
-
-function TimechartLegend({
-  labels,
-}: {
-  labels: TimechartLabels;
-}): React.JSX.Element {
-  return (
-    <ul
-      data-timechart-legend
-      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-lumen-text-secondary"
-    >
-      {BAR_STATES.map((state) => (
-        <li key={state} className="flex items-center gap-1.5">
-          <span
-            aria-hidden
-            className={cn(
-              "relative inline-block h-2.5 w-6 overflow-hidden rounded-[3px]",
-              BAR_LOOK[state].box,
-            )}
-          >
-            {BAR_LOOK[state].fill && (
-              <span
-                className={cn("absolute inset-y-0 left-0 w-1/2", BAR_LOOK[state].fill)}
-              />
-            )}
-          </span>
-          {labels.legend[state]}
-        </li>
-      ))}
-      <li className="flex items-center gap-1.5">
-        <span
-          aria-hidden
-          className={cn("inline-block size-2.5 rotate-45 rounded-[2px]", MARK_LOOK.scheduled)}
-        />
-        {labels.legend.mark}
-      </li>
-    </ul>
   );
 }
 
@@ -636,6 +690,8 @@ function TimechartRowItem({
   trackWidth,
   onToggle,
   onMoveGoal,
+  selected,
+  onPick,
   barHintId,
   labels,
 }: {
@@ -645,8 +701,10 @@ function TimechartRowItem({
   narrow: boolean;
   labelWidth: number;
   trackWidth: number;
-  onToggle: (goalId: string) => void;
+  onToggle: (id: string) => void;
   onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
+  selected: boolean;
+  onPick: (row: TimechartGoalRow | TimechartTodoRow) => void;
   barHintId: string;
   labels: TimechartLabels;
 }): React.JSX.Element {
@@ -655,16 +713,27 @@ function TimechartRowItem({
   return (
     <li
       data-row-kind={row.kind}
+      data-row-key={row.key}
+      data-selected={selected || undefined}
       className={cn(
         "relative flex border-b border-lumen-border",
         narrow && !head ? "flex-col" : "min-h-9",
       )}
     >
+      {/*
+       * A press on the title picks the row, for the pointer; the keyboard
+       * picks it on its bar, ◆ or 「日付なし」 tag, which are the buttons.
+       */}
       <div
         data-timechart-row-label
+        onClick={row.kind === "looseHead" ? undefined : () => onPick(row)}
         className={cn(
           "sticky left-0 z-[2] flex min-w-0 shrink-0 items-center gap-1 pr-2",
-          head ? "bg-lumen-bg-secondary" : "bg-lumen-bg",
+          head
+            ? "bg-lumen-bg-secondary"
+            : selected
+              ? "cursor-pointer bg-lumen-accent-subtle"
+              : "cursor-pointer bg-lumen-bg hover:bg-lumen-hover",
           narrow
             ? "min-h-11 w-[calc(100vw-2.5rem)]"
             : "border-r border-lumen-border",
@@ -675,9 +744,12 @@ function TimechartRowItem({
         }}
       >
         {row.kind === "looseHead" && (
-          <span className="text-xs font-medium text-lumen-text-tertiary">
-            {labels.looseHeading}
-          </span>
+          <LooseHeading
+            row={row}
+            narrow={narrow}
+            onToggle={onToggle}
+            labels={labels}
+          />
         )}
         {row.kind === "goal" && (
           <GoalLabel row={row} narrow={narrow} onToggle={onToggle} labels={labels} />
@@ -703,16 +775,63 @@ function TimechartRowItem({
               narrow={narrow}
               trackWidth={trackWidth}
               onMove={onMoveGoal}
+              selected={selected}
+              onPick={onPick}
               hintId={barHintId}
               labels={labels}
             />
           )}
           {row.kind === "todo" && (
-            <TodoMark row={row} range={range} todayKey={todayKey} labels={labels} />
+            <TodoMark
+              row={row}
+              range={range}
+              todayKey={todayKey}
+              selected={selected}
+              onPick={onPick}
+              labels={labels}
+            />
           )}
         </div>
       )}
     </li>
+  );
+}
+
+/** The heading over the todos linked to no goal; it folds them (#3068). */
+function LooseHeading({
+  row,
+  narrow,
+  onToggle,
+  labels,
+}: {
+  row: TimechartLooseHeadRow;
+  narrow: boolean;
+  onToggle: (id: string) => void;
+  labels: TimechartLabels;
+}): React.JSX.Element {
+  const folded = row.collapsed === true;
+  return (
+    <button
+      type="button"
+      aria-expanded={!folded}
+      onClick={() => onToggle(row.key)}
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-1 rounded-lumen-sm text-left text-xs font-medium text-lumen-text-tertiary hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+        narrow ? "min-h-11" : "min-h-7",
+      )}
+    >
+      {folded ? (
+        <ChevronRight aria-hidden className="size-4 shrink-0" />
+      ) : (
+        <ChevronDown aria-hidden className="size-4 shrink-0" />
+      )}
+      <span className="min-w-0 truncate">{labels.looseHeading}</span>
+      {row.count !== undefined && (
+        <span className="shrink-0 tabular-nums text-lumen-text-tertiary">
+          {row.count}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -735,10 +854,14 @@ function GoalLabel({
         <button
           type="button"
           aria-expanded={!row.collapsed}
-          aria-label={
-            row.collapsed ? labels.expand(row.title) : labels.collapse(row.title)
-          }
-          onClick={() => onToggle(row.goal.id)}
+          // The title alone: `aria-expanded` already says open or closed
+          // (#3068 — the name used to say it again).
+          aria-label={row.title}
+          onClick={(e) => {
+            // A fold is not a pick.
+            e.stopPropagation();
+            onToggle(row.goal.id);
+          }}
           className={cn(
             "grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
             chevronBox,
@@ -819,6 +942,8 @@ function GoalBar({
   narrow,
   trackWidth,
   onMove,
+  selected,
+  onPick,
   hintId,
   labels,
 }: {
@@ -827,6 +952,8 @@ function GoalBar({
   narrow: boolean;
   trackWidth: number;
   onMove: (move: TimechartGoalMove) => Promise<void>;
+  selected: boolean;
+  onPick: (row: TimechartGoalRow) => void;
   hintId: string;
   labels: TimechartLabels;
 }): ReactNode {
@@ -845,6 +972,7 @@ function GoalBar({
     pxPerDay: trackWidth / range.days,
     bounds,
     onMove,
+    onPress: () => onPick(row),
   });
   const shown = draft ?? saved;
   const span = barSpan(shown.start, shown.end, range);
@@ -857,6 +985,14 @@ function GoalBar({
   const reach = EDGE_GRIP_PX[narrow ? "narrow" : "wide"];
   const gripWidth =
     reach + Math.min(reach, ((span.widthPct / 100) * trackWidth) / 4);
+  // Narrow, the title already sits on its own line above the bar; written
+  // again after the bar it only crowds the track (#3068). The days of a move
+  // in progress are still shown.
+  const tail = draft
+    ? labels.barRange(shown.start, shown.end)
+    : narrow
+      ? null
+      : row.title;
   return (
     <>
       {ghost && (
@@ -868,8 +1004,8 @@ function GoalBar({
         />
       )}
       {/*
-       * A button so it takes focus and the arrow keys. Pressing it picks
-       * nothing yet (#3068); a drag past the threshold is never a press.
+       * A button so it takes focus, the arrow keys, and Enter / Space to pick
+       * it (#3068); a drag past the threshold is never a press.
        * `touch-pan-y`: on a phone a sideways swipe on the bar moves the bar,
        * while an up-and-down one still scrolls the chart.
        */}
@@ -879,6 +1015,7 @@ function GoalBar({
           draft ? { ...row, start: shown.start, end: shown.end } : row,
         )}
         aria-describedby={hintId}
+        aria-pressed={selected}
         aria-busy={busy || undefined}
         data-bar-state={row.state}
         data-bar-moving={draft ? true : undefined}
@@ -894,6 +1031,8 @@ function GoalBar({
             : busy
               ? "z-[1] cursor-progress"
               : "z-[1] cursor-grab",
+          // The picked bar is ringed, whatever its state's colours.
+          selected && "ring-2 ring-lumen-accent ring-offset-1 ring-offset-lumen-bg",
           look.box,
         )}
         style={{ left: pct(span.leftPct), width: pct(span.widthPct) }}
@@ -932,18 +1071,21 @@ function GoalBar({
           />
         )}
       </button>
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-1.5 text-xs",
-          draft
-            ? "font-semibold tabular-nums text-lumen-accent"
-            : "text-lumen-text-secondary",
-        )}
-        style={{ left: pct(span.leftPct + span.widthPct) }}
-      >
-        {draft ? labels.barRange(shown.start, shown.end) : row.title}
-      </span>
+      {tail !== null && (
+        <span
+          aria-hidden
+          data-bar-tail
+          className={cn(
+            "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-1.5 text-xs",
+            draft
+              ? "font-semibold tabular-nums text-lumen-accent"
+              : "text-lumen-text-secondary",
+          )}
+          style={{ left: pct(span.leftPct + span.widthPct) }}
+        >
+          {tail}
+        </span>
+      )}
     </>
   );
 }
@@ -952,19 +1094,32 @@ function TodoMark({
   row,
   range,
   todayKey,
+  selected,
+  onPick,
   labels,
 }: {
   row: TimechartTodoRow;
   range: TimechartRange;
   todayKey: string;
+  selected: boolean;
+  onPick: (row: TimechartTodoRow) => void;
   labels: TimechartLabels;
 }): ReactNode {
   if (row.date === null) {
     const at = undatedPct(todayKey, range);
     return (
-      <span
+      <button
+        type="button"
         data-timechart-undated
-        className="absolute top-1/2 h-[1.375rem] -translate-y-1/2 whitespace-nowrap rounded-full border border-dashed border-lumen-border-strong bg-lumen-bg px-2 text-xs leading-[1.25rem] text-lumen-text-tertiary"
+        aria-label={labels.markName(row)}
+        aria-pressed={selected}
+        onClick={() => onPick(row)}
+        className={cn(
+          "absolute top-1/2 z-[1] h-[1.375rem] -translate-y-1/2 whitespace-nowrap rounded-full border border-dashed px-2 text-xs leading-[1.25rem] text-lumen-text-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          selected
+            ? "border-lumen-accent bg-lumen-accent-subtle"
+            : "border-lumen-border-strong bg-lumen-bg",
+        )}
         style={
           at >= 100
             ? { right: "0.25rem" }
@@ -972,23 +1127,28 @@ function TodoMark({
         }
       >
         {labels.undated}
-      </span>
+      </button>
     );
   }
   const center = dayCenterPct(row.date, range);
   if (center === null) return null;
   return (
-    <span
-      role="img"
+    <button
+      type="button"
       aria-label={labels.markName(row)}
+      aria-pressed={selected}
       data-mark-state={row.state}
-      className="absolute top-1/2 z-[1] grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center"
+      onClick={() => onPick(row)}
+      className={cn(
+        "absolute top-1/2 z-[1] grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+        selected && "bg-lumen-accent-subtle",
+      )}
       style={{ left: pct(center) }}
     >
       <span
         aria-hidden
         className={cn("block size-3 rotate-45 rounded-[2px]", MARK_LOOK[row.state])}
       />
-    </span>
+    </button>
   );
 }

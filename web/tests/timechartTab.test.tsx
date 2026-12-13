@@ -205,12 +205,13 @@ describe("TimechartTab — bars and marks (#3003)", () => {
 
   it("names each ◆ with its title, day and state", async () => {
     renderTab(makeDS());
-    const done = await screen.findByRole("img", {
+    // A button since #3068: pressing it picks the todo.
+    const done = await screen.findByRole("button", {
       name: "Todo「Write the rows」 12/10、完了",
     });
     expect(done.getAttribute("data-mark-state")).toBe("done");
     expect(done.style.left).toBe(`${(39.5 / 120) * 100}%`);
-    screen.getByRole("img", { name: "Todo「Draw the axis」 12/20、未完了" });
+    screen.getByRole("button", { name: "Todo「Draw the axis」 12/20、未完了" });
   });
 
   it("tags a todo with no date instead of drawing a ◆", async () => {
@@ -223,17 +224,16 @@ describe("TimechartTab — bars and marks (#3003)", () => {
 
   it("folds a goal's todos away and back", async () => {
     renderTab(makeDS());
+    // Named by the title alone; open or closed is `aria-expanded` (#3068).
     const fold = await screen.findByRole("button", {
-      name: i18n.t("timechart.collapse", { title: "Ship the timechart" }),
+      name: "Ship the timechart",
+      expanded: true,
     });
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(fold);
     expect(screen.queryByText("Write the rows")).toBeNull();
 
     fireEvent.click(
-      screen.getByRole("button", {
-        name: i18n.t("timechart.expand", { title: "Ship the timechart" }),
-      }),
+      screen.getByRole("button", { name: "Ship the timechart", expanded: false }),
     );
     screen.getByText("Write the rows");
   });

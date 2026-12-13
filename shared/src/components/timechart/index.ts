@@ -1,6 +1,7 @@
 /*
  * Timechart sub-barrel (#3003) — the Schedule section's second tab: goals as
- * bars and todos as marks on a time axis. Pure and injection-only; the host is
+ * bars and todos as marks on a time axis, with its side panel, filter and add
+ * box (#3068). Pure and injection-only; the host is
  * web/src/schedule/TimechartTab.tsx.
  */
 export {
@@ -51,5 +52,40 @@ export {
 export {
   TimechartView,
   type TimechartLabels,
+  type TimechartSelection,
   type TimechartViewProps,
 } from "./TimechartView";
+export {
+  DEFAULT_TIMECHART_FILTER,
+  filterTimechartRows,
+  foldTimechartRows,
+  TIMECHART_KINDS,
+  timechartFilterCount,
+  type TimechartFilter,
+  type TimechartKind,
+} from "./timechartFilter";
+export {
+  newGoalParentOptions,
+  newGoalPeriodKey,
+  newGoalSortOrder,
+  timechartGoalNode,
+  type TimechartGoalNodeInput,
+} from "./timechartGoals";
+export {
+  TimechartFilterPanel,
+  TimechartLegendList,
+  type TimechartFilterPanelLabels,
+  type TimechartFilterPanelProps,
+  type TimechartFilterTag,
+} from "./TimechartFilterPanel";
+export {
+  TimechartAddBox,
+  TimechartAddMenu,
+  type TimechartAddBoxProps,
+  type TimechartAddKind,
+  type TimechartAddLabels,
+  type TimechartAddMenuProps,
+  type TimechartAddParentOption,
+  type TimechartNewGoal,
+  type TimechartNewTodo,
+} from "./TimechartAddMenu";

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { Link2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "../Button";
@@ -28,6 +29,9 @@ import { GoalStatus, type GoalTreeLabels } from "./GoalTreeView";
  *
  * Linking todos FROM the goal is #2109's screen, not this one: the button only
  * tells the host to swap it in (`onLinkTodos`).
+ *
+ * The Schedule timechart shows the same panel (#3068) and asks, with `range`,
+ * for the goal's first and last day as well; Connect passes none.
  *
  * Pure presentation (§6.4). The host mounts it keyed by the goal's id and
  * title, so the title draft starts over when another goal is picked or the
@@ -78,8 +82,47 @@ export function formatGoalPeriod(
   );
 }
 
+/** A goal's own first and last day, or both null for its period's. */
+export interface GoalDetailRangeValue {
+  startDate: string | null;
+  endDate: string | null;
+}
+
+export interface GoalDetailRangeLabels {
+  heading: string;
+  start: string;
+  end: string;
+  /** Under the fields while the goal has days of its own. */
+  ownNote: string;
+  /** Under the fields while the goal keeps its period's days. */
+  periodNote: string;
+  /** One day is in and the other is not, so nothing is saved. */
+  incomplete: string;
+  /** The last day is before the first, so nothing is saved. */
+  reversed: string;
+}
+
+/**
+ * The first and last day of the goal (#3068), for a host where the dates are
+ * what the screen is about (the Schedule timechart). Connect's tree has its
+ * own way to set them, so it passes none and the panel draws no fields.
+ */
+export interface GoalDetailRange {
+  /** The goal's period, shown while it has no days of its own. */
+  periodStart: string;
+  periodEnd: string;
+  /**
+   * Save both days, or both null to go back to the period's. Called once the
+   * focus leaves the two fields with a pair that changed something.
+   */
+  onSave: (range: GoalDetailRangeValue) => void;
+  labels: GoalDetailRangeLabels;
+}
+
 export interface GoalDetailPanelProps {
   node: GoalTreeNode;
+  /** Draw the first and last day. Absent (Connect), no fields are drawn. */
+  range?: GoalDetailRange;
   /** The longer-period goals this one may hang under; empty for a year. */
   parentOptions: readonly GoalParentOption[];
   /**
@@ -118,6 +161,7 @@ const TODO_ROW_ICON = cn(
 
 export function GoalDetailPanel({
   node,
+  range,
   parentOptions,
   parentGoal = null,
   parentSelect = false,
@@ -177,6 +221,19 @@ export function GoalDetailPanel({
           )}
         </div>
       </div>
+
+      {range && (
+        <GoalRangeFields
+          // A new saved pair (a bar dragged meanwhile) starts the draft over.
+          key={`${goal.startDate ?? ""}:${goal.endDate ?? ""}:${range.periodStart}`}
+          saved={
+            goal.startDate && goal.endDate
+              ? { startDate: goal.startDate, endDate: goal.endDate }
+              : null
+          }
+          range={range}
+        />
+      )}
 
       {(parentGoal !== null || parentOptions.length > 0) && (
         <div className="flex flex-col items-start gap-1.5">
@@ -371,5 +428,128 @@ export function GoalDetailPanel({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The two days as a draft, saved as a pair when the focus leaves them (or on
+ * Enter): saving each field on its own change would write a half-moved range,
+ * and the column's CHECK refuses one day alone (0044). A pair that is
+ * incomplete or backwards is said and not saved; clearing both goes back to
+ * the period's days.
+ */
+function GoalRangeFields({
+  saved,
+  range,
+}: {
+  saved: { startDate: string; endDate: string } | null;
+  range: GoalDetailRange;
+}): React.JSX.Element {
+  const [start, setStart] = useState(saved?.startDate ?? range.periodStart);
+  const [end, setEnd] = useState(saved?.endDate ?? range.periodEnd);
+  const noteId = useId();
+  const problem =
+    (start === "") !== (end === "")
+      ? range.labels.incomplete
+      : start !== "" && end < start
+        ? range.labels.reversed
+        : null;
+
+  // Enter saves, and the blur that follows would save the same pair again
+  // (a second undo step) before the saved value comes back. Editing a field
+  // clears it, so a failed save can be retried after a change.
+  const sent = useRef<string | null>(null);
+  const save = (value: GoalDetailRangeValue): void => {
+    const signature = `${value.startDate ?? ""}|${value.endDate ?? ""}`;
+    if (sent.current === signature) return;
+    sent.current = signature;
+    range.onSave(value);
+  };
+  const commit = (): void => {
+    if (problem) return;
+    if (start === "" && end === "") {
+      if (saved) {
+        save({ startDate: null, endDate: null });
+      } else {
+        // Nothing of its own to clear: show the period's days again, which
+        // is what the note under the fields says they are.
+        setStart(range.periodStart);
+        setEnd(range.periodEnd);
+      }
+      return;
+    }
+    const unchanged = saved
+      ? start === saved.startDate && end === saved.endDate
+      : start === range.periodStart && end === range.periodEnd;
+    if (!unchanged) save({ startDate: start, endDate: end });
+  };
+
+  const field = cn(
+    "h-9 min-w-0 flex-1 rounded-md border bg-lumen-bg px-2 text-sm tabular-nums text-lumen-text",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:text-base",
+    problem ? "border-lumen-warning" : "border-lumen-border",
+  );
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (isImeComposing(e)) return;
+    if (e.key === "Enter") commit();
+  };
+
+  return (
+    <fieldset
+      data-goal-range
+      className="flex flex-col gap-1.5"
+      onBlur={(e) => {
+        // Moving between the two fields is still editing the pair.
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        commit();
+      }}
+    >
+      <legend className="mb-1.5 text-xs font-medium text-lumen-text-tertiary">
+        {range.labels.heading}
+      </legend>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="date"
+          value={start}
+          max={end || undefined}
+          onChange={(e) => {
+            sent.current = null;
+            setStart(e.target.value);
+          }}
+          onKeyDown={onKeyDown}
+          aria-label={range.labels.start}
+          aria-describedby={noteId}
+          aria-invalid={problem ? true : undefined}
+          className={field}
+        />
+        <span aria-hidden className="shrink-0 text-lumen-text-tertiary">
+          –
+        </span>
+        <input
+          type="date"
+          value={end}
+          min={start || undefined}
+          onChange={(e) => {
+            sent.current = null;
+            setEnd(e.target.value);
+          }}
+          onKeyDown={onKeyDown}
+          aria-label={range.labels.end}
+          aria-describedby={noteId}
+          aria-invalid={problem ? true : undefined}
+          className={field}
+        />
+      </div>
+      <p
+        id={noteId}
+        className={cn(
+          "text-xs leading-relaxed",
+          problem ? "text-lumen-warning" : "text-lumen-text-secondary",
+        )}
+      >
+        {problem ??
+          (saved ? range.labels.ownNote : range.labels.periodNote)}
+      </p>
+    </fieldset>
   );
 }
