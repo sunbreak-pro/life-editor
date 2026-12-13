@@ -1,4 +1,12 @@
-import { Sunrise, Sunset, Tag, Target, type LucideIcon } from "lucide-react";
+import {
+  Calendar,
+  ChartGantt,
+  Sunrise,
+  Sunset,
+  Tag,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
 
 /*
  * The glyph before each section tab (#2631), from the prototype's tab
@@ -18,4 +26,9 @@ export const BRIEFING_TAB_ICON = {
 export const CONNECT_TAB_ICON = {
   tags: Tag,
   goals: Target,
+} as const satisfies Record<string, LucideIcon>;
+
+export const SCHEDULE_TAB_ICON = {
+  calendar: Calendar,
+  timechart: ChartGantt,
 } as const satisfies Record<string, LucideIcon>;

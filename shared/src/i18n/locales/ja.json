@@ -836,7 +836,50 @@
     "filterGroupEdit": "{{name}} を編集",
     "filterGroupDelete": "{{name}} を削除",
     "filterGroupEmpty": "このグループのタグはすべて削除済みです。",
-    "noteAttachConfirm": "添付"
+    "noteAttachConfirm": "添付",
+    "tabsLabel": "予定の表示",
+    "tabs": {
+      "calendar": "カレンダー",
+      "timechart": "タイムチャート"
+    }
+  },
+  "timechart": {
+    "scaleLabel": "表示の幅",
+    "scales": { "week": "週", "month": "月", "year": "年" },
+    "columnHeading": "目標と Todo",
+    "rowCount_other": "{{count}} 行",
+    "chartLabel": "目標と Todo のタイムチャート",
+    "loading": "目標と Todo を読み込んでいます",
+    "loadFailed": "目標と Todo を読み込めませんでした",
+    "empty": "目標と Todo はまだありません。届きたいところを目標にして、そこへ向かう Todo をつなぐと、ここに時間の流れとして並びます。",
+    "noRows": "表示している期間に重なる目標と Todo はありません",
+    "looseHeading": "どの目標にもつながらない Todo",
+    "undated": "日付なし",
+    "legend": {
+      "now": "取り組み中（塗った分が進み具合）",
+      "future": "これから",
+      "late": "期間を過ぎた",
+      "done": "達成",
+      "mark": "日付のある Todo"
+    },
+    "kindNames": { "year": "年の目標", "month": "月の目標", "week": "週の目標" },
+    "states": {
+      "now": "取り組み中",
+      "future": "これから",
+      "late": "期間を過ぎた",
+      "done": "達成"
+    },
+    "markStates": {
+      "scheduled": "未完了",
+      "late": "日付を過ぎた",
+      "done": "完了",
+      "undated": "日付なし"
+    },
+    "barName": "{{kind}}「{{title}}」 {{start}} – {{end}}、{{state}}",
+    "barNameWithProgress": "{{name}}、Todo {{done}}/{{total}} 完了",
+    "markName": "Todo「{{title}}」 {{date}}、{{state}}",
+    "expand": "開く: {{title}}",
+    "collapse": "閉じる: {{title}}"
   },
   "undoRedo": {
     "undone": "元に戻しました: {{label}}",

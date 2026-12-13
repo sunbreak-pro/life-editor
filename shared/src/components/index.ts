@@ -420,6 +420,9 @@ export * from "./TagHub";
 // Goal tree (#2108) — Connect's second tab: the year → month → week goals
 // with their linked todos, and the right panel for the picked goal.
 export * from "./goalTree";
+// Timechart (#3003) — Schedule's second tab: the same goals and todos laid
+// out on a week / month / year axis.
+export * from "./timechart";
 // Schedule (W8) — week/day time grid primitive + pure layout/date helpers.
 // Pure presentation: items + already-translated labels injected by the host
 // (§6.4). The schedule_items CRUD + RoutineScheduleSync stay host-side.

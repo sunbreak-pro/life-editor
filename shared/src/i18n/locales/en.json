@@ -845,7 +845,51 @@
     "filterGroupEdit": "Edit {{name}}",
     "filterGroupDelete": "Delete {{name}}",
     "filterGroupEmpty": "Every tag in this group is gone.",
-    "noteAttachConfirm": "Attach"
+    "noteAttachConfirm": "Attach",
+    "tabsLabel": "Schedule views",
+    "tabs": {
+      "calendar": "Calendar",
+      "timechart": "Timechart"
+    }
+  },
+  "timechart": {
+    "scaleLabel": "Time span",
+    "scales": { "week": "Week", "month": "Month", "year": "Year" },
+    "columnHeading": "Goals and todos",
+    "rowCount_one": "{{count}} row",
+    "rowCount_other": "{{count}} rows",
+    "chartLabel": "Timechart of goals and todos",
+    "loading": "Loading goals and todos",
+    "loadFailed": "Couldn't load goals and todos",
+    "empty": "No goals or todos yet. Set a goal for where you want to get, link the todos that lead there, and they line up here over time.",
+    "noRows": "No goals or todos fall in the shown period",
+    "looseHeading": "Todos linked to no goal",
+    "undated": "No date",
+    "legend": {
+      "now": "In progress (the filled part is progress)",
+      "future": "Upcoming",
+      "late": "Past its period",
+      "done": "Achieved",
+      "mark": "Todo with a date"
+    },
+    "kindNames": { "year": "Year goal", "month": "Month goal", "week": "Week goal" },
+    "states": {
+      "now": "in progress",
+      "future": "upcoming",
+      "late": "past its period",
+      "done": "achieved"
+    },
+    "markStates": {
+      "scheduled": "open",
+      "late": "past its date",
+      "done": "done",
+      "undated": "no date"
+    },
+    "barName": "{{kind}} \"{{title}}\" {{start}} – {{end}}, {{state}}",
+    "barNameWithProgress": "{{name}}, todos {{done}}/{{total}} done",
+    "markName": "Todo \"{{title}}\" {{date}}, {{state}}",
+    "expand": "Expand: {{title}}",
+    "collapse": "Collapse: {{title}}"
   },
   "undoRedo": {
     "undone": "Undid: {{label}}",

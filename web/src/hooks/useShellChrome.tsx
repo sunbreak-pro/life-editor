@@ -1,7 +1,11 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 import { CalendarDays, FileText, type LucideIcon } from "lucide-react";
-import { BRIEFING_TAB_ICON, CONNECT_TAB_ICON } from "./shellTabIcons";
+import {
+  BRIEFING_TAB_ICON,
+  CONNECT_TAB_ICON,
+  SCHEDULE_TAB_ICON,
+} from "./shellTabIcons";
 import {
   getOutboxCounts,
   subscribeOutbox,
@@ -36,12 +40,6 @@ function tabGlyph(Icon: LucideIcon): ReactElement {
   return <Icon />;
 }
 
-/*
- * In-Schedule tabs (#411). Todos left Materials so that "the place you build
- * today" holds both the calendar and the list that feeds it (Epic #290) — the
- * Todo tray in the Calendar's rightSidebar pulls from the same todos. The
- * union itself lives with the screen that switches on it (ScheduleScreen).
- */
 
 export function useShellChrome() {
   const { t } = useTranslation();
@@ -135,6 +133,24 @@ export function useShellChrome() {
     [t],
   );
 
+  // Schedule in-section tab defs (カレンダー / タイムチャート — #3003). Same
+  // one-list-for-both-controls shape as Briefing's.
+  const scheduleTabDefs = useMemo(
+    () => [
+      {
+        id: "calendar",
+        label: t("scheduleScreen.tabs.calendar"),
+        icon: tabGlyph(SCHEDULE_TAB_ICON.calendar),
+      },
+      {
+        id: "timechart",
+        label: t("scheduleScreen.tabs.timechart"),
+        icon: tabGlyph(SCHEDULE_TAB_ICON.timechart),
+      },
+    ],
+    [t],
+  );
+
   const shellLabels = useMemo(
     () => ({
       appName: "Life Editor",
@@ -172,6 +188,7 @@ export function useShellChrome() {
     materialsTabDefs,
     briefingTabDefs,
     connectTabDefs,
+    scheduleTabDefs,
     shellLabels,
   };
 }
