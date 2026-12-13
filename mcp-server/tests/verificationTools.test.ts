@@ -191,6 +191,8 @@ const {
   readVerificationState,
   cleanupVerificationState,
 } = await import("../src/handlers/verificationHandlers.js");
+// The registry lists the trio only when the mode is on at import (#3045).
+process.env.LIFE_EDITOR_VERIFICATION_MODE = "1";
 const { callTool } = await import("../src/tools.js");
 
 const ledgerDir = mkdtempSync(join(tmpdir(), "life-editor-verify-"));

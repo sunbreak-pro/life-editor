@@ -1,4 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// TOOLS lists the verification trio only in verification mode (#3045), and this
+// suite pins every published tool's schema, so it runs with the mode on.
+vi.hoisted(() => {
+  process.env.LIFE_EDITOR_VERIFICATION_MODE = "1";
+});
+
 import { TOOLS, callTool } from "../src/tools.js";
 import {
   validateToolArgs,
