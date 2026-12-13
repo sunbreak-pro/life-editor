@@ -82,7 +82,6 @@ shared/tests/**
 web/tests/**
 .claude/docs/requirements/tier-1-core.md
 .claude/docs/requirements/mobile-scope.md
-.claude/CLAUDE.md
 ```
 
 ### 2. 帯を動かして保存する（#3067）
@@ -95,6 +94,8 @@ shared/src/i18n/locales/ja.json
 shared/src/i18n/locales/en.json
 shared/tests/**
 web/tests/**
+.claude/docs/requirements/tier-1-core.md
+.claude/docs/requirements/mobile-scope.md
 ```
 
 ### 3. 右の欄・絞り込み・追加・スマホ幅のシート（#3068）
@@ -193,19 +194,19 @@ web/tests/**
 
 ## Acceptance Criteria (機械検証可能)
 
-- [ ] 3 本の PR それぞれで `node scripts/local-ci.mjs` が exit 0
-- [ ] `web/tests/scheduleTabs.test.tsx`: 2 つのタブが出る / 戻るボタンでタブが戻る / 予定宛ての依頼でカレンダーへ切り替わる
-- [ ] `shared/tests/timechartScale.test.ts`: 3 つの目盛りの表示の範囲、日付から位置（%）、はみ出す帯の切れた端
-- [ ] `shared/tests/buildTimechartRows.test.ts`: 帯の 4 つの状態、開始日と終了日のある目標はそれを使う、日付の無い Todo、つながらない Todo
-- [ ] `shared/tests/timechartDrag.test.ts`: 移動量から日数、3 つの動かし方、終了日が開始日より前にならない
-- [ ] 帯を矢印キーで動かして確定すると、目標の更新が開始日と終了日の対で 1 回だけ呼ばれる
-- [ ] 取り消しで、動かす前の値（範囲なしを含む）に戻る
-- [ ] `shared/tests/timechartFilter.test.ts`: 種類・達成済み・タグの絞り込みで、出る行が変わる
-- [ ] `web/tests/timechartSidePanel.test.tsx`: 行を選ぶと、Desktop は右の欄に、スマホ幅は下からのシートに詳細が出る / 何も選んでいないとき凡例と絞り込みが出る
-- [ ] 詳細で開始日と終了日を変えると、目標の更新が 2 列の対で呼ばれる
-- [ ] 「追加」から目標と Todo を足すと、DataService の作る口が呼ばれる
-- [ ] つながりの「目標と Todo」の今のテストが、変えずに通る
-- [ ] 文言のキーが en / ja の両方にある（`shared/tests/i18n.test.ts`）
+- [x] 3 本の PR それぞれで `node scripts/local-ci.mjs` が exit 0
+- [x] `web/tests/scheduleTabs.test.tsx`: 2 つのタブが出る / 戻るボタンでタブが戻る / 予定宛ての依頼でカレンダーへ切り替わる
+- [x] `shared/tests/timechartScale.test.ts`: 3 つの目盛りの表示の範囲、日付から位置（%）、はみ出す帯の切れた端
+- [x] `shared/tests/buildTimechartRows.test.ts`: 帯の 4 つの状態、開始日と終了日のある目標はそれを使う、日付の無い Todo、つながらない Todo
+- [x] `shared/tests/timechartDrag.test.ts`: 移動量から日数、3 つの動かし方、終了日が開始日より前にならない
+- [x] 帯を矢印キーで動かして確定すると、目標の更新が開始日と終了日の対で 1 回だけ呼ばれる
+- [x] 取り消しで、動かす前の値（範囲なしを含む）に戻る
+- [x] `shared/tests/timechartFilter.test.ts`: 種類・達成済み・タグの絞り込みで、出る行が変わる
+- [x] `web/tests/timechartSidePanel.test.tsx`: 行を選ぶと、Desktop は右の欄に、スマホ幅は下からのシートに詳細が出る / 何も選んでいないとき凡例と絞り込みが出る
+- [x] 詳細で開始日と終了日を変えると、目標の更新が 2 列の対で呼ばれる
+- [x] 「追加」から目標と Todo を足すと、DataService の作る口が呼ばれる
+- [x] つながりの「目標と Todo」の今のテストが、変えずに通る
+- [x] 文言のキーが en / ja の両方にある（`shared/tests/i18n.test.ts`）
 - [ ] 完了時: この計画書の Status と `memory/chat-main.md` を、記録用のブランチで更新した（実装の PR には載せない）
 
 ---
@@ -245,3 +246,6 @@ web/tests/**
 
 - 2026-12-13: 計画書を書いた。コードの調査（タブの状態の置き場、目標の更新の口、ドラッグの既存の作り）と、試作の読み取りをもとにした。#3067 と #3068 を起票した。
 - 2026-12-13: 判定役の指摘で 3 か所を直した。取り消しの 1 手の作り方は `useGoalsUndo.ts` ではなくつながりの画面の中にあるので、予定の側に同じ形を書く。「追加」の部品は新しく作る。3 本目の完了条件 4 つを足した。
+- 2026-12-13: 1 本目（#3003 = PR #3072）を main に入れた。1 つ目の Scope から `.claude/CLAUDE.md` を外した（§8 に Schedule は既にあり、変える必要が無かった。open の PR #3028 とも重なっていた）。週の目盛りは日曜始まりにした（試作は月曜。アプリ全体の週と、週の目標の期間に合わせた）。「どの目標にもつながらない Todo」は、描いている目標へのつながりだけで決める形にした（判定役の指摘）。実ブラウザで Desktop と 390px を確かめ、スマホ幅でタブが 2 段に重なる不具合（#3073 = PR #3077 で直した）と、ライトで帯 2 種が同じ色に見える不具合（#3074。直し方は判断待ち）を見つけた。
+- 2026-12-13: 2 本目（#3067 = PR #3075）を main に入れた。2 つ目の Scope に要件の文書 2 つを足した（要件の文書は実装と同じ PR で直す決まりのため）。計画に無い追加 = 動かしたあとも、帯は表示の範囲に 1 日は残る（範囲の外へ出し切ると帯の要素が消え、つかんでいる pointer とフォーカスが失われるため）。pointer の処理は window の listener ではなく、帯の要素に `setPointerCapture` を当てる形にした。実ブラウザでは、保存はせずに動きと取り消しだけを確かめた（実データの目標を書き換えるため）。細かい直しの候補は #3076。
+- 2026-12-13: 3 本目（#3068 = PR #3078）を main に入れた。計画との違い = つながりの木のモデルは今の区切りの目標しか持たないので、どの区切りの目標からでも詳細用のノードを作る `timechartGoals.ts` を足した / Todo の詳細は、カレンダーの重ねて出す枠から切り出せなかったので、ほかの画面から開く用の編集パネル（`ItemPanelHost`）で開く形にした（開いているあいだ予定の Provider の組が 2 つ載り、閉じると取り消しの履歴が失効する。#3079）/ 目標の詳細に削除が必須なので、つながりの画面と同じ削除の流れを予定の側に写した。実ブラウザでは、書き込みを伴う操作（追加・日付の保存・削除）を押していない。残り = 書き込みの通り道の実ブラウザの確認、こうだいさんの目視（Desktop と iPhone）、公開 Web への配布。
