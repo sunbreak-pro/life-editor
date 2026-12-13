@@ -23,6 +23,10 @@ import {
   refreshOutboxCounts,
   subscribeOutboxSendRequests,
 } from "../state/outbox";
+import {
+  reportChannelStatus,
+  reportChannelStopped,
+} from "../state/connectionNotice";
 
 /** A save held while online goes out this soon, however fast the next arrives. */
 const OUTBOX_SEND_REQUEST_DELAY_MS = 1000;
@@ -286,7 +290,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           },
         );
       }
-      ch.subscribe((status) => resume.channelStatus(status));
+      ch.subscribe((status) => {
+        resume.channelStatus(status);
+        // The CLOSED that removeChannel reports after cleanup is not trouble.
+        if (!cancelled) reportChannelStatus(status);
+      });
       channel = ch;
     };
 
@@ -301,6 +309,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       queue.cancel();
       // Signing out takes this Provider down: the box stays, its counts go.
       void refreshOutboxCounts(null);
+      reportChannelStopped();
       if (channel) {
         void supabase.removeChannel(channel);
         channel = null;

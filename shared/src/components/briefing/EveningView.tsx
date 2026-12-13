@@ -76,14 +76,6 @@ export interface EveningLabels extends EveningRowLabels {
   moodStars: string[];
   reflectionTitle: string;
   /**
-   * Saved-state caption next to the reflection title (host-computed).
-   *
-   * Omitted while the day holds no reflection and no mood (#1822). A
-   *「保存済み」beside an empty page is a receipt for a write that never
-   * happened.
-   */
-  savedCaption?: string;
-  /**
    * Heading of the 明日の自分へ block (#1048, renamed by #2107) — the input
    * whose text TOMORROW's morning paper prints as its focus line.
    */
@@ -410,7 +402,6 @@ export function EveningView({
         <BlockHead
           id={headId("reflection")}
           title={labels.reflectionTitle}
-          hint={labels.savedCaption}
         />
         <div className="max-h-[60vh] overflow-y-auto rounded-lumen-md border border-lumen-border bg-lumen-bg">
           {editorSlot}

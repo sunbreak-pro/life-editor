@@ -156,9 +156,6 @@ export function BriefingScreen({
     eveningStored,
     eveningGen,
     eveningMood,
-    eveningSaved,
-    hasEveningToReport,
-    markEveningDirty,
     handleEveningUpdate,
     handleSelectMood,
     queueDailyWrite,
@@ -328,14 +325,6 @@ export function BriefingScreen({
         t("briefing.evening.moodStar", { value: n }),
       ),
       reflectionTitle: t("briefing.evening.reflectionTitle"),
-      // No caption at all on a day with nothing written (#1822) — the same
-      // shape the 宣言 caption took (#427): 「保存済み」over an untouched
-      // empty field reads as "already done".
-      savedCaption: !hasEveningToReport
-        ? undefined
-        : eveningSaved
-          ? t("materials.daily.saved")
-          : t("materials.daily.unsaved"),
       focusTitle: t("briefing.evening.focusTitle"),
       focusPlaceholder: t("briefing.evening.focusPlaceholder"),
       todosTitle: t("briefing.evening.todosTitle"),
@@ -381,7 +370,7 @@ export function BriefingScreen({
       openDaily: t("briefing.evening.openDaily"),
       openDailyLabel: t("briefing.evening.openDailyLabel", { date: dateLine }),
     }),
-    [t, eveningSaved, hasEveningToReport, dateLine, goalsFailed],
+    [t, dateLine, goalsFailed],
   );
   const upcomingLabels = useMemo<EveningUpcomingLabels>(
     () => ({
@@ -1099,10 +1088,6 @@ export function BriefingScreen({
                 noteId={`evening-${todayKey}`}
                 initialContent={eveningStored.bodyDocJson ?? undefined}
                 onUpdate={handleEveningUpdate}
-                // The caption's other half (#1822): `onUpdate` is 800ms late,
-                // so without this the page reads「Saved」while the keystroke
-                // is still only on screen.
-                onDirty={markEveningDirty}
                 placeholder={t("briefing.evening.placeholder")}
                 className="min-h-[180px] px-4 py-3"
                 autoFocus={focusOnGen === eveningGen}

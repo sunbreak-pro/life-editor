@@ -184,6 +184,12 @@ export {
   setSessionUnreachable,
   subscribeConnectivity,
 } from "./state/connectivity";
+// #3011 — what the band says, once trouble has lasted long enough to mention.
+export {
+  getConnectionNotice,
+  subscribeConnectionNotice,
+  type ConnectionNotice,
+} from "./state/connectionNotice";
 export {
   OFFLINE_READ_TIMEOUT_MS,
   requestPersistentStorage,

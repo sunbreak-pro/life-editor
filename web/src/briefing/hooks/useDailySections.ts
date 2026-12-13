@@ -61,8 +61,7 @@ export function useDailySections(
   // The echo test is SEMANTIC, not byte-wise (#793 — the same trap #300 hit in
   // the Daily editor): the body round-trips through a jsonb column, which hands
   // object keys back in a different order than TipTap emitted them. Under `===`
-  // every save read as an outside edit, so the caption stuck on Unsaved and the
-  // editor remounted on each write.
+  // every save read as an outside edit, and the editor remounted on each write.
   const [lastEmittedBody, setLastEmittedBody] = useState<string | null>(null);
   const [eveningGen, setEveningGen] = useState(0);
   const [syncedBody, setSyncedBody] = useState<string | null>(
@@ -159,27 +158,11 @@ export function useDailySections(
     });
   }, []);
 
-  /*
-   * The keystroke-to-debounce window (#1822).
-   *
-   * `eveningSaved` below compares the last EMITTED body with the stored one,
-   * and the editor does not emit until its 800ms debounce fires — so for that
-   * whole window both sides were the stored body and the caption said
-   *「Saved」over text that was not saved. The editor now reports the change as
-   * it happens (`onDirty`) and this flag covers the gap until the emission
-   * takes over.
-   */
-  const [eveningDirty, setEveningDirty] = useState(false);
-  const markEveningDirty = useCallback(() => setEveningDirty(true), []);
-
   const handleEveningUpdate = useCallback(
     (json: string) => {
       // A cleared editor round-trips to a null stored body — normalize the
       // echo target so clearing doesn't remount mid-typing.
       setLastEmittedBody(isEmptyDocJson(json) ? null : json);
-      // The emission is now the honest source: it is either still unequal to
-      // the stored body (Unsaved) or the save has landed (Saved).
-      setEveningDirty(false);
       persistEvening({ bodyDocJson: json });
     },
     [persistEvening],
@@ -196,35 +179,10 @@ export function useDailySections(
     [eveningMood, persistEvening],
   );
 
-  const eveningSaved =
-    !eveningDirty &&
-    (lastEmittedBody === null ||
-      eveningBodyEquals(lastEmittedBody, eveningStored.bodyDocJson)) &&
-    (moodDraft === undefined || moodDraft === eveningStored.mood);
-
-  /*
-   * Is there a 夕刊 to report a save state FOR? (#1822)
-   *
-   * On a day nobody has written, every term of `eveningSaved` is vacuously
-   * true, so the caption said「Saved」next to an empty page — a receipt for a
-   * write that never happened. The caption is hidden while there is nothing
-   * written or being written (the rule the retired 宣言 block followed since
-   * #427), and the mood counts because it is stored in that same section.
-   */
-  const hasEveningToReport =
-    eveningDirty ||
-    lastEmittedBody !== null ||
-    eveningStored.bodyDocJson !== null ||
-    eveningStored.mood !== null ||
-    moodDraft !== undefined;
-
   return {
     eveningStored,
     eveningGen,
     eveningMood,
-    eveningSaved,
-    hasEveningToReport,
-    markEveningDirty,
     handleEveningUpdate,
     handleSelectMood,
     queueDailyWrite,
