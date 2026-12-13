@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { describe, it, expect } from "vitest";
-import { TOOLS } from "../src/tools.js";
+import { describe, it, expect, vi } from "vitest";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 
 /*
  * The committed tool catalog against the live registry (#1210).
@@ -40,6 +40,13 @@ interface CatalogEntry {
 const catalog = JSON.parse(
   readFileSync(CATALOG_PATH, "utf8"),
 ) as CatalogEntry[];
+
+// The catalog is the everyday list, without the verification trio (#3045), so
+// the registry is read with the mode off even if this shell has it exported.
+vi.stubEnv("LIFE_EDITOR_VERIFICATION_MODE", "");
+vi.resetModules();
+const { TOOLS } = (await import("../src/tools.js")) as { TOOLS: Tool[] };
+vi.unstubAllEnvs();
 
 const REGEN = "run `cd mcp-server && npm run catalog` and commit the result";
 

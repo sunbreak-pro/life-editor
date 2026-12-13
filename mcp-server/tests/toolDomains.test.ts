@@ -1,4 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// TOOLS lists the verification domain only in verification mode (#3045); this
+// suite checks every domain file against TOOLS, so it runs with the mode on.
+vi.hoisted(() => {
+  process.env.LIFE_EDITOR_VERIFICATION_MODE = "1";
+});
+
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
