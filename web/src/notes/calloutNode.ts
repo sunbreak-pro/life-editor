@@ -34,8 +34,9 @@ import { Node, mergeAttributes } from "@tiptap/core";
  * one out here. The attribute is preserved, so drawing it later is additive.
  *
  * `content: "block+"` because callouts nest real blocks: markdownToTiptap
- * fills one with paragraphs, and `wrap_callout` wraps a whole document — which
- * may hold headings, lists or code blocks — in a single callout.
+ * fills one with paragraphs, and notes written by the retired `wrap_callout`
+ * (#3044) hold a whole document — headings, lists or code blocks — in a
+ * single callout.
  *
  * `defining: true`, like blockquote: it keeps the wrapper alive when the user
  * replaces the text inside it, instead of letting a paste lift the content out

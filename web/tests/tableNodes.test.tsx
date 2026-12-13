@@ -247,10 +247,9 @@ describe("table nodes (#1579)", () => {
   });
 
   it("opens a table whose cells hold more than one paragraph", async () => {
-    // The MCP builder puts one paragraph per cell, but notes edited by the
-    // retired `format_content` (#3044) and a user typing Enter inside a cell
-    // both produce more. A cell that only
-    // accepted a single block would fail the schema check on those.
+    // The MCP builder puts one paragraph per cell, but a user typing Enter
+    // inside a cell produces more. A cell that only accepted a single block
+    // would fail the schema check on those.
     const doc = JSON.stringify({
       type: "doc",
       content: [
