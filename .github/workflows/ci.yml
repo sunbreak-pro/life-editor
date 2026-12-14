@@ -3,8 +3,9 @@ name: CI — live stack (shared + web + desktop + mcp-server)
 # 生きている本流（shared → web → desktop → mcp-server）の型検査・テスト・ビルドを
 # 自動検証する。
 # 旧 Tauri スタック（frontend/ + src-tauri/ + 旧 build.yml）は 2026-07-11 に削除済み
-# （#197・復元 = git tag pre-tauri-removal）。Phase 4 の mobile は未着手のため当面
-# ここには含めない。desktop は typecheck + electron-vite build まで（#529 —
+# （#197・復元 = git tag pre-tauri-removal）。iOS / Android のアプリの殻（mobile/）は
+# #2760 で消した。スマホは公開 Web を開くので web のステップが守る。
+# desktop は typecheck + electron-vite build まで（#529 —
 # electron-builder のフルパッケージングは NSIS が Linux ランナーで動かず、
 # OS 別ランナーは CI 分数コストに見合わないため回さない）。
 #
