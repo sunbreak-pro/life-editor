@@ -277,6 +277,113 @@ body {
   pointer-events: none;
   z-index: 2;
 }
+/*
+ * Toggles (#3059 — web/src/notes/toggleNodes.ts): the MCP server's `<details>`
+ * block, drawn the way a browser draws one — a chevron at the start of the
+ * summary line that turns down when open, and the content under the summary,
+ * aligned with its text.
+ *
+ * `data-open` sits on the node view's own `div.note-toggle`; the rules use
+ * child combinators so a closed toggle hides only ITS content, and an open
+ * toggle nested in it is not affected by an outer one.
+ *
+ * The chevron is lucide's chevron-right as a mask over currentColor, the way
+ * the link card draws its X, so it follows the theme without a copy per mode.
+ *
+ * lumen-* tokens only.
+ */
+.note-editor .ProseMirror .note-toggle {
+  display: flex;
+  align-items: flex-start;
+  margin: 0.4em 0;
+}
+.note-editor .ProseMirror .note-toggle__switch {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  /* One summary line high, so the chevron sits on the line it belongs to. */
+  height: 1.6em;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background-color: transparent;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+.note-editor .ProseMirror .note-toggle__switch:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-hover);
+}
+.note-editor .ProseMirror .note-toggle__switch::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask: var(--note-toggle-mark) center / contain no-repeat;
+  mask: var(--note-toggle-mark) center / contain no-repeat;
+  --note-toggle-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  transition: transform 120ms ease-out;
+}
+.note-editor
+  .ProseMirror
+  .note-toggle[data-open="true"]
+  > .note-toggle__switch::before {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-editor .ProseMirror .note-toggle__switch::before {
+    transition: none;
+  }
+}
+/* Forced colours force every background-color to Canvas, and the mark IS a
+   background-color — the same trap as the link card's X. */
+@media (forced-colors: active) {
+  .note-editor .ProseMirror .note-toggle__switch::before {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}
+/*
+ * On a phone the chevron is smaller than a fingertip. The hit area grows to
+ * the left and vertically through a transparent ::after instead of a bigger
+ * box, so the summary line keeps its height and its text keeps its place —
+ * growing rightwards would cover the start of the summary, where a tap is
+ * meant to place the caret.
+ */
+@media (max-width: 767px) {
+  .note-editor .ProseMirror .note-toggle__switch::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem 0 -0.5rem -0.75rem;
+  }
+}
+.note-editor .ProseMirror .note-toggle__body {
+  flex: 1;
+  min-width: 0;
+}
+.note-editor .ProseMirror .note-toggle__summary {
+  font-weight: 600;
+}
+.note-editor
+  .ProseMirror
+  .note-toggle[data-open="false"]
+  > .note-toggle__body
+  > .note-toggle__content {
+  display: none;
+}
+.note-editor .ProseMirror .note-toggle__content {
+  padding-top: 0.125rem;
+}
+/* The toggle owns the outer spacing; its content's first/last child must not add more. */
+.note-editor .ProseMirror .note-toggle__content > :first-child {
+  margin-top: 0;
+}
+.note-editor .ProseMirror .note-toggle__content > :last-child {
+  margin-bottom: 0;
+}
 .note-editor .ProseMirror code {
   background-color: var(--color-surface-sunken);
   border-radius: 0.25rem;

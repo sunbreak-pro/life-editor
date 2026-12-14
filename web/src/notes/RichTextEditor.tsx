@@ -33,6 +33,7 @@ import { createAttachmentNode } from "./attachmentNode";
 import { createLinkCardNode } from "./linkCardNode";
 import { createCalloutNode } from "./calloutNode";
 import { createTableNodes } from "./tableNodes";
+import { createToggleNodes } from "./toggleNodes";
 import type { LoadItemLinkTargets } from "./useItemLinkTargets";
 import type { AttachmentWiring } from "./useAttachmentUpload";
 import { replaceDocument } from "./replaceDocument";
@@ -52,7 +53,8 @@ import { replaceDocument } from "./replaceDocument";
  * ported — they land in a later S-step if needed (scope-creep guard). Tables
  * are in the schema (tableNodes.ts) so a table the MCP server wrote opens and
  * round-trips (#1579), and since #1903 the "/" menu inserts one as well, with
- * TableControls for the rows and columns.
+ * TableControls for the rows and columns. Collapsible toggles are in the
+ * schema for the same reason (toggleNodes.ts, #3059).
  *
  * Like the source, the StarterKit built-ins for the customised marks are
  * disabled and replaced by `*NoInputRules` variants so typing `**`, `*`,
@@ -495,6 +497,12 @@ export function RichTextEditor({
         // and was autosaved away as blank (#1579). Since #1903 the "/" menu
         // makes one too, and the two arrive in the same shape.
         ...createTableNodes(),
+        // toggle container + summary + content — registered unconditionally
+        // for the same failure as callout and table above: the MCP server
+        // writes toggles (a `<details>` block in markdown) and a schema that
+        // did not know the three nodes autosaved the whole note away as blank
+        // (#3059). Nothing in the editor creates one yet.
+        ...createToggleNodes(),
         // "[[" wiki-link autocomplete — gated on the loadLinkTargets prop. The
         // loader + callbacks are read through refs so they never go stale.
         ...(linkEnabled
