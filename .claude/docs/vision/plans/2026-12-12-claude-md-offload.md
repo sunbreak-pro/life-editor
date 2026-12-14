@@ -1,5 +1,5 @@
 ---
-Status: Draft # 計画を書いた段階で、移す作業はまだ始めていない
+Status: IN PROGRESS # 手順 1 を #3089 で進めている
 Created: 2026-12-12
 Branch: claude/claude-md-offload-plan # 計画書の PR。移す作業は 1 項目ごとに別のブランチ
 Owner-chat: main
@@ -102,3 +102,4 @@ scripts/docs-lint.sh
 ## Worklog
 
 - 2026-12-12: 計画書を書いた。#3028 で、rules の 3 本とエージェントの説明は先に軽くした。
+- 2026-12-14: 手順 1 を #3089 で進めた。移行の元になる文書の 5-C の「CLAUDE.md 全面改訂」は `[x]` にした。完成の条件の「CLAUDE.md / vision / requirements が新スタック前提」の行は、core.md と db-conventions.md の書き換えが残るので `[ ]` のまま残した（手順 1 の Acceptance の「その行が `[x]`」は、この 2 つが済むまで満たせない）。

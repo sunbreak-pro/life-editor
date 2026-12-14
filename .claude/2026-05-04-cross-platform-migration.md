@@ -8,7 +8,7 @@ Branch: main（2026-05〜集約済み。旧 refactor/web-first-v2 は PR #3-9 me
 Supersedes:
   - `2026-04-29-web-first-migration.md`（archive から削除済・逐語は git 履歴参照）— Web First 単体構成（Electron 不採用）から本プランへ統合
 Related:
-  - [CLAUDE.md](./CLAUDE.md) — 移行完了後に全面改訂(Tauri / SQLite / Cloud D1 / Cloud Sync 章を削除)
+  - [CLAUDE.md](./CLAUDE.md) — 新スタック前提に改訂済み（2026-12-14 #3089 で確認）
   - [docs/vision/core.md](./docs/vision/core.md) — 失効中の章あり、Phase 5 で全面改訂
   - [docs/vision/db-conventions.md](./docs/vision/db-conventions.md) — 並立期間は現行規約として有効、Phase 5 で Postgres + RLS 規約に置換
   - [archive/SUMMARY.md](./archive/SUMMARY.md) — Tauri 前提で失効した旧 vision/ 4 ファイル（vision-tauri/）は 2026-05-16 削除、恒久知見のみ本ファイルに圧縮（逐語原文は git 履歴）
@@ -402,7 +402,7 @@ iOS / Android のアプリの殻（Capacitor の `mobile/`）は #2760 で消し
 - [x] `frontend/` 削除（2026-07-11 #197 Stage B — 移植完全性検証で「生きたビルドグラフからの参照 0」を実測し、archive 移動ではなく削除を選択。未移植機能のインベントリは #197 コメントに記録。復元 = git tag `pre-tauri-removal`）
 - [x] `src-tauri/` 削除（2026-07-11 前倒し実行 #197 Stage A — 復元保険 = git tag `pre-tauri-removal`。root package.json の tauri スクリプト / `@tauri-apps/cli` も同時撤去）
 - [x] `cloud/`(Cloudflare Workers + D1)削除（2026-06-28 先行撤去 — dead stack）
-- [ ] **CLAUDE.md 全面改訂**(アーキテクチャ章を新スタック前提に書き換え)
+- [x] **CLAUDE.md 全面改訂**(アーキテクチャ章を新スタック前提に書き換え)（2026-12-14 #3089 で確認。§3 は新スタックの境界だけを書き、冒頭の移行の注記も今の状態に直した）
 - [ ] **`docs/vision/core.md` 全面改訂**(Web UI 否定 / Desktop ネイティブのみ を反転、移行警告ヘッダ削除)
 - [ ] **`docs/vision/db-conventions.md` を Postgres + RLS 版に書き換え**
 - [x] `docs/known-issues/` の Tauri 関連項目へ retired 注記を付与（2026-07-11 #197 Stage C — 本ディレクトリ自体が Fixed の凍結アーカイブ台帳のため移動はせず注記方式）
