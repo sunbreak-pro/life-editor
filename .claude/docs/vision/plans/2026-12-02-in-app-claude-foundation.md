@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # 画面の案は 2026-12-09 に確認済み。実装は未着手で、土台から始める
+Status: IN PROGRESS # 画面の案は 2026-12-09 に確認済み。土台は PR #2996 で main に着地。次は Worker の配布と実測、そのあと #2983 と #2984
 Created: 2026-12-04
 Branch: claude/in-app-claude-foundation-2955 # 土台のブランチ。残りの 2 本は、Issue の起票のあとに決まる
 Owner-chat: main
