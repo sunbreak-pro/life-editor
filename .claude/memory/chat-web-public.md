@@ -1,5 +1,7 @@
 # MEMORY (chat-web-public)
 
+> RETIRED: 2026-12-14 — 2026-11-03 以前から更新が無く、担当の作業場所も無いため、main のチャットが集計から外しました（2026-12-14 のこうだいさんの回答。決定の記録 = decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md）。再開するときは、この行を消します。
+
 ## 進行中
 
 - #1986 確認メールを独自 SMTP へ（配布前 1/4）: コード側は PR #1999 open（2026-09-26・`supabase/README.md` の設定 / 戻し手順 + `supabase/templates/auth/{ja,en}/` の控え）。送信サービス選定 = D-20260926-web-1、テンプレートの言語 = D-20260926-web-2 を判断キューへ。Dashboard・DNS・API キーはこうだいさんの手番

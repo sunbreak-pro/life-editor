@@ -1,5 +1,7 @@
 # MEMORY (chat-briefing-refine)
 
+> RETIRED: 2026-12-14 — 2026-11-03 以前から更新が無く、担当の作業場所も無いため、main のチャットが集計から外しました（2026-12-14 のこうだいさんの回答。決定の記録 = decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md）。再開するときは、この行を消します。
+
 ## 進行中
 
 （なし）
