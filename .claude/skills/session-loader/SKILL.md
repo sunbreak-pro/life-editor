@@ -13,8 +13,9 @@ life-editor セッション開始時に、標準的な `.claude/` 構造 + life-
 ## Step 1-5: 標準セッション開始手順
 
 1. タスク状態把握:
-   - per-chat モード: `.claude/memory/INDEX.md` (全チャット集約ビュー) を Read。SSOT は各 `.claude/memory/chat-*.md`
-   - INDEX.md は task-tracker 実行時に再生成される git 非追跡の派生ビュー。鮮度に懸念がある場合は `.claude/memory/chat-*.md` を個別に Read
+   - per-chat モード: 自分のメモ `.claude/memory/chat-<self>.md` だけを Read（`<self>` は `.claude/comm/.session-name` の値）。SSOT は各 `.claude/memory/chat-*.md`
+   - `.claude/memory/INDEX.md` (全チャット集約ビュー) は、ほかのチャットの状況が要るときだけ Read する。集約は担当のメモが増えるほど大きくなり、開始のたびに読むと会話の窓を埋めるため（2026-12-14 の実測で 73,396 バイト）。INDEX.md は git 非追跡の派生ビューで、SessionStart の hook が再生成する
+   - 動いていない担当のメモは、先頭 5 行以内に `> RETIRED: <日付> — <理由>` を置くと集約から外れる（共通の hook の `tracker-index.mjs`）。再開するときはその行を消す
    - legacy モード (`.claude/memory/` 不在時): 従来通り `.claude/MEMORY.md` を Read
 2. `.claude/CLAUDE.md` でプロジェクト概要（auto-load 済み前提で確認のみ）
 3. Active な課題確認（2026-07-04〜の運用）:
