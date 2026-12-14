@@ -11,7 +11,7 @@ description: life-editor の UI を 1 つ足すときの機構（どこに置く
 
 ## 0. 書く前に決める 2 つ
 
-1. **`shared/` か `web/` か。** 部品（再利用される UI・Context・hook）は `shared/src/`、画面の組み立ては `web/src/`。Web / Electron / Capacitor の 3 配布形態が同じソースを共用するので、**特定の画面にしか出ない見た目でも部品側に置いてよい**が、`web/src` の他ファイルを import する部品は作らない（依存が逆流する）。
+1. **`shared/` か `web/` か。** 部品（再利用される UI・Context・hook）は `shared/src/`、画面の組み立ては `web/src/`。Web / Electron の 2 配布形態が同じソースを共用するので、**特定の画面にしか出ない見た目でも部品側に置いてよい**が、`web/src` の他ファイルを import する部品は作らない（依存が逆流する）。
 2. **Context が要るか。** 状態を兄弟コンポーネント間で共有するなら Pattern A（§2）。親から props で足りるなら作らない — Provider は 1 本増えるたびに全画面のマウントコストになる。
 
 ## 1. 単体の UI 部品
@@ -64,7 +64,7 @@ export const useFooContext = createContextHook(FooContext, "useFooContext");
 
 1. `shared/src/context/index.ts` に Provider / Context / 型を export
 2. **Provider 鎖に挿す**。グローバル層 = `web/src/main.tsx` + `web/src/AppProviders.tsx`、セクション層 = `web/src/sectionDescriptors.tsx` の該当行。**順序には依存制約がある**（内側は外側の Context に依存可・逆は不可）— 現行の並びは rules/frontend.md §Provider 順序が元になる文書
-3. モバイルで省略する Provider にするなら Optional バリアント必須（消費側は null ガードで no-op）
+3. Provider の外でも描かれる部品（テストと単独の描画）や、失敗を知らせる経路から読む Context なら、Optional バリアント（`createOptionalContextHook`）も足す（消費側は null ガードで no-op。使い分け → `docs/vision/coding-principles.md` §4）。ホストごとに省く Provider は無い（iOS / Android の殻は #2760 で消した）
 
 例外: 他の Provider から依存されない自己完結なものは 1 ファイルでよい（例 `ToastContext`）。
 

@@ -1,6 +1,6 @@
 ---
 name: frontend-react-designer
-description: life-editor の React UI を新規作成・改修する際のデザイン判断ガイド。`lumen-*` トークン体系・Pattern A・Mobile Optional Provider・WAI-ARIA・motion・UI 状態 4 種を満たし、Anti-Pattern (透明落ち / 紫グラデ / 過剰 micro-interaction / a11y 欠落 / IME 破壊) を回避する。Use when building or refining React components, panels, dialogs, popovers, dropdowns, forms, lists, schedule blocks, or any visible UI in the life-editor frontend. Triggers include `UI 改善`, `デザイン整える`, `見た目を直す`, `アクセシビリティ`, `アニメーション追加`, `フォーム作成`, `スタイル調整`, `ダークモード対応`, `redesign`, `polish`, `accessibility audit`. 実装の機構 (file 配置 / Provider 登録) は `add-component` スキル側で扱うため、本スキルはデザイン判断・状態設計・a11y・モーションに集中する。
+description: life-editor の React UI を新規作成・改修する際のデザイン判断ガイド。`lumen-*` トークン体系・Pattern A・Optional の Context hook・WAI-ARIA・motion・UI 状態 4 種を満たし、Anti-Pattern (透明落ち / 紫グラデ / 過剰 micro-interaction / a11y 欠落 / IME 破壊) を回避する。Use when building or refining React components, panels, dialogs, popovers, dropdowns, forms, lists, schedule blocks, or any visible UI in the life-editor frontend. Triggers include `UI 改善`, `デザイン整える`, `見た目を直す`, `アクセシビリティ`, `アニメーション追加`, `フォーム作成`, `スタイル調整`, `ダークモード対応`, `redesign`, `polish`, `accessibility audit`. 実装の機構 (file 配置 / Provider 登録) は `add-component` スキル側で扱うため、本スキルはデザイン判断・状態設計・a11y・モーションに集中する。
 ---
 
 「frontend-react-designerを起動します」と表示する。
@@ -17,7 +17,7 @@ life-editor は N=1 個人用ツール。市販の見た目より「作者にと
 - DB → `docs/vision/db-conventions.md` + CLAUDE.md §7.3（手順は `db-migration` スキル。UI の機構は `add-component`、層をまたぐ機能追加は `add-feature` — 5 本とも #1336 で現行アーキへ書き直し済み）
 - 本スキル → **見た目・状態・a11y・motion の判断**（新規 UI 作成 **および既存 UI の系統的 remediation 両方**）
 
-> ⚠️ **UI 2 層モデル（2026-06-07 に UI 集約方針として確定）**: `frontend/`（Tauri 時代）は **削除済み（2026-07-11 #197）**。新規 UI は `shared/src/components/` に集約し、Web / Electron / Capacitor が同一ソースを共用する（トークン / i18n も `shared/` 側）。本スキルは greenfield 作成だけでなく、既存 UI を本ガイドの基準に揃える remediation でも同じ判断軸を適用する。改修時は Anti-Patterns を「これから書かない」ではなく「既存から検出し直す」チェックリストとして使う（SSOT → CLAUDE.md §6 / `.claude/rules/frontend.md`）。
+> ⚠️ **UI 2 層モデル（2026-06-07 に UI 集約方針として確定）**: `frontend/`（Tauri 時代）は **削除済み（2026-07-11 #197）**。新規 UI は `shared/src/components/` に集約し、Web / Electron が同一ソースを共用する（トークン / i18n も `shared/` 側。iOS / Android のアプリの殻は #2760 で消した）。本スキルは greenfield 作成だけでなく、既存 UI を本ガイドの基準に揃える remediation でも同じ判断軸を適用する。改修時は Anti-Patterns を「これから書かない」ではなく「既存から検出し直す」チェックリストとして使う（SSOT → CLAUDE.md §6 / `.claude/rules/frontend.md`）。
 
 ## ワークフロー (5 ステップ)
 
@@ -58,7 +58,7 @@ WCAG 2.2 / フォーカス可視 / WAI-ARIA 3 点セット (`htmlFor` + `aria-de
 
 4. **`onChange` 時の即時 commit で IME 破壊**: 日本語入力で確定前の文字列で onSubmit / API 送信が走ると IME が壊れる。`e.nativeEvent.isComposing` を必ずチェック。Enter キーハンドラも同様。詳細 → [`references/ui-states.md`](references/ui-states.md) §3。
 
-5. **共有コンポーネントから直接 `useFooContext()` (必須版) を呼ぶ**: Mobile で Provider が無い箇所では crash。Mobile 省略 Provider に依存する共有 UI は `useFooContextOptional()` を呼び `if (!ctx) return null` でガードする。**WikiTag / SidebarLinks は Mobile でも有効なので gate 不要**。省略対象 Provider の一覧は CLAUDE.md §2 が SSOT（数を本ファイルに複製しない — 過去に CalendarTags 撤去で不一致が発生）。Provider 順序 → `.claude/rules/frontend.md`。
+5. **Provider の外でも描かれる共有コンポーネントから `useFooContext()` (必須版) を呼ぶ**: Provider を組まないテストや単独の描画で crash する。Provider の外で描かれうる部品と、失敗を知らせる経路は Optional の hook（`useFooOptional()`）を呼び、`null` をガードする（例: `RightSidebarPortal` は `if (!ctx) return null`）。ホストごとに省く Provider は無い（iOS / Android の殻は #2760 で消した）ので、スマホで出さない機能は Provider ではなく画面幅（`useMediaQuery`）で隠す。使い分けの元 = `docs/vision/coding-principles.md §4`。Provider 順序 → `.claude/rules/frontend.md`。
 
 6. **Loading でいきなりスピナー全画面**: 既存データがある再フェッチでは stale indicator (Toast 連携) のみ。初回ロードのみ skeleton または spinner。詳細 → [`references/ui-states.md`](references/ui-states.md) §1。
 
@@ -85,7 +85,7 @@ WCAG 2.2 / フォーカス可視 / WAI-ARIA 3 点セット (`htmlFor` + `aria-de
 - [ ] IME 中の操作で破壊されない (input / textarea / Tiptap)
 - [ ] `prefers-reduced-motion: reduce` でアニメーション停止
 - [ ] light / dark 両方で確認 (`data-theme="dark"` 切替)
-- [ ] Mobile で必要なら Optional Provider gate を入れた
+- [ ] Provider の外で描かれうる部品なら Optional の hook で `null` をガードした
 - [ ] ハードコード色 / 未定義 `lumen-*-*` トークンが無い (`grep -rn "bg-lumen-bg-[a-z]" shared/src --include='*.tsx' | sort -u` で確認)
 - [ ] i18n テキストを en / ja 両方追加した
 

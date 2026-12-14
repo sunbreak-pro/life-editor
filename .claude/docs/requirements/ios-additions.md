@@ -122,20 +122,20 @@ Mobile では Desktop の RightSidebar が常時表示できない。
   - Drawer 外タップ / 左スワイプで閉じる
 - やらない:
   - Drawer 用に新規メニューを設計する（あくまで RightSidebar 内容の流用）
-  - Mobile 省略 Provider 依存の UI（省略 4 種 = Audio / ScreenLock / FileExplorer / ShortcutConfig。CalendarTags は撤去済・WikiTag は Mobile 有効で対象外 — CLAUDE.md §2）は Optional hook で `null` ガードして除外（CLAUDE.md §6 / rules/frontend.md）
+  - スマホのブラウザ向けに Provider を省いて Drawer の中身を減らす（ブラウザは Desktop と同じ Provider の鎖を組み、ホストごとに省く Provider は無い — CLAUDE.md §2 / rules/frontend.md §Provider 順序）
 
 #### Acceptance Criteria
 
 - [x] AC1: Mobile の各画面ヘッダー左端「Life Editor」横にハンバーガーアイコンが表示される
 - [x] AC2: ハンバーガータップで左から Drawer がスライドインし、Drawer 内に現在のセクションの RightSidebar 内容が表示される（Materials → DailySidebar/MaterialsSidebar、Work → WorkSidebarInfo）
 - [x] AC3: Drawer 外タップ または Drawer 左端から左方向のスワイプで Drawer が閉じる
-- [x] AC4: Mobile 省略 Provider に依存する UI は表示されない（WorkSidebarInfo の Audio セクションは null ガードで除外）
+- [x] AC4: スマホのブラウザの Drawer は、Desktop の RightSidebar と同じ Provider の鎖の下で同じ中身を描き、Provider が無いことによる欠けや画面エラーを起こさない
 
 #### Dependencies
 
 - 既存資産: `frontend/src/components/Layout/RightSidebar.tsx` / `frontend/src/context/RightSidebarContext.ts` / `frontend/src/components/{Schedule,Tasks,Materials,Work,Settings}/*Sidebar*.tsx`
 - 他機能: 各セクションの sidebar content（DailySidebar / FileExplorerSidebar / MaterialsSidebar / ScheduleSidebarContent / WorkSidebarInfo 等）
-- 設計制約: CLAUDE.md §6 / rules/frontend.md Optional hook（Mobile 省略 Provider 必須）
+- 設計制約: CLAUDE.md §2（ホストごとに省く Provider は無い）/ rules/frontend.md §Provider 順序
 
 ---
 
@@ -159,13 +159,13 @@ Mobile 専用の独自レイアウトに分岐させすぎず、**Desktop で慣
   - Desktop と異なる挙動が必要な場合は本ファイルに per-section 要件として別途追加
 - やらない:
   - Mobile 専用の独自情報レイアウト（Card 化のみ等の極端な変形）
-  - Mobile 省略 Provider 依存の UI（共有コンポーネント側で `null` ガード）
+  - スマホのブラウザ向けに Provider を省くこと（スマホで出さない UI は、Provider ではなく画面幅 `useMediaQuery` で隠す）
 
 #### Acceptance Criteria
 
 - [ ] AC1: 各 Mobile セクションのメインコンテンツの「項目の種類・並び順・グルーピング」が Desktop 対応セクションと一致する
 - [ ] AC2: Desktop と挙動が異なる箇所はすべて本ファイルに per-section 要件として記載されている（暗黙の差分ゼロ）
-- [ ] AC3: Mobile 省略 Provider に依存する UI 要素は Optional hook ガードで除外され、画面エラーを起こさない
+- [ ] AC3: スマホのブラウザで、各セクションの画面が Desktop と同じ Provider の鎖の下で描かれ、画面エラーを起こさない。スマホで出さない UI 要素は画面幅（`useMediaQuery`）で隠されている
 
 #### Dependencies
 
@@ -458,7 +458,7 @@ Calendar 上の表示項目を role（Event / Task / Routine / Note / Daily）�
 #### Boundary
 
 - やる:
-  - フィルタ: role 多選択（default: 全 ON）、タグ絞り込み（Optional hook で null ガード）
+  - フィルタ: role 多選択（default: 全 ON）、タグ絞り込み
   - 並び替え: 時刻順（default）/ 優先度 / 作成日時
   - UI は G-3 の左ドロワー内の Sidebar content として提供するのを第一候補、難しければ BottomSheet
   - セッション内保持（localStorage は任意、衝突リスクがあれば不採用）
@@ -470,7 +470,7 @@ Calendar 上の表示項目を role（Event / Task / Routine / Note / Daily）�
 
 - [ ] AC1: 5 role のフィルタを多選択でき、Calendar と DayFlow の表示が追従する
 - [ ] AC2: 並び順切替で DayFlow の並びが変わる（Calendar は時刻固定のため並びは DayFlow 側で反映）
-- [ ] AC3: WikiTag フィルタは Mobile 省略 Provider 対応のため Optional hook で null ガードし、未利用環境ではフィルタ UI を非表示
+- [ ] AC3: WikiTag のフィルタは、スマホのブラウザでも Desktop と同じ条件で表示される（Schedule のセクションは画面幅に関わらず WikiTagsUnified の Provider を組むので、スマホ向けの `null` ガードは要らない）
 
 #### Dependencies
 

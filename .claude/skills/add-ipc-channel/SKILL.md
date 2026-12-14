@@ -11,7 +11,7 @@ description: life-editor のデータアクセスは IPC を通らない（元�
 
 > フロントは `getDataService()` 経由でのみデータアクセス。**コンポーネントから直接バックエンド呼び出し（`invoke()` 等）禁止**。実装 = `shared/src/services/`
 
-Supabase Postgres へは renderer から直接行く。Web / Electron / Capacitor の 3 配布形態が同じ `shared/` を共用するので、**Electron にしか無い経路にデータを乗せた瞬間、web とモバイルでその機能が消える**。データを足すなら行き先は `add-feature` スキルの Phase 2（DataService 境界）で、このファイルではない。
+Supabase Postgres へは renderer から直接行く。Web / Electron の 2 配布形態が同じ `shared/` を共用するので、**Electron にしか無い経路にデータを乗せた瞬間、web（スマホのブラウザを含む）でその機能が消える**。データを足すなら行き先は `add-feature` スキルの Phase 2（DataService 境界）で、このファイルではない。
 
 「メインプロセスと通信したい」と思ったら、まず**それが renderer で完結しないか**を疑うこと。たいていは完結する。
 

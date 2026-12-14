@@ -104,8 +104,8 @@ export interface ClaudeLaunchResult {
 }
 
 /**
- * OS notification (#1374). Desktop-only per CLAUDE.md §2 — the browser and
- * the Capacitor shell simply have no bridge, and the renderer degrades to its
+ * OS notification (#1374). Desktop-only per CLAUDE.md §2 — the browser
+ * (phones included) simply has no bridge, and the renderer degrades to its
  * in-app toast without a permission prompt to raise or a rejection to handle.
  */
 export interface NotifyArgs {

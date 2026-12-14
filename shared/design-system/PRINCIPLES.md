@@ -12,7 +12,7 @@
 
 ## 0. 目的とスコープ
 
-- **対象**: 全配布形態（Web / Electron / Capacitor）で共有する**部品層**（ボタン / 入力 / カード / モーダル / シート / `lumen-*` トークン）。
+- **対象**: 全配布形態（Web / Electron）で共有する**部品層**（ボタン / 入力 / カード / モーダル / シート / `lumen-*` トークン）。
 - **非対象**: 各機能の画面組み立て（画面層）は機能特性で判断する（§4.1）。本書は「部品とトークンの作法」に限定する。
 - **読者**: このデザインシステムで UI を作る人（人間 / AI）。迷ったら本書の不変式に従う。
 
@@ -186,12 +186,11 @@
 - DataService 依存はコールバック注入。ジェネリクスで型を外部化。
 - 自己完結する小規模 Context は単一ファイル可（`ToastContext` 等）。
 
-### 4.4 Mobile Optional Providers
+### 4.4 Optional の Context hook
 
-- native mobile で省略する Provider は **ShortcutConfig のみ**（一覧の正本 = CLAUDE.md §2）。ScreenLock / FileExplorer / CalendarTags / Audio / Timer は Provider ごと撤去済みで対象外。
-- 省略される Provider に依存する共有部品は **Optional バリアント必須**。
-- 必須 hook（`createContextHook`）= Provider 外で throw（Desktop 用）。
-- Optional hook（`createOptionalContextHook`）= Provider 外で null → 共有部品側で `if (!ctx) return null` ガード。
+- ホストごとに省く Provider は無い。ブラウザ（スマホを含む）と Desktop は同じ鎖を組む（鎖の元 = `web/src/AppProviders.tsx`）。native mobile で ShortcutConfig を省いていた殻は #2760 で消した。
+- 必須 hook（`createContextHook`）= Provider 外で throw。Provider の中でしか描かれない部品が使う。
+- Optional hook（`createOptionalContextHook`）= Provider 外で null。Provider の外でも描かれる共有部品（テストと単独の描画）と、失敗を知らせる経路が使い、`null` をガードする（例: `RightSidebarPortal` の `if (!ctx) return null`）。使い分けの元 = `.claude/docs/vision/coding-principles.md` §4。
 
 ---
 

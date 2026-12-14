@@ -62,18 +62,20 @@
 
 ---
 
-## 4. Mobile Provider 戦略（旧 ADR-0007 要旨）
+## 4. Optional の Context hook（旧 ADR-0007 要旨）
 
 ### 背景
 
-iOS クライアントは Desktop の Provider の一部を持たない（省略リストの正 = CLAUDE.md §2。旧記載の CalendarTags は DU-F で全プラットフォーム撤去・WikiTag は Mobile でも有効化済み）。共有コンポーネントが Provider 必須 hook を呼ぶと Mobile で crash する。
+旧 ADR-0007 は、iOS のクライアントが Desktop の Provider の一部を持たないため、共有コンポーネントが必須の hook を呼ぶと crash する問題への対策だった。iOS / Android のアプリの殻（`mobile/`）は #2760 で消した。いまはブラウザ（スマホを含む）と Desktop が同じ Provider の鎖を組み、ホストごとに省く Provider は無い（鎖の元 = `web/src/AppProviders.tsx`）。Optional の hook は、Provider の外で描かれる部品と、Provider が無くても動くべき経路のために残っている。テストと単独の描画は、グローバルの Provider の鎖を組まずに画面を描くからである。
 
 ### 規約
 
-- **Mobile 省略 Provider（一覧は CLAUDE.md §2 が正）は Optional バリアント必須**
-- 必須 hook (`createContextHook`): Provider 外で throw → Desktop 用
-- Optional hook (`createOptionalContextHook`): Provider 外で null → Mobile 共有コンポーネントで `if (!ctx) return null` ガード
-- ファイル命名: `useFooContextOptional.ts`（`shared/src/hooks/` 配下 — `frontend/` は削除済み（2026-07-11 #197））
+- 必須 hook（`createContextHook`）は Provider の外で throw する。Provider の中でしか描かれない部品が使う
+- Optional hook（`createOptionalContextHook`）は Provider の外で `null` を返す。次の場合に使い、`null` のときの振る舞い（描かない・ログに落とす・何もしない）を呼び手が書く
+  - Provider の外でも描かれる部品（テストと単独の描画。例: `RightSidebarPortal` が読む `useRightSidebarOptional`）
+  - 失敗を知らせる経路（Provider が無いと throw する hook を使うと、戻せる失敗が crash に変わる。例: `useToastOptional` = #955）
+  - あれば繋ぎ、無ければ何もしない Context（例: ドメインの Provider がアプリ全体の Undo の積み上げに繋ぐ `useUndoRedoOptional` = #304）
+- 命名: `useFooOptional`（例: `useRightSidebarOptional`）。必須版と同じファイルに並べる（`shared/src/hooks/` 配下。Toast だけは `shared/src/context/ToastContext.tsx`）。必須版を持たず Optional だけを持つ Context もある（`useShortcutConfig`・`useUnsavedGuardOptional`）
 
 ---
 
@@ -130,7 +132,7 @@ grep -rn "bg-lumen-bg-[a-z]" shared/src web/src --include='*.tsx' | sort -u
 
 ## 6. UI 2 層モデル（部品層 = 全環境共通 / 画面層 = 機能別判断）
 
-クロスプラットフォーム移行（Web / Electron / Capacitor）で UI をどこまで共通化するかの恒久原則。出典: 計画書 `../../archive/2026-06-07-web-desktop-parity-roadmap.md`「中核設計思想」（W0 = 旧 W-parity ロードマップの土台タスクで確定〔2026-06-07・案 A〕・#154 で archive へ移動）。
+クロスプラットフォーム移行（Web / Electron。iOS / Android のアプリの殻は #2760 で消した）で UI をどこまで共通化するかの恒久原則。出典: 計画書 `../../archive/2026-06-07-web-desktop-parity-roadmap.md`「中核設計思想」（W0 = 旧 W-parity ロードマップの土台タスクで確定〔2026-06-07・案 A〕・#154 で archive へ移動）。
 
 UI を 2 層に分け、共通化の度合いを層ごとに変える:
 
@@ -143,7 +145,7 @@ UI を 2 層に分け、共通化の度合いを層ごとに変える:
 - **複雑画面**（PC とスマホで操作モデルが別物: Schedule カレンダー / Todos DnD ツリー / Work タイマー = マウスドラッグ vs タップ + BottomSheet）は割り切って環境別に分割する。無理に単一化すると分岐だらけで破綻する。
 - **やりすぎ回避**: 全画面を 1 コンポーネントで完全レスポンシブ化はしない。迷ったら単一で始め、必要になってから分割する。
 
-**集約先（W0 で確定 = 案 A）**: 部品（デザインシステム）・`lumen-*` トークン・**i18n（en/ja catalog + 設定済み i18next singleton）** はすべて `shared/` に集約し、3 配布形態（Web / Electron / Capacitor）が同じソースを共用する。
+**集約先（W0 で確定 = 案 A）**: 部品（デザインシステム）・`lumen-*` トークン・**i18n（en/ja catalog + 設定済み i18next singleton）** はすべて `shared/` に集約し、2 配布形態（Web / Electron）が同じソースを共用する。
 
 - 部品: `shared/src/components/`（barrel `index.ts` → `shared/src/index.ts`）
 - トークン: `shared/src/styles/tokens.css`（host が `@import` + `@source` でスキャン）
