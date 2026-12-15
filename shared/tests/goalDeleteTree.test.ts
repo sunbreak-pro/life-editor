@@ -9,7 +9,7 @@ import {
 
 /*
  * What deleting a goal takes with it (#2405), as data. The dialog and the
- * screen are covered by goalDeleteDialog.test.tsx and connectGoalsTab.test.tsx;
+ * screen are covered by goalDeleteDialog.test.tsx and timechartGoalWrites.test.tsx;
  * the rules for what stays and in what order the writes run live here.
  */
 

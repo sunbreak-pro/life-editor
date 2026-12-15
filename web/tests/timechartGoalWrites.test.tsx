@@ -418,6 +418,70 @@ describe("「Todo をつなぐ」 from a goal's panel (#3005)", () => {
     expect(checked(/Pick up the certificate/)).toBe("true");
   });
 
+  it("keeps a later link over a read that started during the save", async () => {
+    const saved = [link("w1", "t-3"), link("w1", "t-4")];
+    let finishSecondLink: () => void = () => undefined;
+    let finishUnlink: () => void = () => undefined;
+    let releaseStale: () => void = () => undefined;
+    const fetchGoalTodoLinks = vi
+      .fn()
+      .mockResolvedValueOnce(LINKS)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseStale = () => resolve([...LINKS, saved[0]]);
+          }),
+      )
+      .mockResolvedValue([LINKS[0], ...saved]);
+    const linkGoalTodo = vi
+      .fn()
+      .mockResolvedValueOnce(saved[0])
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSecondLink = () => resolve(saved[1]);
+          }),
+      );
+    const unlinkGoalTodo = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishUnlink = resolve;
+        }),
+    );
+    const { panel, sync } = await mount(
+      liveDS({ fetchGoalTodoLinks, linkGoalTodo, unlinkGoalTodo }),
+    );
+    pick("w1");
+    const dialog = openLinkDialog(panel());
+    for (const name of [
+      /Pick the curtains/,
+      /Pick up the certificate/,
+      /Draw the ticks/,
+    ]) {
+      fireEvent.click(dialog.getByRole("checkbox", { name }));
+    }
+    fireEvent.click(dialog.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(linkGoalTodo).toHaveBeenCalledTimes(2));
+
+    // The first link's echo starts a read; it comes back after the second
+    // link has landed, without it, while the unlink is still being written.
+    act(() => sync.bump("goals"));
+    await waitFor(() => expect(fetchGoalTodoLinks).toHaveBeenCalledTimes(2));
+    await act(async () => finishSecondLink());
+    await waitFor(() => expect(unlinkGoalTodo).toHaveBeenCalledTimes(1));
+    const linked = () =>
+      within(panel().getByRole("region", { name: "Linked todos" }));
+    linked().getByText("Pick up the certificate");
+    await act(async () => releaseStale());
+    linked().getByText("Pick up the certificate");
+
+    await act(async () => finishUnlink());
+    await waitFor(() =>
+      expect(linked().queryByText("Draw the ticks")).toBeNull(),
+    );
+    linked().getByText("Pick up the certificate");
+  });
+
   it("takes a todo off from the same screen", async () => {
     const ds = liveDS();
     const { panel } = await mount(ds);
@@ -773,6 +837,23 @@ describe("the timechart's goal writes on the header's Undo / Redo (#3005)", () =
     await waitFor(() => expect(hasRow(id)).toBe(true));
   });
 
+  it("says an undo failed and leaves the command where it was", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const ds = liveDS({
+      unlinkGoalTodo: vi.fn().mockRejectedValue(new Error("offline")),
+    });
+    const { panel } = await mount(ds);
+    pick("m2");
+    const dialog = openLinkDialog(panel());
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Pick the curtains/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(history()).toBe("undo -"));
+
+    undo();
+    await waitFor(() => screen.getByText(/^Couldn't undo/));
+    expect(history()).toBe("undo -");
+  });
+
   it("pushes nothing for a goal that was not created", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const ds = liveDS({
@@ -884,6 +965,29 @@ describe("deleting a goal from its panel (#3005)", () => {
     expect(ds.softDeleteGoal).not.toHaveBeenCalled();
     expect(ds.softDeleteTodo).not.toHaveBeenCalled();
     panel().getByRole("textbox", { name: "Goal title" });
+    expect(history()).toBe("- -");
+  });
+
+  it("says nothing was deleted when the first write fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const offline = vi.fn().mockRejectedValue(new Error("offline"));
+    const { panel } = await mount(
+      liveDS({
+        unlinkGoalTodo: offline,
+        softDeleteTodo: offline,
+        softDeleteGoal: offline,
+      }),
+    );
+    pick("m1");
+    fireEvent.click(panel().getByRole("button", { name: "Delete goal" }));
+    fireEvent.click(confirmButton());
+    await waitFor(() =>
+      screen.getByText(
+        i18n.t("connect.goals.deleteDialog.failedNothingDeleted"),
+      ),
+    );
+    expect(offline).toHaveBeenCalledTimes(1);
+    expect(hasRow("m1")).toBe(true);
     expect(history()).toBe("- -");
   });
 

@@ -53,9 +53,9 @@ type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
  *     a read started by its own Realtime echo can land before the status does
  *     and would un-tick the box for a moment;
  *   - a link save patches each link in as it lands, and a read that started
- *     before or during the save is dropped (`linkWriteFence`): it holds the
- *     links from before part of it, and landing it would wipe what the save
- *     has patched in. The end of the save asks for one fresh read.
+ *     before the latest patch is dropped (`linkWriteFence`): it may hold the
+ *     links from before that one, and landing it would wipe the patch. The
+ *     end of the save asks for one fresh read.
  * The host's read goes through `readFence` and `applyRead` for both.
  *
  * The range (the two date fields) is not here: it goes through the bar's own
@@ -352,25 +352,28 @@ export function useTimechartGoalWrites({
       // The writes that landed, so a save that fails part-way can still be
       // undone as far as it got.
       const landed: GoalsUndoStep[] = [];
+      // The fence moves with every patch, not only around the save: a read
+      // started by an earlier link's own Realtime echo can land mid-save
+      // without the later ones.
+      const patchLinks = (
+        patch: (links: readonly GoalTodoLink[]) => GoalTodoLink[],
+      ): void => {
+        linkWriteFence.current += 1;
+        setSources((prev) => ({ ...prev, links: patch(prev.links) }));
+      };
       linkWriteFence.current += 1;
       try {
         for (const todoId of diff.link) {
           const row = await dataService.linkGoalTodo(goalId, todoId);
           if (!wasLinked.has(todoId)) landed.push(steps.linked(goalId, todoId));
-          setSources((prev) => ({
-            ...prev,
-            links: [...without(prev.links, todoId), row],
-          }));
+          patchLinks((links) => [...without(links, todoId), row]);
         }
         for (const todoId of diff.unlink) {
           await dataService.unlinkGoalTodo(goalId, todoId);
           if (wasLinked.has(todoId)) {
             landed.push(steps.unlinked(goalId, todoId));
           }
-          setSources((prev) => ({
-            ...prev,
-            links: without(prev.links, todoId),
-          }));
+          patchLinks((links) => without(links, todoId));
         }
       } finally {
         linkWriteFence.current += 1;
