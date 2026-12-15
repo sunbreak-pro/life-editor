@@ -36,8 +36,8 @@
 - `items_meta` + `<role>_payload` モデル（テーブル一覧は `supabase/migrations/` + db-conventions が正）
 - **特化 vs 汎用 DB の判断**: 特化 UI（DnD / カレンダー / ルーチン生成 / リマインダー）が必要 → 特化テーブル。型付きフィールド + フィルタ + 集計で済む → 汎用 Database
 - **ID 不変式**: TodoNode `<type>-<timestamp+counter>`（`<type>` は `items_meta.role` の値。Todo は `task` のまま据え置き = #831） / DailyNode `daily-<YYYY-MM-DD>` / 他 `generateId(prefix)`。全 String。`id` は role を跨いで一意
-- **items_meta + composite FK**: 各 role（task / event / routine / note / daily / goal / table。一覧の正 = `items_meta_role_check` = 最新は `supabase/migrations/0040_note_table_items.sql`）は `items_meta(id, role)` が SSOT、payload テーブルは `(id, role)` 複合 FK で参照。WikiTag / Link 系は role 区別なしで `items_meta.id` を参照。**目標 ↔ Todo は専用の `goal_todo_links`**（`(goal_id, 'goal')` / `(todo_id, 'task')` の複合 FK で種類の取り違えを DB が拒否）で、アイテム間リンクの表には入れない（#2101・規約 → db-conventions §15）。**role `table` と `tables_payload` は残してある**: ノートの表にタグを付ける機能（#2094）は #2761 で消したが、表・role の CHECK・Realtime の publication は DDL を打たずに残した。読むコードも書くコードも無い（規約 → db-conventions §16）
-- **拡張アプリの表は残してある**: 拡張アプリの機能は #2720 で消したが、`app_records`・`extension_apps`（0039）・`record_views`（0041）と `items_meta` の作成元の列 `origin_app` など（0038）は、DDL を打たずにわざと DB に残した。読むコードも書くコードも無い（最後に読んでいたデータの書き出しは #2759 で消した。規約 → db-conventions §17）
+- **items_meta + composite FK**: 各 role（task / event / routine / note / daily / goal / table。一覧の正 = `items_meta_role_check` = 最新は `supabase/migrations/0040_note_table_items.sql`）は `items_meta(id, role)` が SSOT、payload テーブルは `(id, role)` 複合 FK で参照。WikiTag / Link 系は role 区別なしで `items_meta.id` を参照。**目標 ↔ Todo は専用の `goal_todo_links`**（`(goal_id, 'goal')` / `(todo_id, 'task')` の複合 FK で種類の取り違えを DB が拒否）で、アイテム間リンクの表には入れない（#2101・規約 → db-conventions §15）
+- **機能を消しても DDL を打たずに残した表がある**: role `table` と `tables_payload`、拡張アプリの `app_records` など。読むコードも書くコードも無いが、消さない（範囲 → db-conventions §16・§17）
 - **Routine**: Event の生成テンプレート。Routine 専用 Tag/Link UI は持たない（必要なら生成された Event 側に付与）。UI 上は「単一アイテム型（Event）+ 繰り返し設定」として提示し、Routine は実装詳細（[Routine を実装詳細に隠す決定](./decisions/D-20260711-main-1.md)）
 - **ソフトデリート**: `is_deleted` + `deleted_at` → TrashView 復元。対象の正 = `shared/src/components/TrashView.tsx::TrashCategory`（5 カテゴリ・Events 含む）
 - 汎用 Database は凍結（[凍結の決定](./decisions/D-20260704-main-1.md)）・現行スタックに実装なし。旧 PropertyType 5 種は退役スタック側の記録（requirements 参照）
@@ -47,8 +47,7 @@
 - MCP Server = 独立 Node.js プロセス。Claude Code が stdio 接続し同一 DB を直接操作（ツール一覧はコードが正）
 - **入口は 2 本・ハンドラは 1 本**（[スマホから MCP を使う決定](./decisions/D-20260909-mcp-mobile-1.md)）: `mcp-server/src/index.ts` = stdio（Desktop）、`mcp-server/src/worker.ts` = Cloudflare Workers 上の Remote MCP（スマホの Claude アプリのカスタムコネクタ）。拡張アプリ用の 3 本目の Worker は #2720 で消した。**ツール集合の元は `src/remoteTools.ts`**（どこでも動くドメイン）で、`src/tools.ts` はそれ + verification harness（`node:fs` の台帳を持つため local 専用）。新ドメインは remoteTools 側に足す — 逆にすると Worker 側だけ無言で欠ける
 - **Worker の前提**: スマホ用の Worker（`worker.ts`）の認証は URL パスの共有シークレット 1 本（不一致は 404。per-user OAuth は配布ユーザーに開く時の課題）／`vars.LIFE_EDITOR_TZ` 必須（Workers の isolate は UTC 固定で、未設定なら日付ツールが前日を返すため、`worker.ts` が例外にする）
-- **道具の失敗は `mcp-server/src/errorCodes.ts` の code を付けて投げる**: 引数の誤りは `invalidArguments()`、見つからないは `notFoundError()`、許可されないは `CodedError("forbidden", …)`。素の `Error` は code が `failed` になり、呼び手が文面を読んで分岐するしかなくなる。code は `structuredContent.code` に載り、文面は変わらない。
-- **ツールを足したら `cd mcp-server && npm run catalog` を回す**: Settings の AI 連携カードはビルド時生成の `shared/src/generated/mcpToolCatalog.json` を読む。shared から registry を直 import すると handler 経由で Supabase クライアントがフロントのバンドルに混入するため、パッケージ境界をデータで跨ぐ。再生成漏れは `mcp-server/tests/toolCatalogFreshness.test.ts` が落ちて気付ける
+- 道具の失敗の code と、ツールを足したあとの catalog の再生成は [`rules/mcp-server.md`](./rules/mcp-server.md)（`mcp-server/**` を触ると読まれる）
 - `claude`（Claude Code）起動で MCP 自動接続（起動導線だったアプリ内ターミナルは退役 → §8）。**常設の起動導線は Desktop 殻にある**: サイドバー下部の常設行と Settings の AI 連携カードのどちらからでも、Settings のパス欄で指定したフォルダを起動ディレクトリにして素の `claude` を立てる（プロンプトは渡さない。根拠 = [起動導線の置き場・起動形態・起動フォルダの決定](./decisions/D-20260831-settings-1.md)）
 
 ## 6. Coding Standards
