@@ -39,6 +39,7 @@ const REAL_KEYS = [
   "life-editor.shell.sidebar-collapsed", // components/AppShell.tsx
   "life-editor.shell.sidebar-width", // components/AppShell.tsx (#2987)
   "life-editor.shell.right-sidebar-width", // context/RightSidebarContext.tsx
+  "life-editor.timechart.label-width", // components/timechart/timechartLabelWidth.ts (#3117)
 ];
 
 beforeEach(() => {

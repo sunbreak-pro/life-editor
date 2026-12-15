@@ -855,6 +855,8 @@
     "scaleLabel": "表示の幅",
     "scales": { "week": "週", "month": "月", "year": "年" },
     "columnHeading": "目標と Todo",
+    "columnResize": "目標と Todo の列の幅",
+    "columnResizeTitle": "ドラッグで幅を変える（ダブルクリックで元に戻す）",
     "rowCount_other": "{{count}} 行",
     "chartLabel": "目標と Todo のタイムチャート",
     "loading": "目標と Todo を読み込んでいます",

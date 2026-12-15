@@ -48,6 +48,8 @@ import {
 } from "./timechartScale";
 import { sameDaySpan, type TimechartDaySpan } from "./timechartDrag";
 import { useGoalBarMove, type TimechartGoalMove } from "./useGoalBarMove";
+import { TimechartLabelWidthHandle } from "./TimechartLabelWidthHandle";
+import { useTimechartLabelWidth } from "./useTimechartLabelWidth";
 
 /*
  * The Schedule timechart (#3003): goals as bars over their period and todos as
@@ -92,6 +94,10 @@ export interface TimechartLabels {
   chartLabel: string;
   /** The label column's heading. */
   columnHeading: string;
+  /** Names the label column's width handle (#3117). */
+  columnResize: string;
+  /** The width handle's tooltip: drag it, double-click to put it back. */
+  columnResizeTitle: string;
   rowCount: (count: number) => string;
   loading: string;
   loadFailed: string;
@@ -159,9 +165,6 @@ export interface TimechartViewProps {
   /** Under the toolbar: the add box while it is open. */
   belowToolbar?: ReactNode;
 }
-
-/** The label column's width, wide only. */
-const LABEL_WIDTH_PX = 300;
 
 const BAR_LOOK = TIMECHART_BAR_LOOK;
 const MARK_LOOK = TIMECHART_MARK_LOOK;
@@ -248,7 +251,10 @@ export function TimechartView({
     return () => observer.disconnect();
   }, [showChart]);
 
-  const labelWidth = narrow ? 0 : LABEL_WIDTH_PX;
+  // The one place the column's width is decided; everything right of it
+  // (grid, axis, rows, the first scroll) starts from `labelWidth`.
+  const labelResize = useTimechartLabelWidth(viewWidth);
+  const labelWidth = narrow ? 0 : labelResize.width;
   const trackWidth = Math.max(
     Math.round(
       range.days * TIMECHART_PX_PER_DAY[scale][narrow ? "narrow" : "wide"],
@@ -487,6 +493,11 @@ export function TimechartView({
                       {labels.rowCount(rows.length)}
                     </span>
                   )}
+                  <TimechartLabelWidthHandle
+                    resize={labelResize}
+                    label={labels.columnResize}
+                    title={labels.columnResizeTitle}
+                  />
                 </div>
               )}
               <div
