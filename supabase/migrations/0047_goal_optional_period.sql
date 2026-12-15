@@ -40,10 +40,11 @@
 --   区切りを外す UPDATE と日付を入れる UPDATE に分けると、1 回目で断られる。
 --   区切りを外すときは、上の目標を外すのも同じ UPDATE に入れる。
 --
--- DB で守らないこと（アプリ側 = goalMapper / SupabaseGoalsService と MCP の
--- goalHandlers が守る）:
---   - 親の区切りが子より長いこと、親と子の期間が重なること。どちらも行を
---     またぐので、0034 と同じくアプリ側に置く。
+-- DB で守らないこと（どちらも行をまたぐので、0034 と同じく DB には置かない）:
+--   - 親の区切りが子より長いこと。アプリ（goalMapper / SupabaseGoalsService）と
+--     MCP の goalHandlers が、書き込みの前に守る。
+--   - 親と子の期間が重なること。画面の候補（goalParentOptions）が絞るだけで、
+--     アプリも MCP も書き込みでは確かめない。
 --
 -- RLS は列単位ではないので、goals_payload の既存の owner-only ポリシー（0034）が
 -- そのまま新しい列も覆う。Realtime も goals_payload は 0034 で加入済み。

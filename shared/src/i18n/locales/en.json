@@ -1268,8 +1268,8 @@
       "kindField": {
         "heading": "Timeframe",
         "none": "None",
-        "separator": " or ",
-        "blocked": "A {{child}} goal sits under this goal, so it cannot become {{kinds}}."
+        "separator": ", ",
+        "blocked": "Not available because of the goals under this one ({{child}}): {{kinds}}."
       },
       "addHeading": "Set a goal",
       "addPlaceholder": "What do you want to reach?",
