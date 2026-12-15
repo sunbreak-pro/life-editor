@@ -113,4 +113,47 @@ describe("useDailySaveNotice (#3071)", () => {
     result.current.track("mood", A)(false);
     expect(said()).toEqual([MOOD, BODY, MOOD]);
   });
+
+  // #3084: the stars' undo and redo are saves of the day as well.
+  it("counts a quiet save as the newest, and says nothing of its refusal", () => {
+    const { result } = renderHook(() => useDailySaveNotice());
+
+    const body = result.current.track("body", A);
+    const undo = result.current.track("mood", A, { quiet: true });
+    undo(true);
+    // The undo wrote the whole day after it: nothing was lost.
+    body(false);
+    expect(said()).toEqual([]);
+
+    // Its own refusal is the undo manager's to tell.
+    result.current.track("mood", A, { quiet: true })(false);
+    expect(said()).toEqual([]);
+  });
+
+  it("ends a failing streak with a quiet save that landed", () => {
+    const { result } = renderHook(() => useDailySaveNotice());
+
+    result.current.track("body", A)(false);
+    result.current.track("mood", A, { quiet: true })(true);
+    result.current.track("body", A)(false);
+
+    expect(said()).toEqual([BODY, BODY]);
+  });
+
+  it("tells each failed publish stamp in the evening paper's words", () => {
+    const { result } = renderHook(() => useDailySaveNotice());
+
+    result.current.publishFailed();
+    result.current.publishFailed();
+
+    expect(said()).toEqual([
+      "briefing.saveFailed.publish",
+      "briefing.saveFailed.publish",
+    ]);
+    expect(showToast).toHaveBeenCalledWith(
+      "danger",
+      "briefing.saveFailed.publish",
+      { durationMs: 8000 },
+    );
+  });
 });

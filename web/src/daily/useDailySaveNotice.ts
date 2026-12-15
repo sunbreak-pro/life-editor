@@ -28,6 +28,14 @@ import { useToastOptional, useTranslation } from "@life-editor/shared";
  * alarm), and an older one that lands after a newer one failed has not stored
  * the newer text (ending the streak would silence the next refusal's toast
  * for the wrong reason).
+ *
+ * An undo or redo of the stars is a save of the day too (#3084), so it takes
+ * its place as the newest. It is `quiet`: its refusal is reported by the undo
+ * manager, and a toast from here would say it twice.
+ *
+ * The publish stamp a star sets (#3084) has its own failure, worded as the
+ * evening paper's (the mood line did save; only the stamp did not). A stamp
+ * is written once per tap, never per debounce, so each failure speaks.
  */
 
 export type DailySaveKind = "body" | "mood";
@@ -37,7 +45,13 @@ export interface DailySaveNotice {
    * Call as a save of `date` starts, and call what it returns with whether
    * that save landed (a held one counts as landed).
    */
-  track: (kind: DailySaveKind, date: string) => (landed: boolean) => void;
+  track: (
+    kind: DailySaveKind,
+    date: string,
+    opts?: { quiet?: boolean },
+  ) => (landed: boolean) => void;
+  /** The ★'s publish stamp could not be written, though the mood line was. */
+  publishFailed: () => void;
 }
 
 export function useDailySaveNotice(): DailySaveNotice {
@@ -50,7 +64,7 @@ export function useDailySaveNotice(): DailySaveNotice {
   const failingRef = useRef(new Set<string>());
 
   const track = useCallback(
-    (kind: DailySaveKind, date: string) => {
+    (kind: DailySaveKind, date: string, opts?: { quiet?: boolean }) => {
       const seq = ++seqRef.current;
       newestRef.current.set(date, seq);
       return (landed: boolean): void => {
@@ -61,6 +75,7 @@ export function useDailySaveNotice(): DailySaveNotice {
           failing.delete(`mood:${date}`);
           return;
         }
+        if (opts?.quiet) return;
         const key = `${kind}:${date}`;
         if (failing.has(key)) return;
         failing.add(key);
@@ -78,5 +93,13 @@ export function useDailySaveNotice(): DailySaveNotice {
     [showToast, t],
   );
 
-  return useMemo(() => ({ track }), [track]);
+  const publishFailed = useCallback((): void => {
+    // The evening paper's copy for the same stamp, so the two screens say
+    // the same thing about it.
+    showToast?.("danger", t("briefing.saveFailed.publish"), {
+      durationMs: 8000,
+    });
+  }, [showToast, t]);
+
+  return useMemo(() => ({ track, publishFailed }), [track, publishFailed]);
 }

@@ -334,6 +334,7 @@ export function DailyView({
 }: DailyViewProps = {}) {
   const {
     dailies,
+    storedDailies,
     isLoading,
     error,
     reload,
@@ -729,15 +730,23 @@ export function DailyView({
    * the one the user performed, and a second "createDaily" entry would make
    * one tap take two undos.
    */
-  /** The mood write over a body known to be the day's whole one. */
+  /**
+   * The mood write over a body known to be the day's whole one. `speaks`: a
+   * refusal is told here (the tap), not left to the undo manager.
+   */
   const writeMoodOver = (
     date: string,
     current: string,
     mood: number | null,
+    speaks: boolean,
   ): Promise<void> | null => {
     const full = mergeEveningSection(current, { mood });
     if (full === current) return null;
     recordEmitted(date, full, current);
+    // Every star write is the day's newest save, the undo's and the redo's
+    // too (#3084): each carries the whole day, so an older body save that
+    // fails after it lost nothing. Only the tap speaks of its own refusal.
+    const settle = saveNotice.track("mood", date, { quiet: !speaks });
     /*
      * #1750: hand the write back so an undo can wait for it and report its
      * own failure. `upsertDaily` swallows its rejection and resolves `null`
@@ -749,27 +758,38 @@ export function DailyView({
       if (!saved.queued) syncSavedBody(saved.id, full);
       return saved;
     });
+    void landed.then(
+      () => settle(true),
+      () => settle(false),
+    );
     // The stamp's failure is its own: the mood line DID save, so it does not
     // fail the undo either. The next tap heals a missing stamp, since
-    // `stamped` is read off the row that write returns.
-    void landed
-      .then(async (saved) => {
+    // `stamped` is read off the row that write returns. It is told the way the
+    // evening paper tells it (#3084), from the undo and the redo as well: the
+    // undo manager only hears of the mood line.
+    void landed.then(
+      async (saved) => {
         // A held write has no row to stamp yet. The next tap heals it (see below).
         if (dataService === undefined || saved.queued) return;
         const stamped = (saved.eveningPublishedAt ?? null) !== null;
-        if (mood !== null && !stamped) {
-          await dataService.updateDailyUnified(saved.id, {
-            eveningPublishedAt: new Date().toISOString(),
-          });
-        } else if (mood === null && stamped) {
-          await dataService.updateDailyUnified(saved.id, {
-            eveningPublishedAt: null,
-          });
+        try {
+          if (mood !== null && !stamped) {
+            await dataService.updateDailyUnified(saved.id, {
+              eveningPublishedAt: new Date().toISOString(),
+            });
+          } else if (mood === null && stamped) {
+            await dataService.updateDailyUnified(saved.id, {
+              eveningPublishedAt: null,
+            });
+          }
+        } catch (err: unknown) {
+          console.error("[DailyView] publish stamp failed", err);
+          saveNotice.publishFailed();
         }
-      })
-      .catch((err: unknown) => {
-        console.error("[DailyView] mood write failed", err);
-      });
+      },
+      // The write's own failure: see `result` below.
+      () => {},
+    );
     const result = landed.then(() => {});
     // The write's own failure is the caller's to report (upsertDaily already
     // logged it); this keeps the promise handled for callers that only pass
@@ -781,10 +801,11 @@ export function DailyView({
   const writeMood = (
     date: string,
     mood: number | null,
+    speaks: boolean,
   ): Promise<void> | null => {
     const row = getDailyForDate(date);
     if (row?.bodyLoaded !== false) {
-      return writeMoodOver(date, row?.content ?? "", mood);
+      return writeMoodOver(date, row?.content ?? "", mood, speaks);
     }
     // A light row (#2325): an undo / redo for a day the user has left, whose
     // body went back to the list's light form. Read the body first — the
@@ -798,7 +819,7 @@ export function DailyView({
     }
     const run = dataService
       .getDailyByDateUnified(date)
-      .then((fresh) => writeMoodOver(date, fresh?.content ?? "", mood))
+      .then((fresh) => writeMoodOver(date, fresh?.content ?? "", mood, speaks))
       .then(() => {});
     void run.catch(() => {});
     return run;
@@ -812,15 +833,10 @@ export function DailyView({
     const date = selectedDate;
     const prev = storedMood;
     const next = prev === n ? null : n;
-    const landed = writeMood(date, next);
-    if (!landed) return;
     // Only the tap speaks (#3071). An undo / redo that fails is reported by
     // the undo manager itself, so a toast from here would say it twice.
-    const settle = saveNotice.track("mood", date);
-    void landed.then(
-      () => settle(true),
-      () => settle(false),
-    );
+    const landed = writeMood(date, next, true);
+    if (!landed) return;
     pushUndo?.("daily", {
       label: "setDailyMood",
       // #1682 / #1750: wait for the write being reversed (a reversal that
@@ -828,10 +844,10 @@ export function DailyView({
       // one must not move the command onto the redo stack.
       undo: async () => {
         await afterSettled(landed);
-        await writeMood(date, prev);
+        await writeMood(date, prev, false);
       },
       redo: async () => {
-        await writeMood(date, next);
+        await writeMood(date, next, false);
       },
     });
   };
@@ -900,8 +916,10 @@ export function DailyView({
     [t],
   );
 
+  // The list and the calendar say what the server holds (#3084): a day whose
+  // save was refused is not "written" there, though the editor keeps its text.
   const panelEntries = useMemo<DailyEntriesPanelEntry[]>(() => {
-    const enriched = dailies.map((d) => {
+    const enriched = storedDailies.map((d) => {
       const dayLabel = entryDayLabel(d.date);
       // Off the one text (#2123): the stored body now opens with the「夕刊」
       // heading (or an old 朝刊 section), which would otherwise be the
@@ -933,7 +951,7 @@ export function DailyView({
     // entryDayLabel depends only on locale (weekdayShort) — listed indirectly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    dailies,
+    storedDailies,
     selectedDate,
     weekdayShort,
     dailySortMode,
@@ -943,11 +961,11 @@ export function DailyView({
 
   // Days the calendar dots (#2588): the ones whose entry has a first line to
   // show, read the same way the list's excerpt is. A light row (#2325) has no
-  // body, but its head blocks carry that first line.
+  // body, but its head blocks carry that first line. Stored rows, as the list.
   const markedDates = useMemo(
     () =>
       new Set(
-        dailies
+        storedDailies
           .filter((d) =>
             contentExcerpt(
               readDailyText(
@@ -957,7 +975,7 @@ export function DailyView({
           )
           .map((d) => d.date),
       ),
-    [dailies],
+    [storedDailies],
   );
 
   // "Write about today" reads wrong over a past (or future) day (#2592).
