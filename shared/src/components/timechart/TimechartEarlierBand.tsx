@@ -9,6 +9,8 @@ export interface TimechartEarlierBandProps {
   /** The accessible name, starting with the drawn words. */
   name: string;
   onPress: () => void;
+  /** The keyboard reached the band, which may be under the column. */
+  onKeyboardFocus: () => void;
 }
 
 /*
@@ -22,14 +24,22 @@ export interface TimechartEarlierBandProps {
  *
  * The words are stacked one letter per block rather than with
  * `writing-mode`: some fonts set the kana of a vertical line on top of each
- * other. The scroll margin is the column's width, so a keyboard focus brings
- * the band out from under the column.
+ * other.
+ *
+ * A browser's own scroll on focus counts the band as in view while the pinned
+ * column covers it, so a keyboard focus asks the chart to bring it out. Not a
+ * pointer's: that would move the band from under the press. `scroll-mt-11`
+ * (the axis row) keeps the same focus from nudging the rows up.
+ *
+ * A flex column because a plain button centres its content: on a band as tall
+ * as the grid, the words would sit far below the first screen.
  */
 export function TimechartEarlierBand({
   left,
   text,
   name,
   onPress,
+  onKeyboardFocus,
 }: TimechartEarlierBandProps): React.JSX.Element {
   return (
     <button
@@ -37,12 +47,11 @@ export function TimechartEarlierBand({
       data-timechart-earlier
       aria-label={name}
       onClick={onPress}
-      className="absolute bottom-0 top-11 z-[1] block border-r border-lumen-border bg-lumen-bg-secondary p-0 text-xs font-semibold text-lumen-accent transition-colors hover:bg-lumen-accent-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent"
-      style={{
-        left,
-        width: TIMECHART_EARLIER_BAND_PX,
-        scrollMarginLeft: left,
+      onFocus={(e) => {
+        if (e.currentTarget.matches(":focus-visible")) onKeyboardFocus();
       }}
+      className="absolute bottom-0 top-11 z-[1] flex scroll-mt-11 flex-col items-center justify-start border-r border-lumen-border bg-lumen-bg-secondary p-0 text-xs font-semibold text-lumen-accent transition-colors hover:bg-lumen-accent-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent"
+      style={{ left, width: TIMECHART_EARLIER_BAND_PX }}
     >
       <span
         aria-hidden

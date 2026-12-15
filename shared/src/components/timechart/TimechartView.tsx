@@ -576,6 +576,20 @@ export function TimechartView({
               </div>
             </div>
 
+            {!narrow && !isLoading && (
+              // Before the rows, so Tab reaches it ahead of every bar, as it
+              // is drawn left of them.
+              <TimechartEarlierBand
+                left={labelWidth}
+                text={labels.showEarlier}
+                name={labels.showEarlierName}
+                onPress={showEarlier}
+                onKeyboardFocus={() => {
+                  if (scroller.current) scroller.current.scrollLeft = 0;
+                }}
+              />
+            )}
+
             {isLoading ? (
               <TimechartSkeleton
                 label={labels.loading}
@@ -638,14 +652,6 @@ export function TimechartView({
                 data-timechart-column-fill
                 className="sticky left-0 z-[2] flex-1 border-r border-lumen-border bg-lumen-bg"
                 style={{ width: labelWidth }}
-              />
-            )}
-            {!narrow && !isLoading && (
-              <TimechartEarlierBand
-                left={labelWidth}
-                text={labels.showEarlier}
-                name={labels.showEarlierName}
-                onPress={showEarlier}
               />
             )}
           </div>

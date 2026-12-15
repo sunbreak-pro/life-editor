@@ -129,7 +129,6 @@ describe("the 「もっと見る」 band (#3118)", () => {
     expect(el.style.left).toBe("300px");
     expect(el.style.width).toBe("28px");
     // A keyboard focus brings it out from under the column.
-    expect(el.style.scrollMarginLeft).toBe("300px");
     const letters = el.querySelectorAll("[aria-hidden] > span");
     expect([...letters].map((s) => s.textContent)).toEqual([
       "も",
@@ -138,6 +137,29 @@ describe("the 「もっと見る」 band (#3118)", () => {
       "見",
       "る",
     ]);
+  });
+
+  it("comes before the rows, and the keyboard brings it out from under the column", async () => {
+    await mount();
+    const el = band();
+    const list = screen.getByRole("list", {
+      name: i18n.t("timechart.chartLabel"),
+    });
+    expect(
+      el.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // A pointer's focus leaves the scroll alone: the band would move from
+    // under the press.
+    const matches = vi.spyOn(el, "matches").mockReturnValue(false);
+    scroller().scrollLeft = 61;
+    fireEvent.focus(el);
+    expect(scroller().scrollLeft).toBe(61);
+
+    matches.mockReturnValue(true);
+    fireEvent.focus(el);
+    expect(matches).toHaveBeenLastCalledWith(":focus-visible");
+    expect(scroller().scrollLeft).toBe(0);
   });
 
   it("is named in English too", async () => {
