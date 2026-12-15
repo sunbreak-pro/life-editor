@@ -50,6 +50,9 @@ import { sameDaySpan, type TimechartDaySpan } from "./timechartDrag";
 import { useGoalBarMove, type TimechartGoalMove } from "./useGoalBarMove";
 import { TimechartLabelWidthHandle } from "./TimechartLabelWidthHandle";
 import { useTimechartLabelWidth } from "./useTimechartLabelWidth";
+import { TimechartEarlierBand } from "./TimechartEarlierBand";
+import { TIMECHART_EARLIER_BAND_PX } from "./timechartEarlier";
+import { useTimechartEarlierScroll } from "./useTimechartEarlierScroll";
 
 /*
  * The Schedule timechart (#3003): goals as bars over their period and todos as
@@ -98,6 +101,10 @@ export interface TimechartLabels {
   columnResize: string;
   /** The width handle's tooltip: drag it, double-click to put it back. */
   columnResizeTitle: string;
+  /** The 「もっと見る」 band's words, drawn one letter per line (#3118). */
+  showEarlier: string;
+  /** The band's accessible name, starting with its drawn words. */
+  showEarlierName: string;
   rowCount: (count: number) => string;
   loading: string;
   loadFailed: string;
@@ -214,6 +221,8 @@ export function TimechartView({
   // Month first, as the prototype opens: a quarter around today.
   const [scale, setScale] = useState<TimechartScale>("month");
   const [shift, setShift] = useState(0);
+  // Presses of 「もっと見る」 since the last 今日 / arrow / scale move (#3118).
+  const [earlier, setEarlier] = useState(0);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -226,8 +235,8 @@ export function TimechartView({
   const [keyAnnouncement, setKeyAnnouncement] = useState("");
 
   const range = useMemo(
-    () => timechartRange(scale, todayKey, shift),
-    [scale, todayKey, shift],
+    () => timechartRange(scale, todayKey, shift, earlier),
+    [scale, todayKey, shift, earlier],
   );
   const hasAnything =
     goals.some((g) => !g.isDeleted) || todos.some((t) => !t.isDeleted);
@@ -251,15 +260,20 @@ export function TimechartView({
     return () => observer.disconnect();
   }, [showChart]);
 
-  // The one place the column's width is decided; everything right of it
-  // (grid, axis, rows, the first scroll) starts from `labelWidth`.
+  // The one place where the dates start: the column, then the 「もっと見る」
+  // band (#3118). Everything right of them (grid, today's line, axis, rows,
+  // skeleton, the first scroll, the track's floor) starts from `datesLeft`.
+  // The band keeps its room while loading, so the dates do not jump sideways
+  // when it appears.
   const labelResize = useTimechartLabelWidth(viewWidth);
   const labelWidth = narrow ? 0 : labelResize.width;
+  const bandWidth = narrow ? 0 : TIMECHART_EARLIER_BAND_PX;
+  const datesLeft = labelWidth + bandWidth;
   const trackWidth = Math.max(
     Math.round(
       range.days * TIMECHART_PX_PER_DAY[scale][narrow ? "narrow" : "wide"],
     ),
-    viewWidth - labelWidth,
+    viewWidth - datesLeft,
   );
   const pxPerDay = trackWidth / range.days;
   const axis = useMemo(
@@ -323,16 +337,37 @@ export function TimechartView({
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || todayPct === null) return;
-    const todayX = (todayPct / 100) * trackWidth;
-    el.scrollLeft = Math.max(0, todayX - (el.clientWidth - labelWidth) * 0.25);
+    const todayX = datesLeft + (todayPct / 100) * trackWidth;
+    el.scrollLeft = Math.max(
+      0,
+      todayX - labelWidth - (el.clientWidth - labelWidth) * 0.25,
+    );
     // Only on the moves that ask for it — paging with the arrows keeps the
     // scroll where the user put it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollRequest, showChart, isLoading]);
 
+  const rememberEarlierScroll = useTimechartEarlierScroll(scroller, {
+    earlier,
+    start: range.start,
+    pxPerDay,
+    band: bandWidth,
+    labelWidth,
+  });
+  const showEarlier = (): void => {
+    rememberEarlierScroll();
+    const next = earlier + 1;
+    setEarlier(next);
+    // The toolbar's range changes silently; say the new one.
+    setKeyAnnouncement(
+      labels.formatRange(timechartRange(scale, todayKey, shift, next), scale),
+    );
+  };
+
   const pickScale = (next: string): void => {
     setScale(next as TimechartScale);
     setShift(0);
+    setEarlier(0);
     setScrollRequest((n) => n + 1);
   };
   /** Fold a goal (by its id) or the loose heading (by its key). */
@@ -365,6 +400,7 @@ export function TimechartView({
             type="button"
             onClick={() => {
               setShift(0);
+              setEarlier(0);
               setScrollRequest((n) => n + 1);
             }}
             className={cn(
@@ -379,7 +415,10 @@ export function TimechartView({
             <button
               type="button"
               aria-label={labels.prev}
-              onClick={() => setShift((n) => n - 1)}
+              onClick={() => {
+                setShift((n) => n - 1);
+                setEarlier(0);
+              }}
               className={cn(
                 TOOL_BTN,
                 tapHeight,
@@ -392,7 +431,10 @@ export function TimechartView({
             <button
               type="button"
               aria-label={labels.next}
-              onClick={() => setShift((n) => n + 1)}
+              onClick={() => {
+                setShift((n) => n + 1);
+                setEarlier(0);
+              }}
               className={cn(
                 TOOL_BTN,
                 tapHeight,
@@ -468,14 +510,18 @@ export function TimechartView({
           tabIndex={0}
           className="min-h-0 min-w-0 flex-1 overflow-auto bg-lumen-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent"
         >
+          {/*
+           * A column flex box, so the column's filler under the last row can
+           * take whatever height is left (#3118).
+           */}
           <div
-            className="relative min-h-full"
-            style={{ width: labelWidth + trackWidth }}
+            className="relative flex min-h-full flex-col"
+            style={{ width: datesLeft + trackWidth }}
           >
             <TimechartGrid
               axis={axis}
               todayPct={todayPct}
-              left={labelWidth}
+              left={datesLeft}
               width={trackWidth}
             />
             <div className="sticky top-0 z-[3] flex h-11 border-b border-lumen-border-strong bg-lumen-bg">
@@ -499,6 +545,13 @@ export function TimechartView({
                     title={labels.columnResizeTitle}
                   />
                 </div>
+              )}
+              {bandWidth > 0 && (
+                <div
+                  aria-hidden
+                  className="shrink-0"
+                  style={{ width: bandWidth }}
+                />
               )}
               <div
                 className="relative shrink-0 overflow-hidden"
@@ -528,15 +581,32 @@ export function TimechartView({
                 label={labels.loading}
                 narrow={narrow}
                 labelWidth={labelWidth}
+                datesLeft={datesLeft}
                 trackWidth={trackWidth}
               />
             ) : rows.length === 0 ? (
-              <p
-                className="sticky left-0 px-3 py-8 text-xs text-lumen-text-secondary"
-                style={{ width: narrow ? undefined : labelWidth + 240 }}
-              >
-                {labels.noRows}
-              </p>
+              narrow ? (
+                <p className="sticky left-0 px-3 py-8 text-xs text-lumen-text-secondary">
+                  {labels.noRows}
+                </p>
+              ) : (
+                // Wide, the words sit right of the band, pinned there, and an
+                // empty column cell covers the band as it slides under.
+                <div className="flex">
+                  <div
+                    aria-hidden
+                    className="sticky left-0 z-[2] shrink-0 border-r border-lumen-border bg-lumen-bg"
+                    style={{ width: labelWidth }}
+                  />
+                  <p
+                    data-timechart-no-rows
+                    className="sticky w-72 shrink-0 px-3 py-8 text-xs text-lumen-text-secondary"
+                    style={{ left: datesLeft, marginLeft: bandWidth }}
+                  >
+                    {labels.noRows}
+                  </p>
+                </div>
+              )
             ) : (
               <ul aria-label={labels.chartLabel} className="relative">
                 {rows.map((row) => (
@@ -547,6 +617,7 @@ export function TimechartView({
                     todayKey={todayKey}
                     narrow={narrow}
                     labelWidth={labelWidth}
+                    datesLeft={datesLeft}
                     trackWidth={trackWidth}
                     onToggle={toggle}
                     onMoveGoal={onMoveGoal}
@@ -558,6 +629,24 @@ export function TimechartView({
                   />
                 ))}
               </ul>
+            )}
+            {!narrow && (
+              // The column's background down to the grid's bottom, so the
+              // band and the grid do not show through it under the last row.
+              <div
+                aria-hidden
+                data-timechart-column-fill
+                className="sticky left-0 z-[2] flex-1 border-r border-lumen-border bg-lumen-bg"
+                style={{ width: labelWidth }}
+              />
+            )}
+            {!narrow && !isLoading && (
+              <TimechartEarlierBand
+                left={labelWidth}
+                text={labels.showEarlier}
+                name={labels.showEarlierName}
+                onPress={showEarlier}
+              />
             )}
           </div>
         </div>
@@ -657,13 +746,16 @@ function TimechartSkeleton({
   label,
   narrow,
   labelWidth,
+  datesLeft,
   trackWidth,
 }: {
   label: string;
   narrow: boolean;
   labelWidth: number;
+  datesLeft: number;
   trackWidth: number;
 }): React.JSX.Element {
+  const gap = datesLeft - labelWidth;
   return (
     <div role="status" aria-busy="true" aria-label={label}>
       {SKELETON_ROWS.map((i) => (
@@ -690,7 +782,14 @@ function TimechartSkeleton({
               style={{ width: pct(60 + ((i * 13) % 30)) }}
             />
           </div>
-          <div className="relative flex-1" style={{ width: trackWidth }}>
+          <div
+            data-timechart-skeleton-track
+            className="relative flex-1"
+            style={{
+              width: trackWidth,
+              marginLeft: gap > 0 ? gap : undefined,
+            }}
+          >
             <span
               className="absolute top-1/2 h-4 -translate-y-1/2 animate-pulse rounded bg-lumen-bg-secondary"
               style={{
@@ -711,6 +810,7 @@ function TimechartRowItem({
   todayKey,
   narrow,
   labelWidth,
+  datesLeft,
   trackWidth,
   onToggle,
   onMoveGoal,
@@ -725,6 +825,7 @@ function TimechartRowItem({
   todayKey: string;
   narrow: boolean;
   labelWidth: number;
+  datesLeft: number;
   trackWidth: number;
   onToggle: (id: string) => void;
   onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
@@ -736,13 +837,21 @@ function TimechartRowItem({
 }): React.JSX.Element {
   const depth = row.kind === "looseHead" ? 0 : row.depth;
   const head = row.kind === "looseHead";
+  const gap = datesLeft - labelWidth;
+  /*
+   * Wide, the row's line is drawn by its two cells rather than by the row:
+   * the 「もっと見る」 band slides under the column (#3118), and a line on the
+   * row would leave a 1px gap under the column cell for the band to show
+   * through. The band covers the gap between the cells while it is in view.
+   */
   return (
     <li
       data-row-kind={row.kind}
       data-row-key={row.key}
       data-selected={selected || undefined}
       className={cn(
-        "relative flex border-b border-lumen-border",
+        "relative flex",
+        narrow && "border-b border-lumen-border",
         narrow && !head ? "flex-col" : "min-h-9",
       )}
     >
@@ -762,7 +871,7 @@ function TimechartRowItem({
               : "cursor-pointer bg-lumen-bg hover:bg-lumen-hover",
           narrow
             ? "min-h-11 w-[calc(100vw-2.5rem)]"
-            : "border-r border-lumen-border",
+            : "border-b border-r border-lumen-border",
         )}
         style={{
           width: narrow ? undefined : labelWidth,
@@ -790,9 +899,12 @@ function TimechartRowItem({
           className={cn(
             "relative shrink-0 overflow-hidden",
             head && "bg-lumen-bg-secondary",
-            narrow && "h-7",
+            narrow ? "h-7" : "border-b border-lumen-border",
           )}
-          style={{ width: trackWidth }}
+          style={{
+            width: trackWidth,
+            marginLeft: gap > 0 ? gap : undefined,
+          }}
         >
           {row.kind === "goal" && (
             <GoalBar
