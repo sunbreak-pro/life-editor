@@ -6,6 +6,7 @@ import type {
   PointerEvent,
 } from "react";
 import { useRightSidebarContext } from "../hooks/useRightSidebarContext";
+import { motionAllowed } from "../utils/motion";
 import { RightSidebarContents } from "./RightSidebarContents";
 
 /*
@@ -71,25 +72,6 @@ const CLOSE_ANIMATION = "lumen-panel-out-right";
  */
 const CLOSE_FALLBACK_MS = 600;
 
-/**
- * Whether the panel may animate its close, read the way tokens.css decides
- * whether animations run: the app's `data-reduce-motion` on <html> first
- * ("reduce" never, "off" always), and with no attribute ("system") the OS
- * setting. CSS alone cannot answer this for the panel: it shortens the
- * animation to nothing, but the panel would still wait out the exit.
- *
- * No `matchMedia` (jsdom) counts as no motion, so a close stays synchronous
- * wherever nothing could have been seen to move anyway.
- */
-function panelMotionAllowed(): boolean {
-  if (typeof document === "undefined") return false;
-  const setting = document.documentElement.getAttribute("data-reduce-motion");
-  if (setting === "reduce") return false;
-  if (setting === "off") return true;
-  if (typeof window.matchMedia !== "function") return false;
-  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function clampWidth(w: number): number {
   return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(w)));
 }
@@ -134,7 +116,9 @@ export function RightSidebar({
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (wasOpen !== isOpen) {
     setWasOpen(isOpen);
-    setClosing(!isOpen && panelMotionAllowed());
+    // CSS shortens the exit to nothing without motion, but the panel would
+    // still wait it out, so the same setting is read here.
+    setClosing(!isOpen && motionAllowed());
   }
 
   useEffect(() => {

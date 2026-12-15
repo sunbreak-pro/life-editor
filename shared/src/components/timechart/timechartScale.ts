@@ -71,6 +71,19 @@ function rangeOf(start: number, end: number): TimechartRange {
 }
 
 /**
+ * How far one press of 「もっと見る」 moves the start back (#3118): four
+ * weeks, two months or half a year. Days on the week scale, months on the
+ * others, so a month or year range still opens on the 1st.
+ */
+export const TIMECHART_EARLIER_STEP: Readonly<
+  Record<TimechartScale, { days: number; months: number }>
+> = {
+  week: { days: 28, months: 0 },
+  month: { days: 0, months: 2 },
+  year: { days: 0, months: 6 },
+};
+
+/**
  * The days a scale shows around `todayKey`, moved `shift` steps:
  *
  *   - week:  from the week before this one, 5 weeks (a step is a week)
@@ -80,27 +93,40 @@ function rangeOf(start: number, end: number): TimechartRange {
  * The prototype's ranges, except that a week starts on the app's week start
  * (Sunday, `WEEK_STARTS_ON`) rather than on Monday: a week goal runs Sunday to
  * Saturday, and on Monday lines every one of its bars would straddle one.
+ *
+ * `earlier` widens the range into the past only (#3118, the 「もっと見る」
+ * band): each step moves the start back by `TIMECHART_EARLIER_STEP` and leaves
+ * the end where it was, so what the user was looking at stays on the track.
+ * On the month and year scales the start stays on the 1st of a month.
  */
 export function timechartRange(
   scale: TimechartScale,
   todayKey: string,
   shift = 0,
+  earlier = 0,
 ): TimechartRange {
   const today = dayNumber(todayKey);
   const [y, m] = todayKey.split("-").map(Number);
   const year = y ?? 1970;
   const month0 = (m ?? 1) - 1;
+  const step = TIMECHART_EARLIER_STEP[scale];
   if (scale === "week") {
     const weekStart = today - ((weekday(today) - WEEK_STARTS_ON + 7) % 7);
     const start = weekStart - 7 + shift * 7;
-    return rangeOf(start, start + 35);
+    return rangeOf(start - earlier * step.days, start + 35);
   }
   if (scale === "month") {
     const from = month0 - 1 + shift;
-    return rangeOf(monthStart(year, from), monthStart(year, from + 4));
+    return rangeOf(
+      monthStart(year, from - earlier * step.months),
+      monthStart(year, from + 4),
+    );
   }
   const from = shift * 3;
-  return rangeOf(monthStart(year, from), monthStart(year, from + 15));
+  return rangeOf(
+    monthStart(year, from - earlier * step.months),
+    monthStart(year, from + 15),
+  );
 }
 
 /** True when `[startKey, endKey]` (both inclusive) shares a day with the range. */

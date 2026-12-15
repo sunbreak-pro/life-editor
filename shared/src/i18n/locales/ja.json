@@ -857,6 +857,8 @@
     "columnHeading": "目標と Todo",
     "columnResize": "目標と Todo の列の幅",
     "columnResizeTitle": "ドラッグで幅を変える（ダブルクリックで元に戻す）",
+    "showEarlier": "もっと見る",
+    "showEarlierName": "もっと見る（前の期間へ広げる）",
     "rowCount_other": "{{count}} 行",
     "chartLabel": "目標と Todo のタイムチャート",
     "loading": "目標と Todo を読み込んでいます",

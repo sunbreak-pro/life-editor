@@ -76,6 +76,75 @@ describe("timechartRange", () => {
   });
 });
 
+describe("timechartRange — widened into the past (#3118)", () => {
+  it("moves only the week start back, 28 days a press, from a Sunday", () => {
+    const base = timechartRange("week", TODAY);
+    expect(timechartRange("week", TODAY, 0, 1)).toEqual({
+      start: "2026-11-08",
+      end: base.end,
+      last: base.last,
+      days: 35 + 28,
+    });
+    expect(timechartRange("week", TODAY, 0, 2)).toMatchObject({
+      start: "2026-10-11",
+      end: base.end,
+      days: 35 + 56,
+    });
+  });
+
+  it("moves only the month start back, two months a press, on the 1st", () => {
+    expect(timechartRange("month", TODAY, 0, 1)).toEqual({
+      start: "2026-09-01",
+      end: "2027-03-01",
+      last: "2027-02-28",
+      days: 120 + 30 + 31,
+    });
+    expect(timechartRange("month", TODAY, 0, 3)).toMatchObject({
+      start: "2026-05-01",
+      end: "2027-03-01",
+    });
+    // Across the turn of the year.
+    expect(timechartRange("month", "2027-01-05", 0, 1)).toMatchObject({
+      start: "2026-10-01",
+      end: "2027-04-01",
+    });
+  });
+
+  it("moves only the year start back, six months a press, on the 1st", () => {
+    expect(timechartRange("year", TODAY, 0, 1)).toMatchObject({
+      start: "2025-07-01",
+      end: "2027-04-01",
+      last: "2027-03-31",
+    });
+    expect(timechartRange("year", TODAY, 0, 2)).toMatchObject({
+      start: "2025-01-01",
+      end: "2027-04-01",
+    });
+  });
+
+  it("widens a shifted range from its own start", () => {
+    expect(timechartRange("month", TODAY, -1, 1)).toMatchObject({
+      start: "2026-08-01",
+      end: "2027-02-01",
+    });
+    expect(timechartRange("week", TODAY, 2, 1)).toMatchObject({
+      start: "2026-11-22",
+      end: "2027-01-24",
+    });
+  });
+
+  it("is the range it always was with no press", () => {
+    for (const scale of ["week", "month", "year"] as const) {
+      expect(timechartRange(scale, TODAY, 0, 0)).toEqual(
+        timechartRange(scale, TODAY),
+      );
+      expect(timechartRange(scale, TODAY, -3, 0)).toEqual(
+        timechartRange(scale, TODAY, -3),
+      );
+    }
+  });
+});
+
 describe("day arithmetic", () => {
   it("rolls over month ends and leap days", () => {
     expect(dayKey(dayNumber("2026-02-28") + 1)).toBe("2026-03-01");
