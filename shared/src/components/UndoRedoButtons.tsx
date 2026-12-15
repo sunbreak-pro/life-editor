@@ -7,8 +7,8 @@ import { ICON_TAP_NARROW } from "./styleTokens";
  * UndoRedoButtons (Issue #304) — the header undo/redo control pair. Pure
  * presentation: the host injects reactive can-flags, handlers, and already-
  * translated labels (§3.1/§6.4). By default a direction with no history keeps
- * its button, disabled; `hideUnavailable` drops it instead (#3093). lumen-*
- * tokens only.
+ * its button, disabled; `hideWhenEmpty` drops the pair while BOTH are empty
+ * (#3093). lumen-* tokens only.
  */
 
 export interface UndoRedoButtonsProps {
@@ -21,15 +21,16 @@ export interface UndoRedoButtonsProps {
   redoLabel: string;
   className?: string;
   /**
-   * Leave out a direction with nothing to run, rather than drawing it
-   * disabled (#3093). The phone's header band asked for this: two dead
-   * buttons held a fifth of its width while there was nothing to take back.
-   * The wide header keeps the disabled pair.
+   * Leave the whole pair out while neither direction has anything to run
+   * (#3093). The phone's header band asked for this: two dead buttons held a
+   * fifth of its width while there was nothing to take back.
+   *
+   * The pair comes and goes together. Dropping each direction on its own put
+   * Redo where Undo had just been, so a second press in the same place took
+   * the first one back.
    */
-  hideUnavailable?: boolean;
+  hideWhenEmpty?: boolean;
 }
-
-type Direction = "undo" | "redo";
 
 /*
  * ICON_TAP_NARROW — the phone's icon-only floor, below the app's single
@@ -59,8 +60,7 @@ type Direction = "undo" | "redo";
  * they still fit — and pinning it instead would mean inventing a second
  * breakpoint convention for one button pair.
  *
- * The border is always drawn (#2216), disabled included — wherever a disabled
- * button is drawn at all; `hideUnavailable` leaves it out instead. A disabled button
+ * The border is always drawn (#2216), disabled included. A disabled button
  * used to fade as a whole (`opacity-40`), border and all, so a pair with no
  * history read as missing rather than as "nothing to undo". Now only the
  * glyph steps down to the tertiary text token; the box keeps its full
@@ -91,89 +91,62 @@ export function UndoRedoButtons({
   undoLabel,
   redoLabel,
   className,
-  hideUnavailable = false,
+  hideWhenEmpty = false,
 }: UndoRedoButtonsProps): React.JSX.Element {
   const groupRef = useRef<HTMLDivElement>(null);
-  const undoRef = useRef<HTMLButtonElement | null>(null);
-  const redoRef = useRef<HTMLButtonElement | null>(null);
+  /** A button was taken out while it held focus (#3093). */
+  const droppedFocusRef = useRef(false);
+
   /*
-   * The direction whose button was taken out while it held focus (#3093),
-   * kept until focus lands on a button again.
+   * The cleanup half of a ref callback, because React runs it BEFORE it
+   * removes the node — the one moment `activeElement` still says whether this
+   * button had focus. By the time an effect runs, focus is on <body>.
+   */
+  const trackFocus = useCallback((node: HTMLButtonElement) => {
+    return (): void => {
+      if (node === document.activeElement) droppedFocusRef.current = true;
+    };
+  }, []);
+
+  /*
+   * Where a keyboard press leaves focus once its button went dead or went
+   * away: on the group, which stands in the pair's place in the Tab order.
+   * Not on the opposite button — pressing Enter once more would then take
+   * back the undo just made. Only a keyboard press gets here; keepFocus stops
+   * a mouse or a tap from focusing the button at all.
    *
-   * Only a keyboard press can get here — keepFocus stops a mouse or a tap
-   * from focusing the button, so the editor that owns focus is never touched.
-   * A removed element drops focus to <body>, and the next Tab would start
-   * from the top of the page. That can happen twice over: the manager pops a
-   * command before awaiting its write and only pushes it to the other stack
-   * afterwards, so any re-render in between draws BOTH directions as empty.
-   */
-  const orphanedRef = useRef<Direction | null>(null);
-
-  /*
-   * A ref callback, because React detaches refs BEFORE it removes the node —
-   * the one moment `activeElement` still says whether this button had focus.
-   * By the time an effect runs, the node is gone and focus is on <body>.
-   */
-  const trackUndo = useCallback((node: HTMLButtonElement | null): void => {
-    if (node === null && undoRef.current === document.activeElement) {
-      orphanedRef.current = "undo";
-    }
-    undoRef.current = node;
-  }, []);
-  const trackRedo = useCallback((node: HTMLButtonElement | null): void => {
-    if (node === null && redoRef.current === document.activeElement) {
-      orphanedRef.current = "redo";
-    }
-    redoRef.current = node;
-  }, []);
-
-  /*
    * Every commit, before paint, so a screen reader never hears focus fall to
-   * the page. The opposite direction comes first: it is the one a keyboard
-   * user pressing Undo wants next. With neither drawn — mid-write, or the
-   * history cleared — focus waits on the group itself, which is where the
-   * pair stood in the Tab order, and moves on to whichever button appears
-   * while it is still waiting there.
+   * the page.
    */
   useLayoutEffect(() => {
-    const lost = orphanedRef.current;
+    const dropped = droppedFocusRef.current;
+    droppedFocusRef.current = false;
     const group = groupRef.current;
-    if (!lost || !group) return;
+    if (!hideWhenEmpty || !group) return;
     const active = document.activeElement;
-    const stranded = active === null || active === document.body;
-    if (!stranded && active !== group) {
-      // Focus went somewhere on purpose while it waited; leave it there.
-      orphanedRef.current = null;
-      return;
-    }
-    const target =
-      lost === "undo"
-        ? (redoRef.current ?? undoRef.current)
-        : (undoRef.current ?? redoRef.current);
-    if (target) {
-      orphanedRef.current = null;
-      target.focus();
-    } else if (active !== group) {
-      group.focus();
-    }
+    const onDeadButton =
+      active instanceof HTMLButtonElement &&
+      active.disabled &&
+      group.contains(active);
+    const onPage = active === null || active === document.body;
+    if (onDeadButton || (dropped && onPage)) group.focus();
   });
 
-  const showUndo = canUndo || !hideUnavailable;
-  const showRedo = canRedo || !hideUnavailable;
+  const showPair = !hideWhenEmpty || canUndo || canRedo;
   return (
     <div
       ref={groupRef}
       // Only a parking spot for focus (see above), never a Tab stop.
-      tabIndex={hideUnavailable ? -1 : undefined}
+      tabIndex={hideWhenEmpty ? -1 : undefined}
       className={cn(
         "flex items-center gap-0.5 max-md:gap-0",
-        hideUnavailable && "outline-none",
+        hideWhenEmpty && "outline-none",
         className,
       )}
     >
-      {showUndo && (
+      {showPair && (
         <button
-          ref={trackUndo}
+          ref={trackFocus}
           type="button"
           onClick={onUndo}
           onMouseDown={keepFocus}
@@ -185,9 +158,9 @@ export function UndoRedoButtons({
           <Undo2 aria-hidden className="size-4" />
         </button>
       )}
-      {showRedo && (
+      {showPair && (
         <button
-          ref={trackRedo}
+          ref={trackFocus}
           type="button"
           onClick={onRedo}
           onMouseDown={keepFocus}

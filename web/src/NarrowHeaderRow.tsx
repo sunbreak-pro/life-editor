@@ -49,8 +49,8 @@ export interface NarrowHeaderRowProps {
   /**
    * App-global controls pinned to the right end — Undo/Redo (#1035). The slot
    * is on every section, including the two that have no chrome of their own;
-   * what fills it can be empty, since the pair shows only the directions
-   * that have something to run (#3093).
+   * what fills it can be empty, since the pair shows only while either
+   * direction has something to run (#3093).
    */
   actions: ReactNode;
 }

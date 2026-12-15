@@ -47,12 +47,12 @@ vi.mock("../src/AppProviders", async () => {
   };
 });
 // A marker rather than the real pair: here only which width asks for
-// `hideUnavailable` matters (#3093); the pair itself is headerUndoRedo.test.tsx.
+// `hideWhenEmpty` matters (#3093); the pair itself is headerUndoRedo.test.tsx.
 vi.mock("../src/HeaderUndoRedo", () => ({
-  HeaderUndoRedo: ({ hideUnavailable }: { hideUnavailable?: boolean }) => (
+  HeaderUndoRedo: ({ hideWhenEmpty }: { hideWhenEmpty?: boolean }) => (
     <span
       data-testid="header-undo-redo"
-      data-hide-unavailable={String(Boolean(hideUnavailable))}
+      data-hide-when-empty={String(Boolean(hideWhenEmpty))}
     />
   ),
 }));
@@ -202,7 +202,7 @@ describe("rightSidebar toggle name (#2390)", () => {
 const undoRedoModes = (): (string | null)[] =>
   screen
     .getAllByTestId("header-undo-redo")
-    .map((el) => el.getAttribute("data-hide-unavailable"));
+    .map((el) => el.getAttribute("data-hide-when-empty"));
 
 function stubNarrow(): void {
   window.matchMedia = ((query: string) => ({
@@ -219,7 +219,7 @@ describe("Undo/Redo pair per width (#3093)", () => {
     expect(undoRedoModes()).toEqual(["false"]);
   });
 
-  it("hides dead directions in the narrow band only", () => {
+  it("hides the empty pair in the narrow band only", () => {
     stubNarrow();
     render(<MainScreen session={SESSION} />);
     expect(undoRedoModes()).toEqual(["true"]);

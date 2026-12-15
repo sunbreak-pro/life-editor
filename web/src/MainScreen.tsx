@@ -319,7 +319,7 @@ export function MainScreen({ session }: { session: Session }) {
   // What is NOT per-section is the right end (#1035): the Undo/Redo slot rides
   // on every narrow section, Trash included, which is why the row itself
   // is now unconditional even for the sections whose own chrome is empty.
-  // Each button shows only while its direction has something to run (#3093).
+  // The pair shows only while either direction has something to run (#3093).
   const detailHamburger = (
     <RightSidebarToggle
       variant="hamburger"
@@ -344,10 +344,10 @@ export function MainScreen({ session }: { session: Session }) {
        * so the context resolves even though MainScreen's own body sits outside
        * it. Same trick as `headerControls` above.
        *
-       * Only this width hides a direction with nothing to run (#3093): the
+       * Only this width hides the pair while there is nothing to run (#3093): the
        * phone's band is short on room, the wide header is not.
        */
-      actions={<HeaderUndoRedo hideUnavailable />}
+      actions={<HeaderUndoRedo hideWhenEmpty />}
     />
   );
 

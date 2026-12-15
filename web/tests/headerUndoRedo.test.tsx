@@ -73,10 +73,10 @@ describe("HeaderUndoRedo", () => {
 });
 
 /*
- * #3093 — the narrow band passes `hideUnavailable`: a direction appears only
- * while it has something to run. Driven through the real provider and
- * manager, because the focus hand-off has to survive the manager's own
- * timing — see the mid-write test below.
+ * #3093 — the narrow band passes `hideWhenEmpty`: the pair appears only while
+ * either direction has something to run. Driven through the real provider and
+ * manager, because focus has to survive the manager's own timing — see the
+ * mid-write test below.
  */
 
 /** Handle on the provider, plus a way to re-render the pair from outside. */
@@ -100,7 +100,7 @@ function NarrowPair({ onBump }: { onBump: (bump: () => void) => void }) {
   useEffect(() => onBump(bump), [bump, onBump]);
   return (
     <div data-testid="band">
-      <HeaderUndoRedo hideUnavailable />
+      <HeaderUndoRedo hideWhenEmpty />
     </div>
   );
 }
@@ -142,27 +142,47 @@ async function settle(): Promise<void> {
   });
 }
 
-describe("HeaderUndoRedo hideUnavailable (#3093)", () => {
+describe("HeaderUndoRedo hideWhenEmpty (#3093)", () => {
   it("draws neither button before anything has been done", () => {
     renderNarrow();
     expect(query("Undo")).toBeNull();
     expect(query("Redo")).toBeNull();
   });
 
-  it("shows Undo after a change, then Redo once it is undone", async () => {
+  it("shows both after a change and keeps both once it is undone", async () => {
     const rig = renderNarrow();
     pushCommand(rig);
-    expect(query("Undo")).not.toBeNull();
-    expect(query("Redo")).toBeNull();
+    expect(disabled("Undo")).toBe(false);
+    expect(disabled("Redo")).toBe(true);
 
     fireEvent.click(query("Undo")!);
     await settle();
 
-    expect(query("Undo")).toBeNull();
-    expect(query("Redo")).not.toBeNull();
+    expect(disabled("Undo")).toBe(true);
+    expect(disabled("Redo")).toBe(false);
   });
 
-  it("hands keyboard focus from the pressed Undo to the Redo that appears", async () => {
+  it("does not redo when the same place is pressed twice", async () => {
+    const rig = renderNarrow();
+    let undone = 0;
+    let redone = 0;
+    act(() => {
+      rig.ctx.push("todoTree", {
+        label: "todoTreeChange",
+        undo: () => void undone++,
+        redo: () => void redone++,
+      });
+    });
+
+    for (let press = 0; press < 2; press++) {
+      fireEvent.click(pairGroup().firstElementChild!);
+      await settle();
+    }
+
+    expect([undone, redone]).toEqual([1, 0]);
+  });
+
+  it("parks keyboard focus on the pair once the last step is undone", async () => {
     const rig = renderNarrow();
     pushCommand(rig);
     const undo = query("Undo")!;
@@ -171,7 +191,7 @@ describe("HeaderUndoRedo hideUnavailable (#3093)", () => {
     fireEvent.click(undo);
     await settle();
 
-    expect(document.activeElement).toBe(query("Redo"));
+    expect(document.activeElement).toBe(pairGroup());
   });
 
   it("keeps focus off <body> through the manager's mid-write gap", async () => {
@@ -195,7 +215,8 @@ describe("HeaderUndoRedo hideUnavailable (#3093)", () => {
     finish();
     await settle();
 
-    expect(document.activeElement).toBe(query("Redo"));
+    expect(disabled("Redo")).toBe(false);
+    expect(document.activeElement).toBe(pairGroup());
   });
 
   it("leaves focus on the pair's place when the whole history is cleared", () => {

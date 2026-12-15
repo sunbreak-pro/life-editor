@@ -6,8 +6,8 @@ import { useLatestHistory } from "./useLatestHistory";
  * UndoRedo context and feeds the shared <UndoRedoButtons>. Mounted in
  * MainScreen's headerControls between the back button (#3001) and the
  * rightSidebar toggle, giving the [back][Undo][Redo][rightSidebar] order.
- * The narrow section header carries the same pair (#1035), drawing only the
- * directions that have something to run (#3093).
+ * The narrow section header carries the same pair (#1035), drawn only while
+ * either direction has something to run (#3093).
  *
  * Rendered inside AppShell's header slot, which sits within UndoRedoHost, so
  * the context resolves even though the JSX is created in MainScreen's body.
@@ -20,11 +20,11 @@ import { useLatestHistory } from "./useLatestHistory";
  */
 export interface HeaderUndoRedoProps {
   /** Passed through to UndoRedoButtons; only the narrow band sets it (#3093). */
-  hideUnavailable?: boolean;
+  hideWhenEmpty?: boolean;
 }
 
 export function HeaderUndoRedo({
-  hideUnavailable = false,
+  hideWhenEmpty = false,
 }: HeaderUndoRedoProps): React.JSX.Element {
   const { t } = useTranslation();
   const { canUndo, canRedo, undo, redo } = useLatestHistory();
@@ -36,7 +36,7 @@ export function HeaderUndoRedo({
       onRedo={redo}
       undoLabel={t("common.undo")}
       redoLabel={t("common.redo")}
-      hideUnavailable={hideUnavailable}
+      hideWhenEmpty={hideWhenEmpty}
     />
   );
 }
