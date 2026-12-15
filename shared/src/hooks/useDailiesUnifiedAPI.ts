@@ -116,6 +116,37 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
     deletedDailiesRef.current = deletedDailies;
   }, [deletedDailies]);
 
+  /*
+   * #3084 — the days whose newest write the server refused, each with the row
+   * the server is known to hold for it (null: no row at all).
+   *
+   * The list itself keeps the refused text: it is the editor's only copy, and
+   * the editor is mounted from it again whenever the day is reopened. Putting
+   * the server's row back into the list instead would hand the editor an empty
+   * or older body to remount with. So the list stays as written, and
+   * `storedDailies` lays these rows over it for what the list SAYS about a
+   * day (whether it has an entry, its first line).
+   *
+   * `serverRowsRef` follows the server's row of every day with a write still
+   * out or refused, so the refusal knows what to fall back to. A later write
+   * that landed, and a list read, move it forward: neither is ever replaced by
+   * the row from before them.
+   */
+  const [refused, setRefused] = useState<ReadonlyMap<string, DailyNode | null>>(
+    () => new Map(),
+  );
+  const refusedRef = useRef(refused);
+  const serverRowsRef = useRef(new Map<string, DailyNode | null>());
+  const updateRefused = useCallback(
+    (change: (next: Map<string, DailyNode | null>) => void): void => {
+      const next = new Map(refusedRef.current);
+      change(next);
+      refusedRef.current = next;
+      setRefused(next);
+    },
+    [],
+  );
+
   // #2325: the list without the bodies. Only the rows whose head cannot be
   // read (a legacy plain-text body) fetch theirs, for the excerpt.
   // A row whose body was already fetched at this `updatedAt` is not
@@ -168,12 +199,31 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
         return { ...read, data: await withExcerptBodies(service, read.data) };
       },
     },
-    apply: (rows) =>
+    apply: (rows) => {
+      // #3084: what the server holds now, for the days a write is out or was
+      // refused for.
+      const held = refusedRef.current;
+      if (serverRowsRef.current.size > 0 || held.size > 0) {
+        const byDate = new Map(rows.map((r) => [r.date, r]));
+        for (const date of serverRowsRef.current.keys()) {
+          serverRowsRef.current.set(date, byDate.get(date) ?? null);
+        }
+        if (held.size > 0) {
+          updateRefused((next) => {
+            for (const date of next.keys()) {
+              next.set(date, byDate.get(date) ?? null);
+            }
+          });
+        }
+      }
       setDailies((prev) => {
         const merged = mergeDailySummaries(prev, rows, selectedDateRef.current);
-        for (const date of merged.stale) staleDatesRef.current.add(date);
-        return merged.list;
-      }),
+        for (const date of merged.stale) {
+          if (!held.has(date)) staleDatesRef.current.add(date);
+        }
+        return keepRefusedRows(prev, merged.list, held);
+      });
+    },
     fallbackMessage: "Failed to load dailies",
     refetchReportsLoading: false,
   });
@@ -200,6 +250,11 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
         setDailies((prev) =>
           prev.map((d) => {
             if (d.date !== date) return d;
+            // A refused text the server never got (#3084): the server's body
+            // would take it from the editor. A light row holds no text.
+            if (refusedRef.current.has(date) && d.bodyLoaded !== false) {
+              return d;
+            }
             // No row on the server any more (deleted elsewhere): there is no
             // body to protect, so the day opens empty like a day never
             // written, and a save creates it again.
@@ -234,6 +289,11 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
         const { date, body, updatedAt } = merge;
         writeGenRef.current.set(date, (writeGenRef.current.get(date) ?? 0) + 1);
         staleDatesRef.current.delete(date);
+        // The merged body is on the server: nothing of the day is unsaved.
+        serverRowsRef.current.delete(date);
+        if (refusedRef.current.has(date)) {
+          updateRefused((next) => next.delete(date));
+        }
         setDailies((prev) =>
           prev.map((d) =>
             d.date === date
@@ -243,7 +303,7 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
         );
         setLastMerge(merge);
       }),
-    [],
+    [updateRefused],
   );
 
   // Soft-delete by date. The retired Bridge resolved date → existing row →
@@ -321,7 +381,39 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
       // a moment later, leaving the day back with the undo already spent.
       const write = writeDaily(date, content, !existing);
       // A body read for this date that is still out is now older (#2325).
-      writeGenRef.current.set(date, (writeGenRef.current.get(date) ?? 0) + 1);
+      const gen = (writeGenRef.current.get(date) ?? 0) + 1;
+      writeGenRef.current.set(date, gen);
+      /*
+       * #3084 — only the newest write of a day says whether the day is stored
+       * (the same rule as the screen's save notice): writes of one day run side
+       * by side and each carries the whole day. The row before the first write
+       * still out is what the server holds, until a write lands.
+       */
+      if (!serverRowsRef.current.has(date)) {
+        serverRowsRef.current.set(date, existing ?? null);
+      }
+      void write.then(
+        (saved) => {
+          if (writeGenRef.current.get(date) === gen) {
+            serverRowsRef.current.delete(date);
+            if (refusedRef.current.has(date)) {
+              updateRefused((next) => next.delete(date));
+            }
+            return;
+          }
+          // An older write landed: the server holds its text now.
+          if (!serverRowsRef.current.has(date)) return;
+          serverRowsRef.current.set(date, saved);
+          if (refusedRef.current.has(date)) {
+            updateRefused((next) => next.set(date, saved));
+          }
+        },
+        () => {
+          if (writeGenRef.current.get(date) !== gen) return;
+          const known = serverRowsRef.current.get(date) ?? null;
+          updateRefused((next) => next.set(date, known));
+        },
+      );
       // Take the server's stamp once the save lands, while the row still
       // holds the text it wrote (#2325). The list's re-read then finds the
       // day unmoved, instead of counting this client's own save as a change
@@ -382,7 +474,7 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
         return null;
       });
     },
-    [push, softDeleteDailyByDate, writeDaily],
+    [push, softDeleteDailyByDate, writeDaily, updateRefused],
   );
 
   const deleteDaily = useCallback(
@@ -526,6 +618,17 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
     [dailies, selectedDate],
   );
 
+  /**
+   * The list as the server holds it (#3084), for what the screen says about a
+   * day: whether it has an entry, and its first line. `dailies` keeps the text
+   * a refused save wrote, because that is what the editor opens; read the
+   * bodies from there, never from here.
+   */
+  const storedDailies = useMemo(
+    () => overlayStoredRows(dailies, refused),
+    [dailies, refused],
+  );
+
   const getDailyForDate = useCallback((date: string): DailyNode | undefined => {
     return dailiesRef.current.find((m) => m.date === date);
   }, []);
@@ -533,6 +636,7 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
   return useMemo(
     () => ({
       dailies,
+      storedDailies,
       isLoading,
       error,
       reload,
@@ -551,6 +655,7 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
     }),
     [
       dailies,
+      storedDailies,
       isLoading,
       error,
       reload,
@@ -568,4 +673,59 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
       getDailyForDate,
     ],
   );
+}
+
+/**
+ * #3084 — a list read laid over a list that holds refused text: the refused
+ * day keeps the text this client wrote, on whatever else the read says of the
+ * row. The server never got that text, so the read cannot be newer than it;
+ * dropping it would take the only copy from the editor.
+ */
+function keepRefusedRows(
+  prev: readonly DailyNode[],
+  list: DailyNode[],
+  refused: ReadonlyMap<string, DailyNode | null>,
+): DailyNode[] {
+  if (refused.size === 0) return list;
+  const local = new Map(
+    prev.filter((row) => refused.has(row.date)).map((row) => [row.date, row]),
+  );
+  if (local.size === 0) return list;
+  const kept = list.map((row) => {
+    const mine = local.get(row.date);
+    if (!mine) return row;
+    local.delete(row.date);
+    return { ...row, content: mine.content, bodyLoaded: true };
+  });
+  // Days the server has no row for: still the reader's text.
+  return [...local.values(), ...kept];
+}
+
+/** The rows of `list` as the server holds them (see `storedDailies`). */
+function overlayStoredRows(
+  list: DailyNode[],
+  refused: ReadonlyMap<string, DailyNode | null>,
+): DailyNode[] {
+  if (refused.size === 0) return list;
+  const out: DailyNode[] = [];
+  for (const row of list) {
+    if (!refused.has(row.date)) {
+      out.push(row);
+      continue;
+    }
+    const stored = refused.get(row.date);
+    // No row on the server: the day has no entry yet.
+    if (!stored) continue;
+    // Only the body is taken from the server's row. The pin is written apart
+    // from it, so the list's own value is the one to show.
+    out.push({
+      ...row,
+      content: stored.content,
+      bodyLoaded: stored.bodyLoaded,
+      headContent: stored.headContent,
+      createdAt: stored.createdAt,
+      updatedAt: stored.updatedAt,
+    });
+  }
+  return out;
 }

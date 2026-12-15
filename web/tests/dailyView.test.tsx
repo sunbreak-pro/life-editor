@@ -51,6 +51,8 @@ const state = vi.hoisted(() => {
     language: "en",
     lastMerge: null as unknown,
     dailies: [] as unknown[],
+    /* #3084: the list as the server holds it; null = the same as `dailies`. */
+    storedDailies: null as unknown[] | null,
     /* #2582: the list read's state and its retry. */
     isLoading: false,
     error: null as string | null,
@@ -104,6 +106,7 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
     useSyncDomains: () => 0,
     useDailiesUnifiedContext: () => ({
       dailies: state.dailies,
+      storedDailies: state.storedDailies ?? state.dailies,
       isLoading: state.isLoading,
       error: state.error,
       reload: state.reload,
@@ -260,6 +263,7 @@ beforeEach(() => {
   state.lastMerge = null;
   state.selectedDate = YESTERDAY;
   state.dailies = [daily(TODAY), daily(YESTERDAY), daily(LAST_WEEK)];
+  state.storedDailies = null;
   state.isLoading = false;
   state.error = null;
   state.reload.mockClear();
@@ -2169,6 +2173,268 @@ describe("DailyView — a save the server refused (#3071)", () => {
 
     expect(state.upsertDaily).toHaveBeenCalledTimes(1);
     expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+});
+
+/*
+ * #3084 — what #3071 left. The list and the calendar say what the server
+ * holds, while the editor keeps the refused text (the hook's half is pinned in
+ * shared/tests/dailiesRefusedSave.test.tsx). The stars' undo and redo are
+ * saves of the day for the notice too, and a publish stamp that fails is told
+ * the way the evening paper tells it.
+ */
+describe("DailyView — after a refused save (#3084)", () => {
+  const BODY_FAILED = "materials.daily.saveFailed";
+  const MOOD_FAILED = "materials.daily.moodSaveFailed";
+  const PUBLISH_FAILED = "briefing.saveFailed.publish";
+  const doc = (content: unknown[]) => JSON.stringify({ type: "doc", content });
+  const para = (text: string) => ({
+    type: "paragraph",
+    content: [{ type: "text", text }],
+  });
+
+  const view = (ds?: DataService) => (
+    <ToastProvider>
+      <DailyView dataService={ds} />
+    </ToastProvider>
+  );
+  const toasts = (text: string) =>
+    screen.queryAllByRole("alert").filter((el) => el.textContent === text);
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  /** The content of the Nth upsertDaily call. */
+  const saved = (n: number) => state.upsertDaily.mock.calls[n]?.[1] as string;
+  const dayCell = (date: string) =>
+    document.querySelector(`[data-date="${date}"]`);
+  const star = (n: number) =>
+    screen.getByRole("button", { name: `briefing.evening.moodStar|${n}` });
+
+  /** A DataService for the figures and the publish stamp. */
+  function stampDs(updateDailyUnified: ReturnType<typeof vi.fn>): DataService {
+    return {
+      fetchScheduleItemsByDate: vi.fn(async () => []),
+      fetchTodoTree: vi.fn(async () => []),
+      updateDailyUnified,
+    } as unknown as DataService;
+  }
+
+  it("leaves a day the server has no row for out of the list and the calendar", () => {
+    // The hook keeps the refused text in `dailies` (the editor's copy) and
+    // leaves the day out of the stored rows.
+    state.dailies = [
+      daily(TODAY),
+      daily(YESTERDAY, { content: "refused text" }),
+      daily(LAST_WEEK),
+    ];
+    state.storedDailies = [daily(TODAY), daily(LAST_WEEK)];
+    render(<DailyView />);
+
+    screen.getByText("materials.daily.entriesCount|2");
+    expect(
+      screen
+        .getAllByRole("button")
+        .some((b) => b.textContent?.includes("refused text")),
+    ).toBe(false);
+    expect(dayCell(YESTERDAY)?.getAttribute("aria-label")).not.toContain(
+      "materials.daily.calendarDayWithEntry",
+    );
+    // The editor is still mounted on the written text.
+    expect(
+      screen.getByTestId("editor").getAttribute("data-initial-content"),
+    ).toContain("refused text");
+  });
+
+  it("keeps the editor when the day drops out of the stored rows", () => {
+    // The refusal changes what the list says, never the text the editor
+    // was mounted on: the same editor stays, holding the written text.
+    state.dailies = [daily(YESTERDAY, { content: "refused text" })];
+    const { rerender } = render(<DailyView />);
+    const editor = screen.getByTestId("editor");
+
+    state.storedDailies = [];
+    rerender(<DailyView />);
+
+    expect(screen.getByTestId("editor")).toBe(editor);
+    expect(editor.getAttribute("data-initial-content")).toContain(
+      "refused text",
+    );
+    screen.getByText("materials.daily.empty");
+  });
+
+  it("keeps a day with only its stars stored in the list, unmarked", () => {
+    // The row is on the server (it has a mood); only its text was refused.
+    const starsOnly = daily(YESTERDAY, {
+      content: doc([
+        {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: "夕刊" }],
+        },
+        para("気分: 4/5"),
+      ]),
+    });
+    state.dailies = [
+      daily(YESTERDAY, { content: "refused text", isPinned: true }),
+    ];
+    state.storedDailies = [{ ...starsOnly, isPinned: true }];
+    render(<DailyView />);
+
+    screen.getByText("materials.daily.entriesCount|1");
+    expect(
+      screen
+        .getAllByRole("button")
+        .some((b) => b.textContent?.includes("refused text")),
+    ).toBe(false);
+    expect(dayCell(YESTERDAY)?.getAttribute("aria-label")).not.toContain(
+      "materials.daily.calendarDayWithEntry",
+    );
+    expect(
+      screen.getByTestId("editor").getAttribute("data-initial-content"),
+    ).toContain("refused text");
+  });
+
+  it("marks the day in the calendar again once its text is stored", () => {
+    state.dailies = [daily(YESTERDAY, { content: "stored text" })];
+    render(<DailyView />);
+
+    expect(dayCell(YESTERDAY)?.getAttribute("aria-label")).toContain(
+      "materials.daily.calendarDayWithEntry",
+    );
+  });
+
+  it("stays quiet when an older body save fails after the stars' undo landed", async () => {
+    state.dailies = [daily(YESTERDAY)];
+    render(view());
+    await screen.findByTestId("editor");
+    openDetails();
+
+    fireEvent.click(star(3));
+    await settle();
+    const [, command] = state.pushUndo.mock.calls[0] as [string, UndoCommand];
+    state.dailies = [daily(YESTERDAY, { content: saved(0) })];
+
+    // A body save that is still out when the undo writes the day.
+    let failBody: (v: null) => void = () => {};
+    state.upsertDaily.mockReturnValueOnce(
+      new Promise<null>((resolve) => {
+        failBody = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await act(async () => {
+      await command.undo();
+    });
+    expect(state.upsertDaily).toHaveBeenCalledTimes(3);
+
+    // The undo carried the body too: nothing was lost.
+    failBody(null);
+    await settle();
+    expect(toasts(BODY_FAILED)).toHaveLength(0);
+  });
+
+  it("speaks for the next refusal after the stars' undo landed", async () => {
+    state.dailies = [daily(YESTERDAY)];
+    render(view());
+    await screen.findByTestId("editor");
+    openDetails();
+
+    fireEvent.click(star(3));
+    await settle();
+    const [, command] = state.pushUndo.mock.calls[0] as [string, UndoCommand];
+    state.dailies = [daily(YESTERDAY, { content: saved(0) })];
+
+    state.upsertDaily.mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByTestId("save-without-link"));
+    await settle();
+    expect(toasts(BODY_FAILED)).toHaveLength(1);
+
+    // The undo's write landed, and it stored the whole day.
+    await act(async () => {
+      await command.undo();
+    });
+    state.upsertDaily.mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByTestId("save-with-link"));
+    await settle();
+
+    expect(toasts(BODY_FAILED)).toHaveLength(2);
+  });
+
+  it("leaves a refused undo of the stars to the undo manager", async () => {
+    state.dailies = [daily(YESTERDAY)];
+    render(view());
+    openDetails();
+
+    fireEvent.click(star(3));
+    await settle();
+    const [, command] = state.pushUndo.mock.calls[0] as [string, UndoCommand];
+    state.dailies = [daily(YESTERDAY, { content: saved(0) })];
+
+    state.upsertDaily.mockResolvedValue(null);
+    await act(async () => {
+      await expect(command.undo()).rejects.toThrow();
+    });
+    await settle();
+
+    expect(toasts(MOOD_FAILED)).toHaveLength(0);
+  });
+
+  it("says so when the publish stamp of a star fails", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const update = vi.fn(async () => {
+      throw new Error("refused");
+    });
+    state.dailies = [daily(YESTERDAY)];
+    state.upsertDaily.mockResolvedValue(
+      daily(YESTERDAY, { eveningPublishedAt: null }),
+    );
+    render(view(stampDs(update)));
+    openDetails();
+
+    fireEvent.click(star(3));
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    await settle();
+
+    expect(toasts(PUBLISH_FAILED)).toHaveLength(1);
+    // The mood line did save.
+    expect(toasts(MOOD_FAILED)).toHaveLength(0);
+    errors.mockRestore();
+  });
+
+  it("says so when an undo's stamp fails too", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce(daily(YESTERDAY))
+      .mockRejectedValueOnce(new Error("refused"));
+    state.dailies = [daily(YESTERDAY)];
+    state.upsertDaily.mockResolvedValueOnce(
+      daily(YESTERDAY, { eveningPublishedAt: null }),
+    );
+    render(view(stampDs(update)));
+    openDetails();
+
+    fireEvent.click(star(3));
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(toasts(PUBLISH_FAILED)).toHaveLength(0);
+    const [, command] = state.pushUndo.mock.calls[0] as [string, UndoCommand];
+    state.dailies = [daily(YESTERDAY, { content: saved(0) })];
+
+    // The undo clears the star, so the stamp is cleared with it.
+    state.upsertDaily.mockResolvedValueOnce(
+      daily(YESTERDAY, { eveningPublishedAt: "2026-12-13T21:00:00.000Z" }),
+    );
+    await act(async () => {
+      await command.undo();
+    });
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    await settle();
+
+    expect(update.mock.calls[1]?.[1]).toEqual({ eveningPublishedAt: null });
+    expect(toasts(PUBLISH_FAILED)).toHaveLength(1);
+    errors.mockRestore();
   });
 });
 
