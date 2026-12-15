@@ -10,7 +10,7 @@ topics: [mobile, header, undo-redo, shell]
 refs: ["#2966", "#3093", "docs/reports/2026-12-05-mobile-top-band-proposals.html", "https://claude.ai/artifact/CaGnE6fMcAGYDnhS2okQu5"]
 supersedes: []
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3103"]
 promoted-to: null
 ---
 
