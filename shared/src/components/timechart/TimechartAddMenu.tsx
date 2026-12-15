@@ -12,7 +12,7 @@ import { isImeComposing } from "../../utils/imeGuard";
  * prototype draws it.
  *
  * A goal takes its title, its period (the one holding today, as on the
- * Connect tree) and, optionally, a goal above it. A todo takes its title and,
+ * morning paper) and, optionally, a goal above it. A todo takes its title and,
  * optionally, a day; with a goal picked on the chart, it is linked to that
  * goal, and the box says so.
  *

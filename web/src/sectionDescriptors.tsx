@@ -12,7 +12,6 @@ import {
   type TranslationKey,
 } from "@life-editor/shared";
 import { ConnectScreen } from "./connect/ConnectScreen";
-import { GoalsTodosScreen } from "./connect/GoalsTodosScreen";
 import { NotesUnifiedHost } from "./notes/NotesUnifiedHost";
 import { DailyView } from "./daily/DailyView";
 import { BriefingScreen } from "./briefing/BriefingScreen";
@@ -52,7 +51,7 @@ import type { ShellNavigation } from "./hooks/useShellNavigation";
  * `useShellNavigation` and the translated defs in `useShellChrome`; a
  * descriptor only names WHICH band its chrome shows, so the two never drift.
  */
-export type TabBandId = "materials" | "briefing" | "connect" | "schedule";
+export type TabBandId = "materials" | "briefing" | "schedule";
 
 /**
  * The narrow-layout row that sits above the body (below 768px only — the wide
@@ -66,7 +65,7 @@ export type TabBandId = "materials" | "briefing" | "connect" | "schedule";
  *    longer means "no row": the row is drawn regardless to carry the
  *    app-global Undo/Redo, and the section simply contributes nothing to its
  *    left and middle
- *  - `hamburger`       — the detail-panel hamburger alone (Settings)
+ *  - `hamburger`       — the detail-panel hamburger alone (Connect, Settings)
  *  - `tabs`            — the segmented tab control alone, no hamburger. No
  *    section uses it today: Schedule was the last one, until #1033 moved its
  *    hamburger out of the Calendar body and into the band
@@ -161,12 +160,9 @@ export const SECTION_DESCRIPTORS: Readonly<
         onNavigate={nav.navigateTo}
         onNavigateToItem={nav.navigateToItem}
         tab={nav.briefingTab}
-        // The goals block's way to Connect's "Goals & Todos" tab (#2106). The
-        // tab is set first: applyDestination switches the section only.
-        onOpenGoals={() => {
-          nav.setConnectTab("goals");
-          nav.navigateTo({ section: "connect" });
-        }}
+        // The goals panel's way to every goal (#2106): Schedule's Timechart
+        // tab since #3005. One guarded move sets the section and the tab.
+        onOpenGoals={nav.openGoalsTimechart}
       />
     ),
   },
@@ -318,30 +314,24 @@ export const SECTION_DESCRIPTORS: Readonly<
    * already has, so a lazy() row here would buy nothing and cost the
    * two-table upkeep in lazySections.ts (#1158).
    */
-  // Two tabs since #2108: the tag hub, and the goal tree (plan Step 9).
-  // Both open their items through the returning jump (#2143): a todo opened
-  // here comes back here when its detail closes, rather than stranding the
-  // user on the Schedule calendar underneath.
+  // No tab band since #3005: the goal tree tab Connect had from #2108 moved
+  // to Schedule's Timechart, so the header is the title alone, as Settings'.
+  // Items open through the returning jump (#2143): a todo opened here comes
+  // back here when its detail closes, rather than stranding the user on the
+  // Schedule calendar underneath.
   connect: {
     width: "fluid",
-    tabBand: "connect",
-    narrowHeader: "tabs+hamburger",
-    body: ({ ds, nav }) =>
-      nav.connectTab === "goals" ? (
-        <GoalsTodosScreen
+    narrowHeader: "hamburger",
+    body: ({ ds, nav }) => (
+      <WikiTagsUnifiedProvider dataService={ds}>
+        <ConnectScreen
           dataService={ds}
           onNavigateToItem={nav.navigateToItemWithReturn}
+          pendingSelectTagId={nav.pendingConnectTag}
+          onConsumePendingTag={nav.consumeConnectTag}
         />
-      ) : (
-        <WikiTagsUnifiedProvider dataService={ds}>
-          <ConnectScreen
-            dataService={ds}
-            onNavigateToItem={nav.navigateToItemWithReturn}
-            pendingSelectTagId={nav.pendingConnectTag}
-            onConsumePendingTag={nav.consumeConnectTag}
-          />
-        </WikiTagsUnifiedProvider>
-      ),
+      </WikiTagsUnifiedProvider>
+    ),
   },
   /*
    * Settings (W1) — reads useThemeContext + useShortcutConfig (the

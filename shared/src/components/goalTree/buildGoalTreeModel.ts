@@ -9,9 +9,10 @@ import { dateKeyOfInstant } from "../../utils/dateKey";
 import { addDaysKey } from "../../utils/scheduleGridLayout";
 
 /*
- * The Connect "Goals & Todos" tab as data (#2108, plan Step 9): the year →
- * month → week tree of the CURRENT periods, each goal carrying its judged
- * achievement and the todos linked to it.
+ * The goal tree as data (#2108, plan Step 9): the year → month → week tree
+ * of the CURRENT periods, each goal carrying its judged achievement and the
+ * todos linked to it. The morning paper's goals panel reads its nodes; the
+ * Connect tab that drew the whole tree went in #3005.
  *
  * Achievement is `judgeGoals` over EVERY live goal and link, not just the
  * shown ones — a month goal's progress counts its earlier weeks too, and the
@@ -34,12 +35,6 @@ import { addDaysKey } from "../../utils/scheduleGridLayout";
  *
  * Pure: no React, no clock (the host passes `todayKey`), no I/O.
  */
-
-export const GOAL_PERIOD_KINDS: readonly GoalPeriodKind[] = [
-  "year",
-  "month",
-  "week",
-];
 
 export interface GoalTreeTodo {
   id: string;
@@ -242,185 +237,6 @@ export function buildGoalTreeModel({
   return { roots, unconnected, looseTodos, byId, periodKeys, periodCounts };
 }
 
-/*
- * Sort and filter for the drawn tree (#2225). They rearrange a built model and
- * never re-judge it: progress and status are the ones `judgeGoals` already put
- * on each node, so a sorted tree and the Briefing papers still agree.
- */
-
-/** "standard" is the build order: year → month → week, then `sortOrder`. */
-export type GoalTreeSort = "standard" | "progress" | "name";
-
-/**
- * What the status filter picks from (#2410). A goal with nothing connected is
- * neither: it has its own "unconnected" group, seen with the filter on "all".
- */
-export type GoalTreeStatus = "inProgress" | "achieved";
-
-export interface GoalTreeFilter {
-  /**
-   * The periods whose goals are drawn, each on or off on its own (#2610). All
-   * three is no filter; the panel keeps at least one on.
-   */
-  periods: readonly GoalPeriodKind[];
-  status: GoalTreeStatus | "all";
-  hideDoneTodos: boolean;
-}
-
-export interface GoalTreeArrangement {
-  sort: GoalTreeSort;
-  filter: GoalTreeFilter;
-}
-
-export const DEFAULT_GOAL_TREE_FILTER: GoalTreeFilter = {
-  periods: GOAL_PERIOD_KINDS,
-  status: "all",
-  hideDoneTodos: false,
-};
-
-export const DEFAULT_GOAL_TREE_ARRANGEMENT: GoalTreeArrangement = {
-  sort: "standard",
-  filter: DEFAULT_GOAL_TREE_FILTER,
-};
-
-function goalTreeStatus(node: GoalTreeNode): GoalTreeStatus | null {
-  if (node.achievement.achieved) return "achieved";
-  return node.achievement.connected ? "inProgress" : null;
-}
-
-/** Achieved reads as 1 whatever its count says; nothing connected, as -1. */
-function progressRatio(node: GoalTreeNode): number {
-  if (node.achievement.achieved) return 1;
-  const { done, total } = goalProgress(node.achievement);
-  return total === 0 ? -1 : done / total;
-}
-
-/**
- * The model as drawn under `arrangement`. Sorting applies at every sibling
- * level, ties keeping the standard order. A goal the filter drops gives its
- * place to those of its children that pass, so with only "This week" on, this
- * week's goals stand on their own rather than in a year → month frame. Hiding done
- * todos takes them off every goal and off the loose list; the progress counts
- * still include them. `byId` and the period counts are left whole — the panel
- * and the add limit are about the goals, not about what is drawn.
- */
-export function arrangeGoalTree(
-  model: GoalTreeModel,
-  { sort, filter }: GoalTreeArrangement,
-): GoalTreeModel {
-  const passes = (node: GoalTreeNode): boolean =>
-    filter.periods.includes(node.goal.periodKind) &&
-    (filter.status === "all" || goalTreeStatus(node) === filter.status);
-  const keepTodo = (todo: GoalTreeTodo): boolean =>
-    !filter.hideDoneTodos || todo.status !== "DONE";
-
-  const compare = (a: GoalTreeNode, b: GoalTreeNode): number => {
-    if (sort === "progress") {
-      const diff = progressRatio(b) - progressRatio(a);
-      if (diff !== 0) return diff;
-    } else if (sort === "name") {
-      const diff = a.goal.title.localeCompare(b.goal.title, undefined, {
-        numeric: true,
-      });
-      if (diff !== 0) return diff;
-    }
-    return compareGoals(a.goal, b.goal);
-  };
-
-  const arrange = (nodes: readonly GoalTreeNode[]): GoalTreeNode[] => {
-    const out: GoalTreeNode[] = [];
-    for (const node of nodes) {
-      const children = arrange(node.children);
-      if (passes(node)) {
-        out.push({ ...node, todos: node.todos.filter(keepTodo), children });
-      } else {
-        out.push(...children);
-      }
-    }
-    return out.sort(compare);
-  };
-
-  return {
-    ...model,
-    roots: arrange(model.roots),
-    unconnected: arrange(model.unconnected),
-    looseTodos: model.looseTodos.filter(keepTodo),
-  };
-}
-
-/*
- * Completed items out of the drawn tree (#2368). An achieved goal leaves the
- * tree with everything under it, and a done todo leaves the goal it hangs
- * under (or the loose list); both are listed under "Completed items" instead.
- * Un-ticking a todo, or taking a goal's achievement back, changes the model
- * the host passes in, and the item is back in its place on the next build.
- *
- * Only what is drawn moves: `byId`, the period keys and counts stay whole,
- * and every progress number is the one `judgeGoals` already put on the node,
- * so a parent still counts its achieved child and its done todos.
- */
-
-/** A done todo in the completed list, with the goal it was under. */
-export interface GoalTreeCompletedTodo {
-  todo: GoalTreeTodo;
-  /** The goal row it hung under; null for a loose todo. */
-  fromGoalId: string | null;
-}
-
-export interface GoalTreeCompleted {
-  /** Achieved goals, each with its subtree as built; one entry per goal. */
-  goals: GoalTreeNode[];
-  /** Done todos not already inside an achieved goal; one per todo and goal. */
-  todos: GoalTreeCompletedTodo[];
-}
-
-export function separateCompleted(model: GoalTreeModel): {
-  model: GoalTreeModel;
-  completed: GoalTreeCompleted;
-} {
-  const goals: GoalTreeNode[] = [];
-  const todos: GoalTreeCompletedTodo[] = [];
-  const seenGoals = new Set<string>();
-  const seenTodos = new Set<string>();
-  const takeTodo = (todo: GoalTreeTodo, fromGoalId: string | null): void => {
-    // A goal drawn twice (tree and unconnected) would list its todo twice.
-    const key = `${fromGoalId ?? ""}:${todo.id}`;
-    if (seenTodos.has(key)) return;
-    seenTodos.add(key);
-    todos.push({ todo, fromGoalId });
-  };
-  const sift = (nodes: readonly GoalTreeNode[]): GoalTreeNode[] => {
-    const out: GoalTreeNode[] = [];
-    for (const node of nodes) {
-      if (node.achievement.achieved) {
-        if (!seenGoals.has(node.goal.id)) {
-          seenGoals.add(node.goal.id);
-          goals.push(node);
-        }
-        continue;
-      }
-      const open: GoalTreeTodo[] = [];
-      for (const todo of node.todos) {
-        if (todo.status === "DONE") takeTodo(todo, node.goal.id);
-        else open.push(todo);
-      }
-      out.push({ ...node, todos: open, children: sift(node.children) });
-    }
-    return out;
-  };
-  const roots = sift(model.roots);
-  const unconnected = sift(model.unconnected);
-  const looseTodos: GoalTreeTodo[] = [];
-  for (const todo of model.looseTodos) {
-    if (todo.status === "DONE") takeTodo(todo, null);
-    else looseTodos.push(todo);
-  }
-  return {
-    model: { ...model, roots, unconnected, looseTodos },
-    completed: { goals, todos },
-  };
-}
-
 /** Progress as one fraction: child goals and direct todos count alike. */
 export function goalProgress(achievement: GoalAchievement): {
   done: number;
@@ -465,12 +281,4 @@ export function goalParentOptions(goals: readonly Goal[], goal: Goal): Goal[] {
         holding[g.periodKind].includes(g.periodKey),
     )
     .sort(compareGoals);
-}
-
-/**
- * The kinds that may hang under a `kind` goal, longest first: what a goal
- * row's "+" offers. Empty under a week, where the hierarchy stops.
- */
-export function goalChildKinds(kind: GoalPeriodKind): GoalPeriodKind[] {
-  return GOAL_PERIOD_KINDS.slice(GOAL_PERIOD_KINDS.indexOf(kind) + 1);
 }

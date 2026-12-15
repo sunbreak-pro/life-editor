@@ -315,3 +315,121 @@ describe("buildTimechartRows", () => {
     ]);
   });
 });
+
+/*
+ * The goal order (#3005). Under the year, four December goals in this
+ * standard order: "Goal 10" half done (1/2), "Goal 9" achieved (1/1), "Goal b"
+ * not started (0/1) and "Goal a" with nothing linked. Two years sit at the
+ * top, "Zeta" before "Alpha" by their own order.
+ */
+describe("buildTimechartRows — the goal order (#3005)", () => {
+  const sortGoals: Goal[] = [
+    goal({ id: "zeta", title: "Zeta", periodKind: "year", periodKey: "2026" }),
+    goal({
+      id: "alpha",
+      title: "Alpha",
+      periodKind: "year",
+      periodKey: "2026",
+      sortOrder: 1,
+    }),
+    ...["Goal 10", "Goal 9", "Goal b", "Goal a"].map((title, i) =>
+      goal({
+        id: `m${i}`,
+        title,
+        periodKind: "month",
+        periodKey: "2026-12",
+        parentGoalId: "zeta",
+        sortOrder: i,
+      }),
+    ),
+  ];
+  const sortTodos = [
+    todo("a1", null, "DONE"),
+    todo("a2", null),
+    todo("b1", null, "DONE"),
+    todo("c1", null),
+  ];
+  const sortLinks = [
+    { goalId: "m0", todoId: "a1", isDeleted: false },
+    { goalId: "m0", todoId: "a2", isDeleted: false },
+    { goalId: "m1", todoId: "b1", isDeleted: false },
+    { goalId: "m2", todoId: "c1", isDeleted: false },
+  ];
+  const order = (sort?: "standard" | "progress" | "name"): string[] =>
+    buildTimechartRows({
+      goals: sortGoals,
+      links: sortLinks,
+      todos: sortTodos,
+      todayKey: TODAY,
+      range: RANGE,
+      sort,
+      untitled: "Untitled",
+    })
+      .filter((r): r is TimechartGoalRow => r.kind === "goal")
+      .map((r) => r.title);
+
+  it("keeps the standard order when no sort is asked for", () => {
+    expect(order()).toEqual([
+      "Zeta",
+      "Goal 10",
+      "Goal 9",
+      "Goal b",
+      "Goal a",
+      "Alpha",
+    ]);
+    expect(order("standard")).toEqual(order());
+  });
+
+  it("puts the furthest along first and a goal with nothing linked last", () => {
+    // Zeta counts its months (one of four achieved); Alpha has nothing.
+    expect(order("progress")).toEqual([
+      "Zeta",
+      "Goal 9",
+      "Goal 10",
+      "Goal b",
+      "Goal a",
+      "Alpha",
+    ]);
+  });
+
+  it("sorts by name with the numbers read as numbers, at every level", () => {
+    expect(order("name")).toEqual([
+      "Alpha",
+      "Zeta",
+      "Goal 9",
+      "Goal 10",
+      "Goal a",
+      "Goal b",
+    ]);
+  });
+
+  it("keeps the standard order between goals the sort cannot tell apart", () => {
+    const tied = buildTimechartRows({
+      goals: [
+        goal({
+          id: "p",
+          title: "Same",
+          periodKind: "month",
+          periodKey: "2026-12",
+          sortOrder: 1,
+        }),
+        goal({
+          id: "q",
+          title: "Same",
+          periodKind: "month",
+          periodKey: "2026-12",
+          sortOrder: 0,
+        }),
+      ],
+      links: [],
+      todos: [],
+      todayKey: TODAY,
+      range: RANGE,
+      sort: "name",
+      untitled: "Untitled",
+    });
+    expect(
+      tied.flatMap((r) => (r.kind === "goal" ? [r.goal.id] : [])),
+    ).toEqual(["q", "p"]);
+  });
+});

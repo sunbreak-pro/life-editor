@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { GoalsTodosScreen } from "../src/connect/GoalsTodosScreen";
 import { useShellNavigation } from "../src/hooks/useShellNavigation";
 import { SECTION_DESCRIPTORS } from "../src/sectionDescriptors";
 import { stubDataService } from "./helpers";
@@ -22,16 +21,15 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-function onConnectTab(tab: "tags" | "goals") {
+function onConnect() {
   const hook = renderHook(() => useShellNavigation());
   act(() => hook.result.current.setSection("connect"));
-  act(() => hook.result.current.setConnectTab(tab));
   return hook;
 }
 
 describe("going back to Connect after a todo detail closes (#2143)", () => {
-  it("returns to the Goals & Todos tab the todo was opened from", () => {
-    const { result } = onConnectTab("goals");
+  it("returns to the tag hub a todo was opened from", () => {
+    const { result } = onConnect();
 
     act(() =>
       result.current.navigateToItemWithReturn({ id: "t1", role: "task" }),
@@ -42,21 +40,10 @@ describe("going back to Connect after a todo detail closes (#2143)", () => {
 
     act(() => result.current.returnFromItem("t1"));
     expect(result.current.section).toBe("connect");
-    expect(result.current.connectTab).toBe("goals");
-  });
-
-  it("returns to the Tags tab for a todo opened from the tag hub", () => {
-    const { result } = onConnectTab("tags");
-    act(() =>
-      result.current.navigateToItemWithReturn({ id: "t1", role: "task" }),
-    );
-    act(() => result.current.returnFromItem("t1"));
-    expect(result.current.section).toBe("connect");
-    expect(result.current.connectTab).toBe("tags");
   });
 
   it("goes back only once", () => {
-    const { result } = onConnectTab("goals");
+    const { result } = onConnect();
     act(() =>
       result.current.navigateToItemWithReturn({ id: "t1", role: "task" }),
     );
@@ -76,7 +63,7 @@ describe("going back to Connect after a todo detail closes (#2143)", () => {
   });
 
   it("does not go back when a different todo's detail closes", () => {
-    const { result } = onConnectTab("goals");
+    const { result } = onConnect();
     act(() =>
       result.current.navigateToItemWithReturn({ id: "t1", role: "task" }),
     );
@@ -85,7 +72,7 @@ describe("going back to Connect after a todo detail closes (#2143)", () => {
   });
 
   it("forgets the return point once the user moves on by any other route", () => {
-    const { result } = onConnectTab("goals");
+    const { result } = onConnect();
     act(() =>
       result.current.navigateToItemWithReturn({ id: "t1", role: "task" }),
     );
@@ -107,7 +94,7 @@ describe("going back to Connect after a todo detail closes (#2143)", () => {
   });
 
   it("keeps the old one-way jump for every other caller", () => {
-    const { result } = onConnectTab("goals");
+    const { result } = onConnect();
     act(() => result.current.navigateToItem({ id: "t1", role: "task" }));
     act(() => result.current.returnFromItem("t1"));
     expect(result.current.section).toBe("schedule");
@@ -143,7 +130,7 @@ describe("going back to Connect after a todo detail closes (#2143)", () => {
 });
 
 describe("the shell wiring for #2143", () => {
-  it("opens Connect's items through the returning jump, on both tabs", () => {
+  it("opens Connect's items through the returning jump", () => {
     const { result } = renderHook(() => useShellNavigation());
     const body = () =>
       SECTION_DESCRIPTORS.connect.body({
@@ -157,13 +144,6 @@ describe("the shell wiring for #2143", () => {
       children: ReactElement<{ onNavigateToItem?: unknown }>;
     }>;
     expect(tags.props.children.props.onNavigateToItem).toBe(
-      result.current.navigateToItemWithReturn,
-    );
-
-    act(() => result.current.setConnectTab("goals"));
-    const goals = body() as ReactElement<{ onNavigateToItem?: unknown }>;
-    expect(goals.type).toBe(GoalsTodosScreen);
-    expect(goals.props.onNavigateToItem).toBe(
       result.current.navigateToItemWithReturn,
     );
   });

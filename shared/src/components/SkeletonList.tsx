@@ -34,7 +34,7 @@ export interface SkeletonListProps {
  *
  * The bars themselves are always aria-hidden. `label` exists because every
  * screen that wanted its skeleton announced had hand-rolled the same
- * role="status" wrapper (TagHubTagRail, TagHubView, GoalTreeView) and one had
+ * role="status" wrapper (TagHubTagRail, TagHubView) and one had
  * left it nameless (NotesView). The prototype's loading state, shared by the
  * schedule / materials / connect screens, is:
  *

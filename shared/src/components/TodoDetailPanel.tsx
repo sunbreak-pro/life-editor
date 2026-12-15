@@ -199,7 +199,7 @@ export interface TodoDetailPanelProps {
    * from, so this row and the chip cannot disagree.
    *
    * The row used to be read-only (#877), on the argument that placing a todo is
-   * a drag on the calendar. The Goals & Todos screen edits a todo with no
+   * a drag on the calendar. The timechart edits a todo with no
    * calendar in sight, so that left the day and the time out of reach there.
    */
   schedule?: TodoScheduleSlot | null;

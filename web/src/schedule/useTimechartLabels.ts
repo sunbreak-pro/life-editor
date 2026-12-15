@@ -165,6 +165,12 @@ export function useTimechartLabels(): TimechartCopy {
     const filter: TimechartFilterPanelLabels = {
       legendHeading: t("timechart.filter.legendHeading"),
       legend,
+      sortHeading: t("timechart.sort.heading"),
+      sorts: {
+        standard: t("timechart.sort.standard"),
+        progress: t("timechart.sort.progress"),
+        name: t("timechart.sort.name"),
+      },
       filterHeading: t("timechart.filter.heading"),
       kinds: {
         year: t("timechart.filter.kinds.year"),

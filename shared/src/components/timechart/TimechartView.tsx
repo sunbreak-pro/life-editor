@@ -23,6 +23,7 @@ import {
   buildTimechartRows,
   type TimechartBarState,
   type TimechartGoalRow,
+  type TimechartGoalSort,
   type TimechartLooseHeadRow,
   type TimechartRow,
   type TimechartTodoRow,
@@ -156,6 +157,8 @@ export interface TimechartViewProps {
   onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
   /** What is drawn of the rows. Absent, everything. */
   filter?: TimechartFilter;
+  /** How goals under one parent are ordered (#3005). Absent, the standard. */
+  sort?: TimechartGoalSort;
   /** The ids carrying one of the filter's tags (`buildTagMemberIds`). */
   tagMembers?: ReadonlySet<string> | null;
   /** The picked row's key, or null. */
@@ -211,6 +214,7 @@ export function TimechartView({
   labels,
   onMoveGoal,
   filter = DEFAULT_TIMECHART_FILTER,
+  sort = "standard",
   tagMembers = null,
   selectedKey = null,
   onSelect,
@@ -294,9 +298,10 @@ export function TimechartView({
         todos,
         todayKey,
         range,
+        sort,
         untitled: labels.untitled,
       }),
-    [goals, links, todos, todayKey, range, labels.untitled],
+    [goals, links, todos, todayKey, range, sort, labels.untitled],
   );
   const filtered = useMemo(
     () => filterTimechartRows(built, filter, tagMembers),

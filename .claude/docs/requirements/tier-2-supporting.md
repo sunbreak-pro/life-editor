@@ -531,7 +531,7 @@ Life Editor の全 UI を en / ja で切替可能にする。Settings からい�
 ## Feature: Connect (Tag hub)
 
 **Tier**: 2
-**Status**: ◎稼働中（2026-08-29 新設 = #1171）。2026-10 に header タブを「タグ」と「目標と Todo」の 2 つにした（#2108。後者は目標の木の下に Todo がぶら下がる画面 = `web/src/connect/GoalsTodosScreen.tsx`）
+**Status**: ◎稼働中（2026-08-29 新設 = #1171）。2026-10 に「目標と Todo」のタブを足しましたが（#2108）、2026-12-15 にその役目を予定のタイムチャートへ移し、タブを消しました（#3005）。今はタグの管理だけの画面で、ヘッダーは設定と同じく題だけです。narrow のヘッダーにはメニュー・右の欄・取り消しのボタンが残ります
 **Owner Provider/Module**: `shared/src/components/TagHub/` + `web/src/connect/ConnectScreen.tsx`
 **MCP Coverage**: —（データは WikiTags / リンクと共有。MCP 側の入口は `search_by_tag` / `search_all`）
 **Supports Value Prop**: 補助（タグ軸の閲覧導線 + タグマスタの編集所）
@@ -552,6 +552,7 @@ Life Editor の全 UI を en / ja で切替可能にする。Settings からい�
   - 件数 0 のタグはレール末尾の折り畳み「使われていないタグ」にまとめる
 - やらない:
   - タグ / リンクの力学グラフ可視化（#1152 退役・復活させない）
+  - 目標と Todo の管理（#3005 で予定のタイムチャートへ移しました。tier-1-core.md の Schedule の節）
   - タグのマージ（#1644 で選択バーとともに実装予定）
   - アイテム単位のタグ外し（#1644 の複数選択 + 一括操作の領分。それまでは各詳細の `TagPicker` が経路）
 

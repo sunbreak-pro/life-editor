@@ -16,9 +16,9 @@ import {
  *
  * No second rule: the answer is `judgeGoals` run twice, on the state as it is
  * and on the state with the edit applied, so the preview cannot disagree with
- * what the paper, Connect and the MCP tools say once the save lands. Parents
- * come along for free — a week that stops being achieved takes its month with
- * it, and the diff reports both.
+ * what the paper, the timechart and the MCP tools say once the save lands.
+ * Parents come along for free — a week that stops being achieved takes its
+ * month with it, and the diff reports both.
  *
  * Pure (no React, no I/O): the goal side (GoalTodoLinkScreen), the todo side
  * (GoalPickerField in the todo detail and the create panel) and the hosts all

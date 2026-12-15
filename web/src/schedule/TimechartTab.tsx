@@ -12,11 +12,14 @@ import {
   buildTagMemberIds,
   cn,
   DEFAULT_TIMECHART_FILTER,
+  formatGoalPeriod,
   GoalDeleteDialog,
   GoalDetailPanel,
   goalParentOptions,
   goalPeriodBounds,
+  GoalTodoLinkScreen,
   ItemPanelProvider,
+  Modal,
   newGoalParentOptions,
   RightSidebarPortal,
   TimechartAddBox,
@@ -25,6 +28,7 @@ import {
   timechartFilterCount,
   timechartGoalNode,
   TimechartView,
+  toGoalLinkState,
   todayDateKey,
   useDomainLoad,
   useItemPanelOptional,
@@ -35,55 +39,59 @@ import {
   WIDE_QUERY,
   WikiTagsUnifiedContext,
   type DataService,
-  type Goal,
   type GoalDeleteDialogLabels,
   type GoalPeriodKind,
-  type GoalTodoLink,
   type ItemPanelOptions,
   type TimechartAddKind,
   type TimechartFilter,
+  type TimechartGoalSort,
   type TimechartSelection,
-  type TodoNode,
 } from "@life-editor/shared";
-import { useGoalTreeLabels } from "../connect/useGoalTreeLabels";
+import { useGoalTreeLabels } from "../goals/useGoalTreeLabels";
 import { SectionItemPanel } from "./ItemPanelHost";
 import { useTimechartGoalMoves, type GoalRangeFields } from "./useTimechartGoalMoves";
-import { useTimechartGoalWrites } from "./useTimechartGoalWrites";
+import {
+  useTimechartGoalWrites,
+  type TimechartSources,
+} from "./useTimechartGoalWrites";
 import { useTimechartLabels } from "./useTimechartLabels";
 
 /*
- * Schedule's Timechart tab host (#3003). Reads what Connect's "Goals & Todos"
- * tab reads — every live goal, the todo list and the links between them — and
- * hands it to the pure shared `TimechartView`, with the copy resolved here
- * (§6.4). A goal's range is written when its bar is moved (#3067,
- * `useTimechartGoalMoves`).
+ * Schedule's Timechart tab host (#3003): the one place every goal is laid
+ * out and edited since Connect's goal tab went (#3005). Reads every live goal,
+ * the todo list and the links between them, and hands them to the pure
+ * shared `TimechartView`, with the copy resolved here (§6.4). A goal's range
+ * is written when its bar is moved (#3067, `useTimechartGoalMoves`).
  *
  * The side of the chart (#3068). Pressing a row picks it:
- *   - a goal's details are Connect's `GoalDetailPanel`, with the goal's first
+ *   - a goal's details are the shared `GoalDetailPanel`, with the goal's first
  *     and last day added; Desktop puts it in the shell's right panel, a phone
- *     in a bottom sheet. Its date fields save through the bar's own path.
+ *     in a bottom sheet. Its date fields save through the bar's own path. Its
+ *     「Todo をつなぐ」 opens the shared linking screen in a centred dialog at
+ *     every width (#3005, as Connect did in #2613).
  *   - a todo opens the app's one todo editor (the ItemPanel the Schedule
- *     draws, #2218), over the chart at both widths, as Connect's pencil does.
+ *     draws, #2218), over the chart at both widths.
  * With no goal picked, the right panel (a phone's drawer, opened from the
- * filter button) carries the legend and the filter. The filter is this tab's
- * own state, apart from the calendar's, and starts over on each visit.
- * 「追加」 on the toolbar adds a goal or a todo; the new row is picked.
+ * filter button) carries the legend, the goal order (#3005) and the filter.
+ * Both are this tab's own state, apart from the calendar's, and start over on
+ * each visit. 「追加」 on the toolbar adds a goal or a todo; the new row is
+ * picked.
  *
- * Re-read on the `goals` / `todos` sync domains, so a goal set on the Connect
- * tree or through MCP shows up without a reload. A re-read keeps the chart on
+ * Re-read on the `goals` / `todos` sync domains, so a goal set on the morning
+ * paper or through MCP shows up without a reload. A re-read keeps the chart on
  * screen; only the first read shows the skeleton.
  *
- * "Today" is the Briefing's and Connect's `todayDateKey()` (day-start aware),
- * so a bar's state agrees with the tree's.
+ * "Today" is the Briefing's `todayDateKey()` (day-start aware), so a bar's
+ * state agrees with the paper's.
  */
 
-interface TimechartSources {
-  goals: Goal[];
-  links: GoalTodoLink[];
-  todos: TodoNode[];
-}
-
 const EMPTY_SOURCES: TimechartSources = { goals: [], links: [], todos: [] };
+
+/** One read, with the link save's fence it started under. */
+interface TimechartRead {
+  sources: TimechartSources;
+  fence: number;
+}
 
 interface TimechartTabProps {
   dataService: DataService;
@@ -120,8 +128,20 @@ function TimechartChart({
   const [reloadTick, setReloadTick] = useState(0);
   const [sources, setSources] = useState<TimechartSources>(EMPTY_SOURCES);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const reload = useCallback(() => setReloadTick((n) => n + 1), []);
 
-  const { isLoading, error } = useDomainLoad<TimechartSources>({
+  const todayKey = todayDateKey();
+  const copy = useTimechartLabels();
+  // Before the read: its result lands through the writes' fence and ticks.
+  const writes = useTimechartGoalWrites({
+    dataService,
+    sources,
+    setSources,
+    todayKey,
+    reload,
+  });
+
+  const { isLoading, error } = useDomainLoad<TimechartRead>({
     domain: "Schedule timechart",
     dataService,
     version: syncVersion,
@@ -130,6 +150,7 @@ function TimechartChart({
     // its wait and the error card's button can say it is working (#2871).
     refetchReportsLoading: !hasLoaded,
     load: async (service) => {
+      const fence = writes.readFence();
       const [goals, todos] = await Promise.all([
         service.fetchGoals(),
         service.fetchTodoTree(),
@@ -138,10 +159,10 @@ function TimechartChart({
         goals.length > 0
           ? await service.fetchGoalTodoLinks(goals.map((g) => g.id))
           : [];
-      return { goals, links, todos };
+      return { sources: { goals, links, todos }, fence };
     },
-    apply: (next) => {
-      setSources(next);
+    apply: ({ sources: next, fence }) => {
+      writes.applyRead(next, fence);
       setHasLoaded(true);
     },
     fallbackMessage: "Failed to load the timechart",
@@ -150,7 +171,6 @@ function TimechartChart({
   // keeps the last chart on screen.
   const loadFailed = error !== null && !hasLoaded;
 
-  const reload = useCallback(() => setReloadTick((n) => n + 1), []);
   const patchGoal = useCallback(
     (goalId: string, fields: GoalRangeFields) =>
       setSources((prev) => ({
@@ -168,19 +188,11 @@ function TimechartChart({
     reload,
   });
 
-  const todayKey = todayDateKey();
-  const copy = useTimechartLabels();
-  const writes = useTimechartGoalWrites({
-    dataService,
-    sources,
-    todayKey,
-    reload,
-  });
-
-  // ---- the filter: kinds, done, tags ----
+  // ---- the filter: kinds, done, tags; and the goal order ----
   const [filter, setFilter] = useState<TimechartFilter>(
     DEFAULT_TIMECHART_FILTER,
   );
+  const [sort, setSort] = useState<TimechartGoalSort>("standard");
   // The tags live in the Schedule section's WikiTags Provider; without it (a
   // standalone render) the tag filter simply has no tags to offer.
   const wikiTags = useContext(WikiTagsUnifiedContext);
@@ -242,9 +254,12 @@ function TimechartChart({
     [itemPanel, panelOptions],
   );
 
+  // The goal whose linking dialog is open.
+  const [linkingGoalId, setLinkingGoalId] = useState<string | null>(null);
   const select = useCallback(
     (next: TimechartSelection | null) => {
       setSelection(next);
+      setLinkingGoalId(null);
       if (!next) return;
       if (next.kind === "todo") {
         openTodo(next.todoId);
@@ -361,7 +376,7 @@ function TimechartChart({
   );
 
   // ---- the goal's details ----
-  const { treeLabels, detailLabels } = useGoalTreeLabels(todayKey);
+  const { treeLabels, detailLabels, linkLabels } = useGoalTreeLabels(todayKey);
   const periodBounds = goalNode
     ? goalPeriodBounds(goalNode.goal.periodKind, goalNode.goal.periodKey)
     : null;
@@ -392,6 +407,7 @@ function TimechartChart({
       }
       // No tree to drag here, so the goal above is chosen from the list.
       parentSelect
+      onLinkTodos={() => setLinkingGoalId(goalNode.goal.id)}
       onRename={(title) => writes.renameGoal(goalNode.goal.id, title)}
       onChangeParent={(parentGoalId) =>
         writes.changeParent(goalNode.goal.id, parentGoalId)
@@ -406,10 +422,66 @@ function TimechartChart({
       labels={detailLabels}
     />
   );
+
+  // ---- 「Todo をつなぐ」 ----
+  const linkState = useMemo(
+    () => toGoalLinkState(sources.goals, sources.links, sources.todos),
+    [sources],
+  );
+  const linkTodoOptions = useMemo(
+    () =>
+      sources.todos
+        .filter((n) => n.type === "task" && !n.isDeleted)
+        .map((n) => ({
+          id: n.id,
+          title: n.title || t("common.untitled"),
+          done: n.status === "DONE",
+        })),
+    [sources.todos, t],
+  );
+  const closeLinkDialog = (): void => setLinkingGoalId(null);
+  const linkingNode =
+    goalNode && linkingGoalId === goalNode.goal.id ? goalNode : null;
+  /*
+   * A sibling of the panel and the sheet, never inside them: React bubbles a
+   * portal's events through its JSX parent, so a press in this dialog would
+   * otherwise also run the sheet's handlers underneath. Cancel, Esc and the
+   * backdrop all close it, and an unsaved pick goes with it.
+   */
+  const linkDialog = linkingNode && (
+    <Modal
+      open
+      onClose={closeLinkDialog}
+      title={linkLabels.heading}
+      // The preview grows the screen; the buttons must stay on screen.
+      fitViewport
+    >
+      <GoalTodoLinkScreen
+        key={linkingNode.goal.id}
+        goalId={linkingNode.goal.id}
+        state={linkState}
+        todos={linkTodoOptions}
+        onSave={(diff) => writes.saveLinks(linkingNode.goal.id, diff)}
+        onClose={closeLinkDialog}
+        // The dialog's title says "Link todos"; the screen's own header then
+        // reads as its subtitle, the goal's period and name.
+        headingShown={false}
+        labels={{
+          ...linkLabels,
+          // Here only: the morning paper's screen keeps the shared "Save".
+          save: t("connect.goals.linkSave"),
+          periodLabel: formatGoalPeriod(linkingNode.goal, detailLabels),
+        }}
+      />
+    </Modal>
+  );
+
   const filterPanel = (
     <TimechartFilterPanel
       filter={shownFilter}
       onChange={setFilter}
+      sort={sort}
+      onSortChange={setSort}
       tags={filterTags}
       tagsLoading={wikiTags?.loading ?? false}
       unavailable={loadFailed}
@@ -530,6 +602,7 @@ function TimechartChart({
         labels={copy.chart}
         onMoveGoal={moveGoal}
         filter={shownFilter}
+        sort={sort}
         tagMembers={tagMembers}
         selectedKey={selection?.key ?? null}
         onSelect={select}
@@ -558,6 +631,7 @@ function TimechartChart({
           {goalPanel}
         </BottomSheet>
       )}
+      {linkDialog}
       {writes.deleteTree && (
         <GoalDeleteDialog
           tree={writes.deleteTree}

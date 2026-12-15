@@ -52,7 +52,7 @@ const LABELS: MorningGoalsLabels = {
   addPlaceholder: "届きたいところを書きます",
   add: "追加",
   adding: "保存中…",
-  openInConnect: "目標と Todo で開く",
+  openInTimechart: "タイムチャートで開く",
 };
 
 const line = (
@@ -435,14 +435,14 @@ describe("MorningGoalsPanel", () => {
   it("links to Connect only when the host can go there", () => {
     renderPanel(goalsOf());
     expect(
-      screen.queryByRole("button", { name: LABELS.openInConnect }),
+      screen.queryByRole("button", { name: LABELS.openInTimechart }),
     ).toBeNull();
   });
 
   it("calls the host from the Connect link", () => {
     const onOpenGoals = vi.fn();
     renderPanel(goalsOf(), { onOpenGoals });
-    fireEvent.click(screen.getByRole("button", { name: LABELS.openInConnect }));
+    fireEvent.click(screen.getByRole("button", { name: LABELS.openInTimechart }));
     expect(onOpenGoals).toHaveBeenCalledTimes(1);
   });
 
@@ -452,7 +452,7 @@ describe("MorningGoalsPanel", () => {
       "企画書を通す を開く",
       "Todo をつなぐ: 企画書を通す",
       LABELS.add,
-      LABELS.openInConnect,
+      LABELS.openInTimechart,
     ]) {
       expect(screen.getByRole("button", { name }).className).toContain(
         "max-md:min-h-11",

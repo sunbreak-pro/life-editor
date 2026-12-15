@@ -3,8 +3,6 @@ import {
   ChartGantt,
   Sunrise,
   Sunset,
-  Tag,
-  Target,
   type LucideIcon,
 } from "lucide-react";
 
@@ -15,17 +13,11 @@ import {
  *
  * Component types, not elements: useShellChrome.tsx turns each into the
  * element the tabs take. A .ts file of its own because the web lint
- * (react-refresh) lets a .tsx
- * module export components only, and connectTabs.test.tsx needs these maps.
+ * (react-refresh) lets a .tsx module export components only.
  */
 export const BRIEFING_TAB_ICON = {
   morning: Sunrise,
   evening: Sunset,
-} as const satisfies Record<string, LucideIcon>;
-
-export const CONNECT_TAB_ICON = {
-  tags: Tag,
-  goals: Target,
 } as const satisfies Record<string, LucideIcon>;
 
 export const SCHEDULE_TAB_ICON = {

@@ -293,12 +293,12 @@ describe("Morning paper goals (#2106)", () => {
     expect(screen.getByRole("textbox", { name: "Set a goal" })).toBeTruthy();
   });
 
-  it("opens Connect's goals tab from the panel when the host can", async () => {
+  it("opens the Schedule timechart from the panel when the host can", async () => {
     const onOpenGoals = vi.fn();
     render(paper(makeDS(), onOpenGoals));
     await openPanel();
     fireEvent.click(
-      await screen.findByRole("button", { name: "Open in Goals & Todos" }),
+      await screen.findByRole("button", { name: "Open in Timechart" }),
     );
     expect(onOpenGoals).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

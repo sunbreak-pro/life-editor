@@ -51,7 +51,7 @@ import {
   WEEK_STARTS_ON,
   WIDE_QUERY,
 } from "@life-editor/shared";
-import { useGoalTreeLabels } from "../connect/useGoalTreeLabels";
+import { useGoalTreeLabels } from "../goals/useGoalTreeLabels";
 import type { NavDestination } from "../hooks/useShellNavigation";
 import { LazyRichTextEditor } from "../notes/LazyRichTextEditor";
 import { preloadRichTextEditor } from "../notes/preloadRichTextEditor";
@@ -101,9 +101,10 @@ interface BriefingScreenProps {
   /** Active header tab (朝刊 / 夕刊, #263 F-6) — lifted to MainScreen. */
   tab: BriefingTab;
   /**
-   * Open Connect's "Goals & Todos" tab (#2106) — where a goal is renamed,
-   * deleted or re-parented, and where month / year goals are made. Optional
-   * like `onNavigateToItem`; without it the goals block draws no link.
+   * Open Schedule's Timechart tab (#2106, #3005) — where every goal is laid
+   * out, renamed, deleted or re-parented, and where month / year goals are
+   * made. Optional like `onNavigateToItem`; without it the goals block draws
+   * no link.
    */
   onOpenGoals?: () => void;
 }
@@ -283,7 +284,7 @@ export function BriefingScreen({
       addPlaceholder: t("connect.goals.addPlaceholder"),
       add: t("connect.goals.add"),
       adding: t("goalLink.saving"),
-      openInConnect: t("briefing.goals.openInConnect"),
+      openInTimechart: t("briefing.goals.openInTimechart"),
     };
   }, [t, goalRanges]);
   const { detailLabels: goalDetailLabels, linkLabels: goalLinkLabels } =
@@ -825,8 +826,8 @@ export function BriefingScreen({
 
   // The goals panel (#2286): the block's「目標」button opens it — a centred
   // dialog on Desktop, a sheet on a phone. One frame, three views: the list
-  // (MorningGoalsPanel), one goal (Connect's GoalDetailPanel) and its
-  // linking (the shared screen Connect uses, #2109) — swapped in place, so
+  // (MorningGoalsPanel), one goal (the timechart's GoalDetailPanel) and its
+  // linking (the shared screen the timechart uses, #2109) — swapped in place, so
   // no dialog opens over another. Saving a link keeps the view, so the
   //「達成が外れました」a save can raise stays on screen.
   const [panelView, setPanelView] = useState<GoalsPanelView | null>(null);
@@ -839,7 +840,7 @@ export function BriefingScreen({
         .map((n) => ({ id: n.id, title: n.title, done: n.status === "DONE" })),
     [data.todoNodes],
   );
-  // Connect's tree model, for the one goal the panel opens: its todos, its
+  // The goal tree model, for the one goal the panel opens: its todos, its
   // children and its progress, judged by the same `judgeGoals`.
   const goalModel = useMemo(
     () =>
@@ -854,7 +855,7 @@ export function BriefingScreen({
           }),
     [goalState, data.todoNodes, todayKey, t],
   );
-  // A goal deleted elsewhere (Connect on another device, MCP) mid-edit falls
+  // A goal deleted elsewhere (the timechart on another device, MCP) mid-edit falls
   // back to the list rather than leaving the frame empty.
   const panelGoal =
     panelView === null || panelView.kind === "list"

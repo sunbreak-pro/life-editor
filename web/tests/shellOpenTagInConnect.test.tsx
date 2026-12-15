@@ -23,16 +23,14 @@ beforeEach(() => {
 });
 
 describe("useShellNavigation — openTagInConnect (#2407)", () => {
-  it("lands on Connect's Tags tab with that tag selected", () => {
+  it("lands on Connect with that tag selected", () => {
     const { result } = renderHook(() => useShellNavigation());
-    // Start somewhere else, on the other Connect tab, so neither is a default.
+    // Start somewhere else, so Connect is not a default.
     act(() => result.current.setSection("schedule"));
-    act(() => result.current.setConnectTab("goals"));
 
     act(() => result.current.openTagInConnect("tag-health"));
 
     expect(result.current.section).toBe("connect");
-    expect(result.current.connectTab).toBe("tags");
     expect(getConnectTagSelection()).toBe("tag-health");
   });
 
@@ -84,7 +82,6 @@ describe("useShellNavigation — openTagInConnect (#2407)", () => {
     );
     setConnectTagSelection("tag-work");
     const { result } = renderHook(() => useShellNavigation({ confirmLeave }));
-    act(() => result.current.setConnectTab("goals"));
     const before = result.current.section;
 
     act(() => result.current.openTagInConnect("tag-health"));
@@ -94,7 +91,6 @@ describe("useShellNavigation — openTagInConnect (#2407)", () => {
 
     await act(async () => answer(false));
     expect(result.current.section).toBe(before);
-    expect(result.current.connectTab).toBe("goals");
     expect(getConnectTagSelection()).toBe("tag-work");
   });
 
@@ -109,7 +105,6 @@ describe("useShellNavigation — openTagInConnect (#2407)", () => {
     await act(async () => answer(true));
 
     await waitFor(() => expect(result.current.section).toBe("connect"));
-    expect(result.current.connectTab).toBe("tags");
     expect(getConnectTagSelection()).toBe("tag-health");
   });
 });

@@ -147,12 +147,12 @@ describe("useShellNavigation — the back trail (#3001)", () => {
     );
     // A tab change inside a section is a stop of its own.
     act(() => result.current.setMaterialsTab("daily"));
-    act(() => result.current.setSection("connect"));
-    act(() => result.current.setConnectTab("goals"));
+    act(() => result.current.setSection("schedule"));
+    act(() => result.current.setScheduleTab("timechart"));
 
     act(() => result.current.goBack());
-    expect(result.current.section).toBe("connect");
-    expect(result.current.connectTab).toBe("tags");
+    expect(result.current.section).toBe("schedule");
+    expect(result.current.scheduleTab).toBe("calendar");
 
     act(() => result.current.goBack());
     expect(result.current.section).toBe("materials");
@@ -213,11 +213,10 @@ describe("useShellNavigation — the back trail (#3001)", () => {
     expect(presses).toBe(20);
   });
 
-  it("takes the 「ノートに移動」 jump back to the Connect tab it came from", () => {
+  it("takes the 「ノートに移動」 jump back to Connect", () => {
     const { result } = renderHook(() => useShellNavigation());
 
     act(() => result.current.setSection("connect"));
-    act(() => result.current.setConnectTab("tags"));
     act(() =>
       result.current.navigateToLinkedItem({ id: "note-1", role: "note" }),
     );
@@ -226,7 +225,6 @@ describe("useShellNavigation — the back trail (#3001)", () => {
 
     act(() => result.current.goBack());
     expect(result.current.section).toBe("connect");
-    expect(result.current.connectTab).toBe("tags");
     // The forward move's intent does not ride along on the way back.
     expect(result.current.pendingNoteSelect).toBeNull();
   });
