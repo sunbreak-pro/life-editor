@@ -864,6 +864,8 @@
     "scaleLabel": "Time span",
     "scales": { "week": "Week", "month": "Month", "year": "Year" },
     "columnHeading": "Goals and todos",
+    "columnResize": "Width of the goals and todos column",
+    "columnResizeTitle": "Drag to resize (double-click to reset)",
     "rowCount_one": "{{count}} row",
     "rowCount_other": "{{count}} rows",
     "chartLabel": "Timechart of goals and todos",

@@ -137,6 +137,8 @@ export function useTimechartLabels(): TimechartCopy {
       legend,
       chartLabel: t("timechart.chartLabel"),
       columnHeading: t("timechart.columnHeading"),
+      columnResize: t("timechart.columnResize"),
+      columnResizeTitle: t("timechart.columnResizeTitle"),
       rowCount: (count) => t("timechart.rowCount", { count }),
       loading: t("timechart.loading"),
       loadFailed: t("timechart.loadFailed"),
