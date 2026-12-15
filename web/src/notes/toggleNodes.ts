@@ -103,12 +103,30 @@ function setToggleOpen(
   return tr;
 }
 
+/** The toggle whose summary holds the caret, with its position, or null. */
+function toggleOfSummaryCaret(
+  state: EditorState,
+): { toggle: ProseMirrorNode; pos: number } | null {
+  const { $from } = state.selection;
+  if ($from.depth < 2) return null;
+  if ($from.parent.type.name !== TOGGLE_SUMMARY_NODE_TYPE) return null;
+  const toggle = $from.node(-1);
+  if (toggle.type.name !== TOGGLE_LIST_NODE_TYPE) return null;
+  return { toggle, pos: $from.before(-1) };
+}
+
 /**
- * Enter in a summary opens the toggle and moves the caret into its content.
+ * Enter and Ctrl / Cmd + Enter in a summary.
  *
- * Without it Enter does nothing there — a summary cannot be split, because a
- * toggle holds exactly one — and the reader is stuck on the summary line. The
- * caret moves rather than the text splitting, as in the pre-Tauri editor.
+ * Plain Enter opens the toggle and moves the caret into its content. Without
+ * it Enter does nothing there — a summary cannot be split, because a toggle
+ * holds exactly one — and the reader is stuck on the summary line. The caret
+ * moves rather than the text splitting, as in the pre-Tauri editor.
+ *
+ * Ctrl / Cmd + Enter folds the toggle open or closed and leaves the caret on
+ * the summary (#3099). The chevron is out of the Tab order, so without this
+ * no key closes an open toggle. It shadows TipTap's own Mod-Enter, a hard
+ * break, in the summary only; everywhere else that binding is untouched.
  *
  * Under an IME composition the Enter belongs to the candidate window.
  * ProseMirror already skips its key handling while it knows a composition is
@@ -117,16 +135,22 @@ function setToggleOpen(
  */
 function handleSummaryEnter(view: EditorView, event: KeyboardEvent): boolean {
   if (event.key !== "Enter" || isImeComposing(event)) return false;
-  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
-    return false;
-  }
+  if (event.shiftKey || event.altKey) return false;
+  const fold = event.ctrlKey || event.metaKey;
   const { state } = view;
-  const { $from } = state.selection;
-  if ($from.depth < 2) return false;
-  if ($from.parent.type.name !== TOGGLE_SUMMARY_NODE_TYPE) return false;
-  const toggle = $from.node(-1);
-  if (toggle.type.name !== TOGGLE_LIST_NODE_TYPE) return false;
-  const pos = $from.before(-1);
+  const target = toggleOfSummaryCaret(state);
+  if (!target) return false;
+  const { toggle, pos } = target;
+
+  if (fold) {
+    // Closing moves a selection that reaches into the content back to the
+    // summary; the caret is already there, so it stays where it was.
+    const tr = setToggleOpen(state, pos, !isToggleOpen(toggle));
+    if (!tr) return false;
+    view.dispatch(tr);
+    return true;
+  }
+
   const tr = isToggleOpen(toggle)
     ? state.tr
     : (setToggleOpen(state, pos, true) ?? state.tr);
@@ -138,11 +162,52 @@ function handleSummaryEnter(view: EditorView, event: KeyboardEvent): boolean {
   return true;
 }
 
-const ToggleList = Node.create({
+/**
+ * A pasted <details> reshaped into the editor's own serialised form: its
+ * summary, then a div[data-toggle-content] holding everything after it.
+ *
+ * Nothing in a <details> marks where its content starts. ProseMirror's parser
+ * wraps the blocks after a <summary> into toggleContent on its own, but a
+ * <details> with no <summary> leaves the toggle with no summary to put first,
+ * so the parse makes an empty toggle and insertContent throws on it (#3099).
+ * The first <summary> CHILD is the summary, as in the browser; a nested
+ * <details> keeps its own and is reshaped by this same rule when the parser
+ * reaches it. Copies, so the pasted DOM is never rearranged.
+ */
+function detailsAsToggleDom(node: globalThis.Node): HTMLElement {
+  const details = node as HTMLElement;
+  const ownerDocument = details.ownerDocument;
+  const shaped = ownerDocument.createElement("div");
+  const content = ownerDocument.createElement("div");
+  content.setAttribute("data-toggle-content", "");
+  let summary: globalThis.Node | null = null;
+  for (const child of Array.from(details.childNodes)) {
+    if (summary === null && child.nodeName.toLowerCase() === "summary") {
+      summary = child.cloneNode(true);
+    } else {
+      content.appendChild(child.cloneNode(true));
+    }
+  }
+  shaped.append(summary ?? ownerDocument.createElement("summary"), content);
+  return shaped;
+}
+
+export interface ToggleNodesOptions {
+  labels: {
+    /** The chevron's accessible name while the summary has no text. */
+    untitled: string;
+  };
+}
+
+const ToggleList = Node.create<ToggleNodesOptions>({
   name: TOGGLE_LIST_NODE_TYPE,
   group: "block",
   content: `${TOGGLE_SUMMARY_NODE_TYPE} ${TOGGLE_CONTENT_NODE_TYPE}`,
   defining: true,
+
+  addOptions() {
+    return { labels: { untitled: "Untitled toggle" } };
+  },
 
   addAttributes() {
     return {
@@ -163,7 +228,10 @@ const ToggleList = Node.create({
   },
 
   parseHTML() {
-    return [{ tag: "details" }, { tag: "div[data-toggle-list]" }];
+    return [
+      { tag: "details", contentElement: detailsAsToggleDom },
+      { tag: "div[data-toggle-list]" },
+    ];
   },
 
   /*
@@ -180,6 +248,7 @@ const ToggleList = Node.create({
   },
 
   addNodeView() {
+    const { labels } = this.options;
     return ({ node, editor, getPos }) => {
       let current = node;
 
@@ -189,10 +258,11 @@ const ToggleList = Node.create({
 
       /*
        * The disclosure button. Its accessible name is the summary's text and
-       * its state is aria-expanded — the WAI-ARIA disclosure pattern, which
-       * also needs no label string of its own. Out of the Tab order
-       * (tabIndex -1) because focusing it would take the caret out of the
-       * editor; from the keyboard, Enter on the summary opens the toggle.
+       * its state is aria-expanded — the WAI-ARIA disclosure pattern. An
+       * empty summary would leave it unnamed, so that case gets a fixed label
+       * (#3099). Out of the Tab order (tabIndex -1) because focusing it would
+       * take the caret out of the editor; from the keyboard, Enter on the
+       * summary opens the toggle and Ctrl / Cmd + Enter folds it.
        */
       const button = document.createElement("button");
       button.type = "button";
@@ -211,7 +281,11 @@ const ToggleList = Node.create({
         button.setAttribute("aria-expanded", open ? "true" : "false");
       };
       const name = () => {
-        button.setAttribute("aria-label", current.child(0).textContent);
+        const summary = current.child(0).textContent;
+        button.setAttribute(
+          "aria-label",
+          summary.trim() ? summary : labels.untitled,
+        );
       };
       draw(isToggleOpen(current));
       name();
@@ -329,10 +403,9 @@ const ToggleContent = Node.create({
 });
 
 /**
- * Build the toggle nodes for RichTextEditor's extension list. A function to
- * match createCalloutNode / createTableNodes at the call site, even though
- * these nodes take no host wiring.
+ * Build the toggle nodes for RichTextEditor's extension list, with the
+ * host's translated label for an unnamed chevron.
  */
-export function createToggleNodes(): Extensions {
-  return [ToggleList, ToggleSummary, ToggleContent];
+export function createToggleNodes(options: ToggleNodesOptions): Extensions {
+  return [ToggleList.configure(options), ToggleSummary, ToggleContent];
 }

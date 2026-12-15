@@ -502,7 +502,9 @@ export function RichTextEditor({
         // writes toggles (a `<details>` block in markdown) and a schema that
         // did not know the three nodes autosaved the whole note away as blank
         // (#3059). Nothing in the editor creates one yet.
-        ...createToggleNodes(),
+        ...createToggleNodes({
+          labels: { untitled: t("materials.notes.toggle.untitled") },
+        }),
         // "[[" wiki-link autocomplete — gated on the loadLinkTargets prop. The
         // loader + callbacks are read through refs so they never go stale.
         ...(linkEnabled

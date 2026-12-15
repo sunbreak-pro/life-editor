@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, act, waitFor, fireEvent } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
+import { undoDepth } from "@tiptap/pm/history";
 import { RichTextEditor } from "../src/notes/RichTextEditor";
 
 /*
@@ -424,5 +425,253 @@ describe("toggle nodes (#3059)", () => {
       container.querySelector(".note-toggle")?.getAttribute("data-open"),
     ).toBe("false");
     expect(editor.state.selection.$from.parent.type.name).toBe("toggleSummary");
+  });
+});
+
+/*
+ * #3099 — the three gaps the second review of #3097 left: no key closes an
+ * open toggle (the chevron is out of the Tab order), a toggle with an empty
+ * summary has an unnamed button, and a <details> pasted from elsewhere has
+ * nothing that maps the blocks after its <summary> to the toggle's content.
+ */
+
+function pressModEnter(editor: Editor, init: KeyboardEventInit = {}) {
+  pressEnter(editor, { ctrlKey: true, ...init });
+}
+
+/** Caret inside the first summary, `offset` characters in. */
+function caretInSummary(editor: Editor, offset = 1) {
+  const summaryPos = posOf(editor, "toggleSummary");
+  act(() => void editor.commands.setTextSelection(summaryPos + 1 + offset));
+}
+
+describe("toggle keyboard, unnamed summary and pasted details (#3099)", () => {
+  it("closes and reopens the toggle with Ctrl+Enter in the summary, keeping the caret there", () => {
+    const { container, handle } = renderEditor(
+      doc(toggle("Fold me", [paragraph("inside")])),
+      () => {},
+    );
+    const editor = handle.editor!;
+    const toggleDom = () => container.querySelector(".note-toggle");
+    caretInSummary(editor, 2);
+    // Placing the caret already lets the editor append its trailing
+    // paragraph as an undoable step, so the fold is measured against this.
+    const historyBefore = undoDepth(editor.state);
+
+    pressModEnter(editor);
+
+    expect(toggleDom()?.getAttribute("data-open")).toBe("false");
+    expect(
+      nodesOfType(editor.getJSON() as Json, "toggleList")[0]?.attrs,
+    ).toMatchObject({ open: false });
+    // The caret stays in the summary, not in the content it just hid.
+    expect(editor.state.selection.$from.parent.type.name).toBe("toggleSummary");
+    expect(editor.state.selection.$from.parentOffset).toBe(2);
+    // No hard break went into the summary (TipTap's own Mod-Enter there).
+    expect(nodesOfType(editor.getJSON() as Json, "hardBreak")).toHaveLength(0);
+    // Folding is not an edit Undo should take back.
+    expect(undoDepth(editor.state)).toBe(historyBefore);
+
+    pressModEnter(editor);
+
+    expect(toggleDom()?.getAttribute("data-open")).toBe("true");
+    expect(editor.state.selection.$from.parent.type.name).toBe("toggleSummary");
+  });
+
+  it("accepts Cmd+Enter as well, for the Mac", () => {
+    const { container, handle } = renderEditor(
+      doc(toggle("Mac", [paragraph("inside")])),
+      () => {},
+    );
+    const editor = handle.editor!;
+    caretInSummary(editor);
+
+    pressEnter(editor, { metaKey: true });
+
+    expect(
+      container.querySelector(".note-toggle")?.getAttribute("data-open"),
+    ).toBe("false");
+  });
+
+  it("closes only the toggle whose summary holds the caret", () => {
+    const { container, handle } = renderEditor(
+      doc(toggle("Outer", [toggle("Inner", [paragraph("deep")])])),
+      () => {},
+    );
+    const editor = handle.editor!;
+    // The second summary in document order is the inner one.
+    let innerSummary = -1;
+    let seen = 0;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "toggleSummary" && ++seen === 2) innerSummary = pos;
+      return innerSummary === -1;
+    });
+    act(() => void editor.commands.setTextSelection(innerSummary + 2));
+
+    pressModEnter(editor);
+
+    const states = Array.from(container.querySelectorAll(".note-toggle")).map(
+      (el) => el.getAttribute("data-open"),
+    );
+    expect(states).toEqual(["true", "false"]);
+  });
+
+  it("does nothing on Ctrl+Enter while an IME candidate is open or being confirmed", () => {
+    const { container, handle } = renderEditor(
+      doc(toggle("変換", [paragraph("inside")])),
+      () => {},
+    );
+    const editor = handle.editor!;
+    caretInSummary(editor);
+
+    // WebKit's confirming Enter: isComposing false, keyCode 229 (#737). Only
+    // the fold is checked: what else TipTap's keymap does with this event is
+    // outside the toggle, and a real browser drops it as part of composition.
+    // Checked after EACH press: two folds in a row would cancel out.
+    const expectStillOpen = () => {
+      expect(
+        container.querySelector(".note-toggle")?.getAttribute("data-open"),
+      ).toBe("true");
+      expect(
+        nodesOfType(editor.getJSON() as Json, "toggleList")[0]?.attrs,
+      ).toMatchObject({ open: true });
+      expect(editor.state.selection.$from.parent.type.name).toBe(
+        "toggleSummary",
+      );
+    };
+    pressModEnter(editor, { keyCode: 229 });
+    expectStillOpen();
+    pressModEnter(editor, { isComposing: true });
+    expectStillOpen();
+  });
+
+  it("leaves Ctrl+Enter outside a summary as it was: a hard break, no fold", () => {
+    const { container, handle } = renderEditor(
+      doc(paragraph("plain"), toggle("Head", [paragraph("body")])),
+      () => {},
+    );
+    const editor = handle.editor!;
+
+    // In an ordinary paragraph.
+    act(() => void editor.commands.setTextSelection(1 + 2));
+    pressModEnter(editor);
+    // In the toggle's content.
+    const contentPos = posOf(editor, "toggleContent");
+    act(() => void editor.commands.setTextSelection(contentPos + 3));
+    pressModEnter(editor);
+
+    expect(nodesOfType(editor.getJSON() as Json, "hardBreak")).toHaveLength(2);
+    expect(
+      container.querySelector(".note-toggle")?.getAttribute("data-open"),
+    ).toBe("true");
+  });
+
+  it("names the chevron with a fixed label when the summary is empty, and by the summary once it has text", () => {
+    const { container, handle } = renderEditor(
+      doc(toggle("", [paragraph("no title")])),
+      () => {},
+    );
+    const editor = handle.editor!;
+    const button = () => container.querySelector("[data-toggle-list-switch]");
+
+    expect(button()?.getAttribute("aria-label")).toBe("Untitled toggle");
+
+    caretInSummary(editor, 0);
+    act(() => void editor.commands.insertContent("Named"));
+    expect(button()?.getAttribute("aria-label")).toBe("Named");
+  });
+
+  /** Paste HTML (the path a clipboard paste takes) into an empty note. */
+  function pasteHtml(html: string): Json[] {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { handle } = renderEditor(doc(paragraph()), () => {});
+    const editor = handle.editor!;
+    act(() => void editor.commands.setTextSelection(1));
+    act(() => void editor.commands.insertContent(html));
+    return nodesOfType(editor.getJSON() as Json, "toggleList");
+  }
+
+  function summaryText(t: Json): string {
+    const summary = nodesOfType(t, "toggleSummary")[0];
+    return (summary?.content ?? []).map((c) => c.text ?? "").join("");
+  }
+
+  function contentOf(t: Json): Json {
+    const content = t.content?.[1];
+    if (content?.type !== "toggleContent") throw new Error("no toggleContent");
+    return content;
+  }
+
+  it("puts a pasted <details>'s summary and body into ONE toggle", () => {
+    const toggles = pasteHtml(
+      "<details open><summary>要約</summary><p>中身</p><p>二行目</p></details>",
+    );
+
+    expect(toggles).toHaveLength(1);
+    expect(summaryText(toggles[0])).toBe("要約");
+    const content = contentOf(toggles[0]);
+    expect(content.content?.map((c) => c.type)).toEqual([
+      "paragraph",
+      "paragraph",
+    ]);
+    expect(JSON.stringify(content)).toContain("中身");
+    expect(JSON.stringify(content)).toContain("二行目");
+    expect(toggles[0].attrs).toMatchObject({ open: true });
+  });
+
+  it("reads the open attribute of a pasted <details>: absent is closed", () => {
+    const [closed] = pasteHtml(
+      "<details><summary>Closed</summary><p>hidden</p></details>",
+    );
+    expect(closed.attrs).toMatchObject({ open: false });
+    expect(JSON.stringify(contentOf(closed))).toContain("hidden");
+  });
+
+  it("keeps bare text and whitespace-separated markup after the summary in the content", () => {
+    const [t] = pasteHtml(
+      "<details open>\n  <summary>Head</summary>\n  bare text\n</details>",
+    );
+    expect(summaryText(t)).toBe("Head");
+    expect(JSON.stringify(contentOf(t))).toContain("bare text");
+  });
+
+  it("reads a <details> with no <summary> as a toggle with an empty summary", () => {
+    const toggles = pasteHtml("<details open><p>only body</p></details>");
+    expect(toggles).toHaveLength(1);
+    expect(summaryText(toggles[0])).toBe("");
+    expect(JSON.stringify(contentOf(toggles[0]))).toContain("only body");
+  });
+
+  it("nests a pasted <details> inside another as a toggle in the outer content", () => {
+    const toggles = pasteHtml(
+      "<details open><summary>Outer</summary><p>outer body</p>" +
+        "<details><summary>Inner</summary><p>inner body</p></details></details>",
+    );
+    // nodesOfType walks depth-first: outer first, then the nested one.
+    expect(toggles).toHaveLength(2);
+    const [outer, inner] = toggles;
+    expect(summaryText(outer)).toBe("Outer");
+    expect(summaryText(inner)).toBe("Inner");
+    expect(
+      contentOf(outer).content?.map((c) => c.type),
+    ).toEqual(["paragraph", "toggleList"]);
+    expect(inner.attrs).toMatchObject({ open: false });
+    expect(JSON.stringify(contentOf(inner))).toContain("inner body");
+    expect(JSON.stringify(summaryText(outer))).not.toContain("Inner");
+  });
+
+  it("still reads the editor's own copied HTML (div[data-toggle-*]) back as the same toggle", () => {
+    const { handle } = renderEditor(
+      doc(toggle("Own", [paragraph("own body")], false)),
+      () => {},
+    );
+    const html = handle.editor!.getHTML();
+    expect(html).toContain("data-toggle-content");
+
+    const [t] = pasteHtml(html);
+    expect(summaryText(t)).toBe("Own");
+    expect(t.attrs).toMatchObject({ open: false });
+    expect(contentOf(t).content?.map((c) => c.type)).toEqual(["paragraph"]);
+    expect(JSON.stringify(contentOf(t))).toContain("own body");
   });
 });
