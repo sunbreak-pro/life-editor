@@ -1,13 +1,20 @@
 import { describe, it, expect, vi } from "vitest";
+import { useCallback, useState } from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   UndoRedoManager,
   type DataService,
   type ScheduleItem,
+  type ScheduleKindFilter,
+  type TodoCalendarChip,
   type TodoNode,
   type UndoCommand,
 } from "@life-editor/shared";
-import { useItemConversion } from "../src/schedule/useItemConversion";
+import {
+  useItemConversion,
+  type UseItemConversionArgs,
+} from "../src/schedule/useItemConversion";
+import { useScheduleGridFilters } from "../src/schedule/useScheduleGridFilters";
 
 /*
  * #625 Event <-> Todo conversion, now its own hook (#889).
@@ -74,6 +81,8 @@ function setup(over?: {
   convertTodoToEvent?: () => Promise<unknown>;
   /** #2934: the answer to the series question; null = cancelled. */
   scope?: "this" | "future" | "all" | null;
+  /** #3053: the host's "the role moved" callback. */
+  onConverted?: () => void;
 }) {
   const convertEventToTodo = vi.fn(
     over?.convertEventToTodo ?? (() => Promise.resolve({})),
@@ -143,6 +152,7 @@ function setup(over?: {
       closeTodoDetail,
       push,
       closeEditor,
+      onConverted: over?.onConverted,
     }),
   );
   return {
@@ -538,5 +548,364 @@ describe("an undo that reaches a conversion still in flight (#1642 P4)", () => {
     });
     expect(manager.canUndo()).toBe(true);
     expect(manager.canRedo()).toBe(true);
+  });
+});
+
+/*
+ * #3053: the host hears that a row changed role, so it can put a filter back
+ * that would hide the row. Only when a role write landed: a declined confirm,
+ * a cancelled series question and a refused write leave the row where it was.
+ */
+describe("useItemConversion — telling the host the role moved (#3053)", () => {
+  it("tells the host once an Event → Todo write lands", async () => {
+    const onConverted = vi.fn();
+    const h = setup({ onConverted });
+    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+
+    await waitFor(() => expect(onConverted).toHaveBeenCalledTimes(1));
+    expect(h.convertEventToTodo.mock.invocationCallOrder[0]).toBeLessThan(
+      onConverted.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("tells the host once a Todo → Event write lands", async () => {
+    const onConverted = vi.fn();
+    const h = setup({ onConverted });
+    await act(async () => h.view.result.current.handleConvertToEvent("task-1"));
+
+    await waitFor(() => expect(onConverted).toHaveBeenCalledTimes(1));
+    expect(h.convertTodoToEvent.mock.invocationCallOrder[0]).toBeLessThan(
+      onConverted.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("tells the host when an occurrence leaves its series and converts (#2934)", async () => {
+    const onConverted = vi.fn();
+    const h = setup({
+      items: [event({ routineId: "routine-1" })],
+      onConverted,
+    });
+    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+
+    await waitFor(() => expect(onConverted).toHaveBeenCalledTimes(1));
+    expect(h.release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["handleConvertToTodo", "handleConvertToEvent"] as const)(
+    "says nothing when the confirm of %s is declined",
+    async (handler) => {
+      const onConverted = vi.fn();
+      const h = setup({ confirm: false, onConverted });
+      await act(async () =>
+        h.view.result.current[handler](
+          handler === "handleConvertToTodo" ? "s-1" : "task-1",
+        ),
+      );
+
+      expect(onConverted).not.toHaveBeenCalled();
+    },
+  );
+
+  it("says nothing when the series question is cancelled", async () => {
+    const onConverted = vi.fn();
+    const h = setup({
+      items: [event({ routineId: "routine-1" })],
+      scope: null,
+      onConverted,
+    });
+    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+
+    expect(onConverted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an Event → Todo", "handleConvertToTodo", [event()]],
+    ["a Todo → Event", "handleConvertToEvent", [event()]],
+    [
+      "an occurrence's",
+      "handleConvertToTodo",
+      [event({ routineId: "routine-1" })],
+    ],
+  ] as const)(
+    "says nothing when %s write is refused",
+    async (_, handler, items) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const onConverted = vi.fn();
+      const refuse = () => Promise.reject(new Error("offline"));
+      const h = setup({
+        items: [...items],
+        convertEventToTodo: refuse,
+        convertTodoToEvent: refuse,
+        onConverted,
+      });
+      await act(async () =>
+        h.view.result.current[handler](
+          handler === "handleConvertToTodo" ? "s-1" : "task-1",
+        ),
+      );
+
+      await waitFor(() =>
+        expect(h.showToast).toHaveBeenCalledWith("danger", expect.anything()),
+      );
+      expect(onConverted).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["handleConvertToTodo", "handleConvertToEvent"] as const)(
+    "tells the host again on the undo and the redo of %s",
+    async (handler) => {
+      const onConverted = vi.fn();
+      const h = setup({ onConverted });
+      await act(async () =>
+        h.view.result.current[handler](
+          handler === "handleConvertToTodo" ? "s-1" : "task-1",
+        ),
+      );
+      await waitFor(() => expect(h.push).toHaveBeenCalledTimes(1));
+      const cmd = pushedCommand(h.push);
+
+      await act(async () => {
+        await cmd.undo();
+      });
+      expect(onConverted).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        await cmd.redo();
+      });
+      expect(onConverted).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it("says nothing on an undo whose role write is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onConverted = vi.fn();
+    const h = setup({
+      convertTodoToEvent: () => Promise.reject(new Error("offline")),
+      onConverted,
+    });
+    await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
+    await waitFor(() => expect(h.push).toHaveBeenCalledTimes(1));
+    onConverted.mockClear();
+
+    await act(async () => {
+      await expect(pushedCommand(h.push).undo()).rejects.toThrow("offline");
+    });
+
+    expect(onConverted).not.toHaveBeenCalled();
+  });
+
+  it("reaches the callback of the latest render from an undo pushed earlier", async () => {
+    // The command sits on the stack across renders; the host's callback reads
+    // the kind it holds NOW, so the copy from the push must not be the one run.
+    const first = vi.fn();
+    const latest = vi.fn();
+    const push = vi.fn();
+    const base: UseItemConversionArgs = {
+      dataService: {
+        convertEventToTodo: vi.fn(async () => ({})),
+        convertTodoToEvent: vi.fn(async () => ({})),
+        updateTodo: vi.fn(async () => ({})),
+        dismissScheduleItem: vi.fn(async () => {}),
+      } as unknown as DataService,
+      rangeItems: [event()],
+      contextItems: [],
+      todoNodes: [],
+      listDate: TODAY,
+      reload: () => {},
+      refetchTodos: async () => {},
+      showToast: () => {},
+      askConfirm: async () => true,
+      seriesConversion: {
+        askScope: async () => null,
+        release: async () => null,
+      },
+      closePopover: () => {},
+      closeTodoDetail: () => {},
+      closeEditor: () => {},
+      push,
+      onConverted: first,
+    };
+    const view = renderHook((a: UseItemConversionArgs) => useItemConversion(a), {
+      initialProps: base,
+    });
+    await act(async () => view.result.current.handleConvertToTodo("s-1"));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    expect(first).toHaveBeenCalledTimes(1);
+
+    view.rerender({ ...base, onConverted: latest });
+    await act(async () => {
+      await pushedCommand(push).undo();
+    });
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(latest).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+ * #3053 end to end over the two hooks CalendarTab joins: the real kind filter
+ * (useScheduleGridFilters) and the real conversion, wired the way the host
+ * wires them (CalendarTab's `showEveryKind`). The store re-read is played by
+ * `reload`, which swaps the day's rows for what they are after the write.
+ */
+const chip = (id: string): TodoCalendarChip => ({
+  id,
+  date: TODAY,
+  title: "Converted",
+  startTime: "09:00",
+  endTime: "10:00",
+  isAllDay: false,
+  completed: false,
+});
+
+interface DayRows {
+  items: ScheduleItem[];
+  chips: TodoCalendarChip[];
+  todos: TodoNode[];
+}
+
+function convertUnderKind(opts: {
+  before: DayRows;
+  after: DayRows;
+  kind: ScheduleKindFilter;
+  /** False plays the host before #3053, to show the case can fail. */
+  wired?: boolean;
+}) {
+  const setPopover = vi.fn();
+  const dataService = {
+    convertEventToTodo: vi.fn(async () => ({})),
+    convertTodoToEvent: vi.fn(async () => ({})),
+  } as unknown as DataService;
+  const view = renderHook(() => {
+    const [rows, setRows] = useState(opts.before);
+    const filters = useScheduleGridFilters({
+      rangeItems: rows.items,
+      rangeTodoChips: rows.chips,
+      tagGroups: [],
+      allTags: [],
+      allAssignments: [],
+      rangeStart: TODAY,
+      rangeEnd: TODAY,
+      holidayColor: "#888888",
+      holidaysHidden: true,
+      setHolidaysHidden: () => {},
+      selected: null,
+      setSelectedId: () => {},
+      setPopover,
+    });
+    const { kind, setKind } = filters;
+    const showEveryKind = useCallback(() => {
+      if (kind !== "all") setKind("all");
+    }, [kind, setKind]);
+    const conversion = useItemConversion({
+      dataService,
+      rangeItems: rows.items,
+      contextItems: [],
+      todoNodes: rows.todos,
+      listDate: TODAY,
+      reload: () => setRows(opts.after),
+      refetchTodos: async () => {},
+      showToast: () => {},
+      askConfirm: async () => true,
+      seriesConversion: {
+        askScope: async () => null,
+        release: async () => null,
+      },
+      closePopover: () => {},
+      closeTodoDetail: () => {},
+      closeEditor: () => {},
+      onConverted: opts.wired === false ? undefined : showEveryKind,
+    });
+    return { filters, conversion, rows };
+  });
+  if (opts.kind !== "all") {
+    act(() => view.result.current.filters.setKind(opts.kind));
+  }
+  setPopover.mockClear();
+  return { view, setPopover };
+}
+
+/** What the grid draws, and the day list, for the one converted id. */
+function shownOnTheDay(
+  view: ReturnType<typeof convertUnderKind>["view"],
+  gridId: string,
+): { grid: boolean; list: boolean } {
+  const { filters, rows } = view.result.current;
+  const day = filters.filterDayRows(rows.items, rows.chips);
+  return {
+    grid: filters.gridItems.some((i) => i.id === gridId),
+    list: day.items.length + day.todoChips.length === 1,
+  };
+}
+
+const EVENT_DAY: DayRows = { items: [event()], chips: [], todos: [] };
+const TODO_DAY: DayRows = {
+  items: [],
+  chips: [chip("s-1")],
+  todos: [todo({ id: "s-1" })],
+};
+
+describe("converting a row under a kind filter (#3053)", () => {
+  it("shows the new Todo when an event is converted under 予定", async () => {
+    const { view } = convertUnderKind({
+      before: EVENT_DAY,
+      after: TODO_DAY,
+      kind: "events",
+    });
+    await act(async () => view.result.current.conversion.handleConvertToTodo("s-1"));
+
+    await waitFor(() => expect(view.result.current.filters.kind).toBe("all"));
+    expect(shownOnTheDay(view, "todochip-s-1")).toEqual({
+      grid: true,
+      list: true,
+    });
+  });
+
+  it("shows the new event when a Todo is converted under Todo", async () => {
+    const { view } = convertUnderKind({
+      before: TODO_DAY,
+      after: EVENT_DAY,
+      kind: "todos",
+    });
+    await act(async () =>
+      view.result.current.conversion.handleConvertToEvent("s-1"),
+    );
+
+    await waitFor(() => expect(view.result.current.filters.kind).toBe("all"));
+    expect(shownOnTheDay(view, "s-1")).toEqual({ grid: true, list: true });
+  });
+
+  it("would hide the row without the host's callback (the reported bug)", async () => {
+    const { view } = convertUnderKind({
+      before: EVENT_DAY,
+      after: TODO_DAY,
+      kind: "events",
+      wired: false,
+    });
+    await act(async () => view.result.current.conversion.handleConvertToTodo("s-1"));
+
+    await waitFor(() =>
+      expect(view.result.current.rows.chips).toHaveLength(1),
+    );
+    expect(view.result.current.filters.kind).toBe("events");
+    expect(shownOnTheDay(view, "todochip-s-1")).toEqual({
+      grid: false,
+      list: false,
+    });
+  });
+
+  it("leaves the kind and an open bubble alone under すべて", async () => {
+    const { view, setPopover } = convertUnderKind({
+      before: EVENT_DAY,
+      after: TODO_DAY,
+      kind: "all",
+    });
+    await act(async () => view.result.current.conversion.handleConvertToTodo("s-1"));
+
+    await waitFor(() =>
+      expect(view.result.current.rows.chips).toHaveLength(1),
+    );
+    expect(view.result.current.filters.kind).toBe("all");
+    // setKind closes the bubble, which an undo may find open on another row.
+    expect(setPopover).not.toHaveBeenCalled();
   });
 });

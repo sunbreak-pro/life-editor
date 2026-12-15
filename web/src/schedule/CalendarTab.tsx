@@ -49,6 +49,7 @@ import { useExistingEventPool } from "./useExistingEventPool";
 import { useScheduleCreateFlow } from "./useScheduleCreateFlow";
 import { useScheduleSelection } from "./useScheduleSelection";
 import { useScheduleDayLabels } from "./useScheduleDayLabels";
+import { emptiedByFilters } from "./agendaEmptyLabel";
 import { useScheduleTodayAgenda } from "./useScheduleTodayAgenda";
 import { bubbleTags, todoChipMemo } from "./todoChipPanel";
 import { toEditorItem } from "./scheduleViewModels";
@@ -757,34 +758,6 @@ export function CalendarTab({
   });
 
   /*
-   * #889: the date/label derivations, in one hook. Everything in it is bound
-   * to a value that moves — the anchor day, today, the effective view, the
-   * minute clock — which is why these are memos here rather than pure helpers
-   * beside `formatShortDate` in scheduleCopy.ts.
-   *
-   * The dependency lists came out unchanged, deliberately: they are what keeps
-   * the calendar from re-formatting itself on every keystroke elsewhere in
-   * this file (`formatFullDay` alone feeds both grids' day names).
-   */
-  const {
-    formatDayDate,
-    periodLabel,
-    todayLabel,
-    anchorDayLabel,
-    formatFullDay,
-    agendaLabels,
-    anchorAgendaLabels,
-  } = useScheduleDayLabels({
-    anchorDate,
-    today,
-    view: effView,
-    isWide,
-    weekStart,
-    weekEnd,
-    nowMinutes,
-  });
-
-  /*
    * #1148: a narrow month-cell tap moves the anchor AND opens the drawer on
    * that day. `pickMonthDay` is unchanged and still the only thing that moves
    * the anchor; the rest lives in `narrowDayTap.ts`, where it is reachable by
@@ -815,6 +788,7 @@ export function CalendarTab({
   const {
     toAgenda,
     handleAgendaToggle,
+    todayItems,
     skippedToday,
     handleRestoreSkipped,
     todayAgenda,
@@ -883,6 +857,17 @@ export function CalendarTab({
     requestReveal,
   });
 
+  /*
+   * #3053: a conversion keeps the row on its day and slot, so under 予定 or
+   * Todo it would vanish the way a new row would (clearForCreate). Only the
+   * kind goes back: the id is kept, so the row still carries the tags the lens
+   * matched it on. Skipped on すべて because `setKind` also closes the bubble,
+   * which an undo may find open on another row.
+   */
+  const showEveryKind = useCallback(() => {
+    if (kind !== "all") setKind("all");
+  }, [kind, setKind]);
+
   // #625 Event <-> Todo conversion. The whole path — the two blocking
   // checks, the five sentences the dialogs pick between, the per-id in-flight
   // guard and the two store re-reads — lives in useItemConversion (#889).
@@ -907,6 +892,7 @@ export function CalendarTab({
       setSelectedId(null);
     },
     push: undoRedo?.push,
+    onConverted: showEveryKind,
   });
 
   const showLoading = isLoading && rangeItems.length === 0;
@@ -941,14 +927,56 @@ export function CalendarTab({
    * it up here without the guard would make Desktop pay for a list it does not
    * draw. #2990 put it through the column's filters, as today's list is.
    */
-  const narrowDayAgenda = useMemo(() => {
+  const narrowDay = useMemo(() => {
     if (isWide) return null;
-    const shown = filterDayRows(
-      rangeItems.filter((i) => i.date === anchorDate),
-      rangeTodoChips.filter((c) => c.date === anchorDate),
-    );
-    return toAgenda(shown.items, shown.todoChips);
+    const items = rangeItems.filter((i) => i.date === anchorDate);
+    const chips = rangeTodoChips.filter((c) => c.date === anchorDate);
+    const shown = filterDayRows(items, chips);
+    const agenda = toAgenda(shown.items, shown.todoChips);
+    return {
+      agenda,
+      filteredOut: emptiedByFilters(items.length + chips.length, agenda.length),
+    };
   }, [isWide, filterDayRows, rangeItems, rangeTodoChips, anchorDate, toAgenda]);
+
+  /*
+   * #889: the date/label derivations, in one hook. Everything in it is bound
+   * to a value that moves — the anchor day, today, the effective view, the
+   * minute clock — which is why these are memos here rather than pure helpers
+   * beside `formatShortDate` in scheduleCopy.ts.
+   *
+   * The dependency lists came out unchanged, deliberately: they are what keeps
+   * the calendar from re-formatting itself on every keystroke elsewhere in
+   * this file (`formatFullDay` alone feeds both grids' day names).
+   *
+   * Called below the two day lists because their empty sentence depends on
+   * whether the filters emptied them (#3053).
+   */
+  const {
+    formatDayDate,
+    periodLabel,
+    todayLabel,
+    anchorDayLabel,
+    formatFullDay,
+    agendaLabels,
+    anchorAgendaLabels,
+  } = useScheduleDayLabels({
+    anchorDate,
+    today,
+    view: effView,
+    isWide,
+    weekStart,
+    weekEnd,
+    nowMinutes,
+    filteredOut: {
+      // `todayItems` and today's chips are exactly what the filters received.
+      today: emptiedByFilters(
+        todayItems.length + todayTodoChips.length,
+        todayAgenda.length,
+      ),
+      anchor: narrowDay?.filteredOut ?? false,
+    },
+  });
 
   // 「その他の Todo」 under the column's tag filter (#2990). The create panel's
   // todo pool below keeps the whole list: it is a picker, not a view.
@@ -1041,7 +1069,7 @@ export function CalendarTab({
           // #1148: narrow follows the picked day; Desktop stays on today
           // (#2049 took back #1973's "他 N 件" route into this list).
           todayLabel: isWide ? todayLabel : anchorDayLabel,
-          agenda: narrowDayAgenda ?? todayAgenda,
+          agenda: narrowDay?.agenda ?? todayAgenda,
           // The anchor variant's empty state names the day it is showing
           // (#774) — "今日は予定がありません" on some other day is a lie.
           agendaLabels: isWide ? agendaLabels : anchorAgendaLabels,

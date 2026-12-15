@@ -637,6 +637,39 @@ describe("ScheduleSidebar — pressing a row of the day (#3006)", () => {
     );
   });
 
+  /*
+   * #3053 (the 2026-12-13 comment): an event row has nothing to complete, so a
+   * day of events alone is told only how to edit. Desktop edits on the
+   * right-click; narrow's tap opens the editor (onItemActivate above).
+   */
+  it.each([
+    [true, "scheduleScreen.agendaPressHintEditOnly"],
+    [false, "scheduleScreen.agendaPressHintEditOnlyTouch"],
+  ])(
+    "leaves completing out of the hint on a day of events only (wide: %s)",
+    (isWide, key) => {
+      render(
+        <ScheduleSidebar {...makeProps({ isWide, flow: { agenda: [EVENT] } })} />,
+      );
+      const hint = screen.getByText(key);
+      expect(rowButton(EVENT.title).getAttribute("aria-describedby")).toBe(
+        hint.id,
+      );
+      expect(screen.queryByText("scheduleScreen.agendaPressHint")).toBeNull();
+      expect(
+        screen.queryByText("scheduleScreen.agendaPressHintTouch"),
+      ).toBeNull();
+    },
+  );
+
+  it("keeps completing in the hint on a day of todos only", () => {
+    render(<ScheduleSidebar {...makeProps({ flow: { agenda: [TODO] } })} />);
+    expect(screen.getByText("scheduleScreen.agendaPressHint")).toBeTruthy();
+    expect(
+      screen.queryByText("scheduleScreen.agendaPressHintEditOnly"),
+    ).toBeNull();
+  });
+
   it("draws no hint over an empty day", () => {
     render(<ScheduleSidebar {...makeProps()} />);
     expect(screen.queryByText("scheduleScreen.agendaPressHint")).toBeNull();
@@ -688,6 +721,19 @@ describe("ScheduleSidebar — the kind words in both catalogs (#3007)", () => {
   ])("says how a row answers a press in %s (#3006)", (_, cat) => {
     expect(cat.scheduleScreen.agendaPressHint.length).toBeGreaterThan(0);
     expect(cat.scheduleScreen.agendaPressHintTouch.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["ja", ja],
+    ["en", en],
+  ])("has the edit-only hints and the filtered empty line in %s (#3053)", (_, cat) => {
+    const s = cat.scheduleScreen;
+    expect(s.agendaPressHintEditOnly.length).toBeGreaterThan(0);
+    expect(s.agendaPressHintEditOnlyTouch.length).toBeGreaterThan(0);
+    expect(s.emptyFiltered.length).toBeGreaterThan(0);
+    // The edit-only lines must not promise a completion.
+    expect(s.agendaPressHintEditOnly).not.toBe(s.agendaPressHint);
+    expect(s.agendaPressHintEditOnlyTouch).not.toBe(s.agendaPressHintTouch);
   });
 
   it.each([

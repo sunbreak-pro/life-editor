@@ -28,7 +28,8 @@ import { TagDotNames } from "../wikitag/TagDotNames";
  *
  * #3006: a row of the day completes a todo when pressed, selects an event on
  * Desktop and opens it on narrow; the edit is the right-click, or a long press
- * on touch. A line above the list says so, worded for the width.
+ * on touch. A line above the list says so, worded for the width and, since
+ * #3053, for whether the day has a todo row to complete.
  *
  * The <RightSidebarPortal> stays at the CALL SITE rather than wrapping this.
  * Placement is the host's concern, and a portal renders null without the
@@ -186,6 +187,16 @@ export function ScheduleSidebar({
   const { t } = useTranslation();
   const todosOnly = kind.value === "todos";
   const pressHintId = useId();
+  // #3053: only a todo row completes (AgendaList's own `variant === "task"`
+  // test), so a day of events alone is not told it can complete anything.
+  const hasTodoRow = flow.agenda.some((row) => row.variant === "task");
+  const pressHint = hasTodoRow
+    ? isWide
+      ? t("scheduleScreen.agendaPressHint")
+      : t("scheduleScreen.agendaPressHintTouch")
+    : isWide
+      ? t("scheduleScreen.agendaPressHintEditOnly")
+      : t("scheduleScreen.agendaPressHintEditOnlyTouch");
 
   return (
     <div className="flex flex-col gap-3">
@@ -209,9 +220,7 @@ export function ScheduleSidebar({
               id={pressHintId}
               className="-mt-2 text-xs text-lumen-text-tertiary"
             >
-              {isWide
-                ? t("scheduleScreen.agendaPressHint")
-                : t("scheduleScreen.agendaPressHintTouch")}
+              {pressHint}
             </p>
           )}
           <AgendaList
