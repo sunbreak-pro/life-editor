@@ -47,8 +47,10 @@ export interface NarrowHeaderRowProps {
   /** The detail-panel (rightSidebar) hamburger. */
   hamburger: ReactNode;
   /**
-   * App-global controls pinned to the right end — Undo/Redo (#1035). Drawn on
-   * every section, including the two that have no chrome of their own.
+   * App-global controls pinned to the right end — Undo/Redo (#1035). The slot
+   * is on every section, including the two that have no chrome of their own;
+   * what fills it can be empty, since the pair shows only the directions
+   * that have something to run (#3093).
    */
   actions: ReactNode;
 }
