@@ -53,19 +53,21 @@ describe("UndoRedoButtons border (#2216)", () => {
 });
 
 /*
- * #3093 — the phone's band draws only the directions with something to run,
- * and a keyboard user whose button leaves must not be dropped onto <body>.
- * jsdom moves focus to <body> when the focused node is removed, just as a
- * browser does, so "not on body" here is the real failure being guarded.
+ * #3093 — the phone's band draws the pair only while either direction has
+ * something to run, and both together: a direction that came and went on its
+ * own put Redo under the thumb that had just pressed Undo. A keyboard user
+ * whose button leaves or goes dead must not be dropped onto <body>. jsdom
+ * moves focus to <body> when the focused node is removed, just as a browser
+ * does, so "not on body" here is the real failure being guarded.
  */
 function Pair({
   canUndo,
   canRedo,
-  hideUnavailable = true,
+  hideWhenEmpty = true,
 }: {
   canUndo: boolean;
   canRedo: boolean;
-  hideUnavailable?: boolean;
+  hideWhenEmpty?: boolean;
 }) {
   return (
     <UndoRedoButtons
@@ -75,7 +77,7 @@ function Pair({
       onRedo={() => {}}
       undoLabel="Undo"
       redoLabel="Redo"
-      hideUnavailable={hideUnavailable}
+      hideWhenEmpty={hideWhenEmpty}
       className="pair"
     />
   );
@@ -85,26 +87,38 @@ const button = (name: string) => screen.queryByRole("button", { name });
 const group = (container: HTMLElement) =>
   container.querySelector(".pair") as HTMLElement;
 
-describe("UndoRedoButtons hideUnavailable (#3093)", () => {
+describe("UndoRedoButtons hideWhenEmpty (#3093)", () => {
   it("draws neither button while there is no history", () => {
     render(<Pair canUndo={false} canRedo={false} />);
     expect(button("Undo")).toBeNull();
     expect(button("Redo")).toBeNull();
   });
 
-  it("draws only the direction that can run", () => {
+  it.each([
+    { canUndo: true, canRedo: false },
+    { canUndo: false, canRedo: true },
+    { canUndo: true, canRedo: true },
+  ])("draws both, in order, with $canUndo / $canRedo", (flags) => {
+    const { container } = render(<Pair {...flags} />);
+    expect(
+      [...group(container).children].map((el) => el.getAttribute("aria-label")),
+    ).toEqual(["Undo", "Redo"]);
+    expect((button("Undo") as HTMLButtonElement).disabled).toBe(!flags.canUndo);
+    expect((button("Redo") as HTMLButtonElement).disabled).toBe(!flags.canRedo);
+  });
+
+  it("keeps the same Undo in place when the last step is undone", () => {
     const { rerender } = render(<Pair canUndo canRedo={false} />);
-    expect(button("Undo")).not.toBeNull();
-    expect(button("Undo")).not.toBeDisabled();
-    expect(button("Redo")).toBeNull();
+    const undo = button("Undo");
 
     rerender(<Pair canUndo={false} canRedo />);
-    expect(button("Undo")).toBeNull();
-    expect(button("Redo")).not.toBeNull();
+
+    expect(button("Undo")).toBe(undo);
+    expect(undo).toBeDisabled();
   });
 
   it("keeps the disabled pair when the prop is off (the wide header)", () => {
-    render(<Pair canUndo={false} canRedo={false} hideUnavailable={false} />);
+    render(<Pair canUndo={false} canRedo={false} hideWhenEmpty={false} />);
     expect(button("Undo")).toBeDisabled();
     expect(button("Redo")).toBeDisabled();
   });
@@ -114,48 +128,43 @@ describe("UndoRedoButtons hideUnavailable (#3093)", () => {
     expect(group(container).tabIndex).toBe(-1);
   });
 
-  it("moves focus from a vanished Undo to the Redo that replaced it", () => {
-    const { rerender } = render(<Pair canUndo canRedo={false} />);
+  it("parks focus on the group, not on Redo, when the pressed Undo goes dead", () => {
+    const { container, rerender } = render(<Pair canUndo canRedo={false} />);
     button("Undo")!.focus();
 
     rerender(<Pair canUndo={false} canRedo />);
 
-    expect(document.activeElement).toBe(button("Redo"));
+    expect(document.activeElement).toBe(group(container));
   });
 
-  it("moves focus from a vanished Redo to Undo", () => {
-    const { rerender } = render(<Pair canUndo={false} canRedo />);
-    button("Redo")!.focus();
+  it("leaves focus on Undo while it can still run", () => {
+    const { rerender } = render(<Pair canUndo canRedo={false} />);
+    button("Undo")!.focus();
 
-    rerender(<Pair canUndo canRedo={false} />);
+    rerender(<Pair canUndo canRedo />);
 
     expect(document.activeElement).toBe(button("Undo"));
   });
 
-  it("holds focus on the group while both are gone, then hands it to the first that returns", () => {
-    // The manager's mid-write gap: the command has left one stack and not
-    // yet reached the other.
-    const { container, rerender } = render(<Pair canUndo canRedo={false} />);
-    button("Undo")!.focus();
-
-    rerender(<Pair canUndo={false} canRedo={false} />);
-    expect(document.activeElement).toBe(group(container));
-
-    rerender(<Pair canUndo={false} canRedo />);
-    expect(document.activeElement).toBe(button("Redo"));
-  });
-
-  it("leaves focus on the group when the whole history is cleared", () => {
+  it("parks focus on the group when the whole pair leaves", () => {
     const { container, rerender } = render(<Pair canUndo canRedo />);
     button("Redo")!.focus();
 
     rerender(<Pair canUndo={false} canRedo={false} />);
-    expect(document.activeElement).toBe(group(container));
-    expect(document.activeElement).not.toBe(document.body);
 
-    // Re-rendering with nothing to offer does not shake it loose.
-    rerender(<Pair canUndo={false} canRedo={false} />);
     expect(document.activeElement).toBe(group(container));
+  });
+
+  it("does not move focus in the wide header", () => {
+    const { rerender } = render(
+      <Pair canUndo canRedo={false} hideWhenEmpty={false} />,
+    );
+    const undo = button("Undo")!;
+    undo.focus();
+
+    rerender(<Pair canUndo={false} canRedo hideWhenEmpty={false} />);
+
+    expect(document.activeElement).toBe(undo);
   });
 
   it("does not take focus from elsewhere, e.g. the editor a mouse press kept", () => {
@@ -174,34 +183,7 @@ describe("UndoRedoButtons hideUnavailable (#3093)", () => {
     rerender(
       <>
         <input aria-label="editor" />
-        <Pair canUndo={false} canRedo />
-      </>,
-    );
-
-    expect(document.activeElement).toBe(editor);
-  });
-
-  it("drops the wait once focus has gone somewhere on purpose", () => {
-    const { rerender } = render(
-      <>
-        <input aria-label="editor" />
-        <Pair canUndo canRedo={false} />
-      </>,
-    );
-    button("Undo")!.focus();
-    rerender(
-      <>
-        <input aria-label="editor" />
         <Pair canUndo={false} canRedo={false} />
-      </>,
-    );
-    const editor = screen.getByRole("textbox", { name: "editor" });
-    editor.focus();
-
-    rerender(
-      <>
-        <input aria-label="editor" />
-        <Pair canUndo={false} canRedo />
       </>,
     );
 
