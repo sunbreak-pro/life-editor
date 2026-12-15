@@ -52,6 +52,7 @@ const TODAY = "2026-08-16";
 const ANCHOR = "2026-08-20";
 const WEEK_START = "2026-08-16";
 const WEEK_END = "2026-08-22";
+const NOTHING_FILTERED_OUT = { today: false, anchor: false };
 
 function setup(over: Partial<UseScheduleDayLabelsArgs> = {}) {
   const initialProps: UseScheduleDayLabelsArgs = {
@@ -62,6 +63,7 @@ function setup(over: Partial<UseScheduleDayLabelsArgs> = {}) {
     weekStart: WEEK_START,
     weekEnd: WEEK_END,
     nowMinutes: 540,
+    filteredOut: NOTHING_FILTERED_OUT,
     ...over,
   };
   return renderHook((a: UseScheduleDayLabelsArgs) => useScheduleDayLabels(a), {
@@ -124,8 +126,40 @@ describe("useScheduleDayLabels — the two agenda bundles (#774)", () => {
       weekStart: WEEK_START,
       weekEnd: WEEK_END,
       nowMinutes: 545,
+      filteredOut: NOTHING_FILTERED_OUT,
     });
     expect(result.current.agendaLabels.nowLabel).toBe("09:05");
+  });
+});
+
+/*
+ * #3053: the side column's filters can empty a day that has rows, and
+ * "nothing scheduled" then sends the user looking for rows they deleted. Each
+ * list answers for its own day: Desktop's today, narrow's anchor day.
+ */
+describe("useScheduleDayLabels — a day the filters emptied (#3053)", () => {
+  it("says the filters hid today's rows on Desktop's list", () => {
+    const { result } = setup({
+      filteredOut: { today: true, anchor: false },
+    });
+    expect(result.current.agendaLabels.empty).toBe(
+      "scheduleScreen.emptyFiltered",
+    );
+    expect(result.current.anchorAgendaLabels.empty).toBe(
+      "scheduleScreen.emptyDay",
+    );
+  });
+
+  it("says the filters hid the picked day's rows on narrow's list", () => {
+    const { result } = setup({
+      filteredOut: { today: false, anchor: true },
+    });
+    expect(result.current.anchorAgendaLabels.empty).toBe(
+      "scheduleScreen.emptyFiltered",
+    );
+    expect(result.current.agendaLabels.empty).toBe(
+      "scheduleScreen.emptyToday",
+    );
   });
 });
 
@@ -162,6 +196,7 @@ describe("useScheduleDayLabels — the memo boundaries", () => {
       weekStart: WEEK_START,
       weekEnd: WEEK_END,
       nowMinutes: 540,
+      filteredOut: NOTHING_FILTERED_OUT,
       ...over,
     });
 

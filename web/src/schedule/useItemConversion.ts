@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   useInFlightGuard,
   eventToTodoBlock,
@@ -122,6 +122,14 @@ export interface UseItemConversionArgs {
    * as it was.
    */
   closeEditor: () => void;
+  /**
+   * #3053: the row's role has moved — a conversion, or its undo / redo, has
+   * landed. Called once the role write succeeds and never for a declined
+   * confirm or a failed write. CalendarTab puts its kind filter back on すべて
+   * here, since under 予定 or Todo the converted row would vanish from the
+   * day it is still on. Optional: ItemPanelHost has no such filter.
+   */
+  onConverted?: () => void;
 }
 
 export function useItemConversion({
@@ -139,9 +147,22 @@ export function useItemConversion({
   closeTodoDetail,
   push,
   closeEditor,
+  onConverted,
 }: UseItemConversionArgs) {
   const { t } = useTranslation();
   const { begin: beginConvert, end: endConvert } = useInFlightGuard();
+
+  /*
+   * #3053: read through a ref because an undo / redo closure lives on the
+   * stack long after the render that pushed it. The host's callback reads its
+   * filter state, and the copy captured at push time would act on a kind the
+   * user has since changed.
+   */
+  const onConvertedRef = useRef(onConverted);
+  useLayoutEffect(() => {
+    onConvertedRef.current = onConverted;
+  }, [onConverted]);
+  const notifyConverted = useCallback(() => onConvertedRef.current?.(), []);
 
   /*
    * #997: both directions push one command, and both commands are "run the
@@ -197,6 +218,8 @@ export function useItemConversion({
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
             await dataService.convertTodoToEvent(id, placement);
+            // The role is back even if a step below fails (#3053).
+            notifyConverted();
             // convertTodoToEvent always writes is_dismissed = false, so a
             // dismissed occurrence would come back un-dismissed without this.
             if (dismissed) await dataService.dismissScheduleItem(id);
@@ -223,6 +246,7 @@ export function useItemConversion({
             await dataService.convertEventToTodo(id, {
               order: CONVERT_TODO_ORDER,
             });
+            notifyConverted();
             reload();
             await refetchTodos();
           } catch (err) {
@@ -239,7 +263,15 @@ export function useItemConversion({
         },
       });
     },
-    [push, dataService, reload, refetchTodos, beginConvert, endConvert],
+    [
+      push,
+      dataService,
+      reload,
+      refetchTodos,
+      beginConvert,
+      endConvert,
+      notifyConverted,
+    ],
   );
 
   const pushTodoToEventUndo = useCallback(
@@ -255,6 +287,8 @@ export function useItemConversion({
             // Role first: tasks_payload does not exist until this lands, so
             // the field patch would have nothing to write onto.
             await dataService.convertEventToTodo(id, { order: before.order });
+            // The role is back even if the field patch fails (#3053).
+            notifyConverted();
             await dataService.updateTodo(id, patch);
             reload();
             await refetchTodos();
@@ -273,6 +307,7 @@ export function useItemConversion({
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
             await dataService.convertTodoToEvent(id, placement);
+            notifyConverted();
             reload();
             await refetchTodos();
           } catch (err) {
@@ -288,7 +323,15 @@ export function useItemConversion({
         },
       });
     },
-    [push, dataService, reload, refetchTodos, beginConvert, endConvert],
+    [
+      push,
+      dataService,
+      reload,
+      refetchTodos,
+      beginConvert,
+      endConvert,
+      notifyConverted,
+    ],
   );
 
   /**
@@ -332,11 +375,20 @@ export function useItemConversion({
       }
       // First in the success branch, for the #1637 reason given below.
       pushEventToTodoUndo(item, { reversal, scope });
+      notifyConverted();
       reload();
       void refetchTodos();
       showToast("success", t("itemConvert.toTodoDone"));
     },
-    [dataService, reload, refetchTodos, showToast, pushEventToTodoUndo, t],
+    [
+      dataService,
+      reload,
+      refetchTodos,
+      showToast,
+      pushEventToTodoUndo,
+      notifyConverted,
+      t,
+    ],
   );
 
   const handleConvertToTodo = useCallback(
@@ -388,6 +440,7 @@ export function useItemConversion({
             // used to skip the push and leave a converted row with a disabled
             // Undo.
             pushEventToTodoUndo(item);
+            notifyConverted();
             reload();
             void refetchTodos();
           })
@@ -414,6 +467,7 @@ export function useItemConversion({
       seriesConversion,
       closePopover,
       pushEventToTodoUndo,
+      notifyConverted,
       closeEditor,
       beginConvert,
       endConvert,
@@ -465,6 +519,7 @@ export function useItemConversion({
             // Before the re-reads, for the #1637 reason spelled out on the
             // Event → Todo branch above.
             pushTodoToEventUndo(todo, placement);
+            notifyConverted();
             reload();
             void refetchTodos();
           })
@@ -503,6 +558,7 @@ export function useItemConversion({
       closePopover,
       closeTodoDetail,
       pushTodoToEventUndo,
+      notifyConverted,
       beginConvert,
       endConvert,
       t,

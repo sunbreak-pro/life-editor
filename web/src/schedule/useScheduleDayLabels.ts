@@ -61,6 +61,12 @@ export interface UseScheduleDayLabelsArgs {
   weekEnd: string;
   /** Minutes-from-midnight (useMinuteClock) — the now-line's own caption. */
   nowMinutes: number;
+  /**
+   * #3053: whether the side column's filters hid every row each list had —
+   * Desktop's today and narrow's anchor day. Required so the host cannot
+   * forget it and fall back to "nothing scheduled" over a day that has rows.
+   */
+  filteredOut: { today: boolean; anchor: boolean };
 }
 
 export function useScheduleDayLabels({
@@ -71,6 +77,7 @@ export function useScheduleDayLabels({
   weekStart,
   weekEnd,
   nowMinutes,
+  filteredOut,
 }: UseScheduleDayLabelsArgs) {
   const { t, i18n } = useTranslation();
 
@@ -119,7 +126,7 @@ export function useScheduleDayLabels({
 
   const agendaLabels: AgendaListLabels = {
     allDay: t("scheduleScreen.allDay"),
-    empty: t("scheduleScreen.emptyToday"),
+    empty: t(agendaEmptyKey(today, today, filteredOut.today)),
     nowLabel: minutesToTime(nowMinutes),
     // #1367: the todo rows wear the 朝刊's checkbox, so they wear the 朝刊's
     // words — the Todos section's own copy, resolved here rather than through
@@ -134,11 +141,11 @@ export function useScheduleDayLabels({
   /*
    * #774: the same labels for the Mobile day list, whose empty state has to
    * name the day it is actually showing. The list above is Desktop's —
-   * always today — so it keeps `emptyToday` as it stands.
+   * always today — so it never says "this day".
    */
   const anchorAgendaLabels: AgendaListLabels = {
     ...agendaLabels,
-    empty: t(agendaEmptyKey(anchorDate, today)),
+    empty: t(agendaEmptyKey(anchorDate, today, filteredOut.anchor)),
   };
 
   return {
