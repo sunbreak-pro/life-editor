@@ -7,6 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
+import type { ReactNode } from "react";
 import {
   act,
   cleanup,
@@ -19,6 +20,7 @@ import {
   i18n,
   TIMECHART_KEY_COMMIT_DELAY_MS,
   ToastProvider,
+  useDialogA11y,
   useUndoRedoContext,
   type DataService,
   type Goal,
@@ -80,12 +82,34 @@ const LINKS = [
   { id: "l-2", goalId: "g-dec", todoId: "t-2", isDeleted: false },
 ];
 
-/** A service that remembers its goal writes, so a re-read shows them. */
+/**
+ * A service that remembers its goal writes, so a re-read shows them.
+ * `remote` changes a goal as another device would; `holdNextWrite` keeps the
+ * next write out until its release (and refuses it with `fail`).
+ */
 function liveDS(over: Partial<Record<keyof DataService, unknown>> = {}) {
   let goals = GOALS.map((g) => ({ ...g }));
-  const updateGoal = vi.fn(async (id: string, updates: Partial<Goal>) => {
+  const remote = (id: string, updates: Partial<Goal>): Goal | undefined => {
     goals = goals.map((g) => (g.id === id ? { ...g, ...updates } : g));
     return goals.find((g) => g.id === id);
+  };
+  let held: { gate: Promise<void>; fail: boolean } | null = null;
+  const holdNextWrite = (fail = false): (() => void) => {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    held = { gate, fail };
+    return release;
+  };
+  const updateGoal = vi.fn(async (id: string, updates: Partial<Goal>) => {
+    const hold = held;
+    held = null;
+    if (hold) {
+      await hold.gate;
+      if (hold.fail) throw new Error("offline");
+    }
+    return remote(id, updates);
   });
   const ds = stubDataService({
     fetchGoals: vi.fn(async () => goals.map((g) => ({ ...g }))),
@@ -94,7 +118,12 @@ function liveDS(over: Partial<Record<keyof DataService, unknown>> = {}) {
     updateGoal,
     ...over,
   });
-  return { ds, updateGoal: (over.updateGoal ?? updateGoal) as typeof updateGoal };
+  return {
+    ds,
+    updateGoal: (over.updateGoal ?? updateGoal) as typeof updateGoal,
+    remote,
+    holdNextWrite,
+  };
 }
 
 /** The header's two buttons, and what each would do next. */
@@ -115,7 +144,7 @@ function HistoryButtons() {
   );
 }
 
-function mount(ds: DataService) {
+function mount(ds: DataService, extra?: ReactNode) {
   const { wrapper: SyncWrapper, sync } = createBumpableSync();
   render(
     <ToastProvider>
@@ -123,6 +152,7 @@ function mount(ds: DataService) {
         <UndoRedoHost>
           <TimechartTab dataService={ds} />
           <HistoryButtons />
+          {extra}
         </UndoRedoHost>
       </SyncWrapper>
     </ToastProvider>,
@@ -545,3 +575,196 @@ describe("moving a bar with a pointer (#3067)", () => {
     expect(days("Ship the timechart")).toBe("12/6 – 1/5");
   });
 });
+
+describe("polish of the bar's moves (#3076)", () => {
+  const ghost = () => document.querySelector("[data-bar-ghost]");
+  const announced = () =>
+    document.querySelector("[data-timechart-announce]")?.textContent;
+
+  it("drops the keys' draft when a re-read moves the goal while they wait", async () => {
+    const { ds, updateGoal, remote } = liveDS();
+    const sync = mount(ds);
+    await ready();
+    const el = bar("Ship the timechart");
+    press(el, "ArrowRight");
+    press(el, "ArrowRight");
+    expect(days("Ship the timechart")).toBe("12/3 – 1/2");
+
+    // Another device moves the same goal; Sync reads it before the keys rest.
+    remote("g-dec", { startDate: "2026-12-10", endDate: "2027-01-09" });
+    act(() => sync.bump("goals"));
+    await waitFor(() =>
+      expect(days("Ship the timechart")).toBe("12/10 – 1/9"),
+    );
+    fireEvent.blur(el);
+    await wait(TIMECHART_KEY_COMMIT_DELAY_MS + 100);
+    expect(updateGoal).not.toHaveBeenCalled();
+    expect(days("Ship the timechart")).toBe("12/10 – 1/9");
+  });
+
+  it("saves the keys' move on a press and drags on from it once that save lands", async () => {
+    const { ds, updateGoal, holdNextWrite } = liveDS();
+    mount(ds);
+    await ready();
+    const el = bar("Ship the timechart");
+    const release = holdNextWrite();
+    press(el, "ArrowRight");
+    press(el, "ArrowRight");
+
+    pointer(el, "pointerdown", 100);
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(1));
+    expect(updateGoal).toHaveBeenCalledWith("g-dec", {
+      startDate: "2026-12-03",
+      endDate: "2027-01-02",
+    });
+    // The same press drags: two more days from where the keys left it.
+    pointer(el, "pointermove", 114);
+    expect(days("Ship the timechart")).toBe("12/5 – 1/4");
+    pointer(el, "pointerup", 114);
+    await wait(30);
+    // Its own save waits for the keys' one.
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+    expect(days("Ship the timechart")).toBe("12/5 – 1/4");
+
+    await act(async () => release());
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(2));
+    expect(updateGoal).toHaveBeenLastCalledWith("g-dec", {
+      startDate: "2026-12-05",
+      endDate: "2027-01-04",
+    });
+    await waitFor(() => expect(bar("Ship the timechart").getAttribute("aria-busy")).toBeNull());
+    expect(days("Ship the timechart")).toBe("12/5 – 1/4");
+  });
+
+  it("drops a drag made behind the keys' save when that save is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ds, updateGoal, holdNextWrite } = liveDS();
+    mount(ds);
+    await ready();
+    const el = bar("Ship the timechart");
+    const release = holdNextWrite(true);
+    press(el, "ArrowRight");
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 114);
+    pointer(el, "pointerup", 114);
+    await act(async () => release());
+
+    await screen.findByText(i18n.t("connect.goals.writeFailed"));
+    await wait(50);
+    // Built on days that never landed, so it is not written.
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(days("Ship the timechart")).toBe("12/1 – 12/31"),
+    );
+  });
+
+  it("puts a drag back on Escape with the focus elsewhere, and leaves the panel open", async () => {
+    const onClose = vi.fn();
+    const { ds, updateGoal } = liveDS();
+    mount(ds, <OpenPanel onClose={onClose} />);
+    await ready();
+    const el = bar("Ship the timechart");
+
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 114);
+    expect(days("Ship the timechart")).toBe("12/3 – 1/2");
+    // Safari and Firefox on macOS leave the focus where it was on a press.
+    expect(document.activeElement).not.toBe(el);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(days("Ship the timechart")).toBe("12/1 – 12/31");
+    expect(ghost()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    pointer(el, "pointerup", 114);
+    await wait(50);
+    expect(updateGoal).not.toHaveBeenCalled();
+    // The drag is over, so the next Escape is the panel's again.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no old place and no moving look once a draft is back on the saved days", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    await ready();
+    const el = bar("Ship the timechart");
+    const tail = () => document.querySelector("[data-bar-tail]")?.textContent;
+    expect(tail()).toBe("Ship the timechart");
+
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 150);
+    expect(ghost()).not.toBeNull();
+    expect(el.getAttribute("data-bar-moving")).toBe("true");
+    pointer(el, "pointermove", 101);
+    expect(ghost()).toBeNull();
+    expect(el.getAttribute("data-bar-moving")).toBeNull();
+    expect(tail()).toBe("Ship the timechart");
+    pointer(el, "pointerup", 101);
+
+    press(el, "ArrowRight");
+    expect(ghost()).not.toBeNull();
+    press(el, "ArrowLeft");
+    expect(ghost()).toBeNull();
+    expect(el.getAttribute("data-bar-moving")).toBeNull();
+  });
+
+  it("announces the days the arrow keys leave the bar on, and not a drag's", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    await ready();
+    const region = document.querySelector("[data-timechart-announce]");
+    expect(region?.getAttribute("aria-live")).toBe("polite");
+    expect(announced()).toBe("");
+    const el = bar("Ship the timechart");
+
+    press(el, "ArrowRight");
+    expect(announced()).toBe("12/2 – 1/1");
+    press(el, "ArrowRight", true);
+    expect(announced()).toBe("12/2 – 1/2");
+    press(el, "Escape");
+    expect(announced()).toBe("12/1 – 12/31");
+
+    pointer(el, "pointerdown", 100);
+    pointer(el, "pointermove", 114);
+    pointer(el, "pointercancel", 114);
+    expect(announced()).toBe("12/1 – 12/31");
+  });
+
+  it("draws the bar 1.25rem tall at phone width and leaves the wide height alone", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    await ready();
+    expect(bar("Ship the timechart").className).toContain("h-[1.125rem]");
+    cleanup();
+
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      mount(liveDS().ds);
+      await ready();
+      const el = bar("Ship the timechart");
+      expect(el.className).toContain("h-5");
+      expect(el.className).not.toContain("h-[1.125rem]");
+      // Its old place, shown while it moves, is as tall as the bar.
+      press(el, "ArrowRight");
+      expect(ghost()?.getAttribute("class")).toContain("h-5");
+      press(el, "Escape");
+    } finally {
+      delete (window as Partial<Window>).matchMedia;
+    }
+  });
+});
+
+/** A panel open beside the chart, closed by Escape as every dialog is. */
+function OpenPanel({ onClose }: { onClose: () => void }) {
+  const ref = useDialogA11y<HTMLDivElement>({ open: true, onClose });
+  return (
+    <div ref={ref} role="dialog" aria-modal="true" tabIndex={-1}>
+      Panel
+    </div>
+  );
+}

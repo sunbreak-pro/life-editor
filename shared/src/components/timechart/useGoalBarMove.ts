@@ -3,6 +3,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
+import { useEscapeLayer } from "../../hooks/useDialogA11y";
 import type { Goal } from "../../types/goal";
 import { isImeComposing } from "../../utils/imeGuard";
 import {
@@ -32,7 +33,19 @@ import {
  *
  * While a pointer drag is live, and while a save is waiting on the host, the
  * bar takes no second move: a second write racing the first could land in
- * either order.
+ * either order. One press gets through (#3076): a press while the keys wait
+ * sends their move and drags on from it, and its own save waits until that
+ * one has settled and been drawn.
+ *
+ * A move is saved only while the bar still stands where the move was built
+ * from (#3076). A re-read that moved the goal in the meantime (another device)
+ * drops the draft rather than write a pair built on days no longer saved.
+ *
+ * Escape drops a live drag wherever the focus is (#3076): Safari and Firefox
+ * on macOS do not focus a pressed button, so the bar's own key handler may
+ * never see the key. The drag borrows Escape from the dialog layers for as
+ * long as it lasts, so a panel around the chart does not close on the same
+ * press.
  *
  * A press picks the bar's goal (#3068): the bar is a button, so a click, Enter
  * and Space all reach `onPress`. A drag past the threshold is not a press,
@@ -65,6 +78,12 @@ export interface UseGoalBarMoveOptions {
   onMove: (move: TimechartGoalMove) => Promise<void>;
   /** The bar was pressed, not dragged. */
   onPress?: () => void;
+  /**
+   * The arrow keys (or Escape, or a re-read dropping their draft) left the bar
+   * showing these days. The bar's name changes too, but a screen reader does
+   * not read a focused button's new name, so the host announces this.
+   */
+  onKeyDraft?: (shown: TimechartDaySpan) => void;
 }
 
 export interface GoalBarMoveHandlers {
@@ -96,6 +115,12 @@ interface PointerDrag {
   moved: boolean;
 }
 
+/** A drag released while the save before it was still out. */
+interface QueuedDrag {
+  next: TimechartDaySpan;
+  origin: TimechartDaySpan;
+}
+
 export function useGoalBarMove({
   goal,
   span,
@@ -103,23 +128,49 @@ export function useGoalBarMove({
   bounds,
   onMove,
   onPress,
+  onKeyDraft,
 }: UseGoalBarMoveOptions): GoalBarMove {
   const [draft, setDraftState] = useState<TimechartDaySpan | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Bumped when a save settles. The render it brings carries the host's
+  // answer (the move drawn where it landed, or the bar put back), which a
+  // drag queued behind the save has to be checked against.
+  const [settled, setSettled] = useState(0);
 
   // The handlers and the timer read these, so a callback made in an earlier
   // render never acts on an earlier goal, span or host.
-  const latest = useRef({ goal, span, pxPerDay, bounds, onMove, onPress });
+  const latest = useRef({
+    goal,
+    span,
+    pxPerDay,
+    bounds,
+    onMove,
+    onPress,
+    onKeyDraft,
+  });
   useLayoutEffect(() => {
-    latest.current = { goal, span, pxPerDay, bounds, onMove, onPress };
+    latest.current = {
+      goal,
+      span,
+      pxPerDay,
+      bounds,
+      onMove,
+      onPress,
+      onKeyDraft,
+    };
   });
   // Set when a drag ends: the click the browser sends after its pointerup.
   const swallowClick = useRef(false);
   const draftRef = useRef<TimechartDaySpan | null>(null);
   const dragRef = useRef<PointerDrag | null>(null);
+  // From a save going out until the render after it settles: before that
+  // render, `span` may still be the days from before the save.
   const busyRef = useRef(false);
   const keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The saved days the keys' draft was built from.
+  const keyBase = useRef<TimechartDaySpan | null>(null);
+  const queuedDrag = useRef<QueuedDrag | null>(null);
   const mounted = useRef(false);
 
   const setDraft = useCallback((next: TimechartDaySpan | null): void => {
@@ -156,22 +207,69 @@ export function useGoalBarMove({
         // throw that still reaches here must not leave the bar locked.
         .catch(() => undefined)
         .finally(() => {
-          busyRef.current = false;
-          if (!mounted.current) return;
+          if (!mounted.current) {
+            busyRef.current = false;
+            return;
+          }
           setBusy(false);
-          setDraft(null);
+          // A drag that began behind this save draws its own days.
+          if (!dragRef.current && !queuedDrag.current) setDraft(null);
+          setSettled((n) => n + 1);
         });
     },
     [clearKeyTimer, setDraft],
   );
 
+  /** Save a drag's days, unless the bar no longer stands where it began. */
+  const saveDrag = useCallback(
+    (move: QueuedDrag): void => {
+      if (!sameDaySpan(move.origin, latest.current.span)) {
+        if (mounted.current) setDraft(null);
+        return;
+      }
+      commit(move.next);
+    },
+    [commit, setDraft],
+  );
+
+  useLayoutEffect(() => {
+    if (settled === 0) return;
+    busyRef.current = false;
+    const queued = queuedDrag.current;
+    queuedDrag.current = null;
+    if (queued) saveDrag(queued);
+  }, [settled, saveDrag]);
+
+  /** Save the keys' draft now, unless a re-read moved the goal under it. */
+  const commitKeys = useCallback((): void => {
+    clearKeyTimer();
+    const pending = draftRef.current;
+    const base = keyBase.current;
+    keyBase.current = null;
+    if (!pending) return;
+    if (base && !sameDaySpan(base, latest.current.span)) {
+      if (mounted.current) setDraft(null);
+      return;
+    }
+    commit(pending);
+  }, [clearKeyTimer, commit, setDraft]);
+
   /** Save a keyboard draft now rather than after the pause. */
   const flushKeys = useCallback((): void => {
     if (keyTimer.current === null) return;
-    const pending = draftRef.current;
+    commitKeys();
+  }, [commitKeys]);
+
+  // A re-read that moves the goal while the keys wait drops their draft at
+  // once, rather than leave it drawn until the pause runs out.
+  useEffect(() => {
+    const base = keyBase.current;
+    if (keyTimer.current === null || !base || sameDaySpan(base, span)) return;
     clearKeyTimer();
-    if (pending) commit(pending);
-  }, [clearKeyTimer, commit]);
+    keyBase.current = null;
+    setDraft(null);
+    latest.current.onKeyDraft?.(span);
+  }, [span, clearKeyTimer, setDraft]);
 
   useEffect(() => {
     mounted.current = true;
@@ -183,6 +281,25 @@ export function useGoalBarMove({
     };
   }, [flushKeys]);
 
+  /** Drop a drag whose release will not come, and put the bar back. */
+  const abandonDrag = useCallback((): void => {
+    dragRef.current = null;
+    setDragging(false);
+    setDraft(null);
+  }, [setDraft]);
+
+  const escapeDrag = useCallback((): void => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    // The button is still down: its release sends a click, which belongs to
+    // the drag just dropped and must not pick the bar.
+    swallowClick.current = drag.moved;
+    abandonDrag();
+  }, [abandonDrag]);
+  // Only once the drag has moved the bar: before that there is nothing to
+  // put back, and an Escape is left to whatever is open around the chart.
+  useEscapeLayer({ open: dragging, onEscape: escapeDrag });
+
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>): void => {
     // Ctrl + click is the context menu on macOS: its press arrives as button
     // 0 and the release may never follow.
@@ -191,11 +308,13 @@ export function useGoalBarMove({
     if (e.button !== 0 || e.ctrlKey || busyRef.current || dragRef.current) {
       return;
     }
-    if (keyTimer.current !== null) {
-      // The keys' move goes out first; this press then waits for it.
-      flushKeys();
-      return;
-    }
+    // The keys' move goes out first, and this press drags on from the days
+    // they left the bar on; its own save waits for theirs.
+    flushKeys();
+    const origin =
+      busyRef.current && draftRef.current
+        ? draftRef.current
+        : latest.current.span;
     const edge = (e.target as Element | null)
       ?.closest?.("[data-edge]")
       ?.getAttribute("data-edge");
@@ -211,16 +330,9 @@ export function useGoalBarMove({
       pointerId: e.pointerId,
       mode,
       startX: e.clientX,
-      origin: { ...latest.current.span },
+      origin: { ...origin },
       moved: false,
     };
-  };
-
-  /** Drop a drag whose release will not come, and put the bar back. */
-  const abandonDrag = (): void => {
-    dragRef.current = null;
-    setDragging(false);
-    setDraft(null);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLElement>): void => {
@@ -266,11 +378,19 @@ export function useGoalBarMove({
 
   const onPointerUp = (e: ReactPointerEvent<HTMLElement>): void => {
     const drag = endDrag(e);
-    // Not past the threshold: a press, which moves nothing.
-    if (!drag || !drag.moved) return;
+    if (!drag) return;
+    if (!drag.moved) {
+      // A press, which moves nothing. One made behind a save that settled
+      // while the button was down still holds that save's draft.
+      if (!busyRef.current) setDraft(null);
+      return;
+    }
     swallowClick.current = true;
     const final = draftRef.current;
-    if (final) commit(final);
+    if (!final) return;
+    const move: QueuedDrag = { next: final, origin: drag.origin };
+    if (busyRef.current) queuedDrag.current = move;
+    else saveDrag(move);
   };
 
   const onPointerCancel = (e: ReactPointerEvent<HTMLElement>): void => {
@@ -293,13 +413,14 @@ export function useGoalBarMove({
     if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       if (dragRef.current) {
-        // The button is still down: its release sends a click, which belongs
-        // to the drag just dropped and must not pick the bar.
-        swallowClick.current = dragRef.current.moved;
-        abandonDrag();
+        // A press not yet past the threshold; a drag that has moved takes
+        // its Escape through the layer above, before this handler.
+        escapeDrag();
       } else if (keyTimer.current !== null) {
         clearKeyTimer();
+        keyBase.current = null;
         setDraft(null);
+        latest.current.onKeyDraft?.(latest.current.span);
       } else {
         return;
       }
@@ -315,15 +436,17 @@ export function useGoalBarMove({
     // The arrows would otherwise scroll the chart sideways under the bar.
     e.preventDefault();
     if (busyRef.current || dragRef.current) return;
-    const { span: saved, bounds: shown } = latest.current;
+    const { span: saved, bounds: shown, onKeyDraft: announce } = latest.current;
+    if (draftRef.current === null) keyBase.current = { ...saved };
     const from = draftRef.current ?? saved;
     const step = e.key === "ArrowLeft" ? -1 : 1;
     const next = moveDaySpan(from, e.shiftKey ? "end" : "move", step, shown);
     setDraft(next);
+    announce?.(next);
     clearKeyTimer();
     keyTimer.current = setTimeout(() => {
       keyTimer.current = null;
-      commit(next);
+      commitKeys();
     }, TIMECHART_KEY_COMMIT_DELAY_MS);
   };
 

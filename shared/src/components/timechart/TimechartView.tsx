@@ -46,6 +46,7 @@ import {
   type TimechartScale,
   type TimechartTick,
 } from "./timechartScale";
+import { sameDaySpan, type TimechartDaySpan } from "./timechartDrag";
 import { useGoalBarMove, type TimechartGoalMove } from "./useGoalBarMove";
 
 /*
@@ -217,6 +218,9 @@ export function TimechartView({
   const [scrollRequest, setScrollRequest] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const barHintId = useId();
+  // The days the arrow keys last left a bar on (#3076): a focused button's
+  // new name is not read out, so the change is announced here instead.
+  const [keyAnnouncement, setKeyAnnouncement] = useState("");
 
   const range = useMemo(
     () => timechartRange(scale, todayKey, shift),
@@ -425,6 +429,14 @@ export function TimechartView({
       <span id={barHintId} hidden>
         {labels.barHint}
       </span>
+      <span
+        data-timechart-announce
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {keyAnnouncement}
+      </span>
 
       {loadFailed ? (
         <LoadErrorCard
@@ -530,6 +542,7 @@ export function TimechartView({
                     selected={row.key === selectedKey}
                     onPick={pick}
                     barHintId={barHintId}
+                    onAnnounce={setKeyAnnouncement}
                     labels={labels}
                   />
                 ))}
@@ -693,6 +706,7 @@ function TimechartRowItem({
   selected,
   onPick,
   barHintId,
+  onAnnounce,
   labels,
 }: {
   row: TimechartRow;
@@ -706,6 +720,7 @@ function TimechartRowItem({
   selected: boolean;
   onPick: (row: TimechartGoalRow | TimechartTodoRow) => void;
   barHintId: string;
+  onAnnounce: (text: string) => void;
   labels: TimechartLabels;
 }): React.JSX.Element {
   const depth = row.kind === "looseHead" ? 0 : row.depth;
@@ -778,6 +793,7 @@ function TimechartRowItem({
               selected={selected}
               onPick={onPick}
               hintId={barHintId}
+              onAnnounce={onAnnounce}
               labels={labels}
             />
           )}
@@ -936,6 +952,16 @@ const EDGE_GRIP_PX: Readonly<Record<"wide" | "narrow", number>> = {
   narrow: 10,
 };
 
+/**
+ * A bar's height, and its ghost's. Taller on a phone, where a finger has to
+ * find it (#3076, the prototype's 1.25rem); the narrow track is h-7, so the
+ * bar still sits clear of the row's lines.
+ */
+const BAR_HEIGHT: Readonly<Record<"wide" | "narrow", string>> = {
+  wide: "h-[1.125rem]",
+  narrow: "h-5",
+};
+
 function GoalBar({
   row,
   range,
@@ -945,6 +971,7 @@ function GoalBar({
   selected,
   onPick,
   hintId,
+  onAnnounce,
   labels,
 }: {
   row: TimechartGoalRow;
@@ -955,6 +982,7 @@ function GoalBar({
   selected: boolean;
   onPick: (row: TimechartGoalRow) => void;
   hintId: string;
+  onAnnounce: (text: string) => void;
   labels: TimechartLabels;
 }): ReactNode {
   const saved = useMemo(
@@ -973,12 +1001,18 @@ function GoalBar({
     bounds,
     onMove,
     onPress: () => onPick(row),
+    onKeyDraft: (days: TimechartDaySpan) =>
+      onAnnounce(labels.barRange(days.start, days.end)),
   });
   const shown = draft ?? saved;
   const span = barSpan(shown.start, shown.end, range);
   if (!span) return null;
+  // A draft back on the saved days moves nothing, so it looks like no move
+  // (#3076).
+  const moving = draft !== null && !sameDaySpan(draft, saved);
   // Where the bar was before this move, left faint under the moving one.
-  const ghost = draft ? barSpan(saved.start, saved.end, range) : null;
+  const ghost = moving ? barSpan(saved.start, saved.end, range) : null;
+  const height = BAR_HEIGHT[narrow ? "narrow" : "wide"];
   const look = BAR_LOOK[row.state];
   const ratio =
     row.progress.total > 0 ? row.progress.done / row.progress.total : 0;
@@ -988,7 +1022,7 @@ function GoalBar({
   // Narrow, the title already sits on its own line above the bar; written
   // again after the bar it only crowds the track (#3068). The days of a move
   // in progress are still shown.
-  const tail = draft
+  const tail = moving
     ? labels.barRange(shown.start, shown.end)
     : narrow
       ? null
@@ -999,7 +1033,10 @@ function GoalBar({
         <span
           aria-hidden
           data-bar-ghost
-          className="pointer-events-none absolute top-1/2 h-[1.125rem] -translate-y-1/2 rounded border border-dashed border-lumen-border-strong"
+          className={cn(
+            "pointer-events-none absolute top-1/2 -translate-y-1/2 rounded border border-dashed border-lumen-border-strong",
+            height,
+          )}
           style={{ left: pct(ghost.leftPct), width: pct(ghost.widthPct) }}
         />
       )}
@@ -1012,18 +1049,18 @@ function GoalBar({
       <button
         type="button"
         aria-label={labels.barName(
-          draft ? { ...row, start: shown.start, end: shown.end } : row,
+          moving ? { ...row, start: shown.start, end: shown.end } : row,
         )}
         aria-describedby={hintId}
         aria-pressed={selected}
         aria-busy={busy || undefined}
         data-bar-state={row.state}
-        data-bar-moving={draft ? true : undefined}
+        data-bar-moving={moving || undefined}
         data-clipped-start={span.clippedStart || undefined}
         data-clipped-end={span.clippedEnd || undefined}
         {...handlers}
         className={cn(
-          "absolute top-1/2 block h-[1.125rem] -translate-y-1/2 touch-pan-y select-none p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          "absolute top-1/2 block -translate-y-1/2 touch-pan-y select-none p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
           span.clippedStart ? "rounded-l-none" : "rounded-l",
           span.clippedEnd ? "rounded-r-none" : "rounded-r",
           dragging
@@ -1033,6 +1070,7 @@ function GoalBar({
               : "z-[1] cursor-grab",
           // The picked bar is ringed, whatever its state's colours.
           selected && "ring-2 ring-lumen-accent ring-offset-1 ring-offset-lumen-bg",
+          height,
           look.box,
         )}
         style={{ left: pct(span.leftPct), width: pct(span.widthPct) }}
@@ -1077,7 +1115,7 @@ function GoalBar({
           data-bar-tail
           className={cn(
             "pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-1.5 text-xs",
-            draft
+            moving
               ? "font-semibold tabular-nums text-lumen-accent"
               : "text-lumen-text-secondary",
           )}
