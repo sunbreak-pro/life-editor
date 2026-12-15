@@ -71,18 +71,24 @@ import type { ScheduleCreatePanel } from "./useScheduleOverlays";
  * Not for the Schedule's calendar, which has its own overlay set: calling
  * this there would mount the stack twice.
  *
- * The timechart tab is the one caller inside the Schedule section (#3068):
- * the calendar's todo detail is wired into the calendar's own overlays and
- * could not be lifted out. While its panel is up the stack is mounted twice.
- * Reads stay right — both copies re-read on the same Realtime counter — but
- * the unmount below expires the undo domains for the whole app, so closing
- * the panel also drops the undo entries the Schedule's own Providers hold.
+ * Inside the Schedule section the stack is already mounted, and a second copy
+ * must not be: the undo history is app-wide, so its unmount would expire the
+ * entries the section's own Providers hold too (#3079). A caller there — the
+ * timechart tab (#3068); the calendar's todo detail is wired into the
+ * calendar's own overlays and could not be lifted out — puts its own
+ * ItemPanelProvider below the section's Providers and draws
+ * `SectionItemPanel`: the same surface, written through the Providers already
+ * above it, so its edits stay undoable after it shuts.
  */
 
 const NOOP = (): void => {};
 const NO_TAGS: string[] = [];
 
-export function ItemPanelHost({ dataService }: { dataService: DataService }) {
+export function ItemPanelHost({
+  dataService,
+}: {
+  dataService: DataService;
+}): React.JSX.Element | null {
   const panel = useItemPanelOptional();
   if (!panel?.request) return null;
   return (
@@ -91,19 +97,35 @@ export function ItemPanelHost({ dataService }: { dataService: DataService }) {
         <TagGroupProvider dataService={dataService}>
           <RoutineProvider dataService={dataService}>
             <ScheduleItemsProvider dataService={dataService}>
-              <ItemPanelSurface
-                // A new request starts from a clean slate: the selection, the
-                // draft and the "has it been open yet" flag below.
-                key={panel.request.seq}
-                request={panel.request}
-                onClose={panel.close}
-                dataService={dataService}
-              />
+              <SectionItemPanel dataService={dataService} />
             </ScheduleItemsProvider>
           </RoutineProvider>
         </TagGroupProvider>
       </WikiTagsUnifiedProvider>
     </TodoTreeProvider>
+  );
+}
+
+/**
+ * The panel for the nearest ItemPanelProvider's request, drawn against the
+ * Schedule Providers already mounted above it (see the header, #3079).
+ */
+export function SectionItemPanel({
+  dataService,
+}: {
+  dataService: DataService;
+}): React.JSX.Element | null {
+  const panel = useItemPanelOptional();
+  if (!panel?.request) return null;
+  return (
+    <ItemPanelSurface
+      // A new request starts from a clean slate: the selection, the draft and
+      // the "has it been open yet" flag below.
+      key={panel.request.seq}
+      request={panel.request}
+      onClose={panel.close}
+      dataService={dataService}
+    />
   );
 }
 

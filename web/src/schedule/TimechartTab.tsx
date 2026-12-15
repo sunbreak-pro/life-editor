@@ -16,6 +16,7 @@ import {
   GoalDetailPanel,
   goalParentOptions,
   goalPeriodBounds,
+  ItemPanelProvider,
   newGoalParentOptions,
   RightSidebarPortal,
   TimechartAddBox,
@@ -45,6 +46,7 @@ import {
   type TodoNode,
 } from "@life-editor/shared";
 import { useGoalTreeLabels } from "../connect/useGoalTreeLabels";
+import { SectionItemPanel } from "./ItemPanelHost";
 import { useTimechartGoalMoves, type GoalRangeFields } from "./useTimechartGoalMoves";
 import { useTimechartGoalWrites } from "./useTimechartGoalWrites";
 import { useTimechartLabels } from "./useTimechartLabels";
@@ -83,10 +85,7 @@ interface TimechartSources {
 
 const EMPTY_SOURCES: TimechartSources = { goals: [], links: [], todos: [] };
 
-export function TimechartTab({
-  dataService,
-  onNavigateToItem,
-}: {
+interface TimechartTabProps {
   dataService: DataService;
   /** Where the todo editor's 「予定で見る」 and "[[" links go. */
   onNavigateToItem?: (target: {
@@ -94,7 +93,27 @@ export function TimechartTab({
     role: string;
     date?: string;
   }) => void;
-}): React.JSX.Element {
+}
+
+/*
+ * The todo editor gets a request slot of its own here rather than the app's:
+ * the app-wide ItemPanelHost would mount a second Schedule stack, whose
+ * unmount expires the section's undo entries (#3079). SectionItemPanel draws
+ * the same panel against the Providers the section already has.
+ */
+export function TimechartTab(props: TimechartTabProps): React.JSX.Element {
+  return (
+    <ItemPanelProvider>
+      <TimechartChart {...props} />
+      <SectionItemPanel dataService={props.dataService} />
+    </ItemPanelProvider>
+  );
+}
+
+function TimechartChart({
+  dataService,
+  onNavigateToItem,
+}: TimechartTabProps): React.JSX.Element {
   const { t } = useTranslation();
   const narrow = !useMediaQuery(WIDE_QUERY, true);
   const syncVersion = useSyncDomains("goals", "todos");
@@ -242,8 +261,9 @@ export function TimechartTab({
     [select],
   );
 
-  // The todo editor writes through its own Providers; once it shuts, re-read
-  // and let its row go, so the pick lasts as long as the editor.
+  // The todo editor writes through the section's Providers, which this chart
+  // does not read from; once it shuts, re-read and let its row go, so the pick
+  // lasts as long as the editor.
   const editorOpen = itemPanel?.request != null;
   const wasEditorOpen = useRef(editorOpen);
   useEffect(() => {

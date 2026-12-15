@@ -31,6 +31,22 @@ import {
 import { TimechartTab } from "../src/schedule/TimechartTab";
 import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
 
+// The panel needs the Schedule section's Providers, which these cases leave
+// out; what they pin is the request the ◆ makes. The panel itself, against
+// real Providers, is timechartPanelUndo.test.tsx's.
+vi.mock("../src/schedule/ItemPanelHost", async () => {
+  const { useItemPanelContext } = await import("@life-editor/shared");
+  function SectionItemPanel() {
+    const { request } = useItemPanelContext();
+    return (
+      <output aria-label="Editor request">
+        {request?.mode === "edit" ? JSON.stringify(request.target) : ""}
+      </output>
+    );
+  }
+  return { SectionItemPanel };
+});
+
 /*
  * #3068 — the timechart's side: picking a row, the goal's details in the right
  * panel (a bottom sheet on a phone), its date fields, the legend and filter
@@ -134,12 +150,12 @@ function PanelWell() {
   return <aside aria-label="Side panel" ref={ref} />;
 }
 
-/** What the todo editor was asked to open. */
-function PanelRequestProbe() {
+/** The app's request slot, which the tab must leave alone (#3079). */
+function AppPanelProbe() {
   const { request } = useItemPanelContext();
   return (
-    <output aria-label="Editor request">
-      {request?.mode === "edit" ? JSON.stringify(request.target) : ""}
+    <output aria-label="App editor request">
+      {request ? JSON.stringify(request) : ""}
     </output>
   );
 }
@@ -154,7 +170,7 @@ async function mount(ds: DataService) {
             <TimechartTab dataService={ds} />
             <PanelWell />
           </RightSidebarProvider>
-          <PanelRequestProbe />
+          <AppPanelProbe />
         </ItemPanelProvider>
       </SyncWrapper>
     </ToastProvider>,
@@ -314,6 +330,10 @@ describe("picking a row (#3068)", () => {
     expect(
       screen.getByRole("status", { name: "Editor request" }).textContent,
     ).toBe(JSON.stringify({ role: "task", id: "t-1" }));
+    // The app-wide host would mount a second Schedule stack (#3079).
+    expect(
+      screen.getByRole("status", { name: "App editor request" }).textContent,
+    ).toBe("");
   });
 
   it("puts the details in a bottom sheet on a phone", async () => {
