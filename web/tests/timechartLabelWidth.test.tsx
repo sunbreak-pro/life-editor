@@ -95,6 +95,29 @@ function pointer(type: string, clientX: number, button = 0): void {
   });
 }
 
+/**
+ * A media query the test can flip, as a window crossing 768px would. Returns
+ * the switch: `false` is the phone width.
+ */
+function fakeWidth(): (wide: boolean) => void {
+  let wide = true;
+  const listeners = new Set<() => void>();
+  window.matchMedia = ((query: string) => ({
+    get matches() {
+      return wide;
+    },
+    media: query,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  })) as unknown as typeof window.matchMedia;
+  return (next) => {
+    wide = next;
+    act(() => {
+      for (const fn of [...listeners]) fn();
+    });
+  };
+}
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0));
@@ -225,6 +248,38 @@ describe("resizing with the pointer (#3117)", () => {
     expect(stored()).toBeNull();
   });
 
+  it("keeps the last width when the drag is cancelled", async () => {
+    await mount();
+    pointer("pointerdown", 400);
+    pointer("pointermove", 450);
+    pointer("pointercancel", 450);
+    expect(now()).toBe("350");
+    expect(stored()).toBe("350");
+    expect(handle().getAttribute("data-dragging")).toBeNull();
+  });
+
+  it("can be taken again after the phone width took it away mid-drag", async () => {
+    const setWide = fakeWidth();
+    await mount();
+    pointer("pointerdown", 400);
+    expect(handle().getAttribute("data-dragging")).toBe("true");
+    pointer("pointermove", 450);
+
+    setWide(false);
+    expect(screen.queryByRole("separator")).toBeNull();
+    setWide(true);
+
+    // The width the drag was about to write is kept, and no drag is left.
+    expect(now()).toBe("350");
+    expect(handle().getAttribute("data-dragging")).toBeNull();
+    pointer("pointerdown", 400);
+    expect(handle().getAttribute("data-dragging")).toBe("true");
+    pointer("pointermove", 420);
+    pointer("pointerup", 420);
+    expect(now()).toBe("370");
+    expect(handle().getAttribute("data-dragging")).toBeNull();
+  });
+
   it("puts the width back to 300px on a double-click", async () => {
     await mount();
     fireEvent.keyDown(handle(), { key: "End" });
@@ -297,6 +352,40 @@ describe("a narrow chart frame (#3117)", () => {
     fireEvent.keyDown(handle(), { key: "ArrowLeft" });
     expect(now()).toBe("244");
     expect(stored()).toBe("244");
+  });
+
+  it("keeps the kept width through moves that would show nothing", async () => {
+    localStorage.setItem(STORAGE_KEY, "560");
+    // A 667px frame draws the column at 427px.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(667);
+    await mount();
+    expect(now()).toBe("427");
+
+    fireEvent.keyDown(handle(), { key: "ArrowRight" });
+    fireEvent.keyDown(handle(), { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(handle(), { key: "End" });
+    pointer("pointerdown", 400);
+    pointer("pointermove", 480);
+    pointer("pointerup", 480);
+    expect(now()).toBe("427");
+    expect(stored()).toBe("560");
+
+    // Narrower is seen, so it is kept, from the drawn width.
+    fireEvent.keyDown(handle(), { key: "ArrowLeft" });
+    expect(now()).toBe("411");
+    expect(stored()).toBe("411");
+    fireEvent.keyDown(handle(), { key: "ArrowLeft", shiftKey: true });
+    expect(now()).toBe("347");
+    expect(stored()).toBe("347");
+  });
+
+  it("still puts the width back to 300px on a double-click", async () => {
+    localStorage.setItem(STORAGE_KEY, "560");
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(667);
+    await mount();
+    fireEvent.doubleClick(handle());
+    expect(now()).toBe("300");
+    expect(stored()).toBe("300");
   });
 });
 
