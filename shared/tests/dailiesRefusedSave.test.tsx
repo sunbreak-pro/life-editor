@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import { useDailiesUnifiedAPI } from "../src/hooks/useDailiesUnifiedAPI";
+import {
+  keepUnsavedRows,
+  useDailiesUnifiedAPI,
+} from "../src/hooks/useDailiesUnifiedAPI";
 import {
   resetMaterialsSelection,
   setDailySelection,
@@ -8,6 +11,8 @@ import {
 import { createBumpableSync } from "./helpers/bumpableSync";
 import { stubDataService } from "./helpers/dataServiceStub";
 import type { DailyNode } from "../src/types/daily";
+import type { UndoCommand } from "../src/utils/undoRedo/UndoRedoManager";
+import { createNoopUndoRedo } from "../src/hooks/useTodoTreeHistory";
 
 /*
  * #3084 — a day whose save the server refused.
@@ -101,6 +106,8 @@ function makeDS(rounds: DailyNode[][], bodies: Record<string, string> = {}) {
     getDailyByDateUnified,
     upsertDailyByDateUnified,
     updateDailyUnified,
+    softDeleteDailyUnified: async () => {},
+    restoreDailyUnified: async () => {},
   });
   return {
     ds,
@@ -110,8 +117,17 @@ function makeDS(rounds: DailyNode[][], bodies: Record<string, string> = {}) {
   };
 }
 
+/** The commands the hook pushes, in order. */
+let pushed: UndoCommand[] = [];
+
 function mount(ds: ReturnType<typeof makeDS>["ds"]) {
-  return renderHook(() => useDailiesUnifiedAPI({ dataService: ds }), {
+  const undoRedo = {
+    ...createNoopUndoRedo(),
+    push: (_domain: string, command: UndoCommand) => {
+      pushed.push(command);
+    },
+  };
+  return renderHook(() => useDailiesUnifiedAPI({ dataService: ds, undoRedo }), {
     wrapper,
   });
 }
@@ -125,6 +141,7 @@ const stored = (hook: Hook, date: string) =>
 const refusal = () => Promise.reject(new Error("refused by the server"));
 
 beforeEach(() => {
+  pushed = [];
   setDailySelection(OPEN);
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -320,6 +337,260 @@ describe("useDailiesUnifiedAPI — a refused save (#3084)", () => {
       await hook.result.current.upsertDaily(OPEN, doc("typed"));
     });
 
+    expect(hook.result.current.storedDailies).toBe(hook.result.current.dailies);
+  });
+});
+
+/*
+ * The second look at #3084. A list read that lands while a save is still out
+ * used to put the day back to light (or drop a new day) before the refusal
+ * was known; the next read then called that light row loaded, and the day
+ * opened on "". And the days a refusal was recorded for were never forgotten
+ * when they left the list.
+ */
+describe("useDailiesUnifiedAPI — a list read and a refused save in flight (#3084)", () => {
+  /** One list read, with whatever the next round serves. */
+  async function reread(server: ReturnType<typeof makeDS>) {
+    const before = server.listDailySummariesUnified.mock.calls.length;
+    act(() => sync.bump("dailies"));
+    await waitFor(() =>
+      expect(server.listDailySummariesUnified.mock.calls.length).toBe(
+        before + 1,
+      ),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+
+  it("keeps an existing day's text through a read during the save, its refusal and a second read", async () => {
+    const server = makeDS([
+      [light(OPEN), light(OTHER, T0)],
+      [light(OPEN), light(OTHER, T2)],
+    ]);
+    const hook = mount(server.ds);
+    await waitFor(() => expect(listed(hook, OPEN)?.bodyLoaded).toBe(true));
+    const out = deferred<DailyNode>();
+    server.upsertDailyByDateUnified.mockImplementationOnce(() => out.promise);
+
+    // Written on OTHER, and the reader has moved on to OPEN.
+    let pending: Promise<DailyNode | null> | undefined;
+    await act(async () => {
+      pending = hook.result.current.upsertDaily(OTHER, doc("typed"));
+    });
+    await reread(server);
+    expect(listed(hook, OTHER)?.content).toBe(doc("typed"));
+
+    await act(async () => {
+      out.reject(new Error("refused by the server"));
+      await pending;
+    });
+    await reread(server);
+
+    act(() => hook.result.current.setSelectedDate(OTHER));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(listed(hook, OTHER)).toMatchObject({
+      content: doc("typed"),
+      bodyLoaded: true,
+    });
+    expect(server.getDailyByDateUnified).not.toHaveBeenCalledWith(OTHER);
+    expect(stored(hook, OTHER)?.updatedAt).toBe(T2);
+  });
+
+  it("keeps a new day's text through a read during the save, its refusal and a second read", async () => {
+    const server = makeDS([[light(OPEN)]]);
+    const hook = mount(server.ds);
+    await waitFor(() => expect(listed(hook, OPEN)?.bodyLoaded).toBe(true));
+    const out = deferred<DailyNode>();
+    server.upsertDailyByDateUnified.mockImplementationOnce(() => out.promise);
+
+    let pending: Promise<DailyNode | null> | undefined;
+    await act(async () => {
+      pending = hook.result.current.upsertDaily(OTHER, doc("typed"));
+    });
+    await reread(server);
+    expect(listed(hook, OTHER)?.content).toBe(doc("typed"));
+
+    await act(async () => {
+      out.reject(new Error("refused by the server"));
+      await pending;
+    });
+    await reread(server);
+
+    act(() => hook.result.current.setSelectedDate(OTHER));
+    await act(async () => {});
+    expect(hook.result.current.selectedDaily?.content).toBe(doc("typed"));
+    expect(stored(hook, OTHER)).toBeUndefined();
+  });
+
+  it("never calls a light row loaded", () => {
+    // A day counted as unsaved whose row in the list is light has no text of
+    // this client's to keep; left light, the open-day body read fetches it.
+    // The hook no longer reaches this state (a read during a save keeps the
+    // text), so the rule is pinned on the helper.
+    const lightOther = light(OTHER, T2);
+    const kept = keepUnsavedRows(
+      [light(OTHER, T0)],
+      [lightOther],
+      new Set([OTHER]),
+    );
+    expect(kept).toEqual([lightOther]);
+    expect(kept[0].bodyLoaded).toBe(false);
+
+    // And a loaded one is kept, on the read's row.
+    const mine = { ...full(OTHER, doc("typed")), bodyLoaded: true };
+    expect(keepUnsavedRows([mine], [lightOther], new Set([OTHER]))).toEqual([
+      { ...lightOther, content: doc("typed"), bodyLoaded: true },
+    ]);
+  });
+
+  it("shows a refused new day again once its undone create is redone and lands", async () => {
+    const server = makeDS([[]]);
+    const out = deferred<DailyNode>();
+    server.upsertDailyByDateUnified.mockImplementationOnce(() => out.promise);
+    server.getDailyByDateUnified.mockResolvedValue(null);
+    const hook = mount(server.ds);
+    await act(async () => {});
+
+    let pending: Promise<DailyNode | null> | undefined;
+    await act(async () => {
+      pending = hook.result.current.upsertDaily(OPEN, doc("typed"));
+    });
+    expect(pushed).toHaveLength(1);
+
+    // The undo waits for the create it reverses; its refusal arrives after
+    // the day was taken away, and must not mark it refused again.
+    let undone: Promise<void> | undefined;
+    await act(async () => {
+      undone = pushed[0].undo() as Promise<void>;
+    });
+    await act(async () => {
+      out.reject(new Error("refused by the server"));
+      await pending;
+      await undone;
+    });
+    expect(listed(hook, OPEN)).toBeUndefined();
+
+    await act(async () => {
+      await pushed[0].redo();
+    });
+    expect(stored(hook, OPEN)?.content).toBe(doc("typed"));
+  });
+
+  it("hides a refused redo of a create", async () => {
+    const server = makeDS([[]]);
+    server.getDailyByDateUnified.mockResolvedValue(null);
+    const hook = mount(server.ds);
+    await act(async () => {});
+    await act(async () => {
+      await hook.result.current.upsertDaily(OPEN, doc("typed"));
+    });
+    await act(async () => {
+      await pushed[0].undo();
+    });
+
+    server.upsertDailyByDateUnified.mockImplementationOnce(refusal);
+    await act(async () => {
+      await expect(pushed[0].redo()).rejects.toThrow();
+    });
+
+    expect(listed(hook, OPEN)?.content).toBe(doc("typed"));
+    expect(stored(hook, OPEN)).toBeUndefined();
+  });
+
+  it("takes the other device's text for a refused day deleted here and written again there", async () => {
+    const bodies: Record<string, string> = {};
+    const server = makeDS(
+      [[light(OPEN, T0)], [light(OPEN, T1)], [light(OPEN, T2)]],
+      bodies,
+    );
+    const hook = mount(server.ds);
+    await waitFor(() => expect(listed(hook, OPEN)?.bodyLoaded).toBe(true));
+    server.upsertDailyByDateUnified.mockImplementation(refusal);
+    await act(async () => {
+      await hook.result.current.upsertDaily(OPEN, doc("typed"));
+    });
+
+    await act(async () => {
+      hook.result.current.deleteDaily(OPEN);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(listed(hook, OPEN)).toBeUndefined();
+
+    bodies[OPEN] = doc("written elsewhere");
+    await reread(server);
+    await waitFor(() =>
+      expect(listed(hook, OPEN)?.content).toBe(doc("written elsewhere")),
+    );
+
+    bodies[OPEN] = doc("written elsewhere again");
+    await reread(server);
+    await waitFor(() =>
+      expect(listed(hook, OPEN)?.content).toBe(doc("written elsewhere again")),
+    );
+    expect(stored(hook, OPEN)?.content).toBe(doc("written elsewhere again"));
+  });
+
+  it("brings a deleted refused day back with its text, still not stored", async () => {
+    const server = makeDS([[light(OPEN)]]);
+    const hook = mount(server.ds);
+    await waitFor(() => expect(listed(hook, OPEN)?.bodyLoaded).toBe(true));
+    server.upsertDailyByDateUnified.mockImplementation(refusal);
+    await act(async () => {
+      await hook.result.current.upsertDaily(OPEN, doc("typed"), {
+        skipUndo: true,
+      });
+    });
+
+    await act(async () => {
+      hook.result.current.deleteDaily(OPEN);
+    });
+    expect(pushed).toHaveLength(1);
+    await act(async () => {
+      await pushed[0].undo();
+    });
+
+    expect(listed(hook, OPEN)?.content).toBe(doc("typed"));
+    expect(stored(hook, OPEN)?.content).toBe(doc(`body of ${OPEN}`));
+  });
+
+  it("lines up the text and the stamp when a save lands after a read during it", async () => {
+    const server = makeDS([
+      [light(OPEN, T0)],
+      [light(OPEN, T1)],
+      [light(OPEN, T1)],
+    ]);
+    const hook = mount(server.ds);
+    await waitFor(() => expect(listed(hook, OPEN)?.bodyLoaded).toBe(true));
+    const out = deferred<DailyNode>();
+    server.upsertDailyByDateUnified.mockImplementationOnce(() => out.promise);
+
+    let pending: Promise<DailyNode | null> | undefined;
+    await act(async () => {
+      pending = hook.result.current.upsertDaily(OPEN, doc("typed"));
+    });
+    // The read saw the save already on the server, before its answer came.
+    // The open day is read again as before (#2289), and that body is not put
+    // over the text while the save is out.
+    await reread(server);
+    expect(server.getDailyByDateUnified).toHaveBeenCalledTimes(2);
+    expect(listed(hook, OPEN)?.content).toBe(doc("typed"));
+
+    await act(async () => {
+      out.resolve(full(OPEN, doc("typed"), T1));
+      await pending;
+    });
+    expect(listed(hook, OPEN)).toMatchObject({
+      content: doc("typed"),
+      updatedAt: T1,
+    });
+
+    // The echo finds the day unmoved: no further body read.
+    await reread(server);
+    expect(server.getDailyByDateUnified).toHaveBeenCalledTimes(2);
+    expect(listed(hook, OPEN)?.content).toBe(doc("typed"));
     expect(hook.result.current.storedDailies).toBe(hook.result.current.dailies);
   });
 });
