@@ -316,9 +316,10 @@ export function MainScreen({ session }: { session: Session }) {
   // row, so the same control sat in two different places depending on which
   // section you were looking at.
   //
-  // What is NOT per-section is the right end (#1035): Undo/Redo rides on every
-  // narrow section, Trash included, which is why the row itself
+  // What is NOT per-section is the right end (#1035): the Undo/Redo slot rides
+  // on every narrow section, Trash included, which is why the row itself
   // is now unconditional even for the sections whose own chrome is empty.
+  // Each button shows only while its direction has something to run (#3093).
   const detailHamburger = (
     <RightSidebarToggle
       variant="hamburger"
@@ -342,8 +343,11 @@ export function MainScreen({ session }: { session: Session }) {
        * AppShell — which is inside the UndoRedo Provider AppProviders mounts —
        * so the context resolves even though MainScreen's own body sits outside
        * it. Same trick as `headerControls` above.
+       *
+       * Only this width hides a direction with nothing to run (#3093): the
+       * phone's band is short on room, the wide header is not.
        */
-      actions={<HeaderUndoRedo />}
+      actions={<HeaderUndoRedo hideUnavailable />}
     />
   );
 

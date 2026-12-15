@@ -46,7 +46,16 @@ vi.mock("../src/AppProviders", async () => {
     ),
   };
 });
-vi.mock("../src/HeaderUndoRedo", () => ({ HeaderUndoRedo: () => null }));
+// A marker rather than the real pair: here only which width asks for
+// `hideUnavailable` matters (#3093); the pair itself is headerUndoRedo.test.tsx.
+vi.mock("../src/HeaderUndoRedo", () => ({
+  HeaderUndoRedo: ({ hideUnavailable }: { hideUnavailable?: boolean }) => (
+    <span
+      data-testid="header-undo-redo"
+      data-hide-unavailable={String(Boolean(hideUnavailable))}
+    />
+  ),
+}));
 vi.mock("../src/MobileShellActions", () => ({
   MobileShellActions: () => null,
 }));
@@ -186,5 +195,33 @@ describe("rightSidebar toggle name (#2390)", () => {
     expect(
       screen.getByRole("button", { name: "ノート一覧を開く" }),
     ).toBeTruthy();
+  });
+});
+
+/** What each mounted Undo/Redo pair was told about dead directions. */
+const undoRedoModes = (): (string | null)[] =>
+  screen
+    .getAllByTestId("header-undo-redo")
+    .map((el) => el.getAttribute("data-hide-unavailable"));
+
+function stubNarrow(): void {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+}
+
+describe("Undo/Redo pair per width (#3093)", () => {
+  it("keeps the wide header's disabled pair", () => {
+    render(<MainScreen session={SESSION} />);
+    expect(undoRedoModes()).toEqual(["false"]);
+  });
+
+  it("hides dead directions in the narrow band only", () => {
+    stubNarrow();
+    render(<MainScreen session={SESSION} />);
+    expect(undoRedoModes()).toEqual(["true"]);
   });
 });
