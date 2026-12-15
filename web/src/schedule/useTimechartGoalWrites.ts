@@ -11,6 +11,7 @@ import {
   buildGoalDeleteTree,
   generateId,
   generateTodoId,
+  goalPeriodChange,
   newGoalPeriodKey,
   newGoalSortOrder,
   planGoalDelete,
@@ -19,6 +20,7 @@ import {
   type DataService,
   type Goal,
   type GoalDeleteGoalRow,
+  type GoalKind,
   type GoalLinkDiff,
   type GoalTodoLink,
   type TimechartNewGoal,
@@ -38,7 +40,8 @@ type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
 
 /*
  * The writes behind the Schedule timechart's side panel and add box (#3068):
- * a goal's title, its goal above, its hand mark and its delete; a linked
+ * a goal's title, its goal above, its kind (#3123), its hand mark and its
+ * delete; a linked
  * todo's tick; a new goal and a new todo; and, since Connect's goal tab went
  * (#3005), the todos linked from the panel's 「Todo をつなぐ」.
  *
@@ -88,6 +91,12 @@ export interface TimechartGoalWrites {
   applyRead: (next: TimechartSources, fence: number) => void;
   renameGoal: (goalId: string, title: string) => void;
   changeParent: (goalId: string, parentGoalId: string | null) => void;
+  /**
+   * Turn the goal into a goal of `kind` (#3123): ONE update holding the kind,
+   * the key, the days and the goal above, so 0047's CHECKs never see half of
+   * it, and its undo is one update back.
+   */
+  changeKind: (goalId: string, kind: GoalKind) => void;
   setManualAchieved: (goalId: string, achieved: boolean) => void;
   setTodoStatus: (todoId: string, status: TodoStatus) => void;
   /** Resolves to the new goal's id, or null when the write failed. */
@@ -273,6 +282,17 @@ export function useTimechartGoalWrites({
     [findGoal, updateGoal],
   );
 
+  const changeKind = useCallback(
+    (goalId: string, kind: GoalKind) => {
+      const goal = findGoal(goalId);
+      if (!goal) return;
+      const change = goalPeriodChange(goal, sourcesRef.current.goals, kind);
+      if (!change) return;
+      updateGoal(goalId, "changeGoalKind", change.after, change.before);
+    },
+    [findGoal, updateGoal],
+  );
+
   const setManualAchieved = useCallback(
     (goalId: string, achieved: boolean) => {
       const goal = findGoal(goalId);
@@ -389,9 +409,12 @@ export function useTimechartGoalWrites({
       title,
       periodKind,
       parentGoalId,
+      range,
     }: TimechartNewGoal): Promise<string | null> => {
       const id = generateId("goal");
-      const periodKey = newGoalPeriodKey(periodKind, todayKey);
+      // A goal with no period (#3123) has no key; its days are `range`.
+      const periodKey =
+        periodKind === null ? null : newGoalPeriodKey(periodKind, todayKey);
       const ok = await write(() =>
         dataService.createGoal({
           id,
@@ -403,7 +426,10 @@ export function useTimechartGoalWrites({
             periodKind,
             periodKey,
           ),
-          parentGoalId,
+          parentGoalId: periodKind === null ? null : parentGoalId,
+          ...(periodKind === null && range
+            ? { startDate: range.startDate, endDate: range.endDate }
+            : {}),
         }),
       );
       if (!ok) return null;
@@ -539,6 +565,7 @@ export function useTimechartGoalWrites({
     saveLinks,
     renameGoal,
     changeParent,
+    changeKind,
     setManualAchieved,
     setTodoStatus,
     createGoal,

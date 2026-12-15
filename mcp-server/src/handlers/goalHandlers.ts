@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { getSupabase } from "../supabase.js";
 import {
+  goalKindOf,
+  goalPeriodEnded,
   goalPeriodKey,
   isGoalPeriodKey,
   judgeGoals,
   type GoalAchievement,
+  type GoalKind,
   type GoalPeriodEndDecision,
   type GoalPeriodKind,
 } from "../utils/goalAchievement.js";
@@ -27,6 +30,8 @@ import { notFoundError } from "../errorCodes.js";
  * the DB cannot hold are enforced here as well as there:
  *
  *   - a parent is a longer period: a week's month or year, a month's year;
+ *     or a goal with no period (#3123, made in the app), which may hold any
+ *     of the three and itself never has a parent;
  *   - the hand mark (`manual_achieved_at`) only on an UNCONNECTED goal — a
  *     connected one is judged by its todos, or closed at period end with
  *     `period_end_decision = achieved`.
@@ -42,31 +47,39 @@ import { notFoundError } from "../errorCodes.js";
  */
 
 /** The kinds a goal's parent may be (shared goalMapper GOAL_PARENT_KINDS). */
-const PARENT_KINDS: Readonly<
-  Record<GoalPeriodKind, readonly GoalPeriodKind[]>
-> = {
-  week: ["month", "year"],
-  month: ["year"],
-  year: [],
+const PARENT_KINDS: Readonly<Record<GoalKind, readonly GoalKind[]>> = {
+  week: ["month", "year", "free"],
+  month: ["year", "free"],
+  year: ["free"],
+  free: [],
 };
+
+/** How the messages name a kind: "week", or "no-period" for `free`. */
+const kindName = (kind: GoalKind): string =>
+  kind === "free" ? "no-period" : kind;
 
 const PERIOD_KINDS: readonly GoalPeriodKind[] = ["year", "month", "week"];
 
 interface GoalsPayloadRow {
   item_id: string;
-  period_kind: GoalPeriodKind;
-  period_key: string;
+  /** Both, or both null for a goal with no period (0047, #3123). */
+  period_kind: GoalPeriodKind | null;
+  period_key: string | null;
   sort_order: number;
   parent_goal_id: string | null;
   manual_achieved_at: string | null;
   period_end_decision: GoalPeriodEndDecision | null;
   decided_at: string | null;
   carried_from_goal_id: string | null;
+  /** 0044; always set on a goal with no period. Never written here. */
+  start_date?: string | null;
+  end_date?: string | null;
 }
 
 const PAYLOAD_COLUMNS =
   "item_id, period_kind, period_key, sort_order, parent_goal_id, " +
-  "manual_achieved_at, period_end_decision, decided_at, carried_from_goal_id";
+  "manual_achieved_at, period_end_decision, decided_at, carried_from_goal_id, " +
+  "start_date, end_date";
 
 interface MetaRow {
   id: string;
@@ -93,8 +106,12 @@ export interface LinkedTodo {
 export interface GoalView {
   id: string;
   title: string;
-  periodKind: GoalPeriodKind;
-  periodKey: string;
+  /** Both null for a goal with no period (#3123); its days are below. */
+  periodKind: GoalPeriodKind | null;
+  periodKey: string | null;
+  /** The goal's own first and last day (0044), or null for its period's. */
+  startDate: string | null;
+  endDate: string | null;
   sortOrder: number;
   parentGoalId: string | null;
   manualAchievedAt: string | null;
@@ -287,6 +304,8 @@ function payloadView(
     title,
     periodKind: p.period_kind,
     periodKey: p.period_key,
+    startDate: p.start_date ?? null,
+    endDate: p.end_date ?? null,
     sortOrder: p.sort_order,
     parentGoalId: p.parent_goal_id,
     manualAchievedAt: p.manual_achieved_at,
@@ -395,22 +414,35 @@ function resolvePeriod(
   return { kind, key: resolved };
 }
 
-/** The parent must be a live goal of a longer period. */
+/**
+ * The parent must be a live goal of a longer period, or one with no period.
+ * A goal with no period itself takes none.
+ */
 async function assertParent(
   label: string,
-  childKind: GoalPeriodKind,
+  childPeriodKind: GoalPeriodKind | null,
   parentId: string,
 ): Promise<void> {
+  const childKind = goalKindOf(childPeriodKind);
+  if (childKind === "free") {
+    throw new Error(
+      `${label}: this goal has no period (its own start and end dates), ` +
+        "so it is always at the top and takes no parent",
+    );
+  }
   await requireMeta(parentId, "goal", `${label}: parent goal`);
   const [parent] = await fetchPayloads("item_id", [parentId]);
+  const parentKind = parent ? goalKindOf(parent.period_kind) : null;
   const allowed = PARENT_KINDS[childKind];
-  if (!parent || !allowed.includes(parent.period_kind)) {
+  if (parentKind === null || !allowed.includes(parentKind)) {
     throw new Error(
       `${label}: a ${childKind} goal ` +
         (allowed.length > 0
-          ? `takes a ${allowed.join(" or ")} goal as its parent`
+          ? `takes a ${allowed.map(kindName).join(" or ")} goal as its parent`
           : "has no parent") +
-        (parent ? ` (${parentId} is a ${parent.period_kind} goal)` : ""),
+        (parentKind !== null
+          ? ` (${parentId} is a ${kindName(parentKind)} goal)`
+          : ""),
     );
   }
 }
@@ -555,17 +587,21 @@ export async function updateGoal(args: {
   if (args.period_end_decision !== undefined) {
     // The answer belongs to the review after the period (D-20260928-briefing-4:
     // asked in the next period's first briefing). Mid-period, 'achieved' would
-    // bypass the todos of a connected goal, so a decision waits for the end.
-    // Keys of one kind compare as strings (YYYY / YYYY-MM / YYYY-MM-DD).
-    if (args.period_end_decision !== null) {
-      const thisPeriod = goalPeriodKey(current.periodKind, localToday());
-      if (current.periodKey >= thisPeriod) {
-        throw new Error(
-          `update_goal: the ${current.periodKind} ${current.periodKey} of ` +
-            `${args.id} has not ended yet — period_end_decision is answered ` +
-            "after the period ends",
-        );
-      }
+    // bypass the todos of a connected goal, so a decision waits for the end:
+    // the period's, or for a goal with no period (#3123) its end date's.
+    if (
+      args.period_end_decision !== null &&
+      !goalPeriodEnded(current, localToday())
+    ) {
+      throw new Error(
+        current.periodKind === null
+          ? `update_goal: ${args.id} has no period and runs until ` +
+              `${current.endDate ?? "its end date"} — period_end_decision is ` +
+              "answered after that day"
+          : `update_goal: the ${current.periodKind} ${current.periodKey} of ` +
+              `${args.id} has not ended yet — period_end_decision is answered ` +
+              "after the period ends",
+      );
     }
     // decided_at is stamped with the answer and cleared with it — the 0034
     // pair CHECK (goals_payload_decision_pair), same as shared's mapper.

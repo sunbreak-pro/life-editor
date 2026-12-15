@@ -407,6 +407,114 @@ describe("SupabaseGoalsService — writes", () => {
   });
 });
 
+describe("SupabaseGoalsService — a goal with no period (#3123)", () => {
+  function freeRows(id: string): { meta: Row; payload: Row } {
+    const rows = goalRows(id, "year", "2026");
+    return {
+      meta: rows.meta,
+      payload: {
+        ...rows.payload,
+        period_kind: null,
+        period_key: null,
+        start_date: "2026-11-01",
+        end_date: "2026-12-15",
+      },
+    };
+  }
+
+  it("creates one and hangs a year under it, but never hangs it under anything", async () => {
+    const { client, db } = makeFake(
+      seed(freeRows("g-free"), goalRows("g-year", "year", "2026")),
+    );
+    const service = new SupabaseGoalsService(client);
+    await expect(
+      service.createGoal({
+        id: "g-new",
+        title: "Learn to swim",
+        periodKind: null,
+        periodKey: null,
+        startDate: "2026-11-01",
+        endDate: "2026-12-15",
+      }),
+    ).resolves.toMatchObject({ periodKind: null, periodKey: null });
+    expect(
+      db.goals_payload.find((p) => p.item_id === "g-new"),
+    ).toMatchObject({ period_kind: null, period_key: null });
+
+    await expect(
+      service.updateGoal("g-year", { parentGoalId: "g-free" }),
+    ).resolves.toMatchObject({ parentGoalId: "g-free" });
+    await expect(
+      service.updateGoal("g-free", { parentGoalId: "g-year" }),
+    ).rejects.toThrow(/has no parent/);
+  });
+
+  it("refuses to clear its days before anything is written", async () => {
+    const { client, writes, db } = makeFake(seed(freeRows("g-free")));
+    await expect(
+      new SupabaseGoalsService(client).updateGoal("g-free", {
+        startDate: null,
+        endDate: null,
+      }),
+    ).rejects.toThrow(/has no period/);
+    // Not even the cursor: a refused write moves nothing.
+    expect(writes).toEqual([]);
+    expect(db.goals_payload[0]).toMatchObject({
+      start_date: "2026-11-01",
+      end_date: "2026-12-15",
+    });
+  });
+
+  it("still clears the days of a goal with a period", async () => {
+    const rows = goalRows("g-m", "month", "2026-10");
+    const { client, db } = makeFake(
+      seed({
+        meta: rows.meta,
+        payload: { ...rows.payload, start_date: "2026-10-03", end_date: "2026-10-09" },
+      }),
+    );
+    await new SupabaseGoalsService(client).updateGoal("g-m", {
+      startDate: null,
+      endDate: null,
+    });
+    expect(db.goals_payload[0]).toMatchObject({
+      start_date: null,
+      end_date: null,
+    });
+  });
+
+  it("writes a kind change and its parent in ONE payload update", async () => {
+    const rows = goalRows("g-m", "month", "2026-10");
+    const { client, writes, db } = makeFake(
+      seed(goalRows("g-year", "year", "2026"), {
+        meta: rows.meta,
+        payload: { ...rows.payload, parent_goal_id: "g-year" },
+      }),
+    );
+    await new SupabaseGoalsService(client).updateGoal("g-m", {
+      periodKind: null,
+      periodKey: null,
+      startDate: "2026-10-01",
+      endDate: "2026-10-31",
+      parentGoalId: null,
+    });
+    const payloadUpdates = writes.filter(
+      (w) => w.table === "goals_payload" && w.op === "update",
+    );
+    expect(payloadUpdates).toHaveLength(1);
+    expect(payloadUpdates[0]?.patch).toEqual({
+      period_kind: null,
+      period_key: null,
+      start_date: "2026-10-01",
+      end_date: "2026-10-31",
+      parent_goal_id: null,
+    });
+    expect(
+      db.goals_payload.find((p) => p.item_id === "g-m"),
+    ).toMatchObject({ period_kind: null, parent_goal_id: null });
+  });
+});
+
 describe("SupabaseGoalsService — goal ↔ todo links", () => {
   it("link is idempotent, unlink soft-deletes, relink makes a new live row", async () => {
     const { client, db } = makeFake({});

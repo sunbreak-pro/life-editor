@@ -17,7 +17,7 @@ import { SAMPLE_GOALS, sampleState } from "./fixtures/goalLinkState";
 
 const LABELS = {
   listLabel: "この Todo がつながる目標",
-  periods: { week: "今週", month: "今月", year: "今年" },
+  periods: { week: "今週", month: "今月", year: "今年", free: "期間を決めた目標" },
   unconnected: "未接続",
   achieved: "達成",
   becomesAchieved: "達成になります",

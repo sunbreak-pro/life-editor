@@ -1,5 +1,10 @@
-import type { Goal, GoalPeriodKind } from "../../types/goal";
-import { goalPeriodKey, judgeGoals } from "../../utils/goalAchievement";
+import type { Goal, GoalKind, GoalPeriodKind } from "../../types/goal";
+import {
+  goalHasPeriod,
+  goalKindOf,
+  goalPeriodKey,
+  judgeGoals,
+} from "../../utils/goalAchievement";
 import {
   goalProgressOf,
   linkedGoalIds,
@@ -12,16 +17,24 @@ import {
  * the block, the todo rows' marks and the period-end review all come from one
  * place and are tested without a screen.
  *
+ * A goal with no period (#3123) is on none of the three lists and is never
+ * asked about at period end: both are keyed by the period. Its title can
+ * still mark a todo linked to it.
+ *
  * Achievement is never decided here: every verdict is `judgeGoals` (the rule
  * the MCP tools share), read through `goalProgressOf` like the linking
  * screens do, so the paper cannot disagree with the timechart or with Claude.
  */
 
-/* Week first: it is the period a todo usually serves (goalLinkPreview.ts). */
-const KIND_RANK: Readonly<Record<GoalPeriodKind, number>> = {
+/*
+ * Week first: it is the period a todo usually serves; a goal with no period
+ * last (goalLinkPreview.ts).
+ */
+const KIND_RANK: Readonly<Record<GoalKind, number>> = {
   week: 0,
   month: 1,
   year: 2,
+  free: 3,
 };
 
 const byOrder = (a: Goal, b: Goal): number =>
@@ -106,13 +119,15 @@ export function goalMarkTitles(state: GoalLinkState, todoId: string): string[] {
     )
     .sort(
       (a, b) =>
-        KIND_RANK[a.periodKind] - KIND_RANK[b.periodKind] || byOrder(a, b),
+        KIND_RANK[goalKindOf(a.periodKind)] -
+          KIND_RANK[goalKindOf(b.periodKind)] || byOrder(a, b),
     )
     .map((g) => g.title);
 }
 
 export interface PeriodEndItem {
-  goal: Goal;
+  /** Always a goal with a period: one with none is never asked about. */
+  goal: Goal & { periodKind: GoalPeriodKind; periodKey: string };
   progress: GoalProgress;
 }
 
@@ -133,6 +148,7 @@ export function periodEndQueue(
   const periodKeys = periodKeysOf(todayKey);
   const judged = judgeGoals(state);
   return state.goals
+    .filter(goalHasPeriod)
     .filter(
       (g) =>
         !g.isDeleted &&
@@ -166,13 +182,17 @@ export interface CarryPlan {
 /**
  * How「持ち越す」lands. A goal carried earlier (whose decision write then
  * failed) is found by `carriedFromGoalId` and re-used, so answering again
- * writes the decision without making a second copy.
+ * writes the decision without making a second copy. Only a goal with a period
+ * is ever carried (periodEndQueue); one with none (#3123) is refused.
  */
 export function carryPlan(
   state: GoalLinkState,
   goal: Goal,
   todayKey: string,
 ): CarryPlan {
+  if (!goalHasPeriod(goal)) {
+    throw new Error(`carryPlan: ${goal.id} has no period to carry over`);
+  }
   const periodKeys = periodKeysOf(todayKey);
   const periodKey = periodKeys[goal.periodKind];
   const current = state.goals.filter(
@@ -190,8 +210,12 @@ export function carryPlan(
     periodKey,
     existingId: existing?.id ?? null,
     sortOrder: current.length,
+    // A parent with no period (#3123) is kept while its days still run.
     parentGoalId:
-      parent && parent.periodKey === periodKeys[parent.periodKind]
+      parent &&
+      (goalHasPeriod(parent)
+        ? parent.periodKey === periodKeys[parent.periodKind]
+        : !!parent.endDate && todayKey <= parent.endDate)
         ? parent.id
         : null,
   };

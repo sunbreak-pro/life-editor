@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import {
   dateFromKey,
+  goalKindOf,
   useTranslation,
   type GoalDetailPanelProps,
   type TimechartAddLabels,
@@ -73,6 +74,7 @@ export function useTimechartLabels(): TimechartCopy {
       year: t("timechart.kindNames.year"),
       month: t("timechart.kindNames.month"),
       week: t("timechart.kindNames.week"),
+      free: t("timechart.kindNames.free"),
     };
     const barStates = {
       now: t("timechart.states.now"),
@@ -88,7 +90,7 @@ export function useTimechartLabels(): TimechartCopy {
     };
     const barName = (row: TimechartGoalRow): string => {
       const base = t("timechart.barName", {
-        kind: kindNames[row.goal.periodKind],
+        kind: kindNames[goalKindOf(row.goal.periodKind)],
         title: row.title,
         start: formatShortDate(language, row.start),
         end: formatShortDate(language, row.end),
@@ -119,6 +121,7 @@ export function useTimechartLabels(): TimechartCopy {
       year: t("connect.goals.kinds.year"),
       month: t("connect.goals.kinds.month"),
       week: t("connect.goals.kinds.week"),
+      free: t("connect.goals.kinds.free"),
     };
 
     const chart: TimechartLabels = {
@@ -173,6 +176,7 @@ export function useTimechartLabels(): TimechartCopy {
       },
       filterHeading: t("timechart.filter.heading"),
       kinds: {
+        free: t("timechart.filter.kinds.free"),
         year: t("timechart.filter.kinds.year"),
         month: t("timechart.filter.kinds.month"),
         week: t("timechart.filter.kinds.week"),
@@ -203,7 +207,11 @@ export function useTimechartLabels(): TimechartCopy {
         year: t("timechart.add.periods.year"),
         month: t("timechart.add.periods.month"),
         week: t("timechart.add.periods.week"),
+        free: t("timechart.add.periods.free"),
       },
+      startLabel: t("timechart.add.startLabel"),
+      endLabel: t("timechart.add.endLabel"),
+      reversed: t("timechart.add.reversed"),
       parentLabel: t("timechart.add.parentLabel"),
       parentNone: t("timechart.add.parentNone"),
       kinds: goalKinds,
@@ -221,6 +229,8 @@ export function useTimechartLabels(): TimechartCopy {
       periodNote: t("timechart.range.periodNote"),
       incomplete: t("timechart.range.incomplete"),
       reversed: t("timechart.range.reversed"),
+      freeNote: t("timechart.range.freeNote"),
+      freeCleared: t("timechart.range.freeCleared"),
     };
 
     return { chart, filter, add, range };

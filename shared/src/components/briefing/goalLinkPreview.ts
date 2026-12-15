@@ -1,6 +1,7 @@
-import type { Goal, GoalPeriodKind } from "../../types/goal";
+import type { Goal, GoalKind } from "../../types/goal";
 import type { TodoNode } from "../../types/todoTree";
 import {
+  goalKindOf,
   goalPeriodKey,
   judgeGoals,
   type GoalAchievement,
@@ -97,10 +98,17 @@ export function applyGoalLinkEdit(
   return { goals: input.goals, todos, links };
 }
 
-const KIND_RANK: Readonly<Record<GoalPeriodKind, number>> = {
+/*
+ * Shortest first: the week is the period a todo usually serves. A goal with
+ * no period (#3123) holds years and is never held, so it comes last — the
+ * timechart's longest-first order (compareGoals) puts it first.
+ * morningGoals.ts and eveningDay.ts keep the same table.
+ */
+const KIND_RANK: Readonly<Record<GoalKind, number>> = {
   week: 0,
   month: 1,
   year: 2,
+  free: 3,
 };
 
 const sameProgress = (a: GoalProgress, b: GoalProgress): boolean =>
@@ -131,7 +139,7 @@ export function previewGoalLinkEdit(
       goalId: goal.id,
       before: bp,
       after: ap,
-      rank: KIND_RANK[goal.periodKind],
+      rank: KIND_RANK[goalKindOf(goal.periodKind)],
     });
   }
   return changes
@@ -216,10 +224,25 @@ export function applyLinkDraft(
   return [...kept, ...draft.add.filter((id) => !have.has(id))];
 }
 
+/** The goal is current on `todayKey`: its period holds the day, or, with no period (#3123), its own days do. */
+function currentOn(goal: Goal, todayKey: string): boolean {
+  if (goal.periodKind === null || goal.periodKey === null) {
+    return (
+      !!goal.startDate &&
+      !!goal.endDate &&
+      goal.startDate <= todayKey &&
+      todayKey <= goal.endDate
+    );
+  }
+  return goal.periodKey === goalPeriodKey(goal.periodKind, todayKey);
+}
+
 /**
  * The goals a todo-side picker offers: the current week, month and year of
- * `todayKey` (week first — it is the period a todo usually serves), plus any
- * goal the todo is already linked to, so an old link can still be undone.
+ * `todayKey` (week first — it is the period a todo usually serves), then the
+ * goals with no period whose days hold today (#3123), plus any goal the todo
+ * is already linked to, so an old link can still be undone. Within a kind the
+ * latest period (or first day) comes first.
  */
 export function goalsForTodoPicker(
   goals: readonly Goal[],
@@ -227,17 +250,14 @@ export function goalsForTodoPicker(
   linkedIds: readonly string[],
 ): Goal[] {
   const linked = new Set(linkedIds);
+  const placeKey = (g: Goal): string => g.periodKey ?? g.startDate ?? "";
   return goals
-    .filter(
-      (g) =>
-        !g.isDeleted &&
-        (linked.has(g.id) ||
-          g.periodKey === goalPeriodKey(g.periodKind, todayKey)),
-    )
+    .filter((g) => !g.isDeleted && (linked.has(g.id) || currentOn(g, todayKey)))
     .sort(
       (a, b) =>
-        KIND_RANK[a.periodKind] - KIND_RANK[b.periodKind] ||
-        b.periodKey.localeCompare(a.periodKey) ||
+        KIND_RANK[goalKindOf(a.periodKind)] -
+          KIND_RANK[goalKindOf(b.periodKind)] ||
+        placeKey(b).localeCompare(placeKey(a)) ||
         a.sortOrder - b.sortOrder,
     );
 }

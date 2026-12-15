@@ -191,26 +191,47 @@ export class SupabaseGoalsService implements GoalsDataService {
       updates,
       new Date().toISOString(),
     );
-    if (payloadPatch.parent_goal_id) {
+    const periodChanges = payloadPatch.period_kind !== undefined;
+    // Clearing the days takes a goal back to its period's; one with no period
+    // (#3123) has nothing to go back to. The row's kind is read here rather
+    // than left to 0047's CHECK because items_meta is written first: a payload
+    // refused after it would leave the cursor bumped for a write that failed.
+    const clearsDays =
+      !periodChanges &&
+      payloadPatch.start_date === null &&
+      payloadPatch.end_date === null;
+    if (payloadPatch.parent_goal_id || clearsDays) {
       if (payloadPatch.parent_goal_id === id) {
         throw new Error(`updateGoal: ${id} cannot be its own parent`);
       }
-      const own = await fetchMaybeSingleRow<
-        Pick<GoalsPayloadRow, "period_kind">
-      >(
-        this.client
-          .from("goals_payload")
-          .select("period_kind")
-          .eq("item_id", id)
-          .maybeSingle(),
-        "updateGoal read goals_payload",
-      );
-      if (!own) throw new Error(`updateGoal: no goal ${id}`);
-      await this.assertParent(
-        "updateGoal",
-        own.period_kind,
-        payloadPatch.parent_goal_id,
-      );
+      // The kind this write leaves the goal with: the patch's, else the row's.
+      let ownKind = payloadPatch.period_kind;
+      if (ownKind === undefined) {
+        const own = await fetchMaybeSingleRow<
+          Pick<GoalsPayloadRow, "period_kind">
+        >(
+          this.client
+            .from("goals_payload")
+            .select("period_kind")
+            .eq("item_id", id)
+            .maybeSingle(),
+          "updateGoal read goals_payload",
+        );
+        if (!own) throw new Error(`updateGoal: no goal ${id}`);
+        ownKind = own.period_kind;
+      }
+      if (clearsDays && ownKind === null) {
+        throw new Error(
+          `updateGoal: ${id} has no period, so its first and last day stay`,
+        );
+      }
+      if (payloadPatch.parent_goal_id) {
+        await this.assertParent(
+          "updateGoal",
+          ownKind,
+          payloadPatch.parent_goal_id,
+        );
+      }
     }
 
     // items_meta first and ALWAYS (DB-Q2 bump), with the row count read back
@@ -255,10 +276,13 @@ export class SupabaseGoalsService implements GoalsDataService {
     return rowsToGoal(metaRow, payloadRow);
   }
 
-  /** The parent must be a live goal of a longer period (GOAL_PARENT_KINDS). */
+  /**
+   * The parent must be a live goal of a longer period, or one with no period
+   * (GOAL_PARENT_KINDS).
+   */
   private async assertParent(
     label: string,
-    childKind: GoalPeriodKind,
+    childKind: GoalPeriodKind | null,
     parentId: string,
   ): Promise<void> {
     const [parentMeta, parentPayload] = await Promise.all([

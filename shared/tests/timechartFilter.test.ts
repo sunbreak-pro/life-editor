@@ -206,6 +206,7 @@ describe("timechartFilterCount (#3068)", () => {
       timechartFilterCount(
         only({ kinds: ["year", "todo"], showDone: false, tagIds: ["a", "b"] }),
       ),
-    ).toBe(5);
+      // free, month and week hidden (#3123), done hidden, two tags.
+    ).toBe(6);
   });
 });

@@ -15,6 +15,7 @@ import {
   formatGoalPeriod,
   GoalDeleteDialog,
   GoalDetailPanel,
+  goalKindChoices,
   goalParentOptions,
   goalPeriodBounds,
   GoalTodoLinkScreen,
@@ -65,7 +66,7 @@ import { useTimechartLabels } from "./useTimechartLabels";
  *
  * The side of the chart (#3068). Pressing a row picks it:
  *   - a goal's details are the shared `GoalDetailPanel`, with the goal's first
- *     and last day added; Desktop puts it in the shell's right panel, a phone
+ *     and last day and its kind (none / year / month / week, #3123) added; Desktop puts it in the shell's right panel, a phone
  *     in a bottom sheet. Its date fields save through the bar's own path. Its
  *     「Todo をつなぐ」 opens the shared linking screen in a centred dialog at
  *     every width (#3005, as Connect did in #2613).
@@ -370,16 +371,21 @@ function TimechartChart({
         return id !== null;
       }}
       onClose={() => setAdding(null)}
+      todayKey={todayKey}
       narrow={narrow}
       labels={copy.add}
     />
   );
 
   // ---- the goal's details ----
-  const { treeLabels, detailLabels, linkLabels } = useGoalTreeLabels(todayKey);
-  const periodBounds = goalNode
-    ? goalPeriodBounds(goalNode.goal.periodKind, goalNode.goal.periodKey)
-    : null;
+  const { treeLabels, detailLabels, linkLabels, kindLabels } =
+    useGoalTreeLabels(todayKey);
+  // A goal with no period (#3123) has no period's days to go back to.
+  const pickedGoal = goalNode?.goal ?? null;
+  const periodBounds =
+    pickedGoal && pickedGoal.periodKind !== null && pickedGoal.periodKey !== null
+      ? goalPeriodBounds(pickedGoal.periodKind, pickedGoal.periodKey)
+      : null;
   const goalPanel = goalNode && (
     <GoalDetailPanel
       // The title too: renamed elsewhere, the field would keep the old name
@@ -387,8 +393,8 @@ function TimechartChart({
       key={`${goalNode.goal.id}:${goalNode.goal.title}`}
       node={goalNode}
       range={{
-        periodStart: periodBounds?.start ?? "",
-        periodEnd: periodBounds?.end ?? "",
+        periodStart: periodBounds?.start ?? null,
+        periodEnd: periodBounds?.end ?? null,
         // The goal as read, not as drawn mid-save: its days are what an undo
         // goes back to.
         onSave: (next) =>
@@ -398,6 +404,16 @@ function TimechartChart({
             next,
           ),
         labels: copy.range,
+      }}
+      kind={{
+        // The goals as read: the kind's write and its undo start from them.
+        choices: goalKindChoices(
+          sources.goals.find((g) => g.id === goalNode.goal.id) ??
+            goalNode.goal,
+          sources.goals,
+        ),
+        onChange: (kind) => writes.changeKind(goalNode.goal.id, kind),
+        labels: kindLabels,
       }}
       parentOptions={goalParentOptions(sources.goals, goalNode.goal)}
       parentGoal={

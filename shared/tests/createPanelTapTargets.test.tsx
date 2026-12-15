@@ -69,7 +69,7 @@ const LABELS: ItemCreatePanelLabels = {
 
 const GOAL_LABELS = {
   listLabel: "Goals",
-  periods: { week: "Week", month: "Month", year: "Year" },
+  periods: { week: "Week", month: "Month", year: "Year", free: "Own dates" },
   unconnected: "Unconnected",
   achieved: "Achieved",
   becomesAchieved: "Becomes achieved",

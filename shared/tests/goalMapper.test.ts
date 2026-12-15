@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import {
   GOAL_PARENT_KINDS,
+  GOALS_PAYLOAD_COLUMNS,
   assertGoalParentKind,
   goalCreateToRows,
   goalUpdatesToPatches,
@@ -10,7 +11,7 @@ import {
   type ItemsMetaGoalRow,
 } from "../src/services/goalMapper";
 import { goalParentOptions } from "../src/components/goalTree/buildGoalTreeModel";
-import type { Goal } from "../src/types/goal";
+import type { Goal, GoalKind } from "../src/types/goal";
 
 /*
  * goalMapper (#2103) — the 2-row split of a goal (0034) and the two rules the
@@ -63,6 +64,8 @@ describe("rowsToGoal", () => {
       // A row read before 0044 has neither column (#2366).
       startDate: null,
       endDate: null,
+      // And none of 0047's either (#3123).
+      hasTimechart: false,
       isDeleted: false,
       createdAt: "2026-10-04T00:00:00.000Z",
       updatedAt: "2026-10-05T00:00:00.000Z",
@@ -251,31 +254,47 @@ describe("assertGoalParentKind (#2399)", () => {
     expect(() => assertGoalParentKind("t", "month", "week")).toThrow(
       /expected year/,
     );
+    // A year's only possible parent is a goal with no period (#3123).
     expect(() => assertGoalParentKind("t", "year", "week")).toThrow(
-      /has no parent/,
+      /expected free/,
     );
     expect(() => assertGoalParentKind("t", "year", "month")).toThrow(
-      /has no parent/,
+      /expected free/,
     );
     expect(() => assertGoalParentKind("t", "year", "year")).toThrow(
-      /has no parent/,
+      /expected free/,
     );
     expect(() => assertGoalParentKind("t", "month", "month")).toThrow(
       /expected year/,
     );
     expect(() => assertGoalParentKind("t", "week", "week")).toThrow(
-      /expected month or year/,
+      /expected month or year or free/,
     );
+  });
+
+  it("lets a goal with no period hold all three, and gives it no parent (#3123)", () => {
+    for (const child of ["year", "month", "week"] as const) {
+      expect(() => assertGoalParentKind("t", child, null)).not.toThrow();
+    }
+    for (const parent of ["year", "month", "week", null] as const) {
+      expect(() => assertGoalParentKind("t", null, parent)).toThrow(
+        /has no parent/,
+      );
+    }
   });
 
   it("agrees with what the tree offers, for every pair of kinds", () => {
     const KEYS = { year: "2026", month: "2026-10", week: "2026-10-04" };
-    const kinds = ["year", "month", "week"] as const;
-    const asGoal = (id: string, kind: (typeof kinds)[number]): Goal => ({
+    const kinds: readonly GoalKind[] = ["free", "year", "month", "week"];
+    // A goal with no period over October, which every other one meets.
+    const asGoal = (id: string, kind: GoalKind): Goal => ({
       id,
       title: id,
-      periodKind: kind,
-      periodKey: KEYS[kind],
+      periodKind: kind === "free" ? null : kind,
+      periodKey: kind === "free" ? null : KEYS[kind],
+      ...(kind === "free"
+        ? { startDate: "2026-10-01", endDate: "2026-10-31" }
+        : {}),
       sortOrder: 0,
       parentGoalId: null,
       manualAchievedAt: null,
@@ -297,5 +316,147 @@ describe("assertGoalParentKind (#2399)", () => {
         expect(offered.length > 0).toBe(allowed);
       }
     }
+  });
+});
+
+describe("a goal with no period (#3123, 0047)", () => {
+  const free = {
+    id: "goal-f",
+    title: "Learn to swim",
+    periodKind: null,
+    periodKey: null,
+    startDate: "2026-11-01",
+    endDate: "2026-12-15",
+  };
+
+  it("reads the null pair and the timechart mark", () => {
+    const goal = rowsToGoal(meta, {
+      ...payload,
+      period_kind: null,
+      period_key: null,
+      parent_goal_id: null,
+      start_date: "2026-11-01",
+      end_date: "2026-12-15",
+      has_timechart: true,
+    });
+    expect(goal).toMatchObject({
+      periodKind: null,
+      periodKey: null,
+      startDate: "2026-11-01",
+      endDate: "2026-12-15",
+      hasTimechart: true,
+    });
+    expect(GOALS_PAYLOAD_COLUMNS).toContain("has_timechart");
+  });
+
+  it("writes a goal with no period, with its days and the mark", () => {
+    expect(
+      goalCreateToRows({ ...free, hasTimechart: true }, "u1").payload,
+    ).toMatchObject({
+      period_kind: null,
+      period_key: null,
+      parent_goal_id: null,
+      start_date: "2026-11-01",
+      end_date: "2026-12-15",
+      has_timechart: true,
+    });
+    expect(goalCreateToRows(free, "u1").payload.has_timechart).toBe(false);
+  });
+
+  it("refuses one without its days, with a parent, or with half a pair", () => {
+    expect(() =>
+      goalCreateToRows({ ...free, startDate: null, endDate: null }, "u1"),
+    ).toThrow(/needs its first and last day/);
+    expect(() =>
+      goalCreateToRows({ ...free, parentGoalId: "goal-y" }, "u1"),
+    ).toThrow(/no goal above it/);
+    expect(() =>
+      goalCreateToRows({ ...free, periodKind: "month" }, "u1"),
+    ).toThrow(/together or not at all/);
+    expect(() =>
+      goalCreateToRows({ ...free, periodKey: "2026-11" }, "u1"),
+    ).toThrow(/together or not at all/);
+  });
+
+  it("writes a kind change as ONE patch: kind, key, days and parent", () => {
+    const toFree = goalUpdatesToPatches(
+      {
+        periodKind: null,
+        periodKey: null,
+        startDate: "2026-10-01",
+        endDate: "2026-10-31",
+        parentGoalId: null,
+      },
+      NOW,
+    );
+    expect(toFree.metaPatch).toEqual({ updated_at: NOW });
+    expect(toFree.payloadPatch).toEqual({
+      period_kind: null,
+      period_key: null,
+      start_date: "2026-10-01",
+      end_date: "2026-10-31",
+      parent_goal_id: null,
+    });
+    const toMonth = goalUpdatesToPatches(
+      {
+        periodKind: "month",
+        periodKey: "2026-10",
+        startDate: null,
+        endDate: null,
+        parentGoalId: "goal-y",
+      },
+      NOW,
+    );
+    expect(toMonth.payloadPatch).toEqual({
+      period_kind: "month",
+      period_key: "2026-10",
+      start_date: null,
+      end_date: null,
+      parent_goal_id: "goal-y",
+    });
+  });
+
+  it("takes the parent off in the same patch when it is not mentioned", () => {
+    expect(
+      goalUpdatesToPatches(
+        {
+          periodKind: null,
+          periodKey: null,
+          startDate: "2026-10-01",
+          endDate: "2026-10-31",
+        },
+        NOW,
+      ).payloadPatch,
+    ).toMatchObject({ parent_goal_id: null });
+  });
+
+  it("refuses a kind change without its days, with a parent, or half a pair", () => {
+    expect(() =>
+      goalUpdatesToPatches({ periodKind: null, periodKey: null }, NOW),
+    ).toThrow(/needs its first and last day/);
+    expect(() =>
+      goalUpdatesToPatches(
+        {
+          periodKind: null,
+          periodKey: null,
+          startDate: "2026-10-01",
+          endDate: "2026-10-31",
+          parentGoalId: "goal-y",
+        },
+        NOW,
+      ),
+    ).toThrow(/no goal above it/);
+    expect(() => goalUpdatesToPatches({ periodKind: "month" }, NOW)).toThrow(
+      /change together/,
+    );
+    expect(() =>
+      goalUpdatesToPatches({ periodKind: "week", periodKey: "2026-10-05" }, NOW),
+    ).toThrow(/period key/);
+  });
+
+  it("writes the timechart mark on its own", () => {
+    expect(
+      goalUpdatesToPatches({ hasTimechart: true }, NOW).payloadPatch,
+    ).toEqual({ has_timechart: true });
   });
 });

@@ -284,6 +284,7 @@
     "periodWeek": "今週",
     "periodMonth": "今月",
     "periodYear": "今年",
+    "periodFree": "期間を決めた目標",
     "unconnected": "未接続",
     "achieved": "達成",
     "becomesAchieved": "達成になります",
@@ -874,7 +875,12 @@
       "done": "達成",
       "mark": "日付のある Todo"
     },
-    "kindNames": { "year": "年の目標", "month": "月の目標", "week": "週の目標" },
+    "kindNames": {
+      "year": "年の目標",
+      "month": "月の目標",
+      "week": "週の目標",
+      "free": "期間を決めた目標"
+    },
     "states": {
       "now": "取り組み中",
       "future": "これから",
@@ -905,6 +911,7 @@
       "legendHeading": "バーの見方",
       "heading": "表示するもの",
       "kinds": {
+        "free": "期間を決めた目標",
         "year": "年の目標",
         "month": "月の目標",
         "week": "週の目標",
@@ -927,7 +934,9 @@
       "ownNote": "この目標だけの期間です。2 つとも消すと、区切りの期間に戻ります。",
       "periodNote": "区切りの期間です。日付を変えると、この目標だけの期間になります。",
       "incomplete": "開始日と終了日の両方を入れると保存します。",
-      "reversed": "終了日を開始日と同じか後の日にすると保存します。"
+      "reversed": "終了日を開始日と同じか後の日にすると保存します。",
+      "freeNote": "区切りの無い目標なので、この期間がこの目標の期間です。",
+      "freeCleared": "区切りの無い目標は、開始日と終了日の両方が要ります。"
     },
     "add": {
       "button": "追加",
@@ -943,8 +952,12 @@
       "periods": {
         "year": "今年の目標",
         "month": "今月の目標",
-        "week": "今週の目標"
+        "week": "今週の目標",
+        "free": "期間を決める"
       },
+      "startLabel": "開始日",
+      "endLabel": "終了日",
+      "reversed": "終了日を開始日と同じか後の日にすると追加できます。",
       "parentLabel": "上の目標",
       "parentNone": "上の目標なし",
       "dateLabel": "日付",
@@ -971,6 +984,7 @@
       "createGoal": "目標の作成",
       "renameGoal": "目標の名前の変更",
       "changeGoalDates": "目標の期間の変更",
+      "changeGoalKind": "目標の区切りの変更",
       "moveGoal": "目標の移動",
       "toggleGoalAchieved": "目標の達成切替",
       "deleteGoal": "目標の削除",
@@ -1230,8 +1244,14 @@
     },
     "sheetClose": "閉じる",
     "goals": {
-      "kinds": { "year": "年", "month": "月", "week": "週" },
+      "kinds": { "year": "年", "month": "月", "week": "週", "free": "期間" },
       "periods": { "year": "今年", "month": "今月", "week": "今週" },
+      "kindField": {
+        "heading": "区切り",
+        "none": "なし",
+        "separator": "・",
+        "blocked": "下に{{child}}の目標があるので、{{kinds}}には変えられません。"
+      },
       "addHeading": "目標を立てる",
       "addPlaceholder": "届きたいところを書きます",
       "add": "追加",
