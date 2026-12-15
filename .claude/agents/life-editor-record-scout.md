@@ -18,10 +18,10 @@ permissionMode: default
 安いものから読み、問いに答えられた時点で止めます。大きいファイルは全文を読まず、grep で当たりを付けてから前後だけを読みます。
 
 1. **進捗のメモ** `.claude/memory/chat-<依頼元>.md`（依頼元が分からなければ `chat-main.md`）。今の作業と次の作業の入口です。
-2. **判断の回答** `.claude/comm/decisions/ANSWERS.md` と `.claude/comm/decisions/chat-*.md`。ANSWERS.md は大きいので、Issue 番号・日付・話題の語で grep します。main の checkout が古いことがあるので、`git show origin/main:<パス>` で読みます。
+2. **判断の回答** `.claude/comm/decisions/ANSWERS.md` と `.claude/comm/decisions/chat-*.md`。ANSWERS.md は大きいので、Issue 番号・日付・話題の語で grep します。main の checkout が古いことがあるので、`MSYS_NO_PATHCONV=1 git show origin/main:<パス>` で読みます。Git Bash は `origin/main:` の後ろをパスとして書き換えるので、`MSYS_NO_PATHCONV=1` を省くと失敗します。
 3. **Issue と PR**: `gh issue list -R sunbreak-pro/life-editor --state open --json number,title,labels` で一覧を取り、要る番号だけ `gh issue view <n> --comments` で読みます。決定は本文よりコメントにあることが多いです。PR は `gh pr list --state all --search <語>` で探します。
 4. **計画書** `.claude/docs/vision/plans/*.md`（終わったものは `.claude/archive/`）。Status 行・Steps の表・Worklog の末尾だけを読みます。
-5. **決定の記録** `.claude/decisions/`。`decisions/INDEX.md` を語で grep し、当たった記録だけを開きます。
+5. **決定の記録** `.claude/decisions/`。`decisions/INDEX.md`（git で追跡しない派生ビューで、無いこともあります）を語で grep し、当たった記録だけを開きます。無ければ `.claude/decisions/` を直に grep します。
 6. **作業の履歴** `.claude/history/chat-*.md`。とても大きいので、日付か語で grep した前後だけを読みます。
 7. **Issue を並列で進める設定** `.claude/issue-workflow.md` は、設定値だけが要るなら `node ~/.claude/skills/issue-workflow/scripts/profile.mjs` で読みます。
 
