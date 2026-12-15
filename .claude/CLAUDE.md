@@ -142,6 +142,7 @@ Issue のラベル・plans のライフサイクル・comm / decisions の運用
 
 - **進捗 / 履歴は per-chat**: `.claude/memory/chat-<self>.md` + `.claude/history/chat-<self>.md`（task-tracker が書く・単一書込者）。チャット名の宣言 = `.claude/comm/.session-name`
 - **課題追跡の正 = GitHub Issues**（`gh -R sunbreak-pro/life-editor`）。**起票は chat-main に一元化**する — worktree のチャットは自分で起票せず、outbox に依頼を書く
+- **過去の記録を探して読むのは `life-editor-record-scout` に任せる**（着手・Issue の整理・前回の続き）: メインで読むと、読んだ全文が圧縮まで会話に残るため
 - **Issue はプロダクト課題専用**。判定 = 「life-editor のコードを直せば直るか？」— No（Claude Code の環境・hook・ツールの挙動）なら Issue にせず `docs/known-issues/` と `rules/` に書く
 - **実装プラン**は共通の `code-plan-editor` スキルで書き、完了で `archive/` へ移す。**決定の Why・却下案 = [`decisions/`](./decisions/README.md) 台帳**
 - **鉄則**: 機能追加 / 削除時は §8 更新 ／ バイナリは repo に置かない（ノートの添付は**非公開**バケット `attachments` で、URL は毎回署名する — `shared/src/constants/attachments.ts`）／ API キーをフロントエンドに直書きしない ／ **`.mcp.json` のトークンは `${SUPABASE_ACCESS_TOKEN}` 等の参照のまま維持・平文展開禁止**（共通の hook `bash-guards.mjs` が commit 時に止める）
