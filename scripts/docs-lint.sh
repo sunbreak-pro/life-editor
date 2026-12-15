@@ -176,10 +176,10 @@ fi
 #     いたのに、1 行の括弧に経緯が足されて 3 か月で 1.84 倍になった（計測 =
 #     .claude/docs/reports/2026-08-06-context-fixed-cost-baseline.md §10）。係数は
 #     .claude/scripts/context-cost-measure.mjs と同じ。Windows の作業ツリー（CRLF）と CI（LF）で
-#     値が揃うよう、改行を LF にしてから数える。上限は 2026-11-15 の大きさに余白を足した値で、
-#     目標の 7,600 tok ではない（届かない理由 = 同じ報告書の §10 の最後の段落）。
+#     値が揃うよう、改行を LF にしてから数える。上限は、2026-12-15 に手順と規約を rules・スキルへ
+#     移したあとの大きさ（7,592 tok）に約 100 tok の余白を足した値（同じ報告書の §12）。
 # ---------------------------------------------------------------------------
-CLAUDE_MD_TOK_LIMIT=9500
+CLAUDE_MD_TOK_LIMIT=7700
 if command -v node >/dev/null 2>&1; then
   CLAUDE_MD_TOK=$(node -e '
     const s = require("fs").readFileSync(".claude/CLAUDE.md", "utf8").replace(/\r\n/g, "\n");
