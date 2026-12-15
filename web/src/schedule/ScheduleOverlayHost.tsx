@@ -103,9 +103,10 @@ export interface ScheduleOverlayHostProps {
     /** How many tags the selection shows — see ScheduleEventEditor (#2005). */
     duplicateTagCount: number;
     /**
-     * #2218: given, the editor offers 「予定の画面で開く」. Only a host OUTSIDE
-     * the Schedule passes it (ItemPanelHost). The unsaved-draft question is
-     * asked here first, as for every other way out of the editor.
+     * #2218: given, the editor offers 「予定の画面で開く」. Only the panel in
+     * ItemPanelHost.tsx passes it — opened from another screen, or from the
+     * timechart tab, neither of which shows the calendar. The unsaved-draft
+     * question is asked here first, as for every other way out of the editor.
      */
     onOpenInSchedule?: () => void;
     /**
