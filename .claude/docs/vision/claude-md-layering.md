@@ -3,7 +3,7 @@
 > **これは何か**: `.claude/CLAUDE.md` を **航法（Navigation）/ 目的（Why）** の 2 層に再編するための振り分け表と、各記述の移送先。
 > **親計画**: [`plans/2026-08-04-context-cost-reduction-harness.md`](./plans/2026-08-04-context-cost-reduction-harness.md) Phase 2（枠づくり）。
 > **計測の裏づけ**: [`../reports/2026-08-06-context-fixed-cost-baseline.md`](../reports/2026-08-06-context-fixed-cost-baseline.md)。
-> **本書は枠であって、移送そのものではない。** 実際の移送は Phase 3（移行完了後・1 PR = 1 項目）。本書が先に決めるのは「どこへ移すか」と「移送先が実在するか」だけ。
+> **本書は枠であって、移送そのものではない。** 実際の移送は Phase 3（移行完了後・1 PR = 1 項目）。本書が先に決めるのは「どこへ移すか」と「移送先が実在するか」だけ。移送は 2026-12-15 に計画書 `plans/2026-12-12-claude-md-offload.md` の 2 本の PR で済ませた（⬜ の行は文章のまま残した）。
 
 ---
 

@@ -8,10 +8,10 @@
 
 ## 0. Meta
 
-- **更新規則**: 実装変更はコードと同一 PR で更新。新機能は §8 + `docs/requirements/` に記入
-- **数値の非複製原則**: 個数・列挙は単一の元になる文書（コード or SSOT）だけに書き、他文書は参照にする。「一覧はコードが正」と書くなら数字を併記しない。改名・退役時の波及手順は [`rules/docs-consistency.md`](./rules/docs-consistency.md)
-- **再編中（航法 / 目的の 2 層）**: 各節をどちらの層に置き、層外の記述をどこへ移すかは [`docs/vision/claude-md-layering.md`](./docs/vision/claude-md-layering.md) が元になる文書（固定費の実測 = [`docs/reports/2026-08-06-context-fixed-cost-baseline.md`](./docs/reports/2026-08-06-context-fixed-cost-baseline.md)）。**移送は移行完了後**のため、それまで本ファイルの構成は現状維持（[移送を移行の完了後にする決定](./decisions/D-20260806-main-3.md)）
-- **関連**: 記録の入口 = [`INDEX.md`](./INDEX.md)（`records.mjs` 生成・git 非追跡の派生ビュー = 2026-08-12 ユーザー確定 / #735）・進捗 / 履歴 = per-chat `chat-*.md`（§9。集約 `memory/INDEX.md` / `history/INDEX.md` も同じく git 非追跡の派生ビュー）・設計 = `docs/vision/`・要件 = `docs/requirements/`・障害知見 = [`docs/known-issues/INDEX.md`](./docs/known-issues/INDEX.md)・完了プラン = `archive/`（所在表 = `archive/INDEX.md` も同じく派生ビュー）
+- **更新規則**: 実装の変更と同じ PR で更新する。新機能は §8 と `docs/requirements/` に書く
+- **数値の非複製原則**: 個数・列挙は元になる文書 1 か所だけに書き、ほかは参照にする（本文と、改名・退役のときの手順 → [`rules/docs-consistency.md`](./rules/docs-consistency.md)）
+- **行の置き場**: 各行を本ファイルに残すか、rules・スキルへ移すかの基準は [`docs/vision/claude-md-layering.md`](./docs/vision/claude-md-layering.md)
+- **関連**: 記録の入口 = [`INDEX.md`](./INDEX.md)（`records.mjs` が作る git 非追跡の派生ビュー）・設計 = `docs/vision/`・要件 = `docs/requirements/`・障害知見 = [`docs/known-issues/INDEX.md`](./docs/known-issues/INDEX.md)・完了プラン = `archive/`・進捗と履歴 → §9
 
 ## 1. Vision（詳細 → [`docs/vision/core.md`](./docs/vision/core.md)）
 
@@ -65,14 +65,14 @@
 
 手順は本ファイルに書かず委譲する。**実装タスクの起点は `lead-pipeline` スキル**（軽 = 直接 / 中 = verifier → tracker / 重 = フルチェーン）。各スキルの説明文は自動で読まれるため、ここには説明文から読み取れない規律だけを置く。
 
-- **役割分担 = `role-pm` → `role-engineer` → `role-qa`**: メインが Agent ツールで順に起動する（サブエージェントからの再帰起動は禁止）
+- **役割分担 = `role-pm` → `role-engineer` → `role-qa`**: メインが Agent ツールで順に起動する
 - **commit 前は `session-verifier`、作業の区切りで `task-tracker`** を必ず通す
 - **worktree / ブランチ運用 = 共通の `worktree-policy` スキル**（§7.4 は life-editor だけの決まり）／ **Issue 起票 = 共通の `issue-dispatch` スキル**、**docs 運用 = `docs-workflow` スキル**（§9 は要約のみ）／ **PR の merge = 共通の `merge-round` スキル**（§7.2）
-- **整合監査 = `life-editor-migration-validator` / `life-editor-sync-auditor`**（`-ipc-validator` は Tauri IPC 前提のため退役 = [退役の決定](./decisions/D-20260708-main-1.md)）
-- **作業場所は 2 つで、役割を分ける**（[Orca と Claude Project の役割を分ける決定](./decisions/2026-12-09-split-roles-between-orca-and-claude-project.md)）: Orca（手元の PC）は並列の Issue 処理・DB の操作・大きなタスク・merge・配布を受け持つ。Claude Project（クラウドのスレッド）は、完成した UI/UX かデザイン段階の UI/UX の評価と微調整を受け持ち、PR を開くところで止まる（merge・起票・DB の変更・tracker の更新をしない）
-- **共通の道具の元は claude-dotfiles。報告書のスキル（`html-report`・`report-answers`・`visual-inspect`）だけ、リポジトリにも写しを置く**（[報告書の分だけを残す決定](./decisions/2026-12-09-keep-only-report-skill-copies.md)。写す一覧もそこが元）: 写しはクラウドのスレッドで読むための控えで、直すときは claude-dotfiles を直してから写し直す。`git-workflow`・`lead-pipeline`・`merge-round`・`worktree-policy` などのハーネスの道具と hook は、リポジトリに置かない。写しのスクリプトは `~/.claude/skills/` のパスで書かれているので、クラウドでは `.claude/skills/` に読み替える。Claude Project のスレッドは `.claude/settings.json` の hook も `permissions` も読まないので、止めるものは本ファイルの文面だけになる。claude-dotfiles の無い手元の PC と clone では hook が動かず `permissions.deny` だけが残るので、先に claude-dotfiles の `install.mjs` を流す
+- **整合監査 = `life-editor-migration-validator` / `life-editor-sync-auditor`**
+- **作業場所は 2 つ**（[Orca と Claude Project の役割を分ける決定](./decisions/2026-12-09-split-roles-between-orca-and-claude-project.md)）: Orca（手元の PC）は並列の Issue 処理・DB の操作・merge・配布を受け持つ。Claude Project（クラウドのスレッド）は UI/UX の評価と微調整を受け持ち、PR を開くところで止まる（merge・起票・DB の変更・tracker の更新をしない）
+- **共通の道具の元は claude-dotfiles**。リポジトリに置く写しは報告書のスキル（`html-report`・`report-answers`・`visual-inspect`）だけで、直すときは claude-dotfiles を直してから写し直す（[報告書の分だけを残す決定](./decisions/2026-12-09-keep-only-report-skill-copies.md)）。写しの中の `~/.claude/skills/` は、クラウドでは `.claude/skills/` に読み替える。Claude Project のスレッドは hook も `permissions` も読まないので、止めるものは本ファイルの文面だけになる。claude-dotfiles の無い PC と clone では、先に claude-dotfiles の `install.mjs` を流す
 - **プロジェクト固有のスキル / エージェントの実体は repo 内に置く**（[known-issues 031](./docs/known-issues/031-mac-only-symlinked-skills-agents.md)）: `.claude/skills/` と `.claude/agents/` に **repo 外を指す symlink を作らない**（旧 `skill-lib` / `agents-lib` 参照は Windows で解決できず空振りしていた）
-- **ツール実行ハング（応答停止）の対策**（原因はグローバルの CLAUDE.md）: **運用既定 = 状態変更・複数行系の Bash（git 操作 / build / test / install / コマンド連結）はサブエージェント or background 経由、単発の軽い読み取り（ls / git status / 単発 grep）は直接実行**
+- **ツール実行のハング対策**（原因はグローバルの CLAUDE.md）: 状態を変える Bash と複数行のコマンド（git・build・test・install）はサブエージェントか background で回し、単発の読み取りは直接打つ
 - **open bug の確認** = `gh issue list -R sunbreak-pro/life-editor --label type:bug`（過去知見は `--state closed --search` と `docs/known-issues/` grep）
 
 ### 7.1 開発コマンド
@@ -101,7 +101,7 @@
 
 - **本文の行頭 `#` は git に無警告で捨てられる**（`core.commentChar` 既定 = `#`）。Issue 番号で行を始めず、`git commit -F` には `--cleanup=verbatim` を付ける（[known-issues 032](./docs/known-issues/032-git-commit-message-hash-line-dropped.md)）
 
-- **merge は [`POLICY.md`](./comm/decisions/POLICY.md) の方針「merge と main への取り込み」に従う**（[共通の merge の決まりに合わせる決定](./decisions/2026-11-15-adopt-shared-merge-rules.md)）。条件を満たした PR は、メインのチャットか仕上げ役 `work-finishers` が、共通の **`merge-round` スキル**で 1 本ずつ入れる（コマンドの形は `merge-round.mjs check <n>` が表示する）。担当の worktree と無人の実行は merge しない。承認が要る種類（設定・hook・秘密の値・データベースなど）の PR は共通の hook が止め、メインのチャットが回す merge-round で、こうだいさんがその場で決める
+- **merge は [`POLICY.md`](./comm/decisions/POLICY.md) の方針「merge と main への取り込み」と、共通の `merge-round` スキルに従う**。担当の worktree と無人の実行は merge しない
 
 - **PR 本文は `Refs #N`。`Closes` / `Fixes` / `Resolves` を使わない**（#2349）: merge で Issue が勝手に close されると、実ブラウザ確認や db push が残っていても完了に見える。close は確認が済んだあとにユーザーか chat-main が手で行う
 - **1 Issue = 1 ブランチ = 1 PR**（#2349）: 複数 Issue を 1 本にまとめず、1 本の PR に別 Issue の変更を混ぜない。ブランチ名に Issue 番号を入れる（`claude/<slug>-<issue>`）
@@ -113,22 +113,20 @@
 - **Scope 宣言**（触ってよいパス）・**Gate 列**（🤖 自律 / 👀 目視 / 🛑 人手 = DDL push・シークレット投入・PR merge・本番デプロイ）・**機械検証可能な Acceptance Criteria**
 - DDL は「ローカルファイル先行 → ユーザー `supabase db push`」（**`apply_migration` MCP 単独使用禁止**）。`Bash(supabase db push*)` は `permissions.ask` に入れて機械側でも担保済み（#2349）
 - **反映済み（db push 済み）のマイグレーションは中身も編集しない。直すときは次の番号で新しいファイルを足す**（#2349）: 反映済みの履歴を書き換えると、本番の実態とファイルが静かに食い違う。空白やコメントの整形も対象。反映済みかどうかは `supabase migration list` で見る。番号の衝突は PR 巡回で `origin/main` と突き合わせる
-- hooks 連動: hook はこのリポジトリに置かず、claude-dotfiles の共通の 2 本を使う（登録は claude-dotfiles の `claude/settings.json`）。SessionStart の `project-session-start.mjs` が進捗の索引を作り直し、`.session-name` / `.session-branch` の食い違いを警告する。PreToolUse(Bash) の `bash-guards.mjs` が、`.mcp.json` のトークンの平文、生成物 `INDEX.md` の commit 混入、tracker の更新と実装の同梱（逃がし道は `[tracker-ok]`）、main 以外の `gh issue create`、条件の欠けた merge のコマンドを止める。どちらも `.claude/issue-workflow.md` の設定値を、main の checkout から読む。`.claude/settings.json` に残す hook は、決定の索引を作る `records.mjs index` の 1 本だけ
+- **hook はこのリポジトリに置かない**: claude-dotfiles の共通の `project-session-start.mjs`（SessionStart）と `bash-guards.mjs`（PreToolUse の Bash）を使う。`bash-guards.mjs` は、`.mcp.json` のトークンの平文・生成物 `INDEX.md` の commit・tracker と実装の同梱（逃がし道は `[tracker-ok]`）・main 以外の起票・条件の欠けた merge を止める。どちらも `.claude/issue-workflow.md` の設定値を main の checkout から読む。`.claude/settings.json` に残す hook は、決定の索引を作る `records.mjs index` の 1 本だけ
 
 ### 7.4 Multi-chat Worktree Policy（要約 — 手順は共通の `worktree-policy` スキル）
 
-**"1 chat = 1 worktree、ブランチは課題ごとに切替"**。置き場・作り方・ブランチの切り替え・main の取り込み・merge 済みの判定・消し方は、共通の `worktree-policy` スキルに従う — **worktree に触る前に必ず開く**。既知制約・prune 手順と、life-editor だけの決まり（臨時の worktree を並べない、Orca のターミナルが掴んだ worktree の消し方）は [`2026-05-24-multi-chat-worktree-policy.md`](./docs/vision/plans/2026-05-24-multi-chat-worktree-policy.md)。
+**"1 chat = 1 worktree、ブランチは課題ごとに切替"**。手順と merge 済みの判定は共通の `worktree-policy` スキルに従う — **worktree に触る前に必ず開く**。life-editor だけの決まり（臨時の worktree を並べない、Orca のターミナルが掴んだ worktree の消し方）は [`2026-05-24-multi-chat-worktree-policy.md`](./docs/vision/plans/2026-05-24-multi-chat-worktree-policy.md)。
 
 知らないと事故る禁止事項だけここに残す:
 
 - **メイン（リポジトリ直下）は chat-main 専有・`main` のみ。`git checkout <feature>` 禁止** — feature 作業は worktree から
-- **着手前と PR 前に `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs` を打つ** — 同じファイルを動いている別の PR・別の worktree が触っていると、並列の PR は必ず衝突する。BLOCK が出たら直列にする。担当表の唯一の元 = [`.claude/scripts/lane-ownership.json`](./scripts/lane-ownership.json)（設定の `workspaceMapPath`）。main の checkout は持ち主の名前 `main` で数える
+- **着手前と PR 前に `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs` を打つ** — 同じファイルを別の PR・worktree が触っていると、並列の PR は必ず衝突する。BLOCK なら直列にする（担当表 = [`.claude/scripts/lane-ownership.json`](./scripts/lane-ownership.json)）
 - **worktree はリポジトリの外**（設定の `worktreeRoot` = `../workspaces/life-editor` の下の `<slug>/`）に**絶対パスで**作る — 相対パスは cwd 基準で解決され、リポジトリ内にネストした worktree ができる
-- **worktree が `Permission denied` で消えないとき** — 掴んでいるのが Orca のターミナルなら、`orca terminal list --json` で handle を探し、`orca terminal close --terminal <handle>` で閉じてから消す
-- **`.claude/comm/.session-branch` と `.session-name` はブランチを切り替えるたびに書き換える** — 抜けると、共通の hook がセッションの最初に名前とブランチの食い違いを警告する。Orca の画面で作った worktree は書かれないので、Claude Code を起動する前に手で書く
-- **tracker（`memory/` + `history/`）の更新を実装ブランチに載せない**（[tracker を分ける決定](./decisions/D-20260801-main-1.md)）— 並行ブランチが必ず衝突するため。PR 本文側に要約を書き、tracker は専用ブランチ `chore/tracker-<chat>-YYYYMMDD` に分ける。**実行は `session-verifier` が緑になった直後**で、実装 PR の merge を待たない（[実行の時期の決定](./decisions/D-20260810-main-1.md)）。**`.claude/comm/outbox/` も同じ扱い**（実装 PR に載せず別枠 = [outbox を分ける決定](./decisions/D-20260802-sched-1.md)）
-- **マージ済み判定は `gh pr list --json number,state,headRefName` の state**。`git diff` / `git log` / `git cherry` は、設定の `mergeMethod`（`.claude/issue-workflow.md`）で 1 つの commit にまとめて入れた PR を「未マージ」と誤判定する
-- **playwright MCP（実ブラウザ検証）と dev server は chat-main のみ**で起動する（ポート重複で確認が壊れるため）。worktree 側は build / 型検証まで。例外は chat-main のサブエージェント `work-finishers` の動作確認で、1 度に 1 本、固定のポートで `wf-*` の worktree に dev server を立て、終わったら止める（手順 = `.claude/issue-workflow.md` の「動作確認」）
+- **`.claude/comm/.session-branch` と `.session-name` はブランチを切り替えるたびに書き換える** — Orca の画面で作った worktree には無いので、Claude Code を起動する前に手で書く
+- **tracker（`memory/` + `history/`）と `.claude/comm/outbox/` の更新を実装ブランチに載せない**（[tracker を分ける決定](./decisions/D-20260801-main-1.md)）— 並行ブランチが必ず衝突するため。専用ブランチ `chore/tracker-<chat>-YYYYMMDD` に分け、`session-verifier` が緑になった直後に回す（実装 PR の merge を待たない）
+- **playwright MCP（実ブラウザ検証）と dev server は chat-main のみ**で起動する（ポート重複で確認が壊れるため）。例外は `work-finishers` の動作確認（手順 = `.claude/issue-workflow.md` の「動作確認」）
 
 ## 8. Feature Tier Map（詳細 → `docs/requirements/`）
 
@@ -140,10 +138,10 @@
 
 ## 9. Document System（要約 — 元は `docs-workflow` スキル）
 
-Issue のラベル routing（`section:<id>` / `shared-fix`）・`[all]` 禁止則・plans のライフサイクル・comm / decisions の運用は [`skills/docs-workflow/SKILL.md`](./skills/docs-workflow/SKILL.md) が元になる文書。**docs を書く / Issue を起票する前に開く**。
+Issue のラベル・plans のライフサイクル・comm / decisions の運用の元は [`skills/docs-workflow/SKILL.md`](./skills/docs-workflow/SKILL.md)。**docs を書く / Issue を起票する前に開く**。どこに書くかの判定は `rules/records.md`。
 
-- **進捗 / 履歴は per-chat**: `.claude/memory/chat-<self>.md` + `.claude/history/chat-<self>.md`（task-tracker 経由・git 追跡・単一書込者）。集約 INDEX は git 非追跡の派生ビュー（共通の hook `project-session-start.mjs` が再生成）。チャット名宣言 = `.claude/comm/.session-name`
-- **課題追跡の正 = GitHub Issues + Projects**（`gh -R sunbreak-pro/life-editor`）。**起票は chat-main に一元化**する — worktree チャットは実装に着手してよいが、自分で起票せず outbox に依頼を append する。設定の `issueCreation` が `main-only` なので、共通の hook が main 以外の `gh issue create` を止める
-- **Issue はプロダクト課題専用**。判定 = 「life-editor のコードを直せば直るか？」— No（Claude Code の環境 / hook / ツール挙動）なら Issue 化せず `docs/known-issues/` + `rules/` で管理する
-- **実装プラン**の置き場と書き方は共通の `code-plan-editor` スキルに従い、完了で `archive/` へ移動する（Status enum の語彙 → [`rules/docs-consistency.md`](./rules/docs-consistency.md)）。移行 SSOT のみ `.claude/` 直下に置く例外。**決定の Why・却下案 = [`decisions/`](./decisions/README.md) 台帳**（[台帳を作る決定](./decisions/D-20260809-main-1.md)。どこに書くかの判定 = `rules/records.md`）
-- **鉄則**: 機能追加 / 削除時は §8 更新 ／ バイナリは repo に置かない — ノートの添付は **非公開**バケット `attachments` から（#1404。ドキュメントはパスだけを持ち URL は毎回署名する — `shared/src/constants/attachments.ts`）。`.gitignore` の機械ガードは無い／ API キーをフロントエンドに直書きしない ／ **`.mcp.json` のトークンは `${SUPABASE_ACCESS_TOKEN}` 等の参照のまま維持・平文展開禁止**（2026-05-17 流出未遂。共通の hook `bash-guards.mjs` が commit 時に機械チェック）
+- **進捗 / 履歴は per-chat**: `.claude/memory/chat-<self>.md` + `.claude/history/chat-<self>.md`（task-tracker が書く・単一書込者）。チャット名の宣言 = `.claude/comm/.session-name`
+- **課題追跡の正 = GitHub Issues**（`gh -R sunbreak-pro/life-editor`）。**起票は chat-main に一元化**する — worktree のチャットは自分で起票せず、outbox に依頼を書く
+- **Issue はプロダクト課題専用**。判定 = 「life-editor のコードを直せば直るか？」— No（Claude Code の環境・hook・ツールの挙動）なら Issue にせず `docs/known-issues/` と `rules/` に書く
+- **実装プラン**は共通の `code-plan-editor` スキルで書き、完了で `archive/` へ移す。**決定の Why・却下案 = [`decisions/`](./decisions/README.md) 台帳**
+- **鉄則**: 機能追加 / 削除時は §8 更新 ／ バイナリは repo に置かない（ノートの添付は**非公開**バケット `attachments` で、URL は毎回署名する — `shared/src/constants/attachments.ts`）／ API キーをフロントエンドに直書きしない ／ **`.mcp.json` のトークンは `${SUPABASE_ACCESS_TOKEN}` 等の参照のまま維持・平文展開禁止**（共通の hook `bash-guards.mjs` が commit 時に止める）
