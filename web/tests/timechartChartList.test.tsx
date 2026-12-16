@@ -365,6 +365,31 @@ describe("the list of charts (#3004)", () => {
     await chartRows();
     expect(back().className).toContain("h-11");
   });
+
+  // jsdom has no layout, so this pins the structure that keeps the name from
+  // being squeezed to nothing between the two buttons, not its width.
+  it("gives a goal's name its own line on a phone, and only there", async () => {
+    setNarrow();
+    const { ds } = liveDS();
+    mount(ds);
+    const heading = () =>
+      document.querySelector<HTMLElement>("[data-timechart-heading]")!;
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    expect(heading().dataset.twoLines).toBeUndefined();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open the timechart of “Read one book”",
+      }),
+    );
+    await waitFor(() => expect(heading().dataset.twoLines).toBe("true"));
+    expect(heading().className).toContain("flex-wrap");
+    expect(
+      screen.getByRole("heading", { name: "Read one book", level: 2 })
+        .parentElement!.className,
+    ).toContain("basis-full");
+  });
 });
 
 describe("opening a goal's chart from its row and its details (#3004)", () => {

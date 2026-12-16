@@ -13,6 +13,9 @@ import { cn } from "../cn";
  * Desktop, an accent outline on the accent's light ground, filled with the
  * accent on hover. On a phone it is 2.75rem high, the tap floor.
  *
+ * On a phone, a goal's chart puts its name on a second line: beside the two
+ * buttons, which do not shrink, the name was squeezed to no width at all.
+ *
  * Pure presentation (§6.4).
  */
 
@@ -54,10 +57,15 @@ export function TimechartChartHeading({
   labels,
 }: TimechartChartHeadingProps): React.JSX.Element {
   const Icon = listing ? Target : CalendarRange;
+  const twoLines = narrow && listing !== undefined;
   return (
     <div
       data-timechart-heading
-      className="flex min-w-0 shrink-0 items-center gap-2.5"
+      data-two-lines={twoLines || undefined}
+      className={cn(
+        "flex min-w-0 shrink-0 items-center gap-2.5",
+        twoLines && "flex-wrap",
+      )}
     >
       <button
         type="button"
@@ -72,13 +80,23 @@ export function TimechartChartHeading({
         <ChevronLeft aria-hidden className="size-5" />
         <span>{labels.back}</span>
       </button>
-      <Icon aria-hidden className="size-4 shrink-0 text-lumen-briefing-kohaku" />
-      <h2 className="min-w-0 truncate text-[0.9375rem] font-semibold text-lumen-text">
-        {title}
-      </h2>
-      <span className="shrink-0 rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary">
-        {kind}
-      </span>
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2.5",
+          twoLines && "order-last basis-full",
+        )}
+      >
+        <Icon
+          aria-hidden
+          className="size-4 shrink-0 text-lumen-briefing-kohaku"
+        />
+        <h2 className="min-w-0 truncate text-[0.9375rem] font-semibold text-lumen-text">
+          {title}
+        </h2>
+        <span className="shrink-0 rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary">
+          {kind}
+        </span>
+      </div>
       {listing && (
         <Button
           size="sm"
