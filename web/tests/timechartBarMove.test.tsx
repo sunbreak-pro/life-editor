@@ -150,7 +150,7 @@ function mount(ds: DataService, extra?: ReactNode) {
     <ToastProvider>
       <SyncWrapper>
         <UndoRedoHost>
-          <TimechartTab dataService={ds} />
+          <TimechartTab dataService={ds} initialView="all" />
           <HistoryButtons />
           {extra}
         </UndoRedoHost>
@@ -160,9 +160,12 @@ function mount(ds: DataService, extra?: ReactNode) {
   return sync;
 }
 
-/** A goal's bar, by the title inside its name. */
+/**
+ * A goal's bar, by the title inside its name. "目標" before it: the row's
+ * button that opens the goal's chart (#3004) names the title too.
+ */
 const bar = (title: string): HTMLElement =>
-  screen.getByRole("button", { name: new RegExp(`「${title}」`) });
+  screen.getByRole("button", { name: new RegExp(`目標「${title}」`) });
 /** The days its name reads out, "12/1 – 12/31". */
 const days = (title: string): string =>
   /(\d+\/\d+ – \d+\/\d+)/.exec(bar(title).getAttribute("aria-label") ?? "")?.[1] ??

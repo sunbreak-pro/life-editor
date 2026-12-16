@@ -27,6 +27,10 @@ import { overlapsRange, type TimechartRange } from "./timechartScale";
  * is what keeps a long history from turning into hundreds of empty rows. A
  * goal with no period (#3123) is drawn over its own days, above the years.
  *
+ * A goal's own chart (#3004, `rootGoalId`) draws that goal and every goal and
+ * todo under it, whatever the shown range, and no todo linked to no goal: the
+ * chart is about that goal, so paging the axis must not take its rows away.
+ *
  * Goals under one parent (and the top ones) follow `sort` (#3005): the
  * standard order, the most progress first, or by name. A tie keeps the
  * standard order, so a sort never shuffles goals it cannot tell apart.
@@ -106,6 +110,11 @@ export interface BuildTimechartRowsInput {
   collapsed?: ReadonlySet<string>;
   /** How goals under one parent are ordered. Absent, the standard order. */
   sort?: TimechartGoalSort;
+  /**
+   * Draw only this goal and what is under it (#3004), whatever the range.
+   * Absent or null, every goal the range meets and the todos linked to none.
+   */
+  rootGoalId?: string | null;
   untitled: string;
 }
 
@@ -150,6 +159,33 @@ export function timechartGoalSpan(goal: Goal): {
   const span = goalDaySpan(goal);
   if (!span) return null;
   return { ...span, ownRange: !!(goal.startDate && goal.endDate) };
+}
+
+/**
+ * The live goal and every live goal under it, as the rows nest them: a week
+ * holds no goal (judgeGoals), so the walk stops there. Empty when the goal is
+ * gone.
+ */
+export function timechartGoalSubtree(
+  goals: readonly Goal[],
+  rootGoalId: string,
+): Set<string> {
+  const live = goals.filter((g) => !g.isDeleted);
+  const root = live.find((g) => g.id === rootGoalId);
+  const ids = new Set<string>();
+  if (!root) return ids;
+  const queue: Goal[] = [root];
+  ids.add(root.id);
+  for (let i = 0; i < queue.length; i++) {
+    const parent = queue[i];
+    if (!parent || parent.periodKind === "week") continue;
+    for (const child of live) {
+      if (child.parentGoalId !== parent.id || ids.has(child.id)) continue;
+      ids.add(child.id);
+      queue.push(child);
+    }
+  }
+  return ids;
 }
 
 export function timechartBarState(
@@ -199,6 +235,7 @@ export function buildTimechartRows({
   range,
   collapsed = new Set<string>(),
   sort = "standard",
+  rootGoalId = null,
   untitled,
 }: BuildTimechartRowsInput): TimechartRow[] {
   const liveGoals = goals.filter((g) => !g.isDeleted);
@@ -220,8 +257,10 @@ export function buildTimechartRows({
   }
   const goalById = new Map(liveGoals.map((g) => [g.id, g]));
 
-  const shown = new Set<string>();
-  for (const goal of liveGoals) {
+  const subtree =
+    rootGoalId === null ? null : timechartGoalSubtree(liveGoals, rootGoalId);
+  const shown = new Set<string>(subtree ?? []);
+  for (const goal of subtree ? [] : liveGoals) {
     const span = spans.get(goal.id);
     if (!span || !overlapsRange(span.start, span.end, range)) continue;
     // The goal and its ancestors; the guard stops on a (bad-data) cycle.
@@ -349,6 +388,8 @@ export function buildTimechartRows({
     for (const todo of ownTodos) rows.push(todoRow(todo, depth + 1, goal.id));
   };
   for (const root of roots.sort(compareShown)) walk(root, 0);
+  // A goal's own chart lists only what hangs under that goal.
+  if (subtree) return rows;
 
   /*
    * A todo linked to no goal drawn here is listed when it is still open (dated

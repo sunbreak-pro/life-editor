@@ -20,6 +20,10 @@ import { addDaysKey } from "../../utils/scheduleGridLayout";
  * optionally, a day; with a goal picked on the chart, it is linked to that
  * goal, and the box says so.
  *
+ * On a goal's own chart (#3004) what is added must hang under that goal, or
+ * it would not be drawn there: the host links a todo to the goal when no
+ * other is picked, and asks a new goal for a goal above (`requireParent`).
+ *
  * Pure presentation (§6.4): the host writes and says what failed; a write that
  * fails leaves the box open with the typing in it.
  */
@@ -66,12 +70,18 @@ export interface TimechartAddParentOption {
 
 export interface TimechartAddMenuProps {
   onPick: (kind: TimechartAddKind) => void;
+  /**
+   * Offer a goal (default). Off on a goal's own chart (#3004) when no new
+   * goal could hang under it, so one added there would not be drawn.
+   */
+  canAddGoal?: boolean;
   narrow: boolean;
   labels: TimechartAddLabels;
 }
 
 export function TimechartAddMenu({
   onPick,
+  canAddGoal = true,
   narrow,
   labels,
 }: TimechartAddMenuProps): React.JSX.Element {
@@ -102,12 +112,14 @@ export function TimechartAddMenu({
         align="end"
         label={labels.menuLabel}
       >
-        <MenuItem
-          icon={<Target size={14} aria-hidden />}
-          onSelect={() => pick("goal")}
-        >
-          {labels.addGoal}
-        </MenuItem>
+        {canAddGoal && (
+          <MenuItem
+            icon={<Target size={14} aria-hidden />}
+            onSelect={() => pick("goal")}
+          >
+            {labels.addGoal}
+          </MenuItem>
+        )}
         <MenuItem
           icon={<ListTodo size={14} aria-hidden />}
           onSelect={() => pick("todo")}
@@ -144,6 +156,13 @@ export interface TimechartAddBoxProps {
   } | null;
   /** The goals a new goal of `periodKind` may hang under. */
   parentOptions: (periodKind: GoalPeriodKind) => TimechartAddParentOption[];
+  /**
+   * A new goal must hang under one of `parentOptions` (#3004: on a goal's own
+   * chart, so it is drawn there). Only the kinds with a goal to hang under
+   * are offered, never 「期間を決める」 (a goal with no period has none),
+   * and the goal above has no "none".
+   */
+  requireParent?: boolean;
   /** Resolves true when the write landed. */
   onCreateGoal: (goal: TimechartNewGoal) => Promise<boolean>;
   onCreateTodo: (todo: TimechartNewTodo) => Promise<boolean>;
@@ -164,14 +183,19 @@ function shorterKind(kind: GoalPeriodKind | null): GoalPeriodKind {
 }
 
 const ADD_KINDS: readonly GoalKind[] = ["year", "month", "week", "free"];
+const PERIOD_KINDS: readonly GoalPeriodKind[] = ["year", "month", "week"];
 
-/** A new goal with no period runs for this many days after today (#3123). */
-const FREE_PERIOD_DAYS = 30;
+/**
+ * A new goal with no period runs for this many days after today (#3123), here
+ * and in 「タイムチャートを作る」 (#3004).
+ */
+export const TIMECHART_FREE_PERIOD_DAYS = 30;
 
 export function TimechartAddBox({
   kind,
   linkGoal,
   parentOptions,
+  requireParent = false,
   onCreateGoal,
   onCreateTodo,
   onClose,
@@ -182,14 +206,20 @@ export function TimechartAddBox({
   const isGoal = kind === "goal";
   // With a goal picked, a new goal starts as its child: one period shorter,
   // under it — when it may hang there at all.
-  const [goalKind, setGoalKind] = useState<GoalKind>(() =>
+  const [pickedKind, setGoalKind] = useState<GoalKind>(() =>
     linkGoal ? shorterKind(linkGoal.periodKind) : "week",
   );
+  const kindChoices: readonly GoalKind[] = requireParent
+    ? PERIOD_KINDS.filter((k) => parentOptions(k).length > 0)
+    : ADD_KINDS;
+  const goalKind: GoalKind = kindChoices.includes(pickedKind)
+    ? pickedKind
+    : (kindChoices[0] ?? pickedKind);
   const periodKind: GoalPeriodKind | null =
     goalKind === "free" ? null : goalKind;
   const [startDate, setStartDate] = useState(todayKey);
   const [endDate, setEndDate] = useState(() =>
-    addDaysKey(todayKey, FREE_PERIOD_DAYS),
+    addDaysKey(todayKey, TIMECHART_FREE_PERIOD_DAYS),
   );
   const [parentId, setParentId] = useState<string>(() =>
     linkGoal &&
@@ -205,9 +235,14 @@ export function TimechartAddBox({
   const titleId = useId();
   // A goal with no period takes no goal above it, so none is offered.
   const options = isGoal && periodKind !== null ? parentOptions(periodKind) : [];
-  // A parent the new period cannot hang under is dropped, not sent.
-  const parent = options.some((o) => o.id === parentId) ? parentId : "";
-  const blank = title.trim() === "";
+  // A parent the new period cannot hang under is dropped, not sent; where one
+  // is required, the first that may hold it stands in.
+  const parent = options.some((o) => o.id === parentId)
+    ? parentId
+    : requireParent
+      ? (options[0]?.id ?? "")
+      : "";
+  const blank = title.trim() === "" || (isGoal && requireParent && !parent);
   const free = isGoal && periodKind === null;
   const rangeProblem =
     free && (startDate === "" || endDate === "" || endDate < startDate);
@@ -270,7 +305,7 @@ export function TimechartAddBox({
           }}
           className={field}
         >
-          {ADD_KINDS.map((k) => (
+          {kindChoices.map((k) => (
             <option key={k} value={k}>
               {labels.periods[k]}
             </option>
@@ -308,7 +343,7 @@ export function TimechartAddBox({
           onChange={(e) => setParentId(e.target.value)}
           className={cn(field, "max-w-[14rem]")}
         >
-          <option value="">{labels.parentNone}</option>
+          {!requireParent && <option value="">{labels.parentNone}</option>}
           {options.map((o) => (
             <option key={o.id} value={o.id}>
               {`${labels.kinds[goalKindOf(o.periodKind)]}: ${o.title}`}

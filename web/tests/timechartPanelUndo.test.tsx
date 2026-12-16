@@ -172,6 +172,7 @@ function Section({
               {tab === "timechart" ? (
                 <TimechartTab
                   dataService={ds}
+                  initialView="all"
                   onNavigateToItem={(target) => {
                     // The shell switches to the Calendar for an intent.
                     setTab("calendar");

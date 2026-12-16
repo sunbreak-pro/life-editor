@@ -176,6 +176,33 @@ export interface TimechartViewProps {
   toolbarEnd?: ReactNode;
   /** Under the toolbar: the add box while it is open. */
   belowToolbar?: ReactNode;
+  /** Above the toolbar: the chart's title row (#3004). */
+  heading?: ReactNode;
+  /**
+   * Draw only this goal and what is under it (#3004), whatever the range.
+   * Absent, every goal and todo, as the "all" chart.
+   */
+  rootGoalId?: string | null;
+  /**
+   * The scale the chart opens on (#3004). Read once: the host mounts the
+   * chart afresh, keyed by the chart, when another one is opened.
+   */
+  initialScale?: TimechartScale;
+  /**
+   * The day the range opens around, when not today (#3004: a goal whose days
+   * do not hold today opens on its first day). Read once, as `initialScale`;
+   * 「今日」 goes back to following today.
+   */
+  initialAnchorKey?: string | null;
+  /**
+   * Each goal row's button that opens the goal's own chart (#3004). Absent,
+   * no button is drawn; the `rootGoalId` row never gets one.
+   */
+  openGoalChart?: {
+    onOpen: (goalId: string) => void;
+    /** The button's name, naming the goal. */
+    label: (goalTitle: string) => string;
+  };
 }
 
 const BAR_LOOK = TIMECHART_BAR_LOOK;
@@ -223,9 +250,18 @@ export function TimechartView({
   legendShown = true,
   toolbarEnd,
   belowToolbar,
+  heading,
+  rootGoalId = null,
+  initialScale = "month",
+  initialAnchorKey = null,
+  openGoalChart,
 }: TimechartViewProps): React.JSX.Element {
-  // Month first, as the prototype opens: a quarter around today.
-  const [scale, setScale] = useState<TimechartScale>("month");
+  // Month first, as the prototype opens: a quarter around today. A goal's
+  // chart (#3004) opens on the scale its length calls for.
+  const [scale, setScale] = useState<TimechartScale>(initialScale);
+  // The day the range is laid around; null follows today (and the clock).
+  const [anchor, setAnchor] = useState<string | null>(initialAnchorKey);
+  const anchorKey = anchor ?? todayKey;
   const [shift, setShift] = useState(0);
   // Presses of 「もっと見る」 since the last 今日 / arrow / scale move (#3118).
   const [earlier, setEarlier] = useState(0);
@@ -241,8 +277,8 @@ export function TimechartView({
   const [keyAnnouncement, setKeyAnnouncement] = useState("");
 
   const range = useMemo(
-    () => timechartRange(scale, todayKey, shift, earlier),
-    [scale, todayKey, shift, earlier],
+    () => timechartRange(scale, anchorKey, shift, earlier),
+    [scale, anchorKey, shift, earlier],
   );
   const hasAnything =
     goals.some((g) => !g.isDeleted) || todos.some((t) => !t.isDeleted);
@@ -301,9 +337,10 @@ export function TimechartView({
         todayKey,
         range,
         sort,
+        rootGoalId,
         untitled: labels.untitled,
       }),
-    [goals, links, todos, todayKey, range, sort, labels.untitled],
+    [goals, links, todos, todayKey, range, sort, rootGoalId, labels.untitled],
   );
   const filtered = useMemo(
     () => filterTimechartRows(built, filter, tagMembers),
@@ -314,6 +351,9 @@ export function TimechartView({
     [filtered, collapsed],
   );
   const todayPct = dayCenterPct(todayKey, range);
+  // Where the first scroll puts the track: today, or the day the range was
+  // opened around (#3004).
+  const anchorPct = dayCenterPct(anchorKey, range);
 
   // Let a pick go once its row is gone — but not a row still to come: a goal
   // just added is picked before the re-read brings it. So the pick goes when
@@ -338,13 +378,14 @@ export function TimechartView({
   };
 
   /*
-   * Today a quarter of the way into the visible track, as the prototype
-   * scrolls on open. Layout-only (jsdom has no layout, so a test sees 0).
+   * Today (or the day the range was opened around) a quarter of the way into
+   * the visible track, as the prototype scrolls on open. Layout-only (jsdom
+   * has no layout, so a test sees 0).
    */
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (!el || todayPct === null) return;
-    const todayX = datesLeft + (todayPct / 100) * trackWidth;
+    if (!el || anchorPct === null) return;
+    const todayX = datesLeft + (anchorPct / 100) * trackWidth;
     el.scrollLeft = Math.max(
       0,
       todayX - labelWidth - (el.clientWidth - labelWidth) * 0.25,
@@ -367,7 +408,7 @@ export function TimechartView({
     setEarlier(next);
     // The toolbar's range changes silently; say the new one.
     setKeyAnnouncement(
-      labels.formatRange(timechartRange(scale, todayKey, shift, next), scale),
+      labels.formatRange(timechartRange(scale, anchorKey, shift, next), scale),
     );
   };
 
@@ -396,6 +437,7 @@ export function TimechartView({
         narrow ? "px-lumen-gutter pt-2" : "px-lumen-gutter-wide pt-3",
       )}
     >
+      {heading}
       <div
         className={cn(
           "flex shrink-0 items-center justify-between gap-2",
@@ -406,6 +448,7 @@ export function TimechartView({
           <button
             type="button"
             onClick={() => {
+              setAnchor(null);
               setShift(0);
               setEarlier(0);
               setScrollRequest((n) => n + 1);
@@ -646,6 +689,11 @@ export function TimechartView({
                     onPick={pick}
                     barHintId={barHintId}
                     onAnnounce={setKeyAnnouncement}
+                    openGoalChart={
+                      row.kind === "goal" && row.goal.id === rootGoalId
+                        ? undefined
+                        : openGoalChart
+                    }
                     labels={labels}
                   />
                 ))}
@@ -831,6 +879,7 @@ function TimechartRowItem({
   onPick,
   barHintId,
   onAnnounce,
+  openGoalChart,
   labels,
 }: {
   row: TimechartRow;
@@ -846,6 +895,7 @@ function TimechartRowItem({
   onPick: (row: TimechartGoalRow | TimechartTodoRow) => void;
   barHintId: string;
   onAnnounce: (text: string) => void;
+  openGoalChart?: TimechartViewProps["openGoalChart"];
   labels: TimechartLabels;
 }): React.JSX.Element {
   const depth = row.kind === "looseHead" ? 0 : row.depth;
@@ -863,7 +913,8 @@ function TimechartRowItem({
       data-row-key={row.key}
       data-selected={selected || undefined}
       className={cn(
-        "relative flex",
+        // `group/row`: the row's chart button shows on hover or focus (#3004).
+        "group/row relative flex",
         narrow && "border-b border-lumen-border",
         narrow && !head ? "flex-col" : "min-h-9",
       )}
@@ -900,7 +951,13 @@ function TimechartRowItem({
           />
         )}
         {row.kind === "goal" && (
-          <GoalLabel row={row} narrow={narrow} onToggle={onToggle} labels={labels} />
+          <GoalLabel
+            row={row}
+            narrow={narrow}
+            onToggle={onToggle}
+            openGoalChart={openGoalChart}
+            labels={labels}
+          />
         )}
         {row.kind === "todo" && (
           <TodoLabel row={row} narrow={narrow} labels={labels} />
@@ -991,11 +1048,13 @@ function GoalLabel({
   row,
   narrow,
   onToggle,
+  openGoalChart,
   labels,
 }: {
   row: TimechartGoalRow;
   narrow: boolean;
   onToggle: (goalId: string) => void;
+  openGoalChart?: TimechartViewProps["openGoalChart"];
   labels: TimechartLabels;
 }): React.JSX.Element {
   const achieved = row.state === "done";
@@ -1044,6 +1103,29 @@ function GoalLabel({
         <span className="shrink-0 text-xs tabular-nums text-lumen-text-tertiary">
           {row.progress.done}/{row.progress.total}
         </span>
+      )}
+      {openGoalChart && (
+        <button
+          type="button"
+          data-timechart-open-chart
+          aria-label={openGoalChart.label(row.title)}
+          title={openGoalChart.label(row.title)}
+          onClick={(e) => {
+            // Opening the goal's chart is not a pick.
+            e.stopPropagation();
+            openGoalChart.onOpen(row.goal.id);
+          }}
+          className={cn(
+            "grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary transition-opacity hover:bg-lumen-hover hover:text-lumen-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            // Wide, on the row's hover or focus as the prototype draws it; a
+            // phone has no hover, so it is always there, at the tap floor.
+            narrow
+              ? "size-11"
+              : "size-7 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+          )}
+        >
+          <CalendarRange aria-hidden className="size-4" />
+        </button>
       )}
     </>
   );

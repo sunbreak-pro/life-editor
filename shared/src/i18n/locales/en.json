@@ -976,6 +976,47 @@
       "submitting": "Adding",
       "cancel": "Cancel",
       "todoFailed": "Could not add the todo. Check your connection and try again."
+    },
+    "charts": {
+      "heading": "Timecharts",
+      "description": "Pick a chart to open. A goal can have a chart of its own, with only that goal in it.",
+      "create": "New timechart",
+      "allGroup": "Everything",
+      "goalsGroup": "Charts by goal",
+      "goalsEmpty": "None yet. Pick a goal with “New timechart” and it is listed here.",
+      "allKind": "All",
+      "allTitle": "All goals and todos",
+      "open": "Open the timechart: {{title}}",
+      "range": "{{start}} – {{end}}",
+      "noRange": "No goals yet",
+      "count": "Goals {{goals}} · Todos {{todos}}",
+      "progress": "{{done}}/{{total}} todos done",
+      "noTodos": "No todos",
+      "loading": "Loading the timecharts",
+      "back": "Charts",
+      "backName": "Charts, back to the list",
+      "listAdd": "Add to the list",
+      "listRemove": "Remove from the list",
+      "listSaving": "Saving",
+      "openGoalChart": "Open the timechart of “{{title}}”",
+      "openChart": "Open as a timechart",
+      "dialog": {
+        "title": "New timechart",
+        "goalLabel": "Goal to chart",
+        "goalNone": "None (make a new goal)",
+        "goalHint": "With a goal picked, the chart holds that goal and the goals and todos under it.",
+        "goalOption": "{{kind}}: {{title}}",
+        "goalPeriod": "Period: {{period}}",
+        "nameLabel": "Name",
+        "namePlaceholder": "e.g. Study for the exam",
+        "kindLabel": "Timeframe (optional)",
+        "freeNote": "With no timeframe, the chart runs over any days you pick.",
+        "periodNote": "Made as {{period}}.",
+        "rangeLabel": "Dates",
+        "reversed": "Set the end on or after the start to create it.",
+        "submit": "Create",
+        "submitting": "Creating"
+      }
     }
   },
   "undoRedo": {
@@ -1027,7 +1068,9 @@
       "moveTag": "moving items to another tag",
       "removeItemLink": "removing a link",
       "workCreateTodo": "adding a Todo from the work name",
-      "workPendingEvent": "filing the work name as an event"
+      "workPendingEvent": "filing the work name as an event",
+      "listGoalChart": "adding a timechart to the list",
+      "unlistGoalChart": "removing a timechart from the list"
     }
   },
   "common": {

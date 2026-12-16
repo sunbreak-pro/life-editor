@@ -77,7 +77,14 @@ vi.mock("../src/lazySections", () => ({
   prefetchLazySections: () => undefined,
 }));
 vi.mock("../src/briefing/BriefingScreen", () => ({
-  BriefingScreen: () => <div data-testid="briefing-body" />,
+  // The goals panel's 「タイムチャートで開く」 (#3005), for #3004's check.
+  BriefingScreen: ({ onOpenGoals }: { onOpenGoals?: () => void }) => (
+    <div data-testid="briefing-body">
+      <button type="button" onClick={onOpenGoals}>
+        open-goals-probe
+      </button>
+    </div>
+  ),
 }));
 vi.mock("../src/schedule/CalendarTab", () => ({
   CalendarTab: () => <div data-testid="calendar-body" />,
@@ -144,14 +151,24 @@ describe("Schedule's header tabs (#3003)", () => {
     screen.getByTestId("calendar-body");
   });
 
-  it("swaps the Calendar for the chart on the Timechart tab", async () => {
+  it("swaps the Calendar for the list of charts on the Timechart tab", async () => {
     render(<MainScreen session={SESSION} />);
     const band = openSchedule();
 
     fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
     // The Calendar is unmounted, not hidden.
     expect(screen.queryByTestId("calendar-body")).toBeNull();
-    // The chart's own scale switch, then its empty state once the read lands.
+    // #3004: the tab opens on its list; "all" opens the chart, whose scale
+    // switch and empty state are as before.
+    const all = await screen.findByRole("button", {
+      name: i18n.t("timechart.charts.open", {
+        title: i18n.t("timechart.charts.allTitle"),
+      }),
+    });
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+    fireEvent.click(all);
     screen.getByRole("tablist", { name: i18n.t("timechart.scaleLabel") });
     await screen.findByText(i18n.t("timechart.empty"));
 
@@ -162,11 +179,36 @@ describe("Schedule's header tabs (#3003)", () => {
     ).toBeNull();
   });
 
+  it("opens the chart of everything from the morning paper's goals link (#3004)", async () => {
+    render(<MainScreen session={SESSION} />);
+    // The app opens on the Briefing.
+    fireEvent.click(screen.getByRole("button", { name: "open-goals-probe" }));
+
+    // Straight to the chart, not the list, as before #3004.
+    screen.getByRole("tablist", { name: i18n.t("timechart.scaleLabel") });
+    await screen.findByText(i18n.t("timechart.empty"));
+    expect(
+      screen.queryByRole("heading", { name: i18n.t("timechart.charts.heading") }),
+    ).toBeNull();
+
+    // Back on the band after the Calendar, the tab opens on its list.
+    const band = screen.getByRole("tablist", {
+      name: i18n.t("scheduleScreen.tabsLabel"),
+    });
+    fireEvent.click(tab(band, "scheduleScreen.tabs.calendar"));
+    fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
+    await screen.findByRole("heading", {
+      name: i18n.t("timechart.charts.heading"),
+    });
+  });
+
   it("takes the back button to the tab that was open", async () => {
     render(<MainScreen session={SESSION} />);
     const band = openSchedule();
     fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
-    await screen.findByText(i18n.t("timechart.empty"));
+    await screen.findByRole("heading", {
+      name: i18n.t("timechart.charts.heading"),
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "前画面に戻る" }));
     screen.getByTestId("calendar-body");

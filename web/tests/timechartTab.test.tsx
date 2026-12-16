@@ -86,7 +86,7 @@ function renderTab(ds: DataService) {
   const { wrapper: SyncWrapper } = createBumpableSync();
   return render(
     <SyncWrapper>
-      <TimechartTab dataService={ds} />
+      <TimechartTab dataService={ds} initialView="all" />
     </SyncWrapper>,
   );
 }

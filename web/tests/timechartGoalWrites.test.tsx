@@ -213,7 +213,7 @@ async function mount(ds: DataService) {
       <SyncWrapper>
         <UndoRedoHost>
           <RightSidebarProvider>
-            <TimechartTab dataService={ds} />
+            <TimechartTab dataService={ds} initialView="all" />
             <PanelWell />
           </RightSidebarProvider>
           <HistoryButtons />

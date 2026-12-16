@@ -433,3 +433,53 @@ describe("buildTimechartRows — the goal order (#3005)", () => {
     ).toEqual(["q", "p"]);
   });
 });
+
+describe("buildTimechartRows — a goal's own chart (#3004)", () => {
+  function buildRoot(rootGoalId: string, range = RANGE): TimechartRow[] {
+    return buildTimechartRows({
+      goals: GOALS,
+      links: LINKS,
+      todos: TODOS,
+      todayKey: TODAY,
+      range,
+      rootGoalId,
+      untitled: "Untitled",
+    });
+  }
+
+  it("draws the goal and everything under it, whatever the range, and nothing loose", () => {
+    expect(buildRoot("y1").map((r) => [r.key, "depth" in r ? r.depth : null]))
+      .toEqual([
+        ["g:y1", 0],
+        // October is outside the month range, and still drawn: it is y1's.
+        ["g:m10", 1],
+        ["g:m11", 1],
+        ["g:wLate", 2],
+        ["g:m1", 1],
+        ["g:wDone", 2],
+        ["g:wDone:t:t3", 3],
+        ["g:m1:t:t2", 2],
+        ["g:m1:t:t1", 2],
+      ]);
+  });
+
+  it("puts a goal that has a goal above at the top of its own chart", () => {
+    expect(buildRoot("m1").map((r) => r.key)).toEqual([
+      "g:m1",
+      "g:wDone",
+      "g:wDone:t:t3",
+      "g:m1:t:t2",
+      "g:m1:t:t1",
+    ]);
+  });
+
+  it("draws a goal outside the range with its own todos", () => {
+    const rows = buildRoot("far");
+    expect(rows.map((r) => r.key)).toEqual(["g:far", "g:far:t:t8"]);
+  });
+
+  it("draws nothing for a goal that is gone", () => {
+    expect(buildRoot("gone")).toEqual([]);
+    expect(buildRoot("nope")).toEqual([]);
+  });
+});

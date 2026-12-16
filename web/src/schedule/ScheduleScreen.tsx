@@ -107,6 +107,20 @@ export function ScheduleScreen({
   onOpenTag?: (tagId: string) => void;
 }): React.JSX.Element {
   const [calendarNavMemory] = useState(createCalendarNavMemory);
+  /*
+   * #3004: the Timechart tab opens on its list of charts — except when this
+   * screen mounts straight onto the tab. Only the shell does that (the
+   * morning paper's 「タイムチャートで開く」, #3005, and the history coming
+   * back to the tab), and it keeps opening the chart of every goal, as it did
+   * before the list. The tab band always switches tabs inside a mounted
+   * screen, so once the Calendar has been shown the next visit is the list.
+   */
+  const [timechartStartsOnAll, setTimechartStartsOnAll] = useState(
+    tab === "timechart",
+  );
+  if (tab !== "timechart" && timechartStartsOnAll) {
+    setTimechartStartsOnAll(false);
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Headless generator — mount continuity (Issue: infinite-loop history in
@@ -116,6 +130,7 @@ export function ScheduleScreen({
         <TimechartTab
           dataService={dataService}
           onNavigateToItem={onNavigateToItem}
+          initialView={timechartStartsOnAll ? "all" : "list"}
         />
       ) : (
         <CalendarTab

@@ -1,7 +1,8 @@
 /*
  * Timechart sub-barrel (#3003) — the Schedule section's second tab: goals as
  * bars and todos as marks on a time axis, with its side panel, filter, sort
- * (#3005) and add box (#3068). Pure and injection-only; the host is
+ * (#3005) and add box (#3068), opened from a list of charts (#3004). Pure and
+ * injection-only; the host is
  * web/src/schedule/TimechartTab.tsx.
  */
 export {
@@ -9,6 +10,7 @@ export {
   TIMECHART_GOAL_SORTS,
   timechartBarState,
   timechartGoalSpan,
+  timechartGoalSubtree,
   timechartMarkState,
   type BuildTimechartRowsInput,
   type TimechartBarState,
@@ -81,6 +83,35 @@ export {
   type TimechartFilterTag,
 } from "./TimechartFilterPanel";
 export {
+  buildTimechartCards,
+  TIMECHART_OPEN_MONTH_AFTER_DAYS,
+  TIMECHART_OPEN_YEAR_AFTER_DAYS,
+  timechartOpening,
+  type BuildTimechartCardsInput,
+  type TimechartCard,
+  type TimechartCards,
+  type TimechartChart,
+  type TimechartOpening,
+} from "./timechartCharts";
+export {
+  TimechartChartList,
+  type TimechartChartListLabels,
+  type TimechartChartListProps,
+} from "./TimechartChartList";
+export {
+  TimechartChartHeading,
+  type TimechartChartHeadingLabels,
+  type TimechartChartHeadingProps,
+} from "./TimechartChartHeading";
+export {
+  TimechartCreateDialog,
+  type TimechartChartDraft,
+  type TimechartCreateDialogLabels,
+  type TimechartCreateDialogProps,
+  type TimechartCreateGoalOption,
+} from "./TimechartCreateDialog";
+export {
+  TIMECHART_FREE_PERIOD_DAYS,
   TimechartAddBox,
   TimechartAddMenu,
   type TimechartAddBoxProps,

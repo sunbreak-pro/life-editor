@@ -10,12 +10,15 @@ import { ArrowLeft, ListFilter } from "lucide-react";
 import {
   BottomSheet,
   buildTagMemberIds,
+  buildTimechartCards,
   cn,
   DEFAULT_TIMECHART_FILTER,
   formatGoalPeriod,
   GoalDeleteDialog,
   GoalDetailPanel,
+  goalDaySpan,
   goalKindChoices,
+  goalKindOf,
   goalParentOptions,
   goalPeriodBounds,
   GoalTodoLinkScreen,
@@ -25,9 +28,14 @@ import {
   RightSidebarPortal,
   TimechartAddBox,
   TimechartAddMenu,
+  TimechartChartHeading,
+  TimechartChartList,
+  TimechartCreateDialog,
   TimechartFilterPanel,
   timechartFilterCount,
   timechartGoalNode,
+  timechartGoalSubtree,
+  timechartOpening,
   TimechartView,
   toGoalLinkState,
   todayDateKey,
@@ -40,10 +48,14 @@ import {
   WIDE_QUERY,
   WikiTagsUnifiedContext,
   type DataService,
+  type Goal,
   type GoalDeleteDialogLabels,
+  type GoalKind,
   type GoalPeriodKind,
   type ItemPanelOptions,
   type TimechartAddKind,
+  type TimechartChart,
+  type TimechartCreateGoalOption,
   type TimechartFilter,
   type TimechartGoalSort,
   type TimechartSelection,
@@ -84,9 +96,48 @@ import { useTimechartLabels } from "./useTimechartLabels";
  *
  * "Today" is the Briefing's `todayDateKey()` (day-start aware), so a bar's
  * state agrees with the paper's.
+ *
+ * The list of charts (#3004). The tab opens on a list of cards: "all" (every
+ * goal and todo, the chart above) and one per listed goal. A goal's chart is
+ * that goal and what is under it; it is opened from its card, its row's
+ * button or its details, and 「← 一覧」 goes back. Which chart is open is this
+ * tab's own state and is not saved: each visit starts on the list, except
+ * when the shell sends the morning paper's 「タイムチャートで開く」 here
+ * (`initialView`), which opens "all" as before. The title row of a goal's
+ * chart takes it off the list, or lists one opened from its row or details;
+ * opening it from there does not list it. An open goal that a read shows gone
+ * (deleted here or elsewhere) sends the tab back to the list. What is added
+ * on a goal's chart hangs under that goal, so it stays on that chart.
  */
 
 const EMPTY_SOURCES: TimechartSources = { goals: [], links: [], todos: [] };
+
+/** Where the tab starts: the list of charts, or the chart of everything. */
+export type TimechartInitialView = "list" | "all";
+
+/** The open chart, and how many charts were opened before it (its key). */
+interface OpenChart {
+  chart: TimechartChart;
+  seq: number;
+}
+
+const KIND_ORDER: Readonly<Record<GoalKind, number>> = {
+  free: 0,
+  year: 1,
+  month: 2,
+  week: 3,
+};
+
+/** The dialog's goals: longest kind first, then the earliest first day. */
+function compareForDialog(a: Goal, b: Goal): number {
+  const sa = goalDaySpan(a)?.start ?? "";
+  const sb = goalDaySpan(b)?.start ?? "";
+  return (
+    KIND_ORDER[goalKindOf(a.periodKind)] - KIND_ORDER[goalKindOf(b.periodKind)] ||
+    (sa === sb ? 0 : sa < sb ? -1 : 1) ||
+    a.title.localeCompare(b.title)
+  );
+}
 
 /** One read, with the link save's fence it started under. */
 interface TimechartRead {
@@ -102,6 +153,8 @@ interface TimechartTabProps {
     role: string;
     date?: string;
   }) => void;
+  /** Where the tab starts (#3004). Absent, the list of charts. */
+  initialView?: TimechartInitialView;
 }
 
 /*
@@ -122,6 +175,7 @@ export function TimechartTab(props: TimechartTabProps): React.JSX.Element {
 function TimechartChart({
   dataService,
   onNavigateToItem,
+  initialView = "list",
 }: TimechartTabProps): React.JSX.Element {
   const { t } = useTranslation();
   const narrow = !useMediaQuery(WIDE_QUERY, true);
@@ -277,6 +331,59 @@ function TimechartChart({
     [select],
   );
 
+  // ---- which chart is open (#3004) ----
+  const [adding, setAdding] = useState<{
+    kind: TimechartAddKind;
+    seq: number;
+  } | null>(null);
+  const [open, setOpen] = useState<OpenChart | null>(() =>
+    initialView === "all" ? { chart: { kind: "all" }, seq: 0 } : null,
+  );
+  const [creating, setCreating] = useState(false);
+  const showChart = useCallback(
+    (chart: TimechartChart | null) => {
+      // Another chart starts with nothing picked and nothing half-added.
+      setSelection(null);
+      setLinkingGoalId(null);
+      setAdding(null);
+      setOpen((prev) =>
+        chart ? { chart, seq: (prev?.seq ?? 0) + 1 } : null,
+      );
+    },
+    [setSelection, setAdding],
+  );
+  const openGoalChart = useCallback(
+    (goalId: string) => showChart({ kind: "goal", goalId }),
+    [showChart],
+  );
+  const openGoalId = open?.chart.kind === "goal" ? open.chart.goalId : null;
+  const openGoal = openGoalId
+    ? (goals.find((g) => g.id === openGoalId && !g.isDeleted) ?? null)
+    : null;
+  // An open goal deleted (here or elsewhere) sends the tab back to the list
+  // once a read shows it gone — but not before the read that brings a goal
+  // just made, as with the pick above.
+  const seenOpenGoal = useRef<string | null>(null);
+  const openGoalKnown = openGoal !== null;
+  useEffect(() => {
+    if (openGoalId === null) {
+      seenOpenGoal.current = null;
+      return;
+    }
+    if (openGoalKnown) {
+      seenOpenGoal.current = openGoalId;
+    } else if (seenOpenGoal.current === openGoalId) {
+      seenOpenGoal.current = null;
+      showChart(null);
+    }
+  }, [openGoalId, openGoalKnown, showChart]);
+  // On a goal's chart, the goals under it: what is added there hangs under
+  // one of them, or it would not be drawn.
+  const openSubtree = useMemo(
+    () => (openGoalId ? timechartGoalSubtree(goals, openGoalId) : null),
+    [goals, openGoalId],
+  );
+
   // The todo editor writes through the section's Providers, which this chart
   // does not read from; once it shuts, re-read and let its row go, so the pick
   // lasts as long as the editor.
@@ -324,33 +431,40 @@ function TimechartChart({
   }, [pickedGoalId, pickedGoalKnown, goalNode]);
 
   // ---- 「追加」 ----
-  const [adding, setAdding] = useState<{
-    kind: TimechartAddKind;
-    seq: number;
-  } | null>(null);
-  const linkGoal =
-    goalNode && selection?.kind === "goal"
-      ? {
-          id: goalNode.goal.id,
-          title: goalNode.goal.title || t("common.untitled"),
-          periodKind: goalNode.goal.periodKind,
-        }
-      : null;
+  // On a goal's chart with nothing (or a todo) picked, the chart's goal.
+  const linkTarget: Goal | null =
+    goalNode && selection?.kind === "goal" ? goalNode.goal : openGoal;
+  const linkGoal = linkTarget
+    ? {
+        id: linkTarget.id,
+        title: linkTarget.title || t("common.untitled"),
+        periodKind: linkTarget.periodKind,
+      }
+    : null;
   const addParentOptions = useCallback(
     (periodKind: GoalPeriodKind) =>
-      newGoalParentOptions(goals, periodKind, todayKey).map((g) => ({
-        id: g.id,
-        title: g.title || t("common.untitled"),
-        periodKind: g.periodKind,
-      })),
-    [goals, todayKey, t],
+      newGoalParentOptions(goals, periodKind, todayKey)
+        .filter((g) => openSubtree === null || openSubtree.has(g.id))
+        .map((g) => ({
+          id: g.id,
+          title: g.title || t("common.untitled"),
+          periodKind: g.periodKind,
+        })),
+    [goals, todayKey, t, openSubtree],
   );
+  // A goal's chart offers a goal only when one could hang under it there.
+  const canAddGoal =
+    openSubtree === null ||
+    (["year", "month", "week"] as const).some(
+      (kind) => addParentOptions(kind).length > 0,
+    );
   const addBox = adding && (
     <TimechartAddBox
       key={adding.seq}
       kind={adding.kind}
       linkGoal={linkGoal}
       parentOptions={addParentOptions}
+      requireParent={openSubtree !== null}
       onCreateGoal={async (goal) => {
         const id = await writes.createGoal(goal);
         if (id) pickGoal(id);
@@ -424,6 +538,15 @@ function TimechartChart({
       // No tree to drag here, so the goal above is chosen from the list.
       parentSelect
       onLinkTodos={() => setLinkingGoalId(goalNode.goal.id)}
+      // Opening it from here does not list it (#3004).
+      openChart={
+        goalNode.goal.id === openGoalId
+          ? undefined
+          : {
+              onOpen: () => openGoalChart(goalNode.goal.id),
+              label: copy.openChart,
+            }
+      }
       onRename={(title) => writes.renameGoal(goalNode.goal.id, title)}
       onChangeParent={(parentGoalId) =>
         writes.changeParent(goalNode.goal.id, parentGoalId)
@@ -586,6 +709,107 @@ function TimechartChart({
   // the legend in its drawer, as the prototype does.
   const legendShown = rightSidebar ? !narrow && !sidebarOpen : true;
 
+  // ---- the list of charts and 「タイムチャートを作る」 (#3004) ----
+  const cards = useMemo(
+    () =>
+      buildTimechartCards({
+        goals,
+        links: sources.links,
+        todos: sources.todos,
+        todayKey,
+        allTitle: copy.allTitle,
+        untitled: t("common.untitled"),
+      }),
+    [goals, sources.links, sources.todos, todayKey, copy.allTitle, t],
+  );
+  const createOptions = useMemo<TimechartCreateGoalOption[]>(
+    () =>
+      sources.goals
+        .filter((g) => !g.isDeleted && g.hasTimechart !== true)
+        .sort(compareForDialog)
+        .map((g) => ({
+          id: g.id,
+          label: copy.formatGoalOption(
+            copy.chart.kinds[goalKindOf(g.periodKind)],
+            g.title || t("common.untitled"),
+          ),
+          period: copy.formatGoalPeriod(formatGoalPeriod(g, detailLabels)),
+        })),
+    [sources.goals, copy, detailLabels, t],
+  );
+  const createDialog = creating && (
+    <TimechartCreateDialog
+      goalOptions={createOptions}
+      onCreate={async (draft) => {
+        const goalId = await writes.createChart(draft);
+        if (goalId) openGoalChart(goalId);
+        return goalId !== null;
+      }}
+      onClose={() => setCreating(false)}
+      todayKey={todayKey}
+      narrow={narrow}
+      labels={{ ...copy.create, kinds: kindLabels.options }}
+    />
+  );
+
+  const [listSaving, setListSaving] = useState(false);
+  const toggleListed = (): void => {
+    if (!openGoal || listSaving) return;
+    setListSaving(true);
+    void writes
+      .setGoalListed(openGoal.id, openGoal.hasTimechart !== true)
+      .finally(() => setListSaving(false));
+  };
+
+  if (!open) {
+    return (
+      <>
+        <TimechartChartList
+          cards={cards}
+          isLoading={isLoading}
+          loadFailed={loadFailed}
+          onRetry={reload}
+          retrying={isLoading}
+          onOpen={showChart}
+          onCreate={() => setCreating(true)}
+          narrow={narrow}
+          labels={copy.list}
+        />
+        {createDialog}
+      </>
+    );
+  }
+
+  const heading = (
+    <TimechartChartHeading
+      title={
+        openGoalId === null
+          ? copy.allTitle
+          : openGoal?.title || t("common.untitled")
+      }
+      kind={
+        openGoal
+          ? copy.list.kinds[goalKindOf(openGoal.periodKind)]
+          : copy.list.allKind
+      }
+      onBack={() => showChart(null)}
+      listing={
+        openGoal
+          ? {
+              listed: openGoal.hasTimechart === true,
+              onToggle: toggleListed,
+              busy: listSaving,
+            }
+          : undefined
+      }
+      narrow={narrow}
+      labels={copy.heading}
+    />
+  );
+  // Read once by the chart, which is mounted afresh for each chart opened,
+  // and again when a goal just made arrives.
+  const opening = timechartOpening(openGoal, todayKey);
+
   return (
     <>
       <RightSidebarPortal>
@@ -606,12 +830,15 @@ function TimechartChart({
         )}
       </RightSidebarPortal>
       <TimechartView
+        key={`${open.seq}:${openGoalId === null || openGoal !== null}`}
         goals={goals}
         links={sources.links}
         todos={sources.todos}
         todayKey={todayKey}
         narrow={narrow}
-        isLoading={isLoading}
+        // A goal's chart waits for its goal, as one just made may still be
+        // on its way.
+        isLoading={isLoading || (openGoalId !== null && openGoal === null)}
         loadFailed={loadFailed}
         onRetry={reload}
         retrying={isLoading}
@@ -623,12 +850,21 @@ function TimechartChart({
         selectedKey={selection?.key ?? null}
         onSelect={select}
         legendShown={legendShown}
+        heading={heading}
+        rootGoalId={openGoalId}
+        initialScale={opening.scale}
+        initialAnchorKey={opening.anchorKey}
+        openGoalChart={{
+          onOpen: openGoalChart,
+          label: copy.openGoalChart,
+        }}
         toolbarEnd={
           <>
             <TimechartAddMenu
               onPick={(kind) =>
                 setAdding((prev) => ({ kind, seq: (prev?.seq ?? 0) + 1 }))
               }
+              canAddGoal={canAddGoal}
               narrow={narrow}
               labels={copy.add}
             />

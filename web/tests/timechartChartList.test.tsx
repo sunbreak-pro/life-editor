@@ -1,0 +1,753 @@
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { useEffect, useRef } from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import {
+  i18n,
+  RightSidebarProvider,
+  ToastProvider,
+  useRightSidebarContext,
+  useUndoRedoContext,
+  type DataService,
+  type Goal,
+  type GoalTodoLink,
+  type TodoNode,
+} from "@life-editor/shared";
+import en from "../../shared/src/i18n/locales/en.json";
+import ja from "../../shared/src/i18n/locales/ja.json";
+import { TimechartTab } from "../src/schedule/TimechartTab";
+import { UndoRedoHost } from "../src/UndoRedoHost";
+import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+
+// The todo editor needs the Schedule section's Providers; nothing here opens
+// it.
+vi.mock("../src/schedule/ItemPanelHost", () => ({
+  SectionItemPanel: () => null,
+}));
+
+/*
+ * #3004 — the Timechart tab opens on a list of charts: "all", and one per
+ * goal listed with `hasTimechart`. A goal's chart is that goal and what is
+ * under it. It opens from its card, its row and its details; 「← 一覧」 goes
+ * back; the title row lists or unlists it; 「タイムチャートを作る」 lists a
+ * goal or makes a new one listed. Each write is one undo, and a read that
+ * lands while a mark is being written does not put the old mark back.
+ *
+ * Today is Wednesday 2026-12-16. Only Date is faked. The service remembers
+ * its writes, so a re-read shows where things went.
+ *
+ *   y1 "Run 10 km"            year 2026, listed
+ *   └ m1 "Ship the timechart" month 2026-12
+ *     └ w1 "Draw the axis"    week 12-13, t-1 (done) and t-2 linked
+ *   m2 "Read one book"        month 2026-12, not listed
+ *   t-3                       linked to no goal
+ */
+
+function goal(over: Partial<Goal> & Pick<Goal, "id">): Goal {
+  return {
+    title: over.id,
+    periodKind: "month",
+    periodKey: "2026-12",
+    sortOrder: 0,
+    parentGoalId: null,
+    manualAchievedAt: null,
+    periodEndDecision: null,
+    decidedAt: null,
+    carriedFromGoalId: null,
+    legacyKey: null,
+    hasTimechart: false,
+    isDeleted: false,
+    createdAt: "2026-11-01T00:00:00Z",
+    updatedAt: "2026-11-01T00:00:00Z",
+    ...over,
+  };
+}
+
+const GOALS: Goal[] = [
+  goal({
+    id: "y1",
+    title: "Run 10 km",
+    periodKind: "year",
+    periodKey: "2026",
+    hasTimechart: true,
+  }),
+  goal({ id: "m1", title: "Ship the timechart", parentGoalId: "y1" }),
+  goal({
+    id: "w1",
+    title: "Draw the axis",
+    periodKind: "week",
+    periodKey: "2026-12-13",
+    parentGoalId: "m1",
+  }),
+  goal({ id: "m2", title: "Read one book", sortOrder: 1 }),
+];
+
+const TODOS: TodoNode[] = [
+  makeTodo({ id: "t-1", title: "Write the rows", status: "DONE" }),
+  makeTodo({ id: "t-2", title: "Draw the ticks", status: "NOT_STARTED" }),
+  makeTodo({ id: "t-3", title: "Pick the curtains", status: "NOT_STARTED" }),
+];
+
+const link = (goalId: string, todoId: string): GoalTodoLink => ({
+  id: `link-${goalId}-${todoId}`,
+  goalId,
+  todoId,
+  isDeleted: false,
+});
+
+/** A service that remembers, so every re-read shows where things went. */
+function liveDS(
+  over: Partial<Record<keyof DataService, unknown>> = {},
+  start: { goals?: Goal[] } = {},
+) {
+  let goals = (start.goals ?? GOALS).map((g) => ({ ...g }));
+  let todos = TODOS.map((n) => ({ ...n }));
+  let links = [link("w1", "t-1"), link("w1", "t-2")];
+  const setGoal = (id: string, patch: Partial<Goal>): void => {
+    goals = goals.map((g) => (g.id === id ? { ...g, ...patch } : g));
+  };
+  const ds = stubDataService({
+    fetchGoals: vi.fn(async () =>
+      goals.filter((g) => !g.isDeleted).map((g) => ({ ...g })),
+    ),
+    fetchTodoTree: vi.fn(async () =>
+      todos.filter((n) => !n.isDeleted).map((n) => ({ ...n })),
+    ),
+    fetchGoalTodoLinks: vi.fn(async (ids: readonly string[]) =>
+      links.filter((l) => !l.isDeleted && ids.includes(l.goalId)),
+    ),
+    createGoal: vi.fn(async (input: Partial<Goal> & Pick<Goal, "id">) => {
+      const row = goal(input);
+      goals = [...goals, row];
+      return row;
+    }),
+    updateGoal: vi.fn(async (id: string, updates: Partial<Goal>) => {
+      setGoal(id, updates);
+      return goals.find((g) => g.id === id);
+    }),
+    softDeleteGoal: vi.fn(async (id: string) =>
+      setGoal(id, { isDeleted: true }),
+    ),
+    restoreGoal: vi.fn(async (id: string) => setGoal(id, { isDeleted: false })),
+    createTodo: vi.fn(async (node: TodoNode) => {
+      todos = [...todos, node];
+      return node;
+    }),
+    softDeleteTodo: vi.fn(async (id: string) => {
+      todos = todos.map((n) => (n.id === id ? { ...n, isDeleted: true } : n));
+    }),
+    linkGoalTodo: vi.fn(async (goalId: string, todoId: string) => {
+      const row = link(goalId, todoId);
+      links = [...links, row];
+      return row;
+    }),
+    unlinkGoalTodo: vi.fn(async () => {}),
+    ...over,
+  });
+  return { ds, setGoal };
+}
+
+/** The shell's right panel. */
+function PanelWell() {
+  const { setPortalTarget } = useRightSidebarContext();
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    setPortalTarget(ref.current);
+    return () => setPortalTarget(null);
+  }, [setPortalTarget]);
+  return <aside aria-label="Side panel" ref={ref} />;
+}
+
+function HistoryButtons() {
+  const { undo } = useUndoRedoContext();
+  return (
+    <button type="button" onClick={() => undo()}>
+      Header undo
+    </button>
+  );
+}
+
+function mount(ds: DataService) {
+  const { wrapper: SyncWrapper, sync } = createBumpableSync();
+  render(
+    <ToastProvider>
+      <SyncWrapper>
+        <UndoRedoHost>
+          <RightSidebarProvider>
+            <TimechartTab dataService={ds} />
+            <PanelWell />
+          </RightSidebarProvider>
+          <HistoryButtons />
+        </UndoRedoHost>
+      </SyncWrapper>
+    </ToastProvider>,
+  );
+  const panel = () =>
+    within(screen.getByRole("complementary", { name: "Side panel" }));
+  return { panel, sync };
+}
+
+function setNarrow(): void {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+}
+
+const card = (title: string) =>
+  screen.findByRole("button", { name: `Open the timechart: ${title}` });
+const queryCard = (title: string) =>
+  screen.queryByRole("button", { name: `Open the timechart: ${title}` });
+const listHeading = () =>
+  screen.queryByRole("heading", { name: "Timecharts", level: 2 });
+const chartRows = () =>
+  screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
+const back = () =>
+  screen.getByRole("button", { name: "Charts, back to the list" });
+const rowKeys = (): string[] =>
+  Array.from(document.querySelectorAll("[data-row-key]")).map(
+    (el) => el.getAttribute("data-row-key") ?? "",
+  );
+const undo = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Header undo" }));
+
+function pick(goalId: string): void {
+  const label = document.querySelector(
+    `[data-row-key="g:${goalId}"] [data-timechart-row-label]`,
+  ) as HTMLElement | null;
+  if (!label) throw new Error(`no row for ${goalId}`);
+  fireEvent.click(label);
+}
+
+async function openCreate() {
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: "New timechart" }))[0]!,
+  );
+  return within(screen.getByRole("dialog", { name: "New timechart" }));
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0));
+  localStorage.clear();
+  await i18n.changeLanguage("en");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  delete (window as Partial<Window>).matchMedia;
+});
+
+afterAll(async () => {
+  await i18n.changeLanguage("en");
+});
+
+describe("the list of charts (#3004)", () => {
+  it("opens on the list: 'all', then each listed goal with its numbers", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    const all = await card("All goals and todos");
+    expect(listHeading()).not.toBeNull();
+    expect(all.textContent).toContain("Goals 4 · Todos 3");
+    expect(all.textContent).toContain("1/3 todos done");
+
+    const year = await card("Run 10 km");
+    // Its chart holds y1, m1 and w1, and the two todos under w1.
+    expect(year.textContent).toContain("Goals 3 · Todos 2");
+    expect(year.textContent).toContain("1/2 todos done");
+    expect(year.textContent).toContain("1/1/2026 – 12/31/2026");
+    expect(
+      (year.querySelector("[data-card-fill]") as HTMLElement).style.width,
+    ).toBe("50%");
+    expect(year.querySelector("[data-card-today]")).not.toBeNull();
+    // Not listed: no card.
+    expect(queryCard("Read one book")).toBeNull();
+    // No chart yet.
+    expect(
+      screen.queryByRole("list", { name: i18n.t("timechart.chartLabel") }),
+    ).toBeNull();
+  });
+
+  it("opens a goal's card on its own chart, and 「← 一覧」 goes back", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+
+    await chartRows();
+    screen.getByRole("heading", { name: "Run 10 km", level: 2 });
+    // The goal and what is under it; nothing loose, no other goal.
+    // Undated todos keep the list order.
+    expect(rowKeys()).toEqual([
+      "g:y1",
+      "g:m1",
+      "g:w1",
+      "g:w1:t:t-1",
+      "g:w1:t:t-2",
+    ]);
+    // A year opens on the year scale.
+    expect(
+      screen
+        .getByRole("tab", { name: i18n.t("timechart.scales.year") })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+
+    fireEvent.click(back());
+    await card("Run 10 km");
+    expect(listHeading()).not.toBeNull();
+  });
+
+  it("opens 'all' as the chart of every goal and todo", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    expect(rowKeys()).toContain("g:m2");
+    expect(rowKeys()).toContain("head:loose");
+    // "All" is always listed: no list button.
+    expect(screen.queryByRole("button", { name: "Remove from the list" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to the list" })).toBeNull();
+  });
+
+  it("draws 「← 一覧」 36px with 15px words wide, 2.75rem narrow", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    expect(back().className).toContain("h-[36px]");
+    expect(back().className).toContain("text-[15px]");
+    expect(back().className).toContain("font-semibold");
+    expect(back().className).toContain("hover:bg-lumen-accent");
+  });
+
+  it("draws 「← 一覧」 at the tap floor on a phone", async () => {
+    setNarrow();
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    expect(back().className).toContain("h-11");
+  });
+});
+
+describe("opening a goal's chart from its row and its details (#3004)", () => {
+  it("opens from the row's button without listing the goal", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open the timechart of “Read one book”",
+      }),
+    );
+
+    await waitFor(() => expect(rowKeys()).toEqual(["g:m2"]));
+    screen.getByRole("heading", { name: "Read one book", level: 2 });
+    // Opened, not listed: the title row offers to list it.
+    screen.getByRole("button", { name: "Add to the list" });
+    expect(ds.updateGoal).not.toHaveBeenCalled();
+    // December is 30 days from its first to its last: the week scale.
+    expect(
+      screen
+        .getByRole("tab", { name: i18n.t("timechart.scales.week") })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+
+    fireEvent.click(back());
+    await card("All goals and todos");
+    expect(queryCard("Read one book")).toBeNull();
+  });
+
+  it("opens from the goal's details", async () => {
+    const { ds } = liveDS();
+    const { panel } = mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    pick("m1");
+    fireEvent.click(panel().getByRole("button", { name: "Open as a timechart" }));
+
+    await waitFor(() =>
+      expect(rowKeys()).toEqual(["g:m1", "g:w1", "g:w1:t:t-1", "g:w1:t:t-2"]),
+    );
+    expect(ds.updateGoal).not.toHaveBeenCalled();
+    // The chart's own goal has no row button to open itself again.
+    expect(
+      screen.queryByRole("button", {
+        name: "Open the timechart of “Ship the timechart”",
+      }),
+    ).toBeNull();
+    screen.getByRole("button", { name: "Open the timechart of “Draw the axis”" });
+  });
+
+  it("goes back to the list when the open goal is deleted elsewhere", async () => {
+    const { ds, setGoal } = liveDS();
+    const { sync } = mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+    await chartRows();
+
+    setGoal("y1", { isDeleted: true });
+    act(() => sync.bump("goals"));
+
+    await waitFor(() => expect(listHeading()).not.toBeNull());
+    expect(queryCard("Run 10 km")).toBeNull();
+  });
+});
+
+describe("listing and unlisting from the title row (#3004)", () => {
+  it("takes the goal off the list in one write, and undo puts it back", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+    await chartRows();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from the list" }));
+
+    await screen.findByRole("button", { name: "Add to the list" });
+    expect(ds.updateGoal).toHaveBeenCalledTimes(1);
+    expect(ds.updateGoal).toHaveBeenCalledWith("y1", { hasTimechart: false });
+
+    // Still on its chart; back on the list, the card is gone.
+    fireEvent.click(back());
+    await card("All goals and todos");
+    expect(queryCard("Run 10 km")).toBeNull();
+
+    undo();
+    await card("Run 10 km");
+    expect(ds.updateGoal).toHaveBeenLastCalledWith("y1", { hasTimechart: true });
+  });
+
+  it("lists a goal opened from its row", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open the timechart of “Read one book”",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add to the list" }));
+
+    await screen.findByRole("button", { name: "Remove from the list" });
+    expect(ds.updateGoal).toHaveBeenCalledWith("m2", { hasTimechart: true });
+    fireEvent.click(back());
+    await card("Read one book");
+  });
+
+  it("keeps the new mark when a read begun mid-write lands with the old one", async () => {
+    let land: () => void = () => {};
+    const { ds, setGoal } = liveDS({
+      updateGoal: vi.fn(
+        (id: string, updates: Partial<Goal>) =>
+          new Promise((resolve) => {
+            land = () => {
+              setGoal(id, updates);
+              resolve(undefined);
+            };
+          }),
+      ),
+    });
+    const { sync } = mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+    await chartRows();
+    fireEvent.click(screen.getByRole("button", { name: "Remove from the list" }));
+    // Painted at once: back on the list, the card is already gone.
+    fireEvent.click(back());
+    await card("All goals and todos");
+    expect(queryCard("Run 10 km")).toBeNull();
+
+    // A read while the write is on its way: the server still says listed.
+    const reads = vi.mocked(ds.fetchGoals).mock.calls.length;
+    act(() => sync.bump("goals"));
+    await waitFor(() =>
+      expect(vi.mocked(ds.fetchGoals).mock.calls.length).toBe(reads + 1),
+    );
+    await act(async () => {});
+    expect(queryCard("Run 10 km")).toBeNull();
+
+    await act(async () => land());
+    await waitFor(() =>
+      expect(vi.mocked(ds.fetchGoals).mock.calls.length).toBeGreaterThan(
+        reads + 1,
+      ),
+    );
+    expect(queryCard("Run 10 km")).toBeNull();
+  });
+});
+
+describe("「タイムチャートを作る」 (#3004)", () => {
+  it("lists an existing goal, opens its chart, and undo unlists it", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    const dialog = await openCreate();
+    // Only the goals not listed yet are offered.
+    const select = dialog.getByRole("combobox", { name: "Goal to chart" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "None (make a new goal)",
+      // Same kind and first day: by name.
+      "Month: Read one book",
+      "Month: Ship the timechart",
+      "Week: Draw the axis",
+    ]);
+    fireEvent.change(select, { target: { value: "m2" } });
+    // A picked goal is listed as it is: no name, no kind, no dates.
+    expect(dialog.queryByRole("textbox", { name: "Name" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(rowKeys()).toEqual(["g:m2"]));
+    expect(screen.queryByRole("dialog", { name: "New timechart" })).toBeNull();
+    expect(ds.updateGoal).toHaveBeenCalledTimes(1);
+    expect(ds.updateGoal).toHaveBeenCalledWith("m2", { hasTimechart: true });
+    expect(ds.createGoal).not.toHaveBeenCalled();
+
+    undo();
+    await waitFor(() =>
+      expect(ds.updateGoal).toHaveBeenLastCalledWith("m2", {
+        hasTimechart: false,
+      }),
+    );
+  });
+
+  it("makes a new goal with its own days, listed in the same write, and keeps it after a re-read", async () => {
+    const { ds } = liveDS();
+    const { sync } = mount(ds);
+    const dialog = await openCreate();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Pass the exam" },
+    });
+    // No kind: today and 30 days on.
+    expect(
+      (dialog.getByLabelText("From") as HTMLInputElement).value,
+    ).toBe("2026-12-16");
+    expect((dialog.getByLabelText("To") as HTMLInputElement).value).toBe(
+      "2027-01-15",
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+
+    // Its chart opens with its goal, before the re-read brings it.
+    await screen.findByRole("heading", { name: "Pass the exam", level: 2 });
+    expect(ds.createGoal).toHaveBeenCalledTimes(1);
+    expect(ds.createGoal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Pass the exam",
+        periodKind: null,
+        periodKey: null,
+        parentGoalId: null,
+        startDate: "2026-12-16",
+        endDate: "2027-01-15",
+        hasTimechart: true,
+      }),
+    );
+    expect(ds.updateGoal).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: "Remove from the list" });
+
+    fireEvent.click(back());
+    await card("Pass the exam");
+    act(() => sync.bump("goals"));
+    await waitFor(() =>
+      expect(vi.mocked(ds.fetchGoals).mock.calls.length).toBeGreaterThan(2),
+    );
+    await card("Pass the exam");
+  });
+
+  it("makes a year goal in the year holding today, with no days of its own", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    const dialog = await openCreate();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Read 20 books" },
+    });
+    fireEvent.change(dialog.getByRole("combobox", { name: /Timeframe/ }), {
+      target: { value: "year" },
+    });
+    expect(dialog.queryByLabelText("From")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+
+    await screen.findByRole("heading", { name: "Read 20 books", level: 2 });
+    const input = vi.mocked(ds.createGoal).mock.calls[0]?.[0];
+    expect(input).toMatchObject({
+      periodKind: "year",
+      periodKey: "2026",
+      hasTimechart: true,
+    });
+    expect(input).not.toHaveProperty("startDate");
+  });
+
+  it("takes the new goal back on undo, and the tab goes back to the list", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    const dialog = await openCreate();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Pass the exam" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await screen.findByRole("heading", { name: "Pass the exam", level: 2 });
+    const id = vi.mocked(ds.createGoal).mock.calls[0]?.[0].id;
+
+    undo();
+    await waitFor(() => expect(ds.softDeleteGoal).toHaveBeenCalledWith(id));
+    await waitFor(() => expect(listHeading()).not.toBeNull());
+    expect(queryCard("Pass the exam")).toBeNull();
+  });
+
+  it("refuses a last day before the first", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    const dialog = await openCreate();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Backwards" },
+    });
+    fireEvent.change(dialog.getByLabelText("To"), {
+      target: { value: "2026-12-01" },
+    });
+    expect(
+      (dialog.getByRole("button", { name: "Create" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    dialog.getByText(i18n.t("timechart.charts.dialog.reversed"));
+  });
+});
+
+describe("adding on a goal's chart (#3004)", () => {
+  it("links a new todo to the chart's goal, so it stays on the chart", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+    await chartRows();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add a todo" }));
+    const box = within(document.querySelector("[data-timechart-add-box]") as HTMLElement);
+    box.getByText("Todo → Run 10 km");
+    fireEvent.change(box.getByRole("textbox", { name: "Add a todo" }), {
+      target: { value: "Buy shoes" },
+    });
+    fireEvent.click(box.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(ds.linkGoalTodo).toHaveBeenCalledTimes(1));
+    const todoId = vi.mocked(ds.createTodo).mock.calls[0]?.[0].id;
+    expect(ds.linkGoalTodo).toHaveBeenCalledWith("y1", todoId);
+    await waitFor(() => expect(rowKeys()).toContain(`g:y1:t:${todoId}`));
+  });
+
+  it("hangs a new goal under a goal of the chart, never at the top", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+    await chartRows();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Set a goal" }));
+    const box = within(document.querySelector("[data-timechart-add-box]") as HTMLElement);
+    // Only the kinds that can hang under a goal here: not a year (a year
+    // holds no year), not 「期間を決める」 (it holds none). No "No goal
+    // above"; m2 is not on this chart.
+    expect(
+      within(box.getByRole("combobox", { name: "Timeframe" }))
+        .getAllByRole("option")
+        .map((o) => (o as HTMLOptionElement).value),
+    ).toEqual(["month", "week"]);
+    const parent = box.getByRole("combobox", { name: "Goal above" });
+    expect(
+      within(parent)
+        .getAllByRole("option")
+        .map((o) => (o as HTMLOptionElement).value),
+    ).toEqual(["y1"]);
+    fireEvent.change(box.getByRole("textbox", { name: "Set a goal" }), {
+      target: { value: "Run 5 km" },
+    });
+    fireEvent.click(box.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(ds.createGoal).toHaveBeenCalledTimes(1));
+    expect(ds.createGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ periodKind: "month", parentGoalId: "y1" }),
+    );
+  });
+
+  it("offers no goal on the chart of a week, which holds none", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the timechart of “Draw the axis”" }),
+    );
+    await waitFor(() => expect(rowKeys()[0]).toBe("g:w1"));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await screen.findByRole("menuitem", { name: "Add a todo" });
+    expect(screen.queryByRole("menuitem", { name: "Set a goal" })).toBeNull();
+  });
+});
+
+describe("the list's four states (#3004)", () => {
+  it("shows card skeletons while the first read is on its way", () => {
+    const { ds } = liveDS({ fetchGoals: () => new Promise(() => {}) });
+    mount(ds);
+    const status = screen.getByRole("status", {
+      name: "Loading the timecharts",
+    });
+    expect(status.getAttribute("aria-busy")).toBe("true");
+    expect(
+      status.querySelectorAll("[data-timechart-card-skeleton]").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("offers a retry when nothing arrived, and reads again on it", async () => {
+    const { ds } = liveDS({
+      fetchGoals: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(GOALS),
+    });
+    mount(ds);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(i18n.t("timechart.loadFailed"));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("common.retry") }));
+    await card("Run 10 km");
+  });
+
+  it("with no goal, shows 'all' with no days and the dashed card", async () => {
+    const { ds } = liveDS({}, { goals: [] });
+    mount(ds);
+    const all = await card("All goals and todos");
+    expect(all.textContent).toContain("No goals yet");
+    screen.getByText(i18n.t("timechart.charts.goalsEmpty"));
+    expect(document.querySelector("[data-timechart-create-card]")).not.toBeNull();
+  });
+});
+
+describe("the catalogs (#3004)", () => {
+  it("has every chart key and the two undo labels in both languages", () => {
+    const keys = (o: object, at = ""): string[] =>
+      Object.entries(o).flatMap(([k, v]) =>
+        v !== null && typeof v === "object"
+          ? keys(v as object, `${at}${k}.`)
+          : [`${at}${k}`],
+      );
+    expect(keys(ja.timechart.charts).sort()).toEqual(
+      keys(en.timechart.charts).sort(),
+    );
+    for (const catalog of [en, ja]) {
+      expect(catalog.undoRedo.labels.listGoalChart).toBeTruthy();
+      expect(catalog.undoRedo.labels.unlistGoalChart).toBeTruthy();
+    }
+  });
+});

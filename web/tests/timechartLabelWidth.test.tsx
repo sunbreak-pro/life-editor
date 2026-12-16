@@ -70,7 +70,7 @@ async function mount(): Promise<void> {
   const { wrapper: SyncWrapper } = createBumpableSync();
   render(
     <SyncWrapper>
-      <TimechartTab dataService={makeDS()} />
+      <TimechartTab dataService={makeDS()} initialView="all" />
     </SyncWrapper>,
   );
   await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });

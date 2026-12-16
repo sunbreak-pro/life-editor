@@ -167,7 +167,7 @@ async function mount(ds: DataService) {
       <SyncWrapper>
         <ItemPanelProvider>
           <RightSidebarProvider>
-            <TimechartTab dataService={ds} />
+            <TimechartTab dataService={ds} initialView="all" />
             <PanelWell />
           </RightSidebarProvider>
           <AppPanelProbe />
