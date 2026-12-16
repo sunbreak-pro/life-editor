@@ -23,9 +23,6 @@ import {
 /** In-Materials tab — the document surfaces addressed by one section. */
 export type MaterialsTab = "notes" | "daily";
 
-/** Connect's two tabs (#2108): the tag hub and the goal tree. */
-export type ConnectTab = "tags" | "goals";
-
 /** Schedule's two tabs (#3003): the calendar and the timechart. */
 export type ScheduleTab = "calendar" | "timechart";
 
@@ -49,32 +46,27 @@ export type NavDestination =
 
 /**
  * Where an item opened as a side trip goes back to when it closes (#2143):
- * the section, and the tabs that section was showing. Both tabs are kept,
- * not just the one for `section` — restoring a tab nobody is looking at is a
- * no-op, and it saves a per-section branch here.
+ * the section, and the Materials tab it was showing. The tab is kept whatever
+ * the section — restoring a tab nobody is looking at is a no-op, and it saves
+ * a per-section branch here.
  */
 interface ItemReturnOrigin {
   section: SectionId;
   materialsTab: MaterialsTab;
-  connectTab: ConnectTab;
 }
 
 /**
  * One screen the header's back button can return to (#3001): a section, and
- * the tab it was showing for the three sections that have a band. A union
- * rather than a loose `tab: string` so a restore can only hand each setter a
- * tab of its own kind.
+ * the tab it was showing for the sections that have a band. A union rather
+ * than a loose `tab: string` so a restore can only hand each setter a tab of
+ * its own kind.
  */
 type ScreenStop =
   | { section: "materials"; tab: MaterialsTab }
   | { section: "briefing"; tab: BriefingTab }
-  | { section: "connect"; tab: ConnectTab }
   | { section: "schedule"; tab: ScheduleTab }
   | {
-      section: Exclude<
-        SectionId,
-        "materials" | "briefing" | "connect" | "schedule"
-      >;
+      section: Exclude<SectionId, "materials" | "briefing" | "schedule">;
       tab: null;
     };
 
@@ -85,7 +77,6 @@ function screenOf(
   section: SectionId,
   materialsTab: MaterialsTab,
   briefingTab: BriefingTab,
-  connectTab: ConnectTab,
   scheduleTab: ScheduleTab,
 ): ScreenStop {
   switch (section) {
@@ -93,8 +84,6 @@ function screenOf(
       return { section, tab: materialsTab };
     case "briefing":
       return { section, tab: briefingTab };
-    case "connect":
-      return { section, tab: connectTab };
     case "schedule":
       return { section, tab: scheduleTab };
     default:
@@ -185,9 +174,6 @@ export function useShellNavigation({
   const [briefingTab, setBriefingTab] = useState<BriefingTab>(() =>
     defaultBriefingTab(),
   );
-  // Connect's タグ / 目標と Todo tab (#2108), lifted for the same reason.
-  // Opens on Tags — the tab the section had before it had tabs.
-  const [connectTab, setConnectTab] = useState<ConnectTab>("tags");
   // Schedule's カレンダー / タイムチャート tab (#3003), lifted for the same
   // reason. Opens on the Calendar — the surface the section had before.
   const [scheduleTab, setScheduleTab] = useState<ScheduleTab>("calendar");
@@ -235,8 +221,8 @@ export function useShellNavigation({
    * The back button's trail (#3001). Recorded by WATCHING the screen rather
    * than at each move: the section and the tabs change from a dozen places
    * (the nav rail, every applyDestination caller, returnFromItem, the tab
-   * bands, a descriptor's own setConnectTab), and one that forgot to push
-   * would silently skip a stop.
+   * bands, openGoalsTimechart), and one that forgot to push would silently
+   * skip a stop.
    *
    * Adjusted during render, not in an effect, so the trail is never one render
    * behind the screen (and react-hooks/set-state-in-effect stays quiet). A
@@ -244,13 +230,7 @@ export function useShellNavigation({
    * `shown` to its target in the same batch as the move, which is how going
    * back keeps itself off the trail.
    */
-  const screen = screenOf(
-    section,
-    materialsTab,
-    briefingTab,
-    connectTab,
-    scheduleTab,
-  );
+  const screen = screenOf(section, materialsTab, briefingTab, scheduleTab);
   const [trail, setTrail] = useState<{
     shown: ScreenStop;
     back: ScreenStop[];
@@ -358,8 +338,6 @@ export function useShellNavigation({
           setPendingTodoTray(true);
           showCalendarFor(dest);
         }
-        // nav:tags means the tags, not whichever Connect tab was last open.
-        if (id === "nav:tags") setConnectTab("tags");
       });
     },
     [applyDestination, guarded, showCalendarFor],
@@ -387,7 +365,6 @@ export function useShellNavigation({
       guarded(() => {
         if (getConnectTagSelection() !== tagId) setConnectItemSelection(null);
         setConnectTagSelection(tagId);
-        setConnectTab("tags");
         setPendingConnectTag(tagId);
         applyDestination({ section: "connect" });
       });
@@ -395,6 +372,20 @@ export function useShellNavigation({
     [guarded, applyDestination],
   );
   const consumeConnectTag = useCallback(() => setPendingConnectTag(null), []);
+
+  /*
+   * "Open the goals" (#3005 — the morning paper's goals panel): Schedule's
+   * Timechart tab, where every goal is laid out since Connect's goal tab
+   * went. The tab is set INSIDE the guard with the section, like
+   * openTagInConnect: a refused navigation must not leave the Schedule
+   * switched to a tab the user never got to.
+   */
+  const openGoalsTimechart = useCallback(() => {
+    guarded(() => {
+      applyDestination({ section: "schedule" });
+      setScheduleTab("timechart");
+    });
+  }, [guarded, applyDestination]);
 
   // global:new-task executor. Todo creation lives behind the TodoTree
   // Provider, which only the Schedule section mounts, so the shell can't call
@@ -522,7 +513,7 @@ export function useShellNavigation({
       if (!dest) return;
       // Read now, at the click: by the time the guard answers, this IS still
       // where the user is — no section can change while the dialog is up.
-      const from: ItemReturnOrigin = { section, materialsTab, connectTab };
+      const from: ItemReturnOrigin = { section, materialsTab };
       guarded(() => {
         applyDestination(dest);
         setPendingItemNav(target);
@@ -537,7 +528,6 @@ export function useShellNavigation({
       showCalendarFor,
       section,
       materialsTab,
-      connectTab,
     ],
   );
   /*
@@ -552,7 +542,6 @@ export function useShellNavigation({
       guarded(() => {
         setSectionNow(from.section);
         setMaterialsTab(from.materialsTab);
-        setConnectTab(from.connectTab);
         setItemReturn(null);
       });
     },
@@ -582,9 +571,6 @@ export function useShellNavigation({
           break;
         case "briefing":
           setBriefingTab(target.tab);
-          break;
-        case "connect":
-          setConnectTab(target.tab);
           break;
         case "schedule":
           setScheduleTab(target.tab);
@@ -655,10 +641,9 @@ export function useShellNavigation({
     openTagInConnect,
     pendingConnectTag,
     consumeConnectTag,
+    openGoalsTimechart,
     briefingTab,
     setBriefingTab,
-    connectTab,
-    setConnectTab,
     scheduleTab,
     setScheduleTab,
     pendingNewTodo,

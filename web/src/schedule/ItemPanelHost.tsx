@@ -53,7 +53,7 @@ import type { ScheduleCreatePanel } from "./useScheduleOverlays";
  * section-layer on purpose — each fetches its whole domain and subscribes to
  * Realtime, and lifting them would make every screen pay for the calendar.
  * Here they mount only while a panel is up. The cost is a second fetch while
- * it is open, on a screen that already has a copy (Connect's tag tab mounts
+ * it is open, on a screen that already has a copy (Connect's tag screen mounts
  * WikiTagsUnified).
  *
  * WHY the Schedule's own hooks rather than a slimmer write path: "the same

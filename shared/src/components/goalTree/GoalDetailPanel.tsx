@@ -9,33 +9,33 @@ import type { Goal, GoalPeriodKind } from "../../types/goal";
 import type { TodoStatus } from "../../types/todoTree";
 import { isImeComposing } from "../../utils/imeGuard";
 import { goalProgress, type GoalTreeNode } from "./buildGoalTreeModel";
-import { GoalStatus, type GoalTreeLabels } from "./GoalTreeView";
+import { GoalStatus } from "./GoalStatus";
+import type { GoalTreeLabels } from "./goalTreeLabels";
 
 /*
- * The right panel for the goal picked in the tree (#2108 — design C4; on a
- * phone the host puts the same panel in a bottom sheet). Everything a goal
- * can be told from here: its title, the hand mark that only an unconnected
- * goal may carry (brief §1.2), and delete. Its todos and child goals are listed
- * so the progress number can be read back to its parts: the tree only draws
- * this period's children, so the ones from earlier periods (which the progress
- * counts too) are given as a number. A todo's name ticks it and its pencil
- * opens it, as on the tree's todo rows (#2388); no bin here yet.
+ * The panel for a picked goal (#2108 — design C4): the Schedule timechart's
+ * right panel (a bottom sheet on a phone, #3068) and the morning paper's
+ * goals panel (#2286). Everything a goal can be told from here: its title,
+ * the hand mark that only an unconnected goal may carry (brief §1.2), and
+ * delete. Its todos and child goals are listed so the progress number can be
+ * read back to its parts: the node holds only the children its host draws, so
+ * the ones from earlier periods (which the progress counts too) are given as a
+ * number. A todo's name ticks it and its pencil opens it (#2388); no bin here.
  *
- * The goal above is a link that picks it (#2410). Changing it is a drag on the
- * tree where the tree can be dragged; where it cannot (a phone, the Briefing
- * goals panel), the host also asks for the old select with `parentSelect`, the
- * only way there. Without the select, a "Remove" button beside the link is how
- * the goal goes back to having none: a drag only moves it under another goal.
+ * The goal above is a link that picks it (#2410). Both hosts also ask for the
+ * select with `parentSelect`, which is the way to change it. Without the
+ * select, a "Remove" button beside the link is how the goal goes back to
+ * having none.
  *
  * Linking todos FROM the goal is #2109's screen, not this one: the button only
- * tells the host to swap it in (`onLinkTodos`).
+ * tells the host to open it (`onLinkTodos`).
  *
- * The Schedule timechart shows the same panel (#3068) and asks, with `range`,
- * for the goal's first and last day as well; Connect passes none.
+ * The timechart asks, with `range`, for the goal's first and last day as well;
+ * the morning paper passes none.
  *
  * Pure presentation (§6.4). The host mounts it keyed by the goal's id and
  * title, so the title draft starts over when another goal is picked or the
- * name changes elsewhere (the tree's pencil, #2283).
+ * name changes elsewhere.
  */
 
 export interface GoalDetailLabels {
@@ -104,8 +104,8 @@ export interface GoalDetailRangeLabels {
 
 /**
  * The first and last day of the goal (#3068), for a host where the dates are
- * what the screen is about (the Schedule timechart). Connect's tree has its
- * own way to set them, so it passes none and the panel draws no fields.
+ * what the screen is about (the Schedule timechart). A host without them
+ * passes none and the panel draws no fields.
  */
 export interface GoalDetailRange {
   /** The goal's period, shown while it has no days of its own. */
@@ -121,7 +121,7 @@ export interface GoalDetailRange {
 
 export interface GoalDetailPanelProps {
   node: GoalTreeNode;
-  /** Draw the first and last day. Absent (Connect), no fields are drawn. */
+  /** Draw the first and last day. Absent, no fields are drawn. */
   range?: GoalDetailRange;
   /** The longer-period goals this one may hang under; empty for a year. */
   parentOptions: readonly GoalParentOption[];
@@ -130,7 +130,7 @@ export interface GoalDetailPanelProps {
    * under last month's goal keeps a parent that is no longer on offer.
    */
   parentGoal?: GoalParentOption | null;
-  /** Also offer the select, where the tree cannot be dragged. */
+  /** Also offer the select; without it the goal above is only a link. */
   parentSelect?: boolean;
   /** Opens the linking screen. Absent, no button is drawn. */
   onLinkTodos?: () => void;
@@ -147,10 +147,8 @@ export interface GoalDetailPanelProps {
 const SUB_HEADING = "mb-1.5 text-xs font-medium text-lumen-text-tertiary";
 
 /**
- * A linked todo's pencil, drawn as the tree's todo-row icons are
- * (GoalTreeView's TODO_ROW_ICON): on hover or focus on desktop, always on a
- * phone, with the icon-only floor there. Copied, not imported, because a component
- * module may export only components (react-refresh).
+ * A linked todo's pencil: on hover or focus on desktop, always on a phone,
+ * with the icon-only floor there.
  */
 const TODO_ROW_ICON = cn(
   "ml-0.5 grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary transition-[color,background-color,opacity] hover:bg-lumen-hover hover:text-lumen-text",
@@ -321,7 +319,7 @@ export function GoalDetailPanel({
                   label={labels.tree.status}
                   itemName={todo.title}
                 />
-                {/* The name ticks the todo, as on the tree's rows (#2388). */}
+                {/* The name ticks the todo (#2388). */}
                 <button
                   type="button"
                   onClick={() =>

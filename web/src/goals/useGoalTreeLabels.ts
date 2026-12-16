@@ -1,8 +1,6 @@
 import { useMemo } from "react";
 import {
-  goalPeriodRanges,
   useTranslation,
-  WEEK_STARTS_ON,
   type GoalDetailLabels,
   type GoalPeriodKind,
   type GoalTodoLinkScreenLabels,
@@ -10,10 +8,11 @@ import {
 } from "@life-editor/shared";
 
 /*
- * The goal tree's and the goal panel's copy (#2108), resolved once for both
- * hosts that show `GoalDetailPanel`: Connect's "Goals & Todos" tab and the
- * morning paper's goals panel (#2286). Both open the linking screen too, whose
- * `periodLabel` is the linked goal's own, filled in where it opens.
+ * The goal panel's copy (#2108), resolved once for both hosts that show
+ * `GoalDetailPanel`: the Schedule timechart (#3068) and the morning paper's
+ * goals panel (#2286). Both open the linking screen too, whose `periodLabel`
+ * is the linked goal's own, filled in where it opens. The keys keep their
+ * `connect.goals.*` names from when Connect held the goal tree (#3005).
  */
 export function useGoalTreeLabels(todayKey: string): {
   treeLabels: GoalTreeLabels;
@@ -30,7 +29,6 @@ export function useGoalTreeLabels(todayKey: string): {
         string
       >;
     const locale = i18n.language.startsWith("ja") ? "ja-JP" : "en-US";
-    const ranges = goalPeriodRanges(todayKey, WEEK_STARTS_ON, locale);
     // "10/28", or "2027/1/5" for a day outside this year (#2366).
     const formatDay = (dayKey: string): string => {
       const [y, m, d] = dayKey.split("-").map(Number);
@@ -45,26 +43,11 @@ export function useGoalTreeLabels(todayKey: string): {
     };
     return {
       kinds: map((k) => t(`connect.goals.kinds.${k}`)),
-      periods: map((k) => t(`connect.goals.periods.${k}`)),
-      periodRanges: map((k) => ranges[k]),
-      addHeading: t("connect.goals.addHeading"),
-      addPlaceholder: t("connect.goals.addPlaceholder"),
-      addNoParentHint: t("connect.goals.addNoParentHint"),
-      add: t("connect.goals.add"),
-      saveGoal: t("connect.goals.saveGoal"),
-      cancel: t("connect.goals.cancel"),
-      startDate: t("connect.goals.startDate"),
-      endDate: t("connect.goals.endDate"),
       formatDateRange: (startDate, endDate) =>
         t("connect.goals.dateRange", {
           start: formatDay(startDate),
           end: formatDay(endDate),
         }),
-      treeHeading: t("connect.goals.treeHeading"),
-      unconnectedHeading: t("connect.goals.unconnectedHeading"),
-      looseHeading: t("connect.goals.looseHeading"),
-      empty: t("connect.goals.empty"),
-      emptyAction: t("connect.goals.emptyAction"),
       achieved: t("connect.goals.achieved"),
       unconnected: t("connect.goals.unconnected"),
       formatProgress: (done, total) =>
@@ -77,36 +60,7 @@ export function useGoalTreeLabels(todayKey: string): {
       formatOpenTodo: (title) => t("connect.goals.openTodo", { title }),
       formatMarkTodoDone: (title) => t("connect.goals.markTodoDone", { title }),
       formatMarkTodoOpen: (title) => t("connect.goals.markTodoOpen", { title }),
-      formatDeleteTodo: (title) => t("connect.goals.deleteTodo", { title }),
-      formatExpand: (title) => t("connect.goals.expand", { title }),
-      formatCollapse: (title) => t("connect.goals.collapse", { title }),
-      filteringBy: t("connect.goals.arrange.filteringBy"),
-      formatFilteringBy: (filters) =>
-        t("connect.goals.arrange.filteringByLine", { filters }),
-      resetFilters: t("connect.goals.arrange.reset"),
-      noMatch: t("connect.goals.arrange.noMatch"),
-      completedHeading: t("connect.goals.completedHeading"),
-      addTodo: t("connect.goals.addTodo"),
-      addTodoLabel: t("connect.goals.addTodoLabel"),
-      addTodoPlaceholder: t("connect.goals.addTodoPlaceholder"),
-      looseTodoPlaceholder: t("connect.goals.looseTodoPlaceholder"),
-      looseEmpty: t("connect.goals.looseEmpty"),
-      addUnderPrompt: t("connect.goals.addUnderPrompt"),
-      addChildGoalPlaceholder: t("connect.goals.addChildGoalPlaceholder"),
-      dragToMove: t("connect.goals.dragToMove"),
-      addUnderTooltip: t("connect.goals.addUnderTooltip"),
-      editTooltip: t("connect.goals.editTooltip"),
-      deleteTooltip: t("connect.goals.deleteTooltip"),
-      formatMoreActions: (title) => t("connect.goals.moreActions", { title }),
-      editTodoChip: t("connect.goals.editTodoChip"),
-      formatEdit: (title) => t("connect.goals.edit", { title }),
-      formatAddUnder: (title) => t("connect.goals.addUnder", { title }),
-      formatDelete: (title) => t("connect.goals.delete", { title }),
       formatChildGoal: (kind) => t("connect.goals.childGoal", { kind }),
-      renameField: t("connect.goals.titleLabel"),
-      loading: t("connect.goals.loading"),
-      loadFailed: t("connect.goals.loadFailed"),
-      retry: t("common.retry"),
     };
   }, [t, i18n.language, todayKey]);
 

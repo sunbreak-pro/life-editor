@@ -327,7 +327,7 @@ export function ConnectScreen({
       },
       fallbackMessage: "Failed to load the tag hub",
     });
-  // Only when nothing ever arrived (GoalsTodosScreen's rule): after one good
+  // Only when nothing ever arrived (the timechart's rule too): after one good
   // read, a failed refetch keeps the last rows on screen. A failed tag list
   // counts on its own (#2850): without it the hub would file every row as
   // untagged, or read as empty, about tags that were never read.
@@ -339,7 +339,7 @@ export function ConnectScreen({
    * Todo ticks still being written (#2224), painted over every read until
    * their write settles. `updateTodo` is several requests in a row, so the
    * refetch its own Realtime echo starts can land before the status does and
-   * would un-tick the box for a moment (the goal tree's pendingTicks, #2108).
+   * would un-tick the box for a moment (the timechart's pendingTicks).
    */
   const [pendingStatus, setPendingStatus] = useState<
     ReadonlyMap<string, TodoStatus>

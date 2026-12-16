@@ -9,10 +9,7 @@ import {
   type GoalsPayloadRow,
   type ItemsMetaGoalRow,
 } from "../src/services/goalMapper";
-import {
-  goalChildKinds,
-  goalParentOptions,
-} from "../src/components/goalTree/buildGoalTreeModel";
+import { goalParentOptions } from "../src/components/goalTree/buildGoalTreeModel";
 import type { Goal } from "../src/types/goal";
 
 /*
@@ -298,7 +295,6 @@ describe("assertGoalParentKind (#2399)", () => {
           asGoal("child", child),
         );
         expect(offered.length > 0).toBe(allowed);
-        expect(goalChildKinds(parent).includes(child)).toBe(allowed);
       }
     }
   });

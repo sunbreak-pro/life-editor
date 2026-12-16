@@ -417,8 +417,8 @@ export * from "./briefing";
 // of one picture of every relationship at once. Pure presentational — the
 // derivation is a pure function and the host injects data + copy (§6.4).
 export * from "./TagHub";
-// Goal tree (#2108) — Connect's second tab: the year → month → week goals
-// with their linked todos, and the right panel for the picked goal.
+// Goals (#2108) — the goal tree model, the panel for a picked goal and the
+// delete dialog, shown by the Schedule timechart and the morning paper.
 export * from "./goalTree";
 // Timechart (#3003) — Schedule's second tab: the same goals and todos laid
 // out on a week / month / year axis.

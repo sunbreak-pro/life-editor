@@ -1,11 +1,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 import { CalendarDays, FileText, type LucideIcon } from "lucide-react";
-import {
-  BRIEFING_TAB_ICON,
-  CONNECT_TAB_ICON,
-  SCHEDULE_TAB_ICON,
-} from "./shellTabIcons";
+import { BRIEFING_TAB_ICON, SCHEDULE_TAB_ICON } from "./shellTabIcons";
 import {
   getOutboxCounts,
   subscribeOutbox,
@@ -114,24 +110,6 @@ export function useShellChrome() {
     [t],
   );
 
-  // Connect in-section tab defs (タグ / 目標と Todo — #2108). Same one-list-
-  // for-both-controls shape as Briefing's.
-  const connectTabDefs = useMemo(
-    () => [
-      {
-        id: "tags",
-        label: t("connect.tabs.tags"),
-        icon: tabGlyph(CONNECT_TAB_ICON.tags),
-      },
-      {
-        id: "goals",
-        label: t("connect.tabs.goals"),
-        icon: tabGlyph(CONNECT_TAB_ICON.goals),
-      },
-    ],
-    [t],
-  );
-
   // Schedule in-section tab defs (カレンダー / タイムチャート — #3003). Same
   // one-list-for-both-controls shape as Briefing's.
   const scheduleTabDefs = useMemo(
@@ -186,7 +164,6 @@ export function useShellChrome() {
     mobileSections,
     materialsTabDefs,
     briefingTabDefs,
-    connectTabDefs,
     scheduleTabDefs,
     shellLabels,
   };

@@ -22,10 +22,13 @@
         "shared/src/hooks/useRoutine*",
         "shared/src/context/ScheduleItems*",
         "shared/src/context/Routine*",
+        "shared/src/components/goalTree/**",
         "web/src/schedule/**",
+        "web/src/goals/**",
         "web/src/ScheduleReminderBridge.tsx",
         "web/tests/schedule*",
         "web/tests/useSchedule*",
+        "web/tests/goalTree*",
         "shared/tests/schedule*",
         "shared/tests/routine*",
         "shared/tests/itemCreatePanel*",
@@ -58,13 +61,10 @@
     },
     "connect-refine": {
       "paths": [
-        "shared/src/components/goalTree/**",
         "shared/src/components/TagHub/**",
         "shared/src/state/connectSelectionStore.ts",
         "web/src/connect/**",
         "web/tests/connect*",
-        "web/tests/goalTree*",
-        "shared/tests/goalTree*",
         "shared/tests/tagHub*",
         "shared/tests/tagRail*"
       ],

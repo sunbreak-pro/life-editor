@@ -20,7 +20,6 @@ import {
   WIDE_QUERY,
 } from "@life-editor/shared";
 import { AppProviders } from "./AppProviders";
-import { connectTabBand } from "./connect/connectTabBand";
 import { HeaderBackButton } from "./HeaderBackButton";
 import { HeaderUndoRedo } from "./HeaderUndoRedo";
 import { MobileShellActions } from "./MobileShellActions";
@@ -89,8 +88,8 @@ export interface TabBand {
 
 /**
  * The wide header of a section with a tab band: the band stands in for the
- * title (divider={false}: the SectionHeader owns the line). Exported so
- * web/tests/connectTabs.test.tsx can render the band the shell draws.
+ * title (divider={false}: the SectionHeader owns the line). Exported so a
+ * test can render the band the shell draws.
  */
 export function TabBandHeader({
   band,
@@ -118,13 +117,12 @@ export function TabBandHeader({
 
 /**
  * The narrow (Mobile) twin of TabBandHeader: the same band drawn as the
- * segmented control in the narrow header row. Exported for the same reason —
- * web/tests/connectTabs.test.tsx renders the band the shell draws.
+ * segmented control in the narrow header row. Exported for the same reason.
  *
- * `singleLineLabels` (#2489): at 390px Connect's 目標と Todo broke into
- * 「目標と」+「Todo」 beside a one-line タグ, so the two tabs stopped sharing a
- * baseline and the band grew to 53px. Every narrow band holds two short tabs
- * (Briefing / Materials / Connect), so the labels' min-content fits the track
+ * `singleLineLabels` (#2489): at 390px a two-word tab label broke into two
+ * lines beside a one-line one, so the two tabs stopped sharing a baseline and
+ * the band grew to 53px. Every narrow band holds two short tabs (Briefing /
+ * Materials), so the labels' min-content fits the track
  * with room to spare: flex-1 segments keep an equal share until a label needs
  * more, and only then does the longer one take it — the track's flex-wrap
  * never comes into play. Schedule's longer pair fits only without its glyphs,
@@ -183,7 +181,6 @@ export function MainScreen({ session }: { session: Session }) {
     mobileSections,
     materialsTabDefs,
     briefingTabDefs,
-    connectTabDefs,
     scheduleTabDefs,
     shellLabels,
   } = useShellChrome();
@@ -259,7 +256,7 @@ export function MainScreen({ session }: { session: Session }) {
     </>
   );
 
-  // The four lifted tab bands, keyed by the id a descriptor names. Building
+  // The three lifted tab bands, keyed by the id a descriptor names. Building
   // them all is free (they are plain objects over already-memoised defs) and
   // keeps the lookup total — a descriptor can never name a band that has no
   // state behind it.
@@ -276,12 +273,6 @@ export function MainScreen({ session }: { session: Session }) {
       onSelect: (id) => nav.setBriefingTab(id as typeof nav.briefingTab),
       label: t("briefing.tabsLabel"),
     },
-    connect: connectTabBand({
-      defs: connectTabDefs,
-      active: nav.connectTab,
-      onSelect: nav.setConnectTab,
-      label: t("connect.tabsLabel"),
-    }),
     schedule: {
       defs: scheduleTabDefs,
       active: nav.scheduleTab,
@@ -310,7 +301,7 @@ export function MainScreen({ session }: { session: Session }) {
   // NARROW layout row. The per-section chrome comes from the descriptor
   // (`narrowHeader`), so the old MOBILE_HAMBURGER_SECTIONS set and the
   // per-section switcher constants are gone: Materials/Briefing/Schedule get
-  // hamburger + segmented, Settings the hamburger alone,
+  // hamburger + segmented, Connect and Settings the hamburger alone,
   // Trash neither. Schedule joined the first group in #1033 — its
   // Calendar body used to draw a SECOND hamburger inside the month heading
   // row, so the same control sat in two different places depending on which

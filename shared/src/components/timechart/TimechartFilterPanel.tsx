@@ -1,5 +1,10 @@
 import { cn } from "../cn";
-import type { TimechartBarState } from "./buildTimechartRows";
+import { SegmentedControl } from "../SegmentedControl";
+import {
+  TIMECHART_GOAL_SORTS,
+  type TimechartBarState,
+  type TimechartGoalSort,
+} from "./buildTimechartRows";
 import {
   DEFAULT_TIMECHART_FILTER,
   TIMECHART_KINDS,
@@ -15,7 +20,9 @@ import {
 
 /*
  * The timechart's side panel while nothing is picked (#3068): how to read the
- * bars, then what is drawn — the kinds, the achieved and done ones, the tags.
+ * bars, how the goals are ordered (#3005), then what is drawn — the kinds,
+ * the achieved and done ones, the tags. The order is not a filter: it hides
+ * nothing, so the reset and the button's count leave it alone.
  * Desktop puts it in the shell's right panel, a phone in the drawer the
  * filter button opens; the same body in both, as the prototype draws it.
  *
@@ -25,6 +32,9 @@ import {
 export interface TimechartFilterPanelLabels {
   legendHeading: string;
   legend: Readonly<Record<TimechartBarState, string>> & { mark: string };
+  /** "並べ替え" — the goal order's heading and its control's name. */
+  sortHeading: string;
+  sorts: Readonly<Record<TimechartGoalSort, string>>;
   filterHeading: string;
   kinds: Readonly<Record<TimechartKind, string>>;
   showDone: string;
@@ -50,6 +60,8 @@ export interface TimechartFilterTag {
 export interface TimechartFilterPanelProps {
   filter: TimechartFilter;
   onChange: (filter: TimechartFilter) => void;
+  sort: TimechartGoalSort;
+  onSortChange: (sort: TimechartGoalSort) => void;
   tags: readonly TimechartFilterTag[];
   /** No tag list has arrived yet. */
   tagsLoading?: boolean;
@@ -63,6 +75,8 @@ const HEADING = "text-xs font-semibold text-lumen-text-secondary";
 export function TimechartFilterPanel({
   filter,
   onChange,
+  sort,
+  onSortChange,
   tags,
   tagsLoading = false,
   unavailable = false,
@@ -97,6 +111,20 @@ export function TimechartFilterPanel({
       >
         <h3 className={HEADING}>{labels.legendHeading}</h3>
         <TimechartLegendList labels={labels.legend} />
+      </section>
+
+      <section aria-label={labels.sortHeading} className="flex flex-col gap-2">
+        <h3 className={HEADING}>{labels.sortHeading}</h3>
+        <SegmentedControl
+          options={TIMECHART_GOAL_SORTS.map((id) => ({
+            id,
+            label: labels.sorts[id],
+          }))}
+          value={sort}
+          onChange={(id) => onSortChange(id as TimechartGoalSort)}
+          label={labels.sortHeading}
+          singleLineLabels
+        />
       </section>
 
       <section

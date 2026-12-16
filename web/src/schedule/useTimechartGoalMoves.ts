@@ -6,7 +6,7 @@ import {
   type Goal,
   type TimechartGoalMove,
 } from "@life-editor/shared";
-import { useGoalsUndo, type GoalsUndoStep } from "../connect/useGoalsUndo";
+import { useGoalsUndo, type GoalsUndoStep } from "../goals/useGoalsUndo";
 
 /*
  * Saving a goal bar moved on the Schedule timechart (#3067).
@@ -21,19 +21,19 @@ import { useGoalsUndo, type GoalsUndoStep } from "../connect/useGoalsUndo";
  * read until the write settles. Landed, the same values go into the host's
  * goals and a re-read follows, so neither a re-read already on its way nor
  * the Realtime echo of the write puts the bar back for a moment. Refused, the
- * overlay is simply dropped — the bar is where it was — and the toast Connect
- * shows for a failed goal write says so.
+ * overlay is simply dropped — the bar is where it was — and the toast the
+ * panel's goal writes show for a failed write says so.
  *
  * The side panel's two date fields (#3068) write through the same path,
  * `saveRange`, so a range typed there is drawn at once, undone in one step and
  * put back on a refused write just as a moved bar is. Clearing both fields is
  * the one write a bar cannot make: back to the period's days.
  *
- * Undo goes on the header's history as Connect's goal writes do
+ * Undo goes on the header's history as the panel's goal writes do
  * (`useGoalsUndo`, #2880): one command per move, holding the values before
  * and after, never a snapshot. The step is written here in the shape of
- * Connect's `goalUpdated` rather than shared with it, since that one lives
- * inside the Connect screen.
+ * `useTimechartGoalWrites`' `goalUpdated` rather than shared with it, since
+ * that one lives inside that hook.
  */
 
 /** The two fields a move writes: both days, or both null for no range. */

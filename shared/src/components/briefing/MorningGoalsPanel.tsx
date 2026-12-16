@@ -19,7 +19,8 @@ import type { MorningGoalLine, MorningGoals } from "./morningGoals";
  * frame). Everything the block used to hold and more: each current goal of
  * the year, month and week with its progress, its「Todo をつなぐ」, and its
  * title as the way into the goal's own panel (rename, achieved by hand —
- * Connect's GoalDetailPanel, which the host shows in place of this list).
+ * the timechart's GoalDetailPanel, which the host shows in place of this
+ * list).
  * This week's add field moved here unchanged (#2106 / #2213), and the
  * period-end review sits on top when anything is waiting for an answer.
  *
@@ -39,7 +40,7 @@ export interface MorningGoalsPanelProps {
    * so the two cannot take the same place in the week's order.
    */
   writing?: boolean;
-  /** Omitted → no link to Connect (a host with no navigation). */
+  /** Omitted → no link to the timechart (a host with no navigation). */
   onOpenGoals?: () => void;
   /** The period-end review card, drawn above the periods. */
   review?: ReactNode;
@@ -198,7 +199,7 @@ export function MorningGoalsPanel({
         <div className="flex justify-end">
           <button type="button" onClick={onOpenGoals} className={QUIET_ACTION}>
             <ArrowUpRight size={13} aria-hidden="true" className="shrink-0" />
-            {labels.openInConnect}
+            {labels.openInTimechart}
           </button>
         </div>
       )}

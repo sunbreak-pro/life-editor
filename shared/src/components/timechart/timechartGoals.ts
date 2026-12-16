@@ -11,13 +11,13 @@ import {
 /*
  * The goal side of the Schedule timechart's panel and add box (#3068).
  *
- * The panel is Connect's `GoalDetailPanel`, which reads a `GoalTreeNode`. The
- * Connect model builds nodes only for this period's goals; the timechart can
- * pick any goal on any page, so its node is built here, for the one goal,
- * judged over everything as the bars are.
+ * The panel is the shared `GoalDetailPanel`, which reads a `GoalTreeNode`.
+ * The goal tree model builds nodes only for this period's goals; the
+ * timechart can pick any goal on any page, so its node is built here, for the
+ * one goal, judged over everything as the bars are.
  *
  * A goal added from the timechart lands in the period holding today, as one
- * added on the Connect tree does; its parent is offered from the longer
+ * added on the morning paper does; its parent is offered from the longer
  * periods that hold that period (`goalParentOptions`).
  *
  * Pure: no React, no clock (the host passes `todayKey`), no I/O.

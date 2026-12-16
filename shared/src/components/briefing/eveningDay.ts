@@ -211,7 +211,8 @@ const currentGoals = (goals: readonly Goal[], dateKey: string): Goal[] =>
  *
  * No second rule (the #2109 preview's reasoning): `judgeGoals` runs twice,
  * through `previewGoalLinkEdit` — once with today's completions undone, once
- * as things are — so the paper cannot disagree with Connect or the MCP tools.
+ * as things are — so the paper cannot disagree with the timechart or the MCP
+ * tools.
  * A todo done with no `completedAt` counts as done before today; a link made
  * today is not undone, only the completion is.
  */

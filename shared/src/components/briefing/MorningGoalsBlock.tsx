@@ -58,7 +58,8 @@ export interface MorningGoalsLabels {
   addPlaceholder: string;
   add: string;
   adding: string;
-  openInConnect: string;
+  /** The link to the Schedule timechart, where every goal is laid out. */
+  openInTimechart: string;
 }
 
 export interface MorningGoalsBlockProps {

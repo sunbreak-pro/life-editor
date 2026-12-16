@@ -903,6 +903,12 @@
     "barRange": "{{start}} – {{end}}",
     "markName": "Todo \"{{title}}\" {{date}}, {{state}}",
     "scrollLabel": "Timechart view (scrolls sideways)",
+    "sort": {
+      "heading": "Sort",
+      "standard": "Standard",
+      "progress": "Progress",
+      "name": "Name"
+    },
     "filter": {
       "open": "Filter the view",
       "openActive_one": "Filter the view ({{count}} filter on)",
@@ -980,7 +986,6 @@
       "toggleGoalAchieved": "goal achieved toggle",
       "deleteGoal": "goal deletion",
       "linkGoalTodos": "linking todos to a goal",
-      "moveGoalTodo": "moving a todo to another goal",
       "createScheduleItem": "event creation",
       "updateScheduleItem": "event update",
       "toggleScheduleItemComplete": "event completion toggle",
@@ -1239,11 +1244,6 @@
       "seeRelations": "See what it relates to"
     },
     "sheetClose": "Close",
-    "tabsLabel": "Connect views",
-    "tabs": {
-      "tags": "Tags",
-      "goals": "Goals & Todos"
-    },
     "goals": {
       "kinds": { "year": "Year", "month": "Month", "week": "Week" },
       "periods": {
@@ -1253,25 +1253,13 @@
       },
       "addHeading": "Set a goal",
       "addPlaceholder": "What do you want to reach?",
-      "addNoParentHint": "You can set one without a higher goal.",
       "add": "Add",
-      "saveGoal": "Save",
-      "cancel": "Cancel",
-      "treeHeading": "Goal tree",
-      "unconnectedHeading": "Unconnected goals",
-      "looseHeading": "Todos not linked to a goal",
-      "empty": "No goals yet. Write down one place you want to reach.",
-      "emptyAction": "Set this week's goals",
       "achieved": "Achieved",
       "unconnected": "Unconnected",
       "progress": "{{done}}/{{total}}",
       "openTodo": "Edit: {{title}}",
       "markTodoDone": "Mark as done: {{title}}",
       "markTodoOpen": "Mark as not done: {{title}}",
-      "deleteTodo": "Delete todo: {{title}}",
-      "deleteTodoFailed": "Could not delete the todo. Check your connection and try again.",
-      "loading": "Loading goals",
-      "loadFailed": "Could not load the goals",
       "titleLabel": "Goal title",
       "parentLabel": "Goal above",
       "parentNone": "None",
@@ -1310,54 +1298,13 @@
         "failedNothingDeleted": "Nothing was deleted. Check your connection and try again."
       },
       "period": "{{kind}} · {{key}}",
-      "pickHint": "Pick a goal to see its details here.",
       "sheetTitle": "Goal details",
       "linkSave": "Link",
       "writeFailed": "Could not save the goal. Check your connection and try again.",
-      "expand": "Expand: {{title}}",
-      "collapse": "Collapse: {{title}}",
-      "completedHeading": "Completed items",
-      "addTodo": "Todo",
-      "addTodoLabel": "Add a todo not linked to a goal",
-      "addTodoPlaceholder": "Write what to do, then press Enter",
-      "looseTodoPlaceholder": "Write a todo, then press Enter",
-      "looseEmpty": "No todos are outside a goal",
-      "addUnderPrompt": "What do you want to add?",
-      "addChildGoalPlaceholder": "Write where you want to get, then press Enter",
-      "dragToMove": "Drag to move",
       "startDate": "From",
       "endDate": "To",
       "dateRange": "{{start}} – {{end}}",
-      "addUnderTooltip": "Add below",
-      "editTooltip": "Rename",
-      "deleteTooltip": "Delete",
-      "moreActions": "More actions: {{title}}",
-      "editTodoChip": "Edit",
-      "edit": "Edit goal: {{title}}",
-      "addUnder": "Add under: {{title}}",
-      "delete": "Delete goal: {{title}}",
-      "childGoal": "{{kind}}'s goal",
-      "moveTodoFailed": "Could not move the todo. Check your connection and try again.",
-      "arrange": {
-        "heading": "Sort & filter",
-        "sheetTitle": "Sort and filter",
-        "sort": "Sort",
-        "sortStandard": "Standard",
-        "sortProgress": "Progress",
-        "sortName": "Name",
-        "period": "Period",
-        "status": "Status",
-        "all": "All",
-        "inProgress": "In progress",
-        "hideDoneTodos": "Hide done todos",
-        "filteringBy": "Filtering by",
-        "filteringByLine": "Filtering by: {{filters}}",
-        "periodSeparator": ", ",
-        "periodMin": "Choose at least one period.",
-        "reset": "Reset",
-        "resetAll": "Reset all",
-        "noMatch": "No goals match these filters."
-      }
+      "childGoal": "{{kind}}'s goal"
     }
   },
   "attachment": {
@@ -1466,7 +1413,7 @@
       "openGoal": "Open {{title}}",
       "back": "Back to goals",
       "linkTodos": "Link todos: {{title}}",
-      "openInConnect": "Open in Goals & Todos"
+      "openInTimechart": "Open in Timechart"
     },
     "review": {
       "title": "GOALS FROM AN ENDED PERIOD",

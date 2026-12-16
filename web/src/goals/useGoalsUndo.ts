@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef } from "react";
 import { useUndoRedoOptional } from "@life-editor/shared";
 
 /*
- * The Goals & Todos tab's undo history (#2880). The tab has no
- * TodoTreeProvider and writes through the service directly, so nothing put
- * its writes on the header's Undo / Redo until this; it pushes its own
- * commands onto the global stack, the way useWikiTagsUnifiedAPI does for one
- * tag assign / unassign.
+ * The goal writes' undo history (#2880), first built for Connect's goal tab
+ * and used by the Schedule timechart since that tab went (#3005). The
+ * timechart writes goals through the service directly, outside any
+ * TodoTreeProvider, so it pushes its own commands onto the global stack, the
+ * way useWikiTagsUnifiedAPI does for one tag assign / unassign.
  *
  * Every step names its rows by id and is never a snapshot, so a command
- * stays true however long it waits: it survives leaving Connect and coming
+ * stays true however long it waits: it survives leaving the tab and coming
  * back (#1727), and needs no `expiresWithProvider`.
  *
  * Every step is also safe to run twice (link / unlink / soft delete / restore
@@ -19,12 +19,12 @@ import { useUndoRedoOptional } from "@life-editor/shared";
  */
 
 /**
- * The labels this tab puts on its commands. The host shows each through
- * `undoRedo.labels.<label>` and falls back to the raw key, so the list is kept
- * as an array a catalog test can walk. A todo write reuses the todo tree's
- * own labels ("todoTreeChange" also covers adding one), so the same act reads
- * the same in every section. "changeGoalDates" is the Schedule timechart's
- * (#3067): a goal bar dragged or moved with the arrow keys.
+ * The labels the goal writes put on their commands. The host shows each
+ * through `undoRedo.labels.<label>` and falls back to the raw key, so the list
+ * is kept as an array a catalog test can walk. A todo write reuses the todo
+ * tree's own label ("todoTreeChange" also covers adding one), so the same act
+ * reads the same in every section. "changeGoalDates" is a goal bar dragged or
+ * moved with the arrow keys (#3067).
  */
 export const GOALS_UNDO_LABELS = [
   "createGoal",
@@ -34,9 +34,7 @@ export const GOALS_UNDO_LABELS = [
   "toggleGoalAchieved",
   "deleteGoal",
   "linkGoalTodos",
-  "moveGoalTodo",
   "todoTreeChange",
-  "deleteTodo",
 ] as const;
 
 export type GoalsUndoLabel = (typeof GOALS_UNDO_LABELS)[number];

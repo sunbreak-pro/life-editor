@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   buildGoalDeleteTree,
   generateId,
@@ -11,6 +19,7 @@ import {
   type DataService,
   type Goal,
   type GoalDeleteGoalRow,
+  type GoalLinkDiff,
   type GoalTodoLink,
   type TimechartNewGoal,
   type TimechartNewTodo,
@@ -22,7 +31,7 @@ import {
   useGoalsUndo,
   type GoalsUndoLabel,
   type GoalsUndoStep,
-} from "../connect/useGoalsUndo";
+} from "../goals/useGoalsUndo";
 import { todoScheduleWrite } from "./todoChipUndoWiring";
 
 type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
@@ -30,21 +39,31 @@ type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
 /*
  * The writes behind the Schedule timechart's side panel and add box (#3068):
  * a goal's title, its goal above, its hand mark and its delete; a linked
- * todo's tick; a new goal and a new todo.
+ * todo's tick; a new goal and a new todo; and, since Connect's goal tab went
+ * (#3005), the todos linked from the panel's 「Todo をつなぐ」.
  *
- * Written in the shape of Connect's "Goals & Todos" tab (GoalsTodosScreen)
- * rather than shared with it: those writes live inside that screen, which this
- * issue does not touch. Each goes on the header's Undo as one step through the
- * same `useGoalsUndo`, under the label Connect gives the same act, so undoing
- * reads the same in both places. A failed write says so with Connect's toast,
- * and every write re-reads the chart either way.
+ * Each goes on the header's Undo as one command through `useGoalsUndo`: one
+ * per thing the user did, however many writes it took, and only once
+ * something changed. A failed write says so with a toast, and every write
+ * re-reads the chart either way.
+ *
+ * Two writes also hold the chart's reads back:
+ *   - a tick is painted at once and laid over every read until its write
+ *     settles (`pendingTicks`). `updateTodo` is several requests in a row, so
+ *     a read started by its own Realtime echo can land before the status does
+ *     and would un-tick the box for a moment;
+ *   - a link save patches each link in as it lands, and a read that started
+ *     before the latest patch is dropped (`linkWriteFence`): it may hold the
+ *     links from before that one, and landing it would wipe the patch. The
+ *     end of the save asks for one fresh read.
+ * The host's read goes through `readFence` and `applyRead` for both.
  *
  * The range (the two date fields) is not here: it goes through the bar's own
  * path, `useTimechartGoalMoves`, so a typed range and a dragged bar are drawn,
  * undone and put back alike.
  */
 
-interface TimechartWriteSources {
+export interface TimechartSources {
   goals: readonly Goal[];
   links: readonly GoalTodoLink[];
   todos: readonly TodoNode[];
@@ -52,12 +71,21 @@ interface TimechartWriteSources {
 
 export interface UseTimechartGoalWritesOptions {
   dataService: DataService;
-  sources: TimechartWriteSources;
+  sources: TimechartSources;
+  /** The host's sources, which the tick and the link save patch. */
+  setSources: Dispatch<SetStateAction<TimechartSources>>;
   todayKey: string;
   reload: () => void;
 }
 
 export interface TimechartGoalWrites {
+  /** Read at the start of a read, and handed back with it to `applyRead`. */
+  readFence: () => number;
+  /**
+   * Land a read: dropped when a link save moved the fence under it, and with
+   * the ticks still being written laid over it.
+   */
+  applyRead: (next: TimechartSources, fence: number) => void;
   renameGoal: (goalId: string, title: string) => void;
   changeParent: (goalId: string, parentGoalId: string | null) => void;
   setManualAchieved: (goalId: string, achieved: boolean) => void;
@@ -69,6 +97,11 @@ export interface TimechartGoalWrites {
     todo: TimechartNewTodo,
     linkGoalId: string | null,
   ) => Promise<string | null>;
+  /**
+   * The linking screen's save. It rejects on a failed write, for the screen
+   * to say so; what landed before the failure is still one undo.
+   */
+  saveLinks: (goalId: string, diff: GoalLinkDiff) => Promise<void>;
   /** Opens the delete dialog for a goal. */
   askDeleteGoal: (goal: Goal) => void;
   /** The dialog's tree while it is open. */
@@ -82,6 +115,7 @@ export interface TimechartGoalWrites {
 export function useTimechartGoalWrites({
   dataService,
   sources,
+  setSources,
   todayKey,
   reload,
 }: UseTimechartGoalWritesOptions): TimechartGoalWrites {
@@ -89,12 +123,41 @@ export function useTimechartGoalWrites({
   const toast = useToastOptional();
   const { record } = useGoalsUndo(reload);
   // What is on screen when the user acts: the value an undo goes back to.
-  // A layout effect, as in Connect (#2908), so a press right after a paint
-  // never reads the sources from before it.
+  // A layout effect (#2908): React may run passive effects in a later task
+  // than the commit that painted the rows, and a press landing in between
+  // would read the sources from before it.
   const sourcesRef = useRef(sources);
   useLayoutEffect(() => {
     sourcesRef.current = sources;
   });
+
+  const pendingTicks = useRef(
+    new Map<string, { token: number; patch: Partial<TodoNode> }>(),
+  );
+  const tickToken = useRef(0);
+  const overlayTicks = useCallback(
+    (next: TimechartSources): TimechartSources => {
+      const pending = pendingTicks.current;
+      if (pending.size === 0) return next;
+      return {
+        ...next,
+        todos: next.todos.map((n) => {
+          const tick = pending.get(n.id);
+          return tick ? { ...n, ...tick.patch } : n;
+        }),
+      };
+    },
+    [],
+  );
+
+  const linkWriteFence = useRef(0);
+  const readFence = useCallback(() => linkWriteFence.current, []);
+  const applyRead = useCallback(
+    (next: TimechartSources, fence: number) => {
+      if (fence === linkWriteFence.current) setSources(overlayTicks(next));
+    },
+    [setSources, overlayTicks],
+  );
 
   /** Run one write, say so if it fails, and re-read either way. */
   const write = useCallback(
@@ -230,14 +293,28 @@ export function useTimechartGoalWrites({
         status,
         completedAt: status === "DONE" ? new Date().toISOString() : undefined,
       };
+      // Read before the paint below writes the new status over it.
       const shown = sourcesRef.current.todos.find((n) => n.id === todoId);
       // The key is always there: updateTodo clears a missing completedAt.
       const before: Partial<TodoNode> | null =
         shown && shown.status !== status
           ? { status: shown.status, completedAt: shown.completedAt }
           : null;
+      // Painted first, so the bar's progress follows the tick at once.
+      const token = ++tickToken.current;
+      pendingTicks.current.set(todoId, { token, patch });
+      setSources((prev) => overlayTicks(prev));
       void (async () => {
-        const ok = await write(() => dataService.updateTodo(todoId, patch));
+        const ok = await write(async () => {
+          try {
+            await dataService.updateTodo(todoId, patch);
+          } finally {
+            // A later tick on the same todo owns the entry now.
+            if (pendingTicks.current.get(todoId)?.token === token) {
+              pendingTicks.current.delete(todoId);
+            }
+          }
+        });
         if (ok && before) {
           record("todoTreeChange", [
             {
@@ -248,7 +325,63 @@ export function useTimechartGoalWrites({
         }
       })();
     },
-    [write, dataService, record],
+    [write, dataService, record, setSources, overlayTicks],
+  );
+
+  /*
+   * Not through `write`: the linking screen says a failure itself, so it
+   * needs the rejection, and it drops its draft on resolve, so each link is
+   * patched in as it lands rather than after the re-read.
+   */
+  const saveLinks = useCallback(
+    async (goalId: string, diff: GoalLinkDiff): Promise<void> => {
+      const without = (
+        links: readonly GoalTodoLink[],
+        todoId: string,
+      ): GoalTodoLink[] =>
+        links.filter((l) => l.goalId !== goalId || l.todoId !== todoId);
+      // Read before the patches below change it. A pick that matches what is
+      // already there changed nothing, so it gets no step.
+      const linkedNow = (todoId: string): boolean =>
+        sourcesRef.current.links.some(
+          (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
+        );
+      const wasLinked = new Set(
+        diff.link.concat(diff.unlink).filter(linkedNow),
+      );
+      // The writes that landed, so a save that fails part-way can still be
+      // undone as far as it got.
+      const landed: GoalsUndoStep[] = [];
+      // The fence moves with every patch, not only around the save: a read
+      // started by an earlier link's own Realtime echo can land mid-save
+      // without the later ones.
+      const patchLinks = (
+        patch: (links: readonly GoalTodoLink[]) => GoalTodoLink[],
+      ): void => {
+        linkWriteFence.current += 1;
+        setSources((prev) => ({ ...prev, links: patch(prev.links) }));
+      };
+      linkWriteFence.current += 1;
+      try {
+        for (const todoId of diff.link) {
+          const row = await dataService.linkGoalTodo(goalId, todoId);
+          if (!wasLinked.has(todoId)) landed.push(steps.linked(goalId, todoId));
+          patchLinks((links) => [...without(links, todoId), row]);
+        }
+        for (const todoId of diff.unlink) {
+          await dataService.unlinkGoalTodo(goalId, todoId);
+          if (wasLinked.has(todoId)) {
+            landed.push(steps.unlinked(goalId, todoId));
+          }
+          patchLinks((links) => without(links, todoId));
+        }
+      } finally {
+        linkWriteFence.current += 1;
+        record("linkGoalTodos", landed);
+        reload();
+      }
+    },
+    [dataService, record, reload, setSources, steps],
   );
 
   const createGoal = useCallback(
@@ -280,8 +413,8 @@ export function useTimechartGoalWrites({
     [write, dataService, todayKey, record, steps],
   );
 
-  // At the top of the Todos root like Connect's "+ Todo" (and the Briefing's
-  // quick add); a day makes it an all-day todo on that day.
+  // At the top of the Todos root like the Briefing's quick add; a day makes
+  // it an all-day todo on that day.
   const createTodo = useCallback(
     async (
       { title, date }: TimechartNewTodo,
@@ -331,9 +464,9 @@ export function useTimechartGoalWrites({
   );
 
   /*
-   * Deleting a goal, as Connect does (#2405): the dialog lists what goes with
-   * it, fixed when it opens, and the writes run one at a time so a failure
-   * leaves the goal asked about on the chart.
+   * Deleting a goal (#2405): the dialog lists what goes with it, fixed when
+   * it opens, and the writes run one at a time so a failure leaves the goal
+   * asked about on the chart.
    */
   const [deleteTree, setDeleteTree] = useState<GoalDeleteGoalRow | null>(
     null,
@@ -401,6 +534,9 @@ export function useTimechartGoalWrites({
   );
 
   return {
+    readFence,
+    applyRead,
+    saveLinks,
     renameGoal,
     changeParent,
     setManualAchieved,

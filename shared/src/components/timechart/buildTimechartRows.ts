@@ -1,6 +1,6 @@
 import type { Goal, GoalPeriodKind, GoalTodoLink } from "../../types/goal";
 import type { TodoNode, TodoStatus } from "../../types/todoTree";
-import { judgeGoals } from "../../utils/goalAchievement";
+import { judgeGoals, type GoalAchievement } from "../../utils/goalAchievement";
 import { todoScheduleSlot } from "../../utils/todoCalendarChips";
 import {
   compareGoals,
@@ -14,13 +14,17 @@ import { overlapsRange, type TimechartRange } from "./timechartScale";
  * linked todos under it, then the todos linked to no goal.
  *
  * Achievement is `judgeGoals` over every live goal, todo and link — the rule
- * the Connect tree, the Briefing papers and the MCP tools share — so a bar's
- * colour never disagrees with the tree's 達成 mark.
+ * the Briefing papers and the MCP tools share — so a bar's colour never
+ * disagrees with the papers' 達成 mark.
  *
  * What is drawn is narrower than what is judged: the goals whose period
  * shares a day with the shown range, plus their ancestors so a week is still
  * drawn under its month. A goal outside the range is not a row at all, which
  * is what keeps a long history from turning into hundreds of empty rows.
+ *
+ * Goals under one parent (and the top ones) follow `sort` (#3005): the
+ * standard order, the most progress first, or by name. A tie keeps the
+ * standard order, so a sort never shuffles goals it cannot tell apart.
  *
  * Pure: no React, no clock (the host passes `todayKey`), no I/O.
  */
@@ -92,7 +96,29 @@ export interface BuildTimechartRowsInput {
   range: TimechartRange;
   /** Goals whose children are folded away. */
   collapsed?: ReadonlySet<string>;
+  /** How goals under one parent are ordered. Absent, the standard order. */
+  sort?: TimechartGoalSort;
   untitled: string;
+}
+
+/**
+ * The goal orders (#3005): "standard" is by period, then the first day, then
+ * the goal's own order; "progress" puts the furthest along first; "name" is
+ * by title, with the numbers in it read as numbers.
+ */
+export type TimechartGoalSort = "standard" | "progress" | "name";
+
+export const TIMECHART_GOAL_SORTS: readonly TimechartGoalSort[] = [
+  "standard",
+  "progress",
+  "name",
+];
+
+/** Achieved reads as 1 whatever its count says; nothing connected, as -1. */
+function progressRatio(achievement: GoalAchievement): number {
+  if (achievement.achieved) return 1;
+  const { done, total } = goalProgress(achievement);
+  return total === 0 ? -1 : done / total;
 }
 
 const KIND_RANK: Record<GoalPeriodKind, number> = {
@@ -160,6 +186,7 @@ export function buildTimechartRows({
   todayKey,
   range,
   collapsed = new Set<string>(),
+  sort = "standard",
   untitled,
 }: BuildTimechartRowsInput): TimechartRow[] {
   const liveGoals = goals.filter((g) => !g.isDeleted);
@@ -209,7 +236,7 @@ export function buildTimechartRows({
     const todo = todoEntries.get(link.todoId);
     if (!todo) continue;
     // Only a link to a goal drawn here keeps the todo out of the loose list,
-    // as in the Connect tree: one tied only to goals outside the range would
+    // as on the morning paper: one tied only to goals outside the range would
     // otherwise be on no row at all, even with its day inside the range.
     if (shown.has(link.goalId)) linkedTodoIds.add(todo.id);
     const list = todosByGoal.get(link.goalId) ?? [];
@@ -217,7 +244,7 @@ export function buildTimechartRows({
     todosByGoal.set(link.goalId, list);
   }
 
-  const compareShown = (a: Goal, b: Goal): number => {
+  const compareStandard = (a: Goal, b: Goal): number => {
     const sa = spans.get(a.id)?.start ?? "";
     const sb = spans.get(b.id)?.start ?? "";
     return (
@@ -225,6 +252,21 @@ export function buildTimechartRows({
       (sa === sb ? 0 : sa < sb ? -1 : 1) ||
       compareGoals(a, b)
     );
+  };
+  const compareShown = (a: Goal, b: Goal): number => {
+    if (sort === "progress") {
+      const ja = achievement[a.id];
+      const jb = achievement[b.id];
+      const diff =
+        (jb ? progressRatio(jb) : -1) - (ja ? progressRatio(ja) : -1);
+      if (diff !== 0) return diff;
+    } else if (sort === "name") {
+      const diff = a.title.localeCompare(b.title, undefined, {
+        numeric: true,
+      });
+      if (diff !== 0) return diff;
+    }
+    return compareStandard(a, b);
   };
 
   const childrenOf = new Map<string, Goal[]>();

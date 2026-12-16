@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  arrangeGoalTree,
   buildGoalTreeModel,
-  DEFAULT_GOAL_TREE_FILTER,
   goalParentOptions,
   goalPeriodBounds,
-  separateCompleted,
   type Goal,
-  type GoalTreeArrangement,
 } from "@life-editor/shared";
 
 /*
- * The pure half of Connect's Goals & Todos tab (#2108): which goals are drawn
- * where, and which goals a goal may hang under. The screen suite
- * (connectGoalsTab.test.tsx) walks the brief's sample; these are the branches
- * that sample does not reach. Today is Wednesday 2026-09-30, so the week is
+ * The goal tree model (#2108), which the morning paper's goals panel reads:
+ * which goals are drawn where, and which goals a goal may hang under. The goal
+ * order the Connect tab sorted by (#2225) is the timechart's now
+ * (buildTimechartRows.test.ts). Today is Wednesday 2026-09-30, so the week is
  * 9/27 – 10/3 (Sunday start — D-20260816-briefing-1) and straddles two months.
  */
 
@@ -90,147 +86,6 @@ describe("buildGoalTreeModel (#2108)", () => {
       }),
     ]);
     expect(model.byId.size).toBe(2);
-  });
-});
-
-/*
- * Sort and filter (#2225). The year holds the month, which holds two weeks:
- * "Beta week" half done (1/2) and "Alpha week" achieved (1/1). "Gamma week"
- * has nothing linked. One loose todo is open, one was done this week.
- */
-function arrangedFixture() {
-  const goals = [
-    goal({
-      id: "y",
-      title: "Zeta year",
-      periodKind: "year",
-      periodKey: "2026",
-    }),
-    goal({
-      id: "m",
-      title: "Alpha month",
-      periodKind: "month",
-      periodKey: "2026-09",
-      parentGoalId: "y",
-    }),
-    goal({ id: "w1", title: "Beta week", parentGoalId: "m" }),
-    goal({ id: "w2", title: "Alpha week", parentGoalId: "m", sortOrder: 1 }),
-    goal({ id: "w3", title: "Gamma week", sortOrder: 2 }),
-  ];
-  const link = (goalId: string, todoId: string) => ({
-    id: `${goalId}-${todoId}`,
-    goalId,
-    todoId,
-    isDeleted: false,
-  });
-  return buildGoalTreeModel({
-    goals,
-    links: [link("w1", "t1"), link("w1", "t2"), link("w2", "t3")],
-    todos: [
-      { id: "t1", title: "t1", status: "DONE" },
-      { id: "t2", title: "t2", status: "NOT_STARTED" },
-      { id: "t3", title: "t3", status: "DONE" },
-      { id: "l1", title: "l1", status: "NOT_STARTED" },
-      {
-        id: "l2",
-        title: "l2",
-        status: "DONE",
-        completedAt: "2026-09-29T03:00:00Z",
-      },
-    ],
-    todayKey: TODAY,
-    untitled: "Untitled",
-  });
-}
-
-const ids = (nodes: readonly { goal: Goal }[]) => nodes.map((n) => n.goal.id);
-const arrange = (
-  sort: GoalTreeArrangement["sort"],
-  filter: Partial<GoalTreeArrangement["filter"]> = {},
-) =>
-  arrangeGoalTree(arrangedFixture(), {
-    sort,
-    filter: { ...DEFAULT_GOAL_TREE_FILTER, ...filter },
-  });
-
-describe("arrangeGoalTree (#2225)", () => {
-  it("keeps the build order under the standard sort", () => {
-    const model = arrange("standard");
-    expect(ids(model.roots)).toEqual(["y"]);
-    expect(ids(model.roots[0].children[0].children)).toEqual(["w1", "w2"]);
-    expect(ids(model.unconnected)).toEqual(["w3"]);
-  });
-
-  it("puts the further-along sibling first under the progress sort", () => {
-    const month = arrange("progress").roots[0].children[0];
-    // Achieved (1/1) before half done (1/2).
-    expect(ids(month.children)).toEqual(["w2", "w1"]);
-  });
-
-  it("orders siblings by title under the name sort", () => {
-    const month = arrange("name").roots[0].children[0];
-    expect(ids(month.children)).toEqual(["w2", "w1"]);
-  });
-
-  it("lifts a period's goals out of the frame the filter drops", () => {
-    const model = arrange("standard", { periods: ["week"] });
-    expect(ids(model.roots)).toEqual(["w1", "w2"]);
-    expect(ids(model.unconnected)).toEqual(["w3"]);
-    expect(ids(arrange("standard", { periods: ["year"] }).roots)).toEqual([
-      "y",
-    ]);
-  });
-
-  it("draws every period by default, the three periods all on (#2610)", () => {
-    expect(DEFAULT_GOAL_TREE_FILTER.periods).toEqual(["year", "month", "week"]);
-    const model = arrange("standard");
-    expect(ids(model.roots)).toEqual(["y"]);
-    expect(ids(model.roots[0].children)).toEqual(["m"]);
-  });
-
-  it("keeps the goals of every period left on, and hides the one turned off (#2610)", () => {
-    // The year off: the month stands as a root, its weeks still under it.
-    const noYear = arrange("standard", { periods: ["month", "week"] });
-    expect(ids(noYear.roots)).toEqual(["m"]);
-    expect(ids(noYear.roots[0].children)).toEqual(["w1", "w2"]);
-    expect(ids(noYear.unconnected)).toEqual(["w3"]);
-
-    // The month off: the weeks hang straight under the year.
-    const noMonth = arrange("standard", { periods: ["year", "week"] });
-    expect(ids(noMonth.roots)).toEqual(["y"]);
-    expect(ids(noMonth.roots[0].children)).toEqual(["w1", "w2"]);
-
-    // The week off: no week goal is drawn anywhere.
-    const noWeek = arrange("standard", { periods: ["year", "month"] });
-    expect(ids(noWeek.roots)).toEqual(["y"]);
-    expect(ids(noWeek.roots[0].children)).toEqual(["m"]);
-    expect(noWeek.roots[0].children[0].children).toEqual([]);
-    expect(noWeek.unconnected).toEqual([]);
-  });
-
-  it("keeps only the goals in the picked state", () => {
-    const achieved = arrange("standard", { status: "achieved" });
-    expect(ids(achieved.roots)).toEqual(["w2"]);
-    expect(achieved.unconnected).toEqual([]);
-
-    // In progress: the year and the month are not achieved either.
-    const inProgress = arrange("standard", { status: "inProgress" });
-    expect(ids(inProgress.roots)).toEqual(["y"]);
-    expect(ids(inProgress.roots[0].children[0].children)).toEqual(["w1"]);
-    // Nothing connected is neither state: its group shows on "all" (#2410).
-    expect(inProgress.unconnected).toEqual([]);
-    expect(ids(arrange("standard", { status: "all" }).unconnected)).toEqual([
-      "w3",
-    ]);
-  });
-
-  it("hides done todos without touching the progress or the panel's lookup", () => {
-    const model = arrange("standard", { hideDoneTodos: true });
-    const week = model.roots[0].children[0].children[0];
-    expect(week.todos.map((t) => t.id)).toEqual(["t2"]);
-    expect(week.achievement.todos).toEqual({ done: 1, total: 2 });
-    expect(model.looseTodos.map((t) => t.id)).toEqual(["l1"]);
-    expect(model.byId.get("w1")?.todos.map((t) => t.id)).toEqual(["t1", "t2"]);
   });
 });
 
@@ -315,50 +170,6 @@ describe("goalParentOptions (#2108, #2399)", () => {
       goalParentOptions([year, last, month], month).map((g) => g.id),
     ).toEqual(["y"]);
     expect(goalParentOptions([year, last, month], year)).toEqual([]);
-  });
-});
-
-describe("separateCompleted (#2368)", () => {
-  it("lifts achieved goals whole and done todos out, once each", () => {
-    const model = buildGoalTreeModel({
-      goals: [
-        goal({ id: "m", periodKind: "month", periodKey: "2026-09" }),
-        goal({ id: "w-done", parentGoalId: "m" }),
-        goal({ id: "w-open", parentGoalId: "m" }),
-      ],
-      links: [
-        { goalId: "w-done", todoId: "a", isDeleted: false },
-        { goalId: "w-open", todoId: "b", isDeleted: false },
-        { goalId: "w-open", todoId: "c", isDeleted: false },
-      ],
-      todos: [
-        { id: "a", title: "A", status: "DONE" },
-        { id: "b", title: "B", status: "DONE" },
-        { id: "c", title: "C", status: "NOT_STARTED" },
-        {
-          id: "loose-done",
-          title: "L",
-          status: "DONE",
-          completedAt: "2026-09-29T09:00:00Z",
-        },
-        { id: "loose-open", title: "O", status: "NOT_STARTED" },
-      ],
-      todayKey: TODAY,
-      untitled: "Untitled",
-    });
-    const { model: shown, completed } = separateCompleted(model);
-    expect(completed.goals.map((n) => n.goal.id)).toEqual(["w-done"]);
-    expect(completed.todos.map((t) => [t.todo.id, t.fromGoalId])).toEqual([
-      ["b", "w-open"],
-      ["loose-done", null],
-    ]);
-    const month = shown.roots[0];
-    expect(month?.children.map((n) => n.goal.id)).toEqual(["w-open"]);
-    expect(month?.children[0]?.todos.map((t) => t.id)).toEqual(["c"]);
-    expect(shown.looseTodos.map((t) => t.id)).toEqual(["loose-open"]);
-    // The month's progress is the judged one: it still counts both weeks.
-    expect(month?.achievement).toBe(model.roots[0]?.achievement);
-    expect(shown.byId).toBe(model.byId);
   });
 });
 

@@ -1,13 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import {
-  GoalTreeView,
   Input,
   SettingsDayStart,
   SettingsGeneral,
   TodoAddDialog,
-  buildGoalTreeModel,
-  type GoalTreeLabels,
 } from "../src";
 import {
   FIELD,
@@ -127,79 +124,4 @@ describe("fields that draw their own ring", () => {
     );
     expectInsetFieldRing(screen.getByLabelText("Hour").className);
   });
-
-  it("the goal tree's period select", () => {
-    render(
-      <GoalTreeView
-        model={buildGoalTreeModel({
-          goals: [],
-          links: [],
-          todos: [],
-          todayKey: "2026-09-30",
-          untitled: "Untitled",
-        })}
-        isLoading={false}
-        selectedGoalId={null}
-        onSelectGoal={vi.fn()}
-        onCreateGoal={vi.fn().mockResolvedValue(true)}
-        onCreateLooseTodo={vi.fn().mockResolvedValue(true)}
-        onSetTodoStatus={vi.fn()}
-        onOpenTodo={vi.fn()}
-        labels={GOAL_LABELS}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Add a goal" }));
-    expectInsetFieldRing(
-      screen.getByRole("combobox", { name: "Add a goal" }).className,
-    );
-  });
 });
-
-const GOAL_LABELS: GoalTreeLabels = {
-  kinds: { year: "Year", month: "Month", week: "Week" },
-  periods: { year: "This year", month: "This month", week: "This week" },
-  periodRanges: { year: "2026", month: "September", week: "9/27 – 10/3" },
-  addHeading: "Add a goal",
-  addPlaceholder: "Goal",
-  addNoParentHint: " (no parent needed)",
-  add: "Add",
-  cancel: "Cancel",
-  startDate: "From",
-  endDate: "To",
-  formatDateRange: (start, end) => `${start} – ${end}`,
-  treeHeading: "Goals",
-  unconnectedHeading: "Unconnected",
-  looseHeading: "Todos without a goal",
-  empty: "No goals",
-  emptyAction: "Add this week's goal",
-  achieved: "Achieved",
-  unconnected: "Unconnected",
-  formatProgress: (done, total) => `${done}/${total}`,
-  status: "Status",
-  statusLabels: { statusNotStarted: "Not started", statusDone: "Done" },
-  formatOpenTodo: (title) => `Open ${title}`,
-  formatMarkTodoDone: (title) => `Done: ${title}`,
-  formatMarkTodoOpen: (title) => `Not done: ${title}`,
-  formatDeleteTodo: (title) => `Delete todo: ${title}`,
-  formatExpand: (title) => `Expand: ${title}`,
-  formatCollapse: (title) => `Collapse: ${title}`,
-  filteringBy: "Filtering by",
-  resetFilters: "Reset",
-  noMatch: "Nothing matches",
-  completedHeading: "Completed items",
-  addTodo: "Todo",
-  addTodoLabel: "Add a todo",
-  addTodoPlaceholder: "Todo",
-  dragToMove: "Drag to move",
-  addUnderTooltip: "Add below",
-  editTooltip: "Rename",
-  deleteTooltip: "Delete",
-  formatEdit: (title) => `Edit goal: ${title}`,
-  formatAddUnder: (title) => `Add under: ${title}`,
-  formatDelete: (title) => `Delete goal: ${title}`,
-  formatChildGoal: (kind) => `${kind} goal`,
-  renameField: "Goal title",
-  loading: "Loading",
-  loadFailed: "Could not load",
-  retry: "Retry",
-};

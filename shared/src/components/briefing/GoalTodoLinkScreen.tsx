@@ -26,8 +26,8 @@ import {
  * L1 Desktop + L2 Mobile). The other direction — a todo picking its goals —
  * is <GoalPickerField>.
  *
- * Self-contained on purpose: the entry points (the Connect 「目標と Todo」
- * tab — #2108 — and the morning / evening papers) each open it in their own
+ * Self-contained on purpose: the entry points (the Schedule timechart's goal
+ * panel — #3005 — and the morning / evening papers) each open it in their own
  * frame, so this owns the draft, the search, the preview and the save button,
  * and takes data and the write as props. It renders as a plain block; the
  * host decides whether that block sits in a right panel, a modal or a sheet.

@@ -14,7 +14,7 @@ import {
  *
  * Achievement is never decided here: every verdict is `judgeGoals` (the rule
  * the MCP tools share), read through `goalProgressOf` like the linking
- * screens do, so the paper cannot disagree with Connect or with Claude.
+ * screens do, so the paper cannot disagree with the timechart or with Claude.
  */
 
 /* Week first: it is the period a todo usually serves (goalLinkPreview.ts). */
