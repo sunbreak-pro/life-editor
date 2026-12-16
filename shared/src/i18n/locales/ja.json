@@ -965,6 +965,47 @@
       "submitting": "追加しています",
       "cancel": "やめる",
       "todoFailed": "Todo を追加できませんでした。通信を確認して、もう一度操作してください。"
+    },
+    "charts": {
+      "heading": "タイムチャート",
+      "description": "開きたいチャートを選びます。目標ごとに、その目標だけのチャートを作れます。",
+      "create": "タイムチャートを作る",
+      "allGroup": "全体",
+      "goalsGroup": "目標ごとのタイムチャート",
+      "goalsEmpty": "まだありません。「タイムチャートを作る」で目標を選ぶと、ここに並びます。",
+      "allKind": "全体",
+      "allTitle": "すべての目標と Todo",
+      "open": "タイムチャートを開く: {{title}}",
+      "range": "{{start}} – {{end}}",
+      "noRange": "目標はまだありません",
+      "count": "目標 {{goals}} · Todo {{todos}}",
+      "progress": "Todo {{done}}/{{total}} 完了",
+      "noTodos": "Todo なし",
+      "loading": "タイムチャートを読み込んでいます",
+      "back": "一覧",
+      "backName": "一覧へ戻る",
+      "listAdd": "一覧に足す",
+      "listRemove": "一覧から外す",
+      "listSaving": "保存しています",
+      "openGoalChart": "「{{title}}」のタイムチャートを開く",
+      "openChart": "タイムチャートで開く",
+      "dialog": {
+        "title": "タイムチャートを作る",
+        "goalLabel": "もとにする目標",
+        "goalNone": "目標を選ばない（新しい目標として作る）",
+        "goalHint": "目標を選ぶと、その目標と下の目標・Todo だけが並ぶチャートになります。",
+        "goalOption": "{{kind}}: {{title}}",
+        "goalPeriod": "期間: {{period}}",
+        "nameLabel": "名前",
+        "namePlaceholder": "例: 資格の勉強",
+        "kindLabel": "区切り（選ばなくても作れます）",
+        "freeNote": "区切りを選ばないと、好きな期間で作れます。",
+        "periodNote": "「{{period}}」として作ります。",
+        "rangeLabel": "期間",
+        "reversed": "終了日を開始日と同じか後の日にすると作れます。",
+        "submit": "作る",
+        "submitting": "作っています"
+      }
     }
   },
   "undoRedo": {
@@ -1016,7 +1057,9 @@
       "moveTag": "別のタグへの移動",
       "removeItemLink": "リンクの解除",
       "workCreateTodo": "作業名から Todo を追加",
-      "workPendingEvent": "作業名を予定として記録"
+      "workPendingEvent": "作業名を予定として記録",
+      "listGoalChart": "タイムチャートを一覧に足す",
+      "unlistGoalChart": "タイムチャートを一覧から外す"
     }
   },
   "common": {

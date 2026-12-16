@@ -77,7 +77,14 @@ vi.mock("../src/lazySections", () => ({
   prefetchLazySections: () => undefined,
 }));
 vi.mock("../src/briefing/BriefingScreen", () => ({
-  BriefingScreen: () => <div data-testid="briefing-body" />,
+  // The goals panel's 「タイムチャートで開く」 (#3005), for #3004's check.
+  BriefingScreen: ({ onOpenGoals }: { onOpenGoals?: () => void }) => (
+    <div data-testid="briefing-body">
+      <button type="button" onClick={onOpenGoals}>
+        open-goals-probe
+      </button>
+    </div>
+  ),
 }));
 vi.mock("../src/schedule/CalendarTab", () => ({
   CalendarTab: () => <div data-testid="calendar-body" />,
@@ -144,14 +151,24 @@ describe("Schedule's header tabs (#3003)", () => {
     screen.getByTestId("calendar-body");
   });
 
-  it("swaps the Calendar for the chart on the Timechart tab", async () => {
+  it("swaps the Calendar for the list of charts on the Timechart tab", async () => {
     render(<MainScreen session={SESSION} />);
     const band = openSchedule();
 
     fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
     // The Calendar is unmounted, not hidden.
     expect(screen.queryByTestId("calendar-body")).toBeNull();
-    // The chart's own scale switch, then its empty state once the read lands.
+    // #3004: the tab opens on its list; "all" opens the chart, whose scale
+    // switch and empty state are as before.
+    const all = await screen.findByRole("button", {
+      name: i18n.t("timechart.charts.open", {
+        title: i18n.t("timechart.charts.allTitle"),
+      }),
+    });
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+    fireEvent.click(all);
     screen.getByRole("tablist", { name: i18n.t("timechart.scaleLabel") });
     await screen.findByText(i18n.t("timechart.empty"));
 
@@ -162,11 +179,65 @@ describe("Schedule's header tabs (#3003)", () => {
     ).toBeNull();
   });
 
+  it("lands the morning paper's goals link on the list of charts (#3004)", async () => {
+    render(<MainScreen session={SESSION} />);
+    // The app opens on the Briefing.
+    fireEvent.click(screen.getByRole("button", { name: "open-goals-probe" }));
+
+    // The Timechart tab, on its list like any other visit.
+    const band = screen.getByRole("tablist", {
+      name: i18n.t("scheduleScreen.tabsLabel"),
+    });
+    expect(
+      tab(band, "scheduleScreen.tabs.timechart").getAttribute("aria-selected"),
+    ).toBe("true");
+    await screen.findByRole("heading", {
+      name: i18n.t("timechart.charts.heading"),
+    });
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+  });
+
+  it("starts on the list again when Schedule comes back still on the Timechart tab (#3004)", async () => {
+    render(<MainScreen session={SESSION} />);
+    const band = openSchedule();
+    fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: i18n.t("timechart.charts.open", {
+          title: i18n.t("timechart.charts.allTitle"),
+        }),
+      }),
+    );
+    screen.getByRole("tablist", { name: i18n.t("timechart.scaleLabel") });
+
+    // Away to the Briefing, which unmounts Schedule, and back by the nav.
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("section.briefing") }),
+    );
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+    const again = openSchedule();
+    expect(
+      tab(again, "scheduleScreen.tabs.timechart").getAttribute("aria-selected"),
+    ).toBe("true");
+    await screen.findByRole("heading", {
+      name: i18n.t("timechart.charts.heading"),
+    });
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+  });
+
   it("takes the back button to the tab that was open", async () => {
     render(<MainScreen session={SESSION} />);
     const band = openSchedule();
     fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
-    await screen.findByText(i18n.t("timechart.empty"));
+    await screen.findByRole("heading", {
+      name: i18n.t("timechart.charts.heading"),
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "前画面に戻る" }));
     screen.getByTestId("calendar-body");

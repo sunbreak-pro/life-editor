@@ -29,7 +29,12 @@ import {
   type TodoNode,
 } from "@life-editor/shared";
 import { TimechartTab } from "../src/schedule/TimechartTab";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  stubDataService,
+  openAllChart,
+} from "./helpers";
 
 // The panel needs the Schedule section's Providers, which these cases leave
 // out; what they pin is the request the ◆ makes. The panel itself, against
@@ -175,6 +180,7 @@ async function mount(ds: DataService) {
       </SyncWrapper>
     </ToastProvider>,
   );
+  await openAllChart();
   await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
   return within(screen.getByRole("complementary", { name: "Side panel" }));
 }

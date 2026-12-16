@@ -24,3 +24,5 @@ export {
 } from "../../../shared/tests/helpers/bumpableSync";
 // #2061 — the Notes tag-grouped list is behind the tag filter now.
 export { showAllTagGroups } from "./notesTagGroups";
+// #3004 — the Timechart tab opens on its list; this opens the chart of everything.
+export { openAllChart, renderLoadingTimechart } from "./timechartCharts";

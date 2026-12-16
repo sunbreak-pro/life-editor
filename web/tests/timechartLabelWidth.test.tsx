@@ -16,7 +16,12 @@ import {
 } from "@testing-library/react";
 import { i18n, type DataService, type Goal } from "@life-editor/shared";
 import { TimechartTab } from "../src/schedule/TimechartTab";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  stubDataService,
+  openAllChart,
+} from "./helpers";
 
 /*
  * #3117 — the width of the timechart's 「目標と Todo」 column: its handle's
@@ -73,6 +78,7 @@ async function mount(): Promise<void> {
       <TimechartTab dataService={makeDS()} />
     </SyncWrapper>,
   );
+  await openAllChart();
   await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
 }
 

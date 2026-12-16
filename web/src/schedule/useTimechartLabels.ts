@@ -5,6 +5,9 @@ import {
   useTranslation,
   type GoalDetailPanelProps,
   type TimechartAddLabels,
+  type TimechartChartHeadingLabels,
+  type TimechartChartListLabels,
+  type TimechartCreateDialogLabels,
   type TimechartFilterPanelLabels,
   type TimechartGoalRow,
   type TimechartLabels,
@@ -17,7 +20,9 @@ import { formatShortDate } from "./scheduleCopy";
 
 /*
  * The Schedule timechart's copy (#3003, #3068), resolved once for the chart,
- * its side panel, its add box and the goal panel's date fields (§6.4).
+ * its side panel, its add box and the goal panel's date fields (§6.4); and,
+ * since #3004, for the list of charts, a chart's title row and the dialog
+ * that makes a chart.
  */
 
 type GoalRangeLabels = NonNullable<GoalDetailPanelProps["range"]>["labels"];
@@ -27,6 +32,20 @@ export interface TimechartCopy {
   filter: TimechartFilterPanelLabels;
   add: TimechartAddLabels;
   range: GoalRangeLabels;
+  list: TimechartChartListLabels;
+  heading: TimechartChartHeadingLabels;
+  /** The dialog's words but its kinds, which the goal panel's choice names. */
+  create: Omit<TimechartCreateDialogLabels, "kinds">;
+  /** The "all" chart's name. */
+  allTitle: string;
+  /** A goal in the dialog's list: "Year: Pass the exam". */
+  formatGoalOption: (kind: string, title: string) => string;
+  /** A picked goal's period under the dialog's list. */
+  formatGoalPeriod: (period: string) => string;
+  /** A goal row's button that opens its chart. */
+  openGoalChart: (title: string) => string;
+  /** The goal panel's button that opens its chart. */
+  openChart: string;
 }
 
 export function useTimechartLabels(): TimechartCopy {
@@ -40,6 +59,11 @@ export function useTimechartLabels(): TimechartCopy {
     });
     const monthOnly = new Intl.DateTimeFormat(language, { month: "short" });
     const yearOnly = new Intl.DateTimeFormat(language, { year: "numeric" });
+    const fullDate = new Intl.DateTimeFormat(language, {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    });
     const formatTick = (tick: TimechartTick): string => {
       const date = dateFromKey(tick.key);
       switch (tick.format) {
@@ -233,6 +257,82 @@ export function useTimechartLabels(): TimechartCopy {
       freeCleared: t("timechart.range.freeCleared"),
     };
 
-    return { chart, filter, add, range };
+    const list: TimechartChartListLabels = {
+      heading: t("timechart.charts.heading"),
+      description: t("timechart.charts.description"),
+      create: t("timechart.charts.create"),
+      allGroup: t("timechart.charts.allGroup"),
+      goalsGroup: t("timechart.charts.goalsGroup"),
+      goalsEmpty: t("timechart.charts.goalsEmpty"),
+      allKind: t("timechart.charts.allKind"),
+      kinds: kindNames,
+      formatOpen: (title) => t("timechart.charts.open", { title }),
+      // With the year: a card's days can run over several.
+      formatRange: (start, end) =>
+        t("timechart.charts.range", {
+          start: fullDate.format(dateFromKey(start)),
+          end: fullDate.format(dateFromKey(end)),
+        }),
+      noRange: t("timechart.charts.noRange"),
+      formatCount: (goals, todos) =>
+        t("timechart.charts.count", { goals, todos }),
+      formatProgress: (done, total) =>
+        t("timechart.charts.progress", { done, total }),
+      noTodos: t("timechart.charts.noTodos"),
+      loading: t("timechart.charts.loading"),
+      loadFailed: t("timechart.loadFailed"),
+      retry: t("common.retry"),
+    };
+
+    const heading: TimechartChartHeadingLabels = {
+      back: t("timechart.charts.back"),
+      backName: t("timechart.charts.backName"),
+      listAdd: t("timechart.charts.listAdd"),
+      listRemove: t("timechart.charts.listRemove"),
+      listSaving: t("timechart.charts.listSaving"),
+    };
+
+    const create: Omit<TimechartCreateDialogLabels, "kinds"> = {
+      title: t("timechart.charts.dialog.title"),
+      close: t("common.close"),
+      goalLabel: t("timechart.charts.dialog.goalLabel"),
+      goalNone: t("timechart.charts.dialog.goalNone"),
+      goalHint: t("timechart.charts.dialog.goalHint"),
+      nameLabel: t("timechart.charts.dialog.nameLabel"),
+      namePlaceholder: t("timechart.charts.dialog.namePlaceholder"),
+      kindLabel: t("timechart.charts.dialog.kindLabel"),
+      freeNote: t("timechart.charts.dialog.freeNote"),
+      formatPeriodNote: (period) =>
+        t("timechart.charts.dialog.periodNote", { period }),
+      periods: {
+        year: add.periods.year,
+        month: add.periods.month,
+        week: add.periods.week,
+      },
+      rangeLabel: t("timechart.charts.dialog.rangeLabel"),
+      startLabel: add.startLabel,
+      endLabel: add.endLabel,
+      reversed: t("timechart.charts.dialog.reversed"),
+      cancel: add.cancel,
+      submit: t("timechart.charts.dialog.submit"),
+      submitting: t("timechart.charts.dialog.submitting"),
+    };
+
+    return {
+      chart,
+      filter,
+      add,
+      range,
+      list,
+      heading,
+      create,
+      allTitle: t("timechart.charts.allTitle"),
+      formatGoalOption: (kind, title) =>
+        t("timechart.charts.dialog.goalOption", { kind, title }),
+      formatGoalPeriod: (period) =>
+        t("timechart.charts.dialog.goalPeriod", { period }),
+      openGoalChart: (title) => t("timechart.charts.openGoalChart", { title }),
+      openChart: t("timechart.charts.openChart"),
+    };
   }, [t, language]);
 }

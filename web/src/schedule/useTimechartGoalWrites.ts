@@ -17,12 +17,14 @@ import {
   planGoalDelete,
   useToastOptional,
   useTranslation,
+  useUndoRedoOptional,
   type DataService,
   type Goal,
   type GoalDeleteGoalRow,
   type GoalKind,
   type GoalLinkDiff,
   type GoalTodoLink,
+  type TimechartChartDraft,
   type TimechartNewGoal,
   type TimechartNewTodo,
   type TodoNode,
@@ -30,6 +32,7 @@ import {
   type TranslationKey,
 } from "@life-editor/shared";
 import {
+  GOALS_UNDO_DOMAIN,
   useGoalsUndo,
   type GoalsUndoLabel,
   type GoalsUndoStep,
@@ -60,6 +63,13 @@ type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
  *     links from before that one, and landing it would wipe the patch. The
  *     end of the save asks for one fresh read.
  * The host's read goes through `readFence` and `applyRead` for both.
+ *
+ * The list of charts (#3004) writes the same way. Listing or unlisting a goal
+ * is painted at once and laid over every read until its write settles, as a
+ * tick is; when it settles the fence moves, so a read started before it
+ * cannot put the old mark back. A chart made with a new goal puts the goal
+ * the service returned into the chart under the fence, so the chart it opens
+ * has its goal before the re-read lands. Each is one undo.
  *
  * The range (the two date fields) is not here: it goes through the bar's own
  * path, `useTimechartGoalMoves`, so a typed range and a dragged bar are drawn,
@@ -101,6 +111,14 @@ export interface TimechartGoalWrites {
   setTodoStatus: (todoId: string, status: TodoStatus) => void;
   /** Resolves to the new goal's id, or null when the write failed. */
   createGoal: (goal: TimechartNewGoal) => Promise<string | null>;
+  /**
+   * 「タイムチャートを作る」 (#3004): list an existing goal, or make a new
+   * goal already listed. Resolves to the chart's goal id, or null when the
+   * write failed.
+   */
+  createChart: (draft: TimechartChartDraft) => Promise<string | null>;
+  /** List a goal as a chart of its own, or take it off. Resolves to landed. */
+  setGoalListed: (goalId: string, listed: boolean) => Promise<boolean>;
   /** Resolves to the new todo's id, or null when nothing was created. */
   createTodo: (
     todo: TimechartNewTodo,
@@ -144,16 +162,31 @@ export function useTimechartGoalWrites({
     new Map<string, { token: number; patch: Partial<TodoNode> }>(),
   );
   const tickToken = useRef(0);
+  // The list marks being written (#3004), by goal, laid over reads as ticks.
+  const pendingListing = useRef(
+    new Map<string, { token: number; listed: boolean }>(),
+  );
   const overlayTicks = useCallback(
     (next: TimechartSources): TimechartSources => {
       const pending = pendingTicks.current;
-      if (pending.size === 0) return next;
+      const listing = pendingListing.current;
+      if (pending.size === 0 && listing.size === 0) return next;
       return {
         ...next,
-        todos: next.todos.map((n) => {
-          const tick = pending.get(n.id);
-          return tick ? { ...n, ...tick.patch } : n;
-        }),
+        goals:
+          listing.size === 0
+            ? next.goals
+            : next.goals.map((g) => {
+                const mark = listing.get(g.id);
+                return mark ? { ...g, hasTimechart: mark.listed } : g;
+              }),
+        todos:
+          pending.size === 0
+            ? next.todos
+            : next.todos.map((n) => {
+                const tick = pending.get(n.id);
+                return tick ? { ...n, ...tick.patch } : n;
+              }),
       };
     },
     [],
@@ -404,19 +437,22 @@ export function useTimechartGoalWrites({
     [dataService, record, reload, setSources, steps],
   );
 
-  const createGoal = useCallback(
-    async ({
-      title,
-      periodKind,
-      parentGoalId,
-      range,
-    }: TimechartNewGoal): Promise<string | null> => {
+  /**
+   * One new goal, as one undo. `listed` makes it a chart of its own in the
+   * same write (#3004), and puts the goal the service returned into the chart
+   * at once, under the fence.
+   */
+  const insertGoal = useCallback(
+    async (
+      { title, periodKind, parentGoalId, range }: TimechartNewGoal,
+      listed: boolean,
+    ): Promise<string | null> => {
       const id = generateId("goal");
       // A goal with no period (#3123) has no key; its days are `range`.
       const periodKey =
         periodKind === null ? null : newGoalPeriodKey(periodKind, todayKey);
-      const ok = await write(() =>
-        dataService.createGoal({
+      const ok = await write(async () => {
+        const created = await dataService.createGoal({
           id,
           title,
           periodKind,
@@ -430,13 +466,102 @@ export function useTimechartGoalWrites({
           ...(periodKind === null && range
             ? { startDate: range.startDate, endDate: range.endDate }
             : {}),
-        }),
-      );
+          ...(listed ? { hasTimechart: true } : {}),
+        });
+        if (listed && created) {
+          linkWriteFence.current += 1;
+          setSources((prev) =>
+            prev.goals.some((g) => g.id === created.id)
+              ? prev
+              : { ...prev, goals: [...prev.goals, created] },
+          );
+        }
+      });
       if (!ok) return null;
       record("createGoal", [steps.goalCreated(id)]);
       return id;
     },
-    [write, dataService, todayKey, record, steps],
+    [write, dataService, todayKey, record, steps, setSources],
+  );
+  const createGoal = useCallback(
+    (goal: TimechartNewGoal) => insertGoal(goal, false),
+    [insertGoal],
+  );
+
+  /*
+   * The list mark's undo. Pushed here rather than through `useGoalsUndo`,
+   * whose labels (GOALS_UNDO_LABELS, web/src/goals) have no name for it yet;
+   * the command is the same shape: by id, safe to run twice, and a re-read
+   * after either way.
+   */
+  const undoRedo = useUndoRedoOptional();
+  const undoRedoRef = useRef(undoRedo);
+  useLayoutEffect(() => {
+    undoRedoRef.current = undoRedo;
+  });
+  const recordListing = useCallback(
+    (goalId: string, listed: boolean): void => {
+      const run = async (value: boolean): Promise<void> => {
+        try {
+          await dataService.updateGoal(goalId, { hasTimechart: value });
+        } finally {
+          reload();
+        }
+      };
+      undoRedoRef.current?.push(GOALS_UNDO_DOMAIN, {
+        label: listed ? "listGoalChart" : "unlistGoalChart",
+        undo: () => run(!listed),
+        redo: () => run(listed),
+      });
+    },
+    [dataService, reload],
+  );
+
+  const setGoalListed = useCallback(
+    async (goalId: string, listed: boolean): Promise<boolean> => {
+      const goal = findGoal(goalId);
+      if (goal && (goal.hasTimechart === true) === listed) return true;
+      const token = ++tickToken.current;
+      pendingListing.current.set(goalId, { token, listed });
+      setSources((prev) => overlayTicks(prev));
+      const patchMark = (value: boolean): void =>
+        setSources((prev) => ({
+          ...prev,
+          goals: prev.goals.map((g) =>
+            g.id === goalId ? { ...g, hasTimechart: value } : g,
+          ),
+        }));
+      const ok = await write(async () => {
+        try {
+          await dataService.updateGoal(goalId, { hasTimechart: listed });
+        } finally {
+          // A later press on the same goal owns the entry now.
+          if (pendingListing.current.get(goalId)?.token === token) {
+            pendingListing.current.delete(goalId);
+            // A read begun while the write was on its way may hold the old
+            // mark; only the re-read after this one is landed.
+            linkWriteFence.current += 1;
+          }
+        }
+      });
+      // Where it settled, until the re-read brings the same.
+      if (pendingListing.current.get(goalId) === undefined) {
+        patchMark(ok ? listed : !listed);
+      }
+      if (ok) recordListing(goalId, listed);
+      return ok;
+    },
+    [findGoal, setSources, overlayTicks, write, dataService, recordListing],
+  );
+
+  const createChart = useCallback(
+    async (draft: TimechartChartDraft): Promise<string | null> => {
+      if (draft.kind === "existing") {
+        return (await setGoalListed(draft.goalId, true)) ? draft.goalId : null;
+      }
+      return insertGoal(draft.goal, true);
+    },
+    [setGoalListed, insertGoal],
   );
 
   // At the top of the Todos root like the Briefing's quick add; a day makes
@@ -569,6 +694,8 @@ export function useTimechartGoalWrites({
     setManualAchieved,
     setTodoStatus,
     createGoal,
+    createChart,
+    setGoalListed,
     createTodo,
     askDeleteGoal,
     deleteTree,

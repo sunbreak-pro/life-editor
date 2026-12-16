@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { Link2, Pencil, Trash2 } from "lucide-react";
+import { CalendarRange, Link2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "../Button";
 import { ICON_TAP_NARROW, TITLE_LINE_FIELD } from "../styleTokens";
@@ -33,8 +33,9 @@ import type { GoalTreeLabels } from "./goalTreeLabels";
  * tells the host to open it (`onLinkTodos`).
  *
  * The timechart asks, with `range`, for the goal's first and last day as well,
- * and, with `kind`, for the choice of none / year / month / week (#3123); the
- * morning paper passes neither.
+ * with `kind`, for the choice of none / year / month / week (#3123), and with
+ * `openChart`, for a button that opens the goal's own chart (#3004); the
+ * morning paper passes none of them.
  *
  * Pure presentation (§6.4). The host mounts it keyed by the goal's id and
  * title, so the title draft starts over when another goal is picked or the
@@ -173,6 +174,11 @@ export interface GoalDetailPanelProps {
   parentSelect?: boolean;
   /** Opens the linking screen. Absent, no button is drawn. */
   onLinkTodos?: () => void;
+  /**
+   * Opens the goal's own timechart (#3004), and the button's words. Absent,
+   * no button is drawn (the morning paper, and the goal whose chart is open).
+   */
+  openChart?: { onOpen: () => void; label: string };
   onRename: (title: string) => void;
   onChangeParent: (parentGoalId: string | null) => void;
   onSetManualAchieved: (achieved: boolean) => void;
@@ -204,6 +210,7 @@ export function GoalDetailPanel({
   parentGoal = null,
   parentSelect = false,
   onLinkTodos,
+  openChart,
   onRename,
   onChangeParent,
   onSetManualAchieved,
@@ -258,6 +265,17 @@ export function GoalDetailPanel({
             </span>
           )}
         </div>
+        {openChart && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={openChart.onOpen}
+            leadingIcon={<CalendarRange size={14} aria-hidden />}
+            className="self-start max-md:min-h-11"
+          >
+            {openChart.label}
+          </Button>
+        )}
       </div>
 
       {kind && <GoalKindField goal={goal} kind={kind} />}

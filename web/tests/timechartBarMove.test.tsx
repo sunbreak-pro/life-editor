@@ -27,7 +27,12 @@ import {
 } from "@life-editor/shared";
 import { TimechartTab } from "../src/schedule/TimechartTab";
 import { UndoRedoHost } from "../src/UndoRedoHost";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  stubDataService,
+  openAllChart,
+} from "./helpers";
 
 /*
  * #3067 — moving a goal's bar on the Schedule timechart: the arrow keys, a
@@ -144,7 +149,7 @@ function HistoryButtons() {
   );
 }
 
-function mount(ds: DataService, extra?: ReactNode) {
+async function mount(ds: DataService, extra?: ReactNode) {
   const { wrapper: SyncWrapper, sync } = createBumpableSync();
   render(
     <ToastProvider>
@@ -157,12 +162,16 @@ function mount(ds: DataService, extra?: ReactNode) {
       </SyncWrapper>
     </ToastProvider>,
   );
+  await openAllChart();
   return sync;
 }
 
-/** A goal's bar, by the title inside its name. */
+/**
+ * A goal's bar, by the title inside its name. "目標" before it: the row's
+ * button that opens the goal's chart (#3004) names the title too.
+ */
 const bar = (title: string): HTMLElement =>
-  screen.getByRole("button", { name: new RegExp(`「${title}」`) });
+  screen.getByRole("button", { name: new RegExp(`目標「${title}」`) });
 /** The days its name reads out, "12/1 – 12/31". */
 const days = (title: string): string =>
   /(\d+\/\d+ – \d+\/\d+)/.exec(bar(title).getAttribute("aria-label") ?? "")?.[1] ??
@@ -206,7 +215,7 @@ afterAll(async () => {
 describe("moving a bar with the keyboard (#3067)", () => {
   it("saves three → presses once, as the pair of days, after the keys rest", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     expect(days("Ship the timechart")).toBe("12/1 – 12/31");
@@ -234,7 +243,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
 
   it("moves only the end with Shift, never before the start, and saves on blur", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -251,7 +260,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
 
   it("lengthens by the end with Shift + →", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Own range");
     press(el, "ArrowRight", true);
@@ -267,7 +276,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
 
   it("puts the bar back on Escape and saves nothing", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -285,7 +294,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
 
   it("saves the keys' move once when the chart goes away before they rest", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
 
     press(bar("Ship the timechart"), "ArrowRight");
@@ -306,7 +315,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
 
   it("ignores the keys of an IME conversion", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     fireEvent.keyDown(el, { key: "ArrowRight", keyCode: 229 });
@@ -320,7 +329,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
   it("takes no second move while the first is saving", async () => {
     const updateGoal = vi.fn(() => new Promise<Goal>(() => {}));
     const { ds } = liveDS({ updateGoal });
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     press(el, "ArrowRight");
@@ -340,7 +349,7 @@ describe("moving a bar with the keyboard (#3067)", () => {
 describe("undoing a move (#3067)", () => {
   it("takes a goal with no range back to no range, and redoes the move", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     press(el, "ArrowLeft");
@@ -370,7 +379,7 @@ describe("undoing a move (#3067)", () => {
 
   it("takes a goal with its own range back to that range", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Own range");
     press(el, "ArrowRight");
@@ -391,7 +400,7 @@ describe("a refused save (#3067)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const updateGoal = vi.fn().mockRejectedValue(new Error("offline"));
     const { ds } = liveDS({ updateGoal });
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     press(el, "ArrowRight");
@@ -412,7 +421,7 @@ describe("a refused save (#3067)", () => {
 describe("moving a bar with a pointer (#3067)", () => {
   it("drags the whole period by the days travelled, with the old place shown", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -439,7 +448,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("moves only the end when its grip is dragged", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const grip = bar("Own range").querySelector('[data-edge="end"]');
     expect(grip).not.toBeNull();
@@ -457,7 +466,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("moves only the start when its grip is dragged, never past the end", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const grip = bar("Own range").querySelector('[data-edge="start"]');
     pointer(grip!, "pointerdown", 300);
@@ -473,7 +482,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("saves nothing for a press, a cancelled drag, or a drag back to the start", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -497,7 +506,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("puts the bar back and takes the next drag when the release never comes", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -523,7 +532,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("starts no drag on a Ctrl + press, the context menu on macOS", async () => {
     const { ds, updateGoal } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -547,7 +556,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("offers no grip on an end cut off by the track", async () => {
     const { ds } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     fireEvent.click(
       screen.getByRole("tab", { name: i18n.t("timechart.scales.week") }),
@@ -561,7 +570,7 @@ describe("moving a bar with a pointer (#3067)", () => {
 
   it("keeps the bar where it went when Sync reads again", async () => {
     const { ds, updateGoal } = liveDS();
-    const sync = mount(ds);
+    const sync = await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     pointer(el, "pointerdown", 100);
@@ -583,7 +592,7 @@ describe("polish of the bar's moves (#3076)", () => {
 
   it("drops the keys' draft when a re-read moves the goal while they wait", async () => {
     const { ds, updateGoal, remote } = liveDS();
-    const sync = mount(ds);
+    const sync = await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     press(el, "ArrowRight");
@@ -604,7 +613,7 @@ describe("polish of the bar's moves (#3076)", () => {
 
   it("saves the keys' move on a press and drags on from it once that save lands", async () => {
     const { ds, updateGoal, holdNextWrite } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     const release = holdNextWrite();
@@ -639,7 +648,7 @@ describe("polish of the bar's moves (#3076)", () => {
   it("drops a drag made behind the keys' save when that save is refused", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { ds, updateGoal, holdNextWrite } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     const release = holdNextWrite(true);
@@ -661,7 +670,7 @@ describe("polish of the bar's moves (#3076)", () => {
   it("puts a drag back on Escape with the focus elsewhere, and leaves the panel open", async () => {
     const onClose = vi.fn();
     const { ds, updateGoal } = liveDS();
-    mount(ds, <OpenPanel onClose={onClose} />);
+    await mount(ds, <OpenPanel onClose={onClose} />);
     await ready();
     const el = bar("Ship the timechart");
 
@@ -685,7 +694,7 @@ describe("polish of the bar's moves (#3076)", () => {
 
   it("shows no old place and no moving look once a draft is back on the saved days", async () => {
     const { ds } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const el = bar("Ship the timechart");
     const tail = () => document.querySelector("[data-bar-tail]")?.textContent;
@@ -710,7 +719,7 @@ describe("polish of the bar's moves (#3076)", () => {
 
   it("announces the days the arrow keys leave the bar on, and not a drag's", async () => {
     const { ds } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     const region = document.querySelector("[data-timechart-announce]");
     expect(region?.getAttribute("aria-live")).toBe("polite");
@@ -732,7 +741,7 @@ describe("polish of the bar's moves (#3076)", () => {
 
   it("draws the bar 1.25rem tall at phone width and leaves the wide height alone", async () => {
     const { ds } = liveDS();
-    mount(ds);
+    await mount(ds);
     await ready();
     expect(bar("Ship the timechart").className).toContain("h-[1.125rem]");
     cleanup();
@@ -744,7 +753,7 @@ describe("polish of the bar's moves (#3076)", () => {
       removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;
     try {
-      mount(liveDS().ds);
+      await mount(liveDS().ds);
       await ready();
       const el = bar("Ship the timechart");
       expect(el.className).toContain("h-5");
