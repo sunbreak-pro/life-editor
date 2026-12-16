@@ -36,7 +36,12 @@ import {
 } from "@life-editor/shared";
 import { ItemPanelHost } from "../src/schedule/ItemPanelHost";
 import { TimechartTab } from "../src/schedule/TimechartTab";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  stubDataService,
+  openAllChart,
+} from "./helpers";
 
 /*
  * #3079 — the todo editor the timechart opens must not cost the Schedule its
@@ -172,7 +177,6 @@ function Section({
               {tab === "timechart" ? (
                 <TimechartTab
                   dataService={ds}
-                  initialView="all"
                   onNavigateToItem={(target) => {
                     // The shell switches to the Calendar for an intent.
                     setTab("calendar");
@@ -225,6 +229,7 @@ async function moveOnTheCalendar(
 
 async function openTheTodoFromTheChart(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole("button", { name: "Show the timechart" }));
+  await openAllChart();
   fireEvent.click(
     await screen.findByRole("button", { name: /^Todo「Write the rows」/ }),
   );

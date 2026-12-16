@@ -173,11 +173,14 @@ function PanelWell() {
 }
 
 function HistoryButtons() {
-  const { undo } = useUndoRedoContext();
+  const { undo, canUndo } = useUndoRedoContext();
   return (
-    <button type="button" onClick={() => undo()}>
-      Header undo
-    </button>
+    <>
+      <button type="button" onClick={() => undo()}>
+        Header undo
+      </button>
+      <output aria-label="History">{canUndo() ? "undo" : "-"}</output>
+    </>
   );
 }
 
@@ -226,6 +229,24 @@ const rowKeys = (): string[] =>
   );
 const undo = () =>
   fireEvent.click(screen.getByRole("button", { name: "Header undo" }));
+const history = () => screen.getByLabelText("History").textContent;
+
+/**
+ * Reads from here on never land, so what the screen shows is the write's own
+ * outcome and not a re-read that would put the server's value back anyway.
+ */
+function holdReads(ds: DataService): void {
+  vi.mocked(ds.fetchGoals).mockImplementation(() => new Promise(() => {}));
+}
+
+/** A promise the test settles. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
 
 function pick(goalId: string): void {
   const label = document.querySelector(
@@ -625,6 +646,156 @@ describe("「タイムチャートを作る」 (#3004)", () => {
         .disabled,
     ).toBe(true);
     dialog.getByText(i18n.t("timechart.charts.dialog.reversed"));
+  });
+});
+
+describe("a refused write (#3004)", () => {
+  it("puts 「一覧から外す」 back, says so, and records no undo when unlisting is refused", async () => {
+    const { ds } = liveDS({
+      updateGoal: vi.fn().mockRejectedValue(new Error("offline")),
+    });
+    mount(ds);
+    fireEvent.click(await card("Run 10 km"));
+    await chartRows();
+    holdReads(ds);
+    fireEvent.click(screen.getByRole("button", { name: "Remove from the list" }));
+
+    await screen.findByText(i18n.t("connect.goals.writeFailed"));
+    const button = await screen.findByRole("button", {
+      name: "Remove from the list",
+    });
+    await waitFor(() => expect(button.getAttribute("aria-busy")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Add to the list" })).toBeNull();
+    expect(history()).toBe("-");
+
+    // Still listed on the list behind it.
+    fireEvent.click(back());
+    await card("Run 10 km");
+  });
+
+  it("keeps the dialog and the picked goal, and opens nothing, when listing a goal is refused", async () => {
+    const { ds } = liveDS({
+      updateGoal: vi.fn().mockRejectedValue(new Error("offline")),
+    });
+    mount(ds);
+    const dialog = await openCreate();
+    holdReads(ds);
+    const select = dialog.getByRole("combobox", {
+      name: "Goal to chart",
+    }) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "m2" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+
+    await screen.findByText(i18n.t("connect.goals.writeFailed"));
+    await waitFor(() =>
+      expect(
+        (dialog.getByRole("button", { name: "Create" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    screen.getByRole("dialog", { name: "New timechart" });
+    expect(select.value).toBe("m2");
+    // Not listed, and no chart: the list is still behind the dialog.
+    expect(queryCard("Read one book")).toBeNull();
+    expect(listHeading()).not.toBeNull();
+    expect(rowKeys()).toEqual([]);
+    expect(history()).toBe("-");
+  });
+
+  it("keeps the dialog and what was typed, and opens nothing, when a new goal is refused", async () => {
+    const { ds } = liveDS({
+      createGoal: vi.fn().mockRejectedValue(new Error("offline")),
+    });
+    mount(ds);
+    const dialog = await openCreate();
+    holdReads(ds);
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Pass the exam" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+
+    await screen.findByText(i18n.t("connect.goals.writeFailed"));
+    await waitFor(() =>
+      expect(
+        (dialog.getByRole("button", { name: "Create" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    screen.getByRole("dialog", { name: "New timechart" });
+    expect(
+      (dialog.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value,
+    ).toBe("Pass the exam");
+    expect(
+      screen.queryByRole("heading", { name: "Pass the exam", level: 2 }),
+    ).toBeNull();
+    expect(queryCard("Pass the exam")).toBeNull();
+    expect(listHeading()).not.toBeNull();
+    expect(history()).toBe("-");
+  });
+});
+
+describe("the dialog while it saves (#3004)", () => {
+  async function startListing(ds: DataService) {
+    const dialog = await openCreate();
+    fireEvent.change(dialog.getByRole("combobox", { name: "Goal to chart" }), {
+      target: { value: "m2" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(ds.updateGoal).toHaveBeenCalledTimes(1));
+    return dialog;
+  }
+
+  it("does not close on Escape, the backdrop or 「キャンセル」, and opens the chart once the save lands", async () => {
+    const save = deferred();
+    const { ds, setGoal } = liveDS({
+      updateGoal: vi.fn(async (id: string, updates: Partial<Goal>) => {
+        await save.promise;
+        setGoal(id, updates);
+      }),
+    });
+    mount(ds);
+    const dialog = await startListing(ds);
+    const dialogEl = screen.getByRole("dialog", { name: "New timechart" });
+
+    const cancel = dialog.getByRole("button", {
+      name: "Cancel",
+    }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    fireEvent.click(cancel);
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.mouseDown(dialogEl.parentElement as HTMLElement);
+    screen.getByRole("dialog", { name: "New timechart" });
+
+    await act(async () => save.resolve());
+    await screen.findByRole("heading", { name: "Read one book", level: 2 });
+    expect(screen.queryByRole("dialog", { name: "New timechart" })).toBeNull();
+  });
+
+  it("does not close from the sheet's close button on a phone while it saves", async () => {
+    setNarrow();
+    const save = deferred();
+    const { ds, setGoal } = liveDS({
+      updateGoal: vi.fn(async (id: string, updates: Partial<Goal>) => {
+        await save.promise;
+        setGoal(id, updates);
+      }),
+    });
+    mount(ds);
+    const dialog = await startListing(ds);
+    fireEvent.click(dialog.getByRole("button", { name: i18n.t("common.close") }));
+    screen.getByRole("dialog", { name: "New timechart" });
+
+    await act(async () => save.resolve());
+    await screen.findByRole("heading", { name: "Read one book", level: 2 });
+  });
+
+  it("closes on 「キャンセル」 when nothing is saving", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    const dialog = await openCreate();
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "New timechart" })).toBeNull();
+    expect(ds.updateGoal).not.toHaveBeenCalled();
   });
 });
 

@@ -179,27 +179,56 @@ describe("Schedule's header tabs (#3003)", () => {
     ).toBeNull();
   });
 
-  it("opens the chart of everything from the morning paper's goals link (#3004)", async () => {
+  it("lands the morning paper's goals link on the list of charts (#3004)", async () => {
     render(<MainScreen session={SESSION} />);
     // The app opens on the Briefing.
     fireEvent.click(screen.getByRole("button", { name: "open-goals-probe" }));
 
-    // Straight to the chart, not the list, as before #3004.
-    screen.getByRole("tablist", { name: i18n.t("timechart.scaleLabel") });
-    await screen.findByText(i18n.t("timechart.empty"));
-    expect(
-      screen.queryByRole("heading", { name: i18n.t("timechart.charts.heading") }),
-    ).toBeNull();
-
-    // Back on the band after the Calendar, the tab opens on its list.
+    // The Timechart tab, on its list like any other visit.
     const band = screen.getByRole("tablist", {
       name: i18n.t("scheduleScreen.tabsLabel"),
     });
-    fireEvent.click(tab(band, "scheduleScreen.tabs.calendar"));
-    fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
+    expect(
+      tab(band, "scheduleScreen.tabs.timechart").getAttribute("aria-selected"),
+    ).toBe("true");
     await screen.findByRole("heading", {
       name: i18n.t("timechart.charts.heading"),
     });
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+  });
+
+  it("starts on the list again when Schedule comes back still on the Timechart tab (#3004)", async () => {
+    render(<MainScreen session={SESSION} />);
+    const band = openSchedule();
+    fireEvent.click(tab(band, "scheduleScreen.tabs.timechart"));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: i18n.t("timechart.charts.open", {
+          title: i18n.t("timechart.charts.allTitle"),
+        }),
+      }),
+    );
+    screen.getByRole("tablist", { name: i18n.t("timechart.scaleLabel") });
+
+    // Away to the Briefing, which unmounts Schedule, and back by the nav.
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("section.briefing") }),
+    );
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
+    const again = openSchedule();
+    expect(
+      tab(again, "scheduleScreen.tabs.timechart").getAttribute("aria-selected"),
+    ).toBe("true");
+    await screen.findByRole("heading", {
+      name: i18n.t("timechart.charts.heading"),
+    });
+    expect(
+      screen.queryByRole("tablist", { name: i18n.t("timechart.scaleLabel") }),
+    ).toBeNull();
   });
 
   it("takes the back button to the tab that was open", async () => {

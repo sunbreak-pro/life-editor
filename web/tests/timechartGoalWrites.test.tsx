@@ -29,7 +29,12 @@ import {
 } from "@life-editor/shared";
 import { TimechartTab } from "../src/schedule/TimechartTab";
 import { UndoRedoHost } from "../src/UndoRedoHost";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  stubDataService,
+  openAllChart,
+} from "./helpers";
 
 // The todo editor needs the Schedule section's Providers; nothing here opens
 // it (timechartPanelUndo.test.tsx is the editor's).
@@ -213,7 +218,7 @@ async function mount(ds: DataService) {
       <SyncWrapper>
         <UndoRedoHost>
           <RightSidebarProvider>
-            <TimechartTab dataService={ds} initialView="all" />
+            <TimechartTab dataService={ds} />
             <PanelWell />
           </RightSidebarProvider>
           <HistoryButtons />
@@ -221,6 +226,7 @@ async function mount(ds: DataService) {
       </SyncWrapper>
     </ToastProvider>,
   );
+  await openAllChart();
   await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
   const panel = () =>
     within(screen.getByRole("complementary", { name: "Side panel" }));

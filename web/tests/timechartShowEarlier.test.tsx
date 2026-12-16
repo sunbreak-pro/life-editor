@@ -10,7 +10,13 @@ import {
 import { fireEvent, render, screen } from "@testing-library/react";
 import { i18n, type DataService, type Goal } from "@life-editor/shared";
 import { TimechartTab } from "../src/schedule/TimechartTab";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  openAllChart,
+  renderLoadingTimechart,
+  stubDataService,
+} from "./helpers";
 
 /*
  * #3118 — the 「もっと見る」 band between the timechart's label column and
@@ -68,17 +74,18 @@ function makeDS(over: Partial<Record<keyof DataService, unknown>> = {}) {
   });
 }
 
-function renderTab(ds: DataService = makeDS()): void {
+async function renderTab(ds: DataService = makeDS()): Promise<void> {
   const { wrapper: SyncWrapper } = createBumpableSync();
   render(
     <SyncWrapper>
-      <TimechartTab dataService={ds} initialView="all" />
+      <TimechartTab dataService={ds} />
     </SyncWrapper>,
   );
+  await openAllChart();
 }
 
 async function mount(ds?: DataService): Promise<void> {
-  renderTab(ds);
+  await renderTab(ds);
   await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
 }
 
@@ -164,7 +171,7 @@ describe("the 「もっと見る」 band (#3118)", () => {
 
   it("is named in English too", async () => {
     await i18n.changeLanguage("en");
-    renderTab();
+    await renderTab();
     await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
     expect(band().getAttribute("aria-label")).toBe("More (show earlier dates)");
     expect(band().textContent).toBe("More");
@@ -283,7 +290,7 @@ describe("pressing 「もっと見る」 (#3118)", () => {
       fetchTodoTree: vi.fn().mockResolvedValue([]),
       fetchGoalTodoLinks: vi.fn().mockResolvedValue([]),
     });
-    renderTab(ds);
+    await renderTab(ds);
     // Nothing in Nov – Feb: the words, and the band still offered.
     const words = await screen.findByText(i18n.t("timechart.noRows"));
     expect(words.style.left).toBe("328px");
@@ -314,7 +321,8 @@ describe("where the band is not (#3118)", () => {
   });
 
   it("is not drawn while loading, but its room is kept", () => {
-    renderTab(makeDS({ fetchGoals: () => new Promise(() => {}) }));
+    // The chart's own frame: the tab shows its list over the first read.
+    renderLoadingTimechart("2026-12-16");
     screen.getByRole("status", { name: i18n.t("timechart.loading") });
     expect(queryBand()).toBeNull();
     const track = document.querySelector(

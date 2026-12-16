@@ -101,9 +101,8 @@ import { useTimechartLabels } from "./useTimechartLabels";
  * goal and todo, the chart above) and one per listed goal. A goal's chart is
  * that goal and what is under it; it is opened from its card, its row's
  * button or its details, and 「← 一覧」 goes back. Which chart is open is this
- * tab's own state and is not saved: each visit starts on the list, except
- * when the shell sends the morning paper's 「タイムチャートで開く」 here
- * (`initialView`), which opens "all" as before. The title row of a goal's
+ * tab's own state and is not saved: each visit starts on the list, the
+ * morning paper's 「タイムチャートで開く」 too. The title row of a goal's
  * chart takes it off the list, or lists one opened from its row or details;
  * opening it from there does not list it. An open goal that a read shows gone
  * (deleted here or elsewhere) sends the tab back to the list. What is added
@@ -111,9 +110,6 @@ import { useTimechartLabels } from "./useTimechartLabels";
  */
 
 const EMPTY_SOURCES: TimechartSources = { goals: [], links: [], todos: [] };
-
-/** Where the tab starts: the list of charts, or the chart of everything. */
-export type TimechartInitialView = "list" | "all";
 
 /** The open chart, and how many charts were opened before it (its key). */
 interface OpenChart {
@@ -153,8 +149,6 @@ interface TimechartTabProps {
     role: string;
     date?: string;
   }) => void;
-  /** Where the tab starts (#3004). Absent, the list of charts. */
-  initialView?: TimechartInitialView;
 }
 
 /*
@@ -175,7 +169,6 @@ export function TimechartTab(props: TimechartTabProps): React.JSX.Element {
 function TimechartChart({
   dataService,
   onNavigateToItem,
-  initialView = "list",
 }: TimechartTabProps): React.JSX.Element {
   const { t } = useTranslation();
   const narrow = !useMediaQuery(WIDE_QUERY, true);
@@ -336,9 +329,7 @@ function TimechartChart({
     kind: TimechartAddKind;
     seq: number;
   } | null>(null);
-  const [open, setOpen] = useState<OpenChart | null>(() =>
-    initialView === "all" ? { chart: { kind: "all" }, seq: 0 } : null,
-  );
+  const [open, setOpen] = useState<OpenChart | null>(null);
   const [creating, setCreating] = useState(false);
   const showChart = useCallback(
     (chart: TimechartChart | null) => {

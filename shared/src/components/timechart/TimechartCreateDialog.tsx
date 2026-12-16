@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { GoalKind, GoalPeriodKind } from "../../types/goal";
 import { BottomSheet } from "../BottomSheet";
 import { Button } from "../Button";
@@ -23,7 +23,9 @@ import {
  * holds today. A new goal goes at the top, with no goal above it.
  *
  * The host does the write and says when it fails; the dialog stays open with
- * what was typed in it.
+ * what was typed in it. While the write is on its way the dialog does not
+ * close (Esc, the backdrop, 「キャンセル」): the host opens the chart when the
+ * write lands, which would come after the dialog was gone.
  *
  * Pure presentation (§6.4).
  */
@@ -99,6 +101,8 @@ export function TimechartCreateDialog({
     addDaysKey(todayKey, TIMECHART_FREE_PERIOD_DAYS),
   );
   const [busy, setBusy] = useState(false);
+  // The state is a render behind a key or a click in the same tick.
+  const busyRef = useRef(false);
   const ids = {
     goal: useId(),
     goalHint: useId(),
@@ -115,23 +119,34 @@ export function TimechartCreateDialog({
   const blank = !picked && title.trim() === "";
   const cannot = blank || rangeProblem;
 
+  const close = (): void => {
+    if (busyRef.current) return;
+    onClose();
+  };
+
   const submit = async (): Promise<void> => {
-    if (cannot || busy) return;
+    if (cannot || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
-    const ok = await onCreate(
-      picked
-        ? { kind: "existing", goalId: picked.id }
-        : {
-            kind: "new",
-            goal: {
-              title: title.trim(),
-              periodKind: free ? null : kind,
-              parentGoalId: null,
-              range: free ? { startDate, endDate } : null,
+    let ok: boolean;
+    try {
+      ok = await onCreate(
+        picked
+          ? { kind: "existing", goalId: picked.id }
+          : {
+              kind: "new",
+              goal: {
+                title: title.trim(),
+                periodKind: free ? null : kind,
+                parentGoalId: null,
+                range: free ? { startDate, endDate } : null,
+              },
             },
-          },
-    );
-    setBusy(false);
+      );
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
     if (ok) onClose();
   };
 
@@ -260,7 +275,8 @@ export function TimechartCreateDialog({
         <Button
           size="sm"
           variant="ghost"
-          onClick={onClose}
+          onClick={close}
+          disabled={busy}
           className="max-md:min-h-11"
         >
           {labels.cancel}
@@ -283,14 +299,14 @@ export function TimechartCreateDialog({
   return narrow ? (
     <BottomSheet
       open
-      onClose={onClose}
+      onClose={close}
       title={labels.title}
       closeLabel={labels.close}
     >
       {body}
     </BottomSheet>
   ) : (
-    <Modal open onClose={onClose} title={labels.title} size="md">
+    <Modal open onClose={close} title={labels.title} size="md">
       {body}
     </Modal>
   );

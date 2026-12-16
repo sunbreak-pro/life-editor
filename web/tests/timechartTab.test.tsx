@@ -10,7 +10,13 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, type DataService, type Goal } from "@life-editor/shared";
 import { TimechartTab } from "../src/schedule/TimechartTab";
-import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
+import {
+  createBumpableSync,
+  makeTodo,
+  openAllChart,
+  renderLoadingTimechart,
+  stubDataService,
+} from "./helpers";
 
 /*
  * Schedule's Timechart tab (#3003): its four states, the names its bars and
@@ -82,13 +88,20 @@ function makeDS(over: Partial<Record<keyof DataService, unknown>> = {}) {
   });
 }
 
-function renderTab(ds: DataService) {
+function renderList(ds: DataService) {
   const { wrapper: SyncWrapper } = createBumpableSync();
   return render(
     <SyncWrapper>
-      <TimechartTab dataService={ds} initialView="all" />
+      <TimechartTab dataService={ds} />
     </SyncWrapper>,
   );
+}
+
+/** The tab, on the chart of every goal and todo (#3004: it opens on a list). */
+async function renderTab(ds: DataService) {
+  const rendered = renderList(ds);
+  await openAllChart();
+  return rendered;
 }
 
 function setNarrow(): void {
@@ -118,7 +131,8 @@ afterAll(async () => {
 
 describe("TimechartTab — the four states (#3003)", () => {
   it("shows skeleton rows in the chart's frame while loading", () => {
-    renderTab(makeDS({ fetchGoals: () => new Promise(() => {}) }));
+    // The chart's own frame: the tab shows its list over the first read.
+    renderLoadingTimechart("2026-12-16");
     const status = screen.getByRole("status", {
       name: i18n.t("timechart.loading"),
     });
@@ -131,7 +145,7 @@ describe("TimechartTab — the four states (#3003)", () => {
   });
 
   it("explains the chart when there is no goal and no todo", async () => {
-    renderTab(
+    await renderTab(
       makeDS({
         fetchGoals: vi.fn().mockResolvedValue([]),
         fetchTodoTree: vi.fn().mockResolvedValue([]),
@@ -148,7 +162,8 @@ describe("TimechartTab — the four states (#3003)", () => {
       .fn()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(GOALS);
-    renderTab(makeDS({ fetchGoals }));
+    // The first read is the list's (#3004): it offers the retry.
+    renderList(makeDS({ fetchGoals }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(i18n.t("timechart.loadFailed"));
@@ -156,12 +171,13 @@ describe("TimechartTab — the four states (#3003)", () => {
       screen.getByRole("button", { name: i18n.t("common.retry") }),
     );
 
+    await openAllChart();
     await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
     expect(fetchGoals).toHaveBeenCalledTimes(2);
   });
 
   it("draws the goals and todos once the read lands", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     const list = await screen.findByRole("list", {
       name: i18n.t("timechart.chartLabel"),
     });
@@ -178,7 +194,7 @@ describe("TimechartTab — the four states (#3003)", () => {
 
 describe("TimechartTab — bars and marks (#3003)", () => {
   it("names each bar with its title, period, state and progress", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     const bar = await screen.findByRole("button", {
       name: "月の目標「Ship the timechart」 12/1 – 12/31、取り組み中、Todo 1/2 完了",
     });
@@ -204,7 +220,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
   });
 
   it("stripes a late bar and its legend swatch, and no other state (#3074)", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     const late = await screen.findByRole("button", {
       name: "月の目標「Clear the backlog」 11/1 – 11/30、期間を過ぎた",
     });
@@ -226,7 +242,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
   });
 
   it("names each ◆ with its title, day and state", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     // A button since #3068: pressing it picks the todo.
     const done = await screen.findByRole("button", {
       name: "Todo「Write the rows」 12/10、完了",
@@ -237,7 +253,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
   });
 
   it("tags a todo with no date instead of drawing a ◆", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
     const tags = document.querySelectorAll("[data-timechart-undated]");
     expect(tags).toHaveLength(1);
@@ -245,7 +261,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
   });
 
   it("folds a goal's todos away and back", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     // Named by the title alone; open or closed is `aria-expanded` (#3068).
     const fold = await screen.findByRole("button", {
       name: "Ship the timechart",
@@ -261,7 +277,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
   });
 
   it("moves the range with the arrows and comes back on 今日", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
     const range = () =>
       document.querySelector("[data-timechart-range]")?.textContent;
@@ -278,7 +294,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
   });
 
   it("switches the scale and redraws the axis", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
     fireEvent.click(
       screen.getByRole("tab", { name: i18n.t("timechart.scales.week") }),
@@ -295,7 +311,7 @@ describe("TimechartTab — bars and marks (#3003)", () => {
 
 describe("TimechartTab — narrow (#3003)", () => {
   it("has a label column when wide", async () => {
-    renderTab(makeDS());
+    await renderTab(makeDS());
     await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
     expect(
       document.querySelector("[data-timechart-column-head]"),
@@ -304,7 +320,7 @@ describe("TimechartTab — narrow (#3003)", () => {
 
   it("drops the label column and keeps each title above its bar", async () => {
     setNarrow();
-    renderTab(makeDS());
+    await renderTab(makeDS());
     const list = await screen.findByRole("list", {
       name: i18n.t("timechart.chartLabel"),
     });
@@ -329,7 +345,7 @@ describe("TimechartTab — narrow (#3003)", () => {
 
   it("shows the empty state at narrow width too", async () => {
     setNarrow();
-    renderTab(
+    await renderTab(
       makeDS({
         fetchGoals: vi.fn().mockResolvedValue([]),
         fetchTodoTree: vi.fn().mockResolvedValue([]),
