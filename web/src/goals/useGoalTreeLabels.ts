@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import {
   useTranslation,
+  type GoalDetailKindLabels,
   type GoalDetailLabels,
-  type GoalPeriodKind,
+  type GoalKind,
   type GoalTodoLinkScreenLabels,
   type GoalTreeLabels,
 } from "@life-editor/shared";
@@ -13,19 +14,21 @@ import {
  * goals panel (#2286). Both open the linking screen too, whose `periodLabel`
  * is the linked goal's own, filled in where it opens. The keys keep their
  * `connect.goals.*` names from when Connect held the goal tree (#3005).
+ * `kindLabels` is the timechart's choice of a goal's kind (#3123).
  */
 export function useGoalTreeLabels(todayKey: string): {
   treeLabels: GoalTreeLabels;
   detailLabels: GoalDetailLabels;
   linkLabels: GoalTodoLinkScreenLabels;
+  kindLabels: GoalDetailKindLabels;
 } {
   const { t, i18n } = useTranslation();
 
   const treeLabels = useMemo<GoalTreeLabels>(() => {
-    const kinds = ["year", "month", "week"] as const;
-    const map = (fn: (kind: GoalPeriodKind) => string) =>
+    const kinds = ["year", "month", "week", "free"] as const;
+    const map = (fn: (kind: GoalKind) => string) =>
       Object.fromEntries(kinds.map((k) => [k, fn(k)])) as Record<
-        GoalPeriodKind,
+        GoalKind,
         string
       >;
     const locale = i18n.language.startsWith("ja") ? "ja-JP" : "en-US";
@@ -111,5 +114,22 @@ export function useGoalTreeLabels(todayKey: string): {
     [t],
   );
 
-  return { treeLabels, detailLabels, linkLabels };
+  const kindLabels = useMemo<GoalDetailKindLabels>(
+    () => ({
+      heading: t("connect.goals.kindField.heading"),
+      options: {
+        free: t("connect.goals.kindField.none"),
+        year: t("connect.goals.kinds.year"),
+        month: t("connect.goals.kinds.month"),
+        week: t("connect.goals.kinds.week"),
+      },
+      formatBlocked: (child, kinds) =>
+        t("connect.goals.kindField.blocked", { child, kinds }),
+      joinKinds: (names) =>
+        names.join(t("connect.goals.kindField.separator")),
+    }),
+    [t],
+  );
+
+  return { treeLabels, detailLabels, linkLabels, kindLabels };
 }

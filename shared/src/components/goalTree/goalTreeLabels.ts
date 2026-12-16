@@ -1,5 +1,5 @@
 import type { StatusLabelSet } from "../todoStatusVisuals";
-import type { GoalPeriodKind } from "../../types/goal";
+import type { GoalKind } from "../../types/goal";
 
 /**
  * The goal copy the detail panel, its status chip and the delete dialog's
@@ -7,8 +7,11 @@ import type { GoalPeriodKind } from "../../types/goal";
  * paper's goals panel; both resolve it in web/src/goals/useGoalTreeLabels.ts.
  */
 export interface GoalTreeLabels {
-  /** "Year" / "Month" / "Week" — a goal's kind, spoken and in the period line. */
-  kinds: Record<GoalPeriodKind, string>;
+  /**
+   * "Year" / "Month" / "Week", and "Own dates" for a goal with no period
+   * (#3123) — a goal's kind, spoken and in the period line.
+   */
+  kinds: Record<GoalKind, string>;
   /** "10/28 – 11/15" — a goal's own range (#2366), in the panel's period line. */
   formatDateRange: (startDate: string, endDate: string) => string;
   achieved: string;

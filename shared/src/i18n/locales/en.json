@@ -285,6 +285,7 @@
     "periodWeek": "This week",
     "periodMonth": "This month",
     "periodYear": "This year",
+    "periodFree": "Goals with their own dates",
     "unconnected": "Not connected",
     "achieved": "Achieved",
     "becomesAchieved": "Will be achieved",
@@ -884,7 +885,12 @@
       "done": "Achieved",
       "mark": "Todo with a date"
     },
-    "kindNames": { "year": "Year goal", "month": "Month goal", "week": "Week goal" },
+    "kindNames": {
+      "year": "Year goal",
+      "month": "Month goal",
+      "week": "Week goal",
+      "free": "Goal with its own dates"
+    },
     "states": {
       "now": "in progress",
       "future": "upcoming",
@@ -916,6 +922,7 @@
       "legendHeading": "Reading the bars",
       "heading": "Show",
       "kinds": {
+        "free": "Goals with own dates",
         "year": "Year goals",
         "month": "Month goals",
         "week": "Week goals",
@@ -938,7 +945,9 @@
       "ownNote": "This goal has its own period. Clear both to go back to its timeframe's days.",
       "periodNote": "These are its timeframe's days. Change them to give this goal its own period.",
       "incomplete": "Enter both the start and the end to save.",
-      "reversed": "Set the end on or after the start to save."
+      "reversed": "Set the end on or after the start to save.",
+      "freeNote": "This goal has no timeframe, so these days are its period.",
+      "freeCleared": "A goal with no timeframe needs both a start and an end."
     },
     "add": {
       "button": "Add",
@@ -954,8 +963,12 @@
       "periods": {
         "year": "This year's goal",
         "month": "This month's goal",
-        "week": "This week's goal"
+        "week": "This week's goal",
+        "free": "Set the dates"
       },
+      "startLabel": "From",
+      "endLabel": "To",
+      "reversed": "Set the end on or after the start to add it.",
       "parentLabel": "Goal above",
       "parentNone": "No goal above",
       "dateLabel": "Date",
@@ -982,6 +995,7 @@
       "createGoal": "goal creation",
       "renameGoal": "goal rename",
       "changeGoalDates": "goal dates change",
+      "changeGoalKind": "goal timeframe change",
       "moveGoal": "goal move",
       "toggleGoalAchieved": "goal achieved toggle",
       "deleteGoal": "goal deletion",
@@ -1245,11 +1259,17 @@
     },
     "sheetClose": "Close",
     "goals": {
-      "kinds": { "year": "Year", "month": "Month", "week": "Week" },
+      "kinds": { "year": "Year", "month": "Month", "week": "Week", "free": "Custom" },
       "periods": {
         "year": "This year",
         "month": "This month",
         "week": "This week"
+      },
+      "kindField": {
+        "heading": "Timeframe",
+        "none": "None",
+        "separator": ", ",
+        "blocked": "Not available because of the goals under this one ({{child}}): {{kinds}}."
       },
       "addHeading": "Set a goal",
       "addPlaceholder": "What do you want to reach?",

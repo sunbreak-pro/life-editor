@@ -24,13 +24,15 @@ import { useUndoRedoOptional } from "@life-editor/shared";
  * is kept as an array a catalog test can walk. A todo write reuses the todo
  * tree's own label ("todoTreeChange" also covers adding one), so the same act
  * reads the same in every section. "changeGoalDates" is a goal bar dragged or
- * moved with the arrow keys (#3067).
+ * moved with the arrow keys (#3067); "changeGoalKind" is a goal's kind
+ * picked on its panel (#3123).
  */
 export const GOALS_UNDO_LABELS = [
   "createGoal",
   "renameGoal",
   "moveGoal",
   "changeGoalDates",
+  "changeGoalKind",
   "toggleGoalAchieved",
   "deleteGoal",
   "linkGoalTodos",

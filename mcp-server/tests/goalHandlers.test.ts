@@ -56,7 +56,8 @@ const KEY = { year: "2026", month: "2026-10", week: "2026-10-04" } as const;
 
 interface GoalSpec {
   id: string;
-  kind?: keyof typeof KEY;
+  /** `free` is a goal with no period (#3123): both columns null. */
+  kind?: keyof typeof KEY | "free";
   /** Default: the period of `kind` that DATE falls in. */
   key?: string;
   parent?: string | null;
@@ -64,6 +65,8 @@ interface GoalSpec {
   decision?: string | null;
   deleted?: boolean;
   sort?: number;
+  /** A goal with no period's last day (default 2026-10-20). */
+  end?: string;
 }
 
 function goalRows(goals: GoalSpec[]): { meta: StubRow[]; payload: StubRow[] } {
@@ -76,8 +79,19 @@ function goalRows(goals: GoalSpec[]): { meta: StubRow[]; payload: StubRow[] } {
     })),
     payload: goals.map((g) => ({
       item_id: g.id,
-      period_kind: g.kind ?? "week",
-      period_key: g.key ?? KEY[g.kind ?? "week"],
+      ...(g.kind === "free"
+        ? {
+            period_kind: null,
+            period_key: null,
+            start_date: "2026-09-01",
+            end_date: g.end ?? "2026-10-20",
+          }
+        : {
+            period_kind: g.kind ?? "week",
+            period_key: g.key ?? KEY[g.kind ?? "week"],
+            start_date: null,
+            end_date: null,
+          }),
       sort_order: g.sort ?? 0,
       parent_goal_id: g.parent ?? null,
       manual_achieved_at: g.manual ?? null,
@@ -129,7 +143,7 @@ describe("list_goals answers like shared (fixture #2102)", () => {
       install(
         goals.map((g) => ({
           id: g.id,
-          kind: g.periodKind,
+          kind: g.periodKind ?? "free",
           parent: g.parentGoalId,
           manual: g.manualAchievedAt,
           decision: g.periodEndDecision,
@@ -141,9 +155,15 @@ describe("list_goals answers like shared (fixture #2102)", () => {
 
       const { periods } = await listGoals({ date: DATE });
 
+      // A goal with no period (#3123) is in no period list; it is read one
+      // by one, through update_goal with nothing to change.
       const answered = Object.fromEntries(
         periods.flatMap((p) => p.goals).map((g) => [g.id, g.achievement]),
       );
+      for (const g of goals.filter((g) => g.periodKind === null)) {
+        if (g.isDeleted) continue;
+        answered[g.id] = (await updateGoal({ id: g.id })).achievement;
+      }
       expect(answered).toEqual(expected);
     },
   );
@@ -296,18 +316,90 @@ describe("create_goal", () => {
     install([{ id: "w2", kind: "week" }]);
     await expect(
       createGoal({ title: "x", period_kind: "week", parent_id: "w2" }),
-    ).rejects.toThrow(/a week goal takes a month or year goal as its parent/);
+    ).rejects.toThrow(
+      /a week goal takes a month or year or no-period goal as its parent/,
+    );
 
     install([{ id: "w2", kind: "week" }]);
     await expect(
       createGoal({ title: "x", period_kind: "month", parent_id: "w2" }),
-    ).rejects.toThrow(/a month goal takes a year goal as its parent/);
+    ).rejects.toThrow(
+      /a month goal takes a year or no-period goal as its parent/,
+    );
 
     install([{ id: "m", kind: "month" }]);
     await expect(
       createGoal({ title: "x", period_kind: "year", parent_id: "m" }),
-    ).rejects.toThrow(/a year goal has no parent/);
+    ).rejects.toThrow(/a year goal takes a no-period goal as its parent/);
     expect(stub.writes()).toEqual([]);
+  });
+
+  it("hangs a year under a goal with no period (#3123)", async () => {
+    install([{ id: "f", kind: "free" }]);
+    await expect(
+      createGoal({ title: "x", period_kind: "year", parent_id: "f" }),
+    ).resolves.toMatchObject({ periodKind: "year", parentGoalId: "f" });
+  });
+});
+
+describe("a goal with no period among the others (#3123)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${DATE}T12:00:00`));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("lists a month under it, judged, and leaves it out of the periods", async () => {
+    install(
+      [{ id: "f", kind: "free" }, { id: "m", kind: "month", parent: "f" }],
+      [{ id: "t1", done: true }],
+      [{ goalId: "m", todoId: "t1" }],
+    );
+    const { periods } = await listGoals({ date: DATE });
+    const listed = periods.flatMap((p) => p.goals);
+    expect(listed.map((g) => g.id)).toEqual(["m"]);
+    expect(listed[0]).toMatchObject({ parentGoalId: "f" });
+    expect(listed[0]?.achievement.achieved).toBe(true);
+  });
+
+  it("reads it with its children, its days and a null period", async () => {
+    install(
+      [{ id: "f", kind: "free" }, { id: "w", parent: "f" }],
+      [{ id: "t1", done: false }],
+      [{ goalId: "w", todoId: "t1" }],
+    );
+    const goal = await updateGoal({ id: "f" });
+    expect(goal).toMatchObject({
+      periodKind: null,
+      periodKey: null,
+      startDate: "2026-09-01",
+      endDate: "2026-10-20",
+    });
+    expect(goal.achievement.children).toEqual({ achieved: 0, total: 1 });
+  });
+
+  it("refuses a parent with a sentence that says why", async () => {
+    install([{ id: "f", kind: "free" }, { id: "y", kind: "year" }]);
+    await expect(updateGoal({ id: "f", parent_id: "y" })).rejects.toThrow(
+      /has no period .* takes no parent/,
+    );
+    expect(stub.writes()).toEqual([]);
+  });
+
+  it("takes a period-end answer only after its end date", async () => {
+    install([{ id: "f", kind: "free", end: "2026-10-06" }]);
+    await expect(
+      updateGoal({ id: "f", period_end_decision: "achieved" }),
+    ).rejects.toThrow(/runs until 2026-10-06/);
+    expect(stub.writes()).toEqual([]);
+
+    install([{ id: "f", kind: "free", end: "2026-10-05" }]);
+    await updateGoal({ id: "f", period_end_decision: "achieved" });
+    expect(
+      stub.writes().find((w) => w.table === "goals_payload")?.values,
+    ).toMatchObject({ period_end_decision: "achieved" });
   });
 });
 

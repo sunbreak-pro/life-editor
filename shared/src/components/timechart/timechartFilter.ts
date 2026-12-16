@@ -1,4 +1,5 @@
-import type { GoalPeriodKind } from "../../types/goal";
+import type { GoalKind } from "../../types/goal";
+import { goalKindOf } from "../../utils/goalAchievement";
 import type { TimechartRow } from "./buildTimechartRows";
 
 /*
@@ -25,10 +26,14 @@ import type { TimechartRow } from "./buildTimechartRows";
  * Pure: no React, no I/O.
  */
 
-/** A kind the filter shows or hides: a goal's period, or todos. */
-export type TimechartKind = GoalPeriodKind | "todo";
+/**
+ * A kind the filter shows or hides: a goal's period, a goal with no period
+ * (#3123), or todos.
+ */
+export type TimechartKind = GoalKind | "todo";
 
 export const TIMECHART_KINDS: readonly TimechartKind[] = [
+  "free",
   "year",
   "month",
   "week",
@@ -36,7 +41,7 @@ export const TIMECHART_KINDS: readonly TimechartKind[] = [
 ];
 
 export interface TimechartFilter {
-  /** The kinds drawn; all four is no filter. */
+  /** The kinds drawn; every one of TIMECHART_KINDS is no filter. */
   kinds: readonly TimechartKind[];
   /** Draw achieved goals and done todos. */
   showDone: boolean;
@@ -119,7 +124,7 @@ export function filterTimechartRows(
     const lift = open.filter((entry) => entry.hidden).length;
     if (row.kind === "goal") {
       const shown =
-        kinds.has(row.goal.periodKind) &&
+        kinds.has(goalKindOf(row.goal.periodKind)) &&
         (filter.showDone || row.state !== "done") &&
         (tagged === null || holdsTag.has(index));
       open.push({ depth, hidden: !shown });

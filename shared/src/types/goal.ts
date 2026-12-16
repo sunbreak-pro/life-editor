@@ -13,16 +13,31 @@
 /** year → `YYYY`, month → `YYYY-MM`, week → the week's Sunday `YYYY-MM-DD`. */
 export type GoalPeriodKind = "year" | "month" | "week";
 
+/**
+ * A goal's kind as the screens name it: its period's, or `free` for a goal
+ * with no period, only days of its own (#3123). The DB holds `free` as a NULL
+ * period kind; `goalKindOf` maps one to the other.
+ */
+export type GoalKind = GoalPeriodKind | "free";
+
 /** The answer to the end-of-period review. `achieved` overrides the links. */
 export type GoalPeriodEndDecision = "carried" | "dropped" | "achieved";
 
 export interface Goal {
   id: string;
   title: string;
-  periodKind: GoalPeriodKind;
-  periodKey: string;
+  /**
+   * Both set, or both null for a goal with no period (#3123, 0047), whose
+   * `startDate` and `endDate` are then always set.
+   */
+  periodKind: GoalPeriodKind | null;
+  periodKey: string | null;
   sortOrder: number;
-  /** A longer period: a week's month or year, a month's year. Null at the top. */
+  /**
+   * A longer period: a week's month or year, a month's year; or a goal with
+   * no period over any of the three (#3123). Null at the top, and always
+   * null on a goal with no period.
+   */
   parentGoalId: string | null;
   /** Set by hand, and only honoured while the goal is unconnected. */
   manualAchievedAt: string | null;
@@ -39,6 +54,11 @@ export interface Goal {
    */
   startDate?: string | null;
   endDate?: string | null;
+  /**
+   * The goal is listed as a chart of its own on the timechart (0047, used by
+   * #3004). Optional for the same reason as the range.
+   */
+  hasTimechart?: boolean;
   isDeleted: boolean;
   createdAt: string;
   updatedAt: string;

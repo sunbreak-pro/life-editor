@@ -11,16 +11,32 @@
  * Plan (SSOT): .claude/docs/vision/plans/2026-10-03-briefing-goals-redesign.md
  */
 
-import type { GoalPeriodEndDecision, GoalPeriodKind } from "../types/goal";
+import type {
+  GoalKind,
+  GoalPeriodEndDecision,
+  GoalPeriodKind,
+} from "../types/goal";
+
+/**
+ * True for a goal with a period kind and key (#3123): what the period-keyed
+ * lists (the papers' this year / month / week, the period-end review) read.
+ * Shared only — the MCP side works on its rows' snake_case columns.
+ */
+export function goalHasPeriod<
+  T extends { periodKind: GoalPeriodKind | null; periodKey: string | null },
+>(goal: T): goal is T & { periodKind: GoalPeriodKind; periodKey: string } {
+  return goal.periodKind !== null && goal.periodKey !== null;
+}
 
 // ── IDENTICAL BELOW THIS LINE in shared/src/utils/goalAchievement.ts and
 // ── mcp-server/src/utils/goalAchievement.ts (mcp-server/tests/goalAchievement
 // ── .test.ts compares the two texts from this marker down).
 
 /*
- * Period keys. A goal belongs to exactly one period, written as a plain,
- * sortable key: the year (`2026`), the month (`2026-10`), or the week's FIRST
- * day (`2026-10-04`). The week starts on Sunday (D-20260816-briefing-1) — the
+ * Period keys. A goal with a period kind belongs to exactly one period,
+ * written as a plain, sortable key: the year (`2026`), the month (`2026-10`),
+ * or the week's FIRST day (`2026-10-04`). A goal with none (#3123) has no key,
+ * only its own first and last day. The week starts on Sunday (D-20260816-briefing-1) — the
  * app-wide `WEEK_STARTS_ON`, which is also what the Briefing's old goal
  * headings used (`components/briefing/goalPeriods.ts`).
  *
@@ -75,7 +91,37 @@ export function goalPeriodKey(kind: GoalPeriodKind, dateKey: string): string {
     case "week":
       date.setUTCDate(date.getUTCDate() - date.getUTCDay());
       return dateKeyOf(date);
+    default:
+      // A goal with no period (#3123) has no key. Without this, a null kind
+      // from an untyped caller fell through to undefined, and a comparison
+      // with undefined is always false.
+      throw new Error(`goalPeriodKey: not a period kind: ${String(kind)}`);
   }
+}
+
+/**
+ * True once the goal's time is over on `todayKey` — what the period-end
+ * answer waits for. A goal with a period: a later period of its kind holds
+ * today (keys of one kind sort as strings: YYYY / YYYY-MM / YYYY-MM-DD). A
+ * goal with no period (#3123): today is after its last day.
+ */
+export function goalPeriodEnded(
+  goal: {
+    periodKind: GoalPeriodKind | null;
+    periodKey: string | null;
+    endDate?: string | null;
+  },
+  todayKey: string,
+): boolean {
+  if (goal.periodKind === null || goal.periodKey === null) {
+    return goal.endDate != null && goal.endDate < todayKey;
+  }
+  return goal.periodKey < goalPeriodKey(goal.periodKind, todayKey);
+}
+
+/** A goal's kind by name: its period's, or `free` for none (#3123). */
+export function goalKindOf(periodKind: GoalPeriodKind | null): GoalKind {
+  return periodKind ?? "free";
 }
 
 /**
@@ -95,9 +141,9 @@ export function isGoalPeriodKey(kind: GoalPeriodKind, key: string): boolean {
  * same answer, so the rule lives here, as data in → data out:
  *
  *   - week:         at least one live linked todo, and all of them done.
- *   - month / year: the live child goals plus the live linked todos number at
- *                   least one; every child goal is achieved and every todo is
- *                   done. (A week's child goals, if bad data ever gave it any,
+ *   - month / year / no period (#3123): the live child goals plus the live
+ *                   linked todos number at least one; every child goal is
+ *                   achieved and every todo is done. (A week's child goals, if bad data ever gave it any,
  *                   are not counted — the hierarchy stops at the week.)
  *   - unconnected:  nothing to count at all. Achieved only by hand
  *                   (`manualAchievedAt`), and the hand mark is ignored once
@@ -116,7 +162,8 @@ export function isGoalPeriodKey(kind: GoalPeriodKind, key: string): boolean {
 
 export interface GoalAchievementGoal {
   id: string;
-  periodKind: GoalPeriodKind;
+  /** Null for a goal with no period (#3123). */
+  periodKind: GoalPeriodKind | null;
   parentGoalId: string | null;
   manualAchievedAt: string | null;
   periodEndDecision: GoalPeriodEndDecision | null;

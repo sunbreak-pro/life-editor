@@ -1,10 +1,14 @@
-import type { Goal, GoalPeriodKind, GoalTodoLink } from "../../types/goal";
+import type { Goal, GoalKind, GoalTodoLink } from "../../types/goal";
 import type { TodoNode, TodoStatus } from "../../types/todoTree";
-import { judgeGoals, type GoalAchievement } from "../../utils/goalAchievement";
+import {
+  goalKindOf,
+  judgeGoals,
+  type GoalAchievement,
+} from "../../utils/goalAchievement";
 import { todoScheduleSlot } from "../../utils/todoCalendarChips";
 import {
   compareGoals,
-  goalPeriodBounds,
+  goalDaySpan,
   goalProgress,
 } from "../goalTree/buildGoalTreeModel";
 import { overlapsRange, type TimechartRange } from "./timechartScale";
@@ -20,7 +24,8 @@ import { overlapsRange, type TimechartRange } from "./timechartScale";
  * What is drawn is narrower than what is judged: the goals whose period
  * shares a day with the shown range, plus their ancestors so a week is still
  * drawn under its month. A goal outside the range is not a row at all, which
- * is what keeps a long history from turning into hundreds of empty rows.
+ * is what keeps a long history from turning into hundreds of empty rows. A
+ * goal with no period (#3123) is drawn over its own days, above the years.
  *
  * Goals under one parent (and the top ones) follow `sort` (#3005): the
  * standard order, the most progress first, or by name. A tie keeps the
@@ -50,7 +55,10 @@ export interface TimechartGoalRow {
   /** First and last day, both inclusive. */
   start: string;
   end: string;
-  /** The goal has a range of its own (#2366) rather than its period's. */
+  /**
+   * The goal has a range of its own (#2366) rather than its period's; always
+   * true for a goal with no period (#3123).
+   */
   ownRange: boolean;
   state: TimechartBarState;
   progress: { done: number; total: number };
@@ -121,23 +129,27 @@ function progressRatio(achievement: GoalAchievement): number {
   return total === 0 ? -1 : done / total;
 }
 
-const KIND_RANK: Record<GoalPeriodKind, number> = {
-  year: 0,
-  month: 1,
-  week: 2,
+/* Longest first, a goal with no period before the years (compareGoals). */
+const KIND_RANK: Record<GoalKind, number> = {
+  free: 0,
+  year: 1,
+  month: 2,
+  week: 3,
 };
 
-/** A goal's first and last day: its own range when it has one, else its period's. */
+/**
+ * A goal's first and last day: its own range when it has one, else its
+ * period's. Null for a goal with neither (bad data — 0047's CHECK refuses
+ * it), which then draws no row.
+ */
 export function timechartGoalSpan(goal: Goal): {
   start: string;
   end: string;
   ownRange: boolean;
-} {
-  if (goal.startDate && goal.endDate) {
-    return { start: goal.startDate, end: goal.endDate, ownRange: true };
-  }
-  const { start, end } = goalPeriodBounds(goal.periodKind, goal.periodKey);
-  return { start, end, ownRange: false };
+} | null {
+  const span = goalDaySpan(goal);
+  if (!span) return null;
+  return { ...span, ownRange: !!(goal.startDate && goal.endDate) };
 }
 
 export function timechartBarState(
@@ -201,7 +213,11 @@ export function buildTimechartRows({
     links,
   });
 
-  const spans = new Map(liveGoals.map((g) => [g.id, timechartGoalSpan(g)]));
+  const spans = new Map<string, NonNullable<ReturnType<typeof timechartGoalSpan>>>();
+  for (const goal of liveGoals) {
+    const span = timechartGoalSpan(goal);
+    if (span) spans.set(goal.id, span);
+  }
   const goalById = new Map(liveGoals.map((g) => [g.id, g]));
 
   const shown = new Set<string>();
@@ -248,7 +264,8 @@ export function buildTimechartRows({
     const sa = spans.get(a.id)?.start ?? "";
     const sb = spans.get(b.id)?.start ?? "";
     return (
-      KIND_RANK[a.periodKind] - KIND_RANK[b.periodKind] ||
+      KIND_RANK[goalKindOf(a.periodKind)] -
+        KIND_RANK[goalKindOf(b.periodKind)] ||
       (sa === sb ? 0 : sa < sb ? -1 : 1) ||
       compareGoals(a, b)
     );

@@ -5,10 +5,12 @@ import { cn } from "../cn";
 import { Button } from "../Button";
 import { ICON_TAP_NARROW, TITLE_LINE_FIELD } from "../styleTokens";
 import { TodoStatusCheckbox, toggledTodoStatus } from "../TodoStatusCheckbox";
-import type { Goal, GoalPeriodKind } from "../../types/goal";
+import type { Goal, GoalKind, GoalPeriodKind } from "../../types/goal";
 import type { TodoStatus } from "../../types/todoTree";
+import { goalKindOf } from "../../utils/goalAchievement";
 import { isImeComposing } from "../../utils/imeGuard";
 import { goalProgress, type GoalTreeNode } from "./buildGoalTreeModel";
+import type { GoalKindChoice } from "./goalPeriodChange";
 import { GoalStatus } from "./GoalStatus";
 import type { GoalTreeLabels } from "./goalTreeLabels";
 
@@ -30,8 +32,9 @@ import type { GoalTreeLabels } from "./goalTreeLabels";
  * Linking todos FROM the goal is #2109's screen, not this one: the button only
  * tells the host to open it (`onLinkTodos`).
  *
- * The timechart asks, with `range`, for the goal's first and last day as well;
- * the morning paper passes none.
+ * The timechart asks, with `range`, for the goal's first and last day as well,
+ * and, with `kind`, for the choice of none / year / month / week (#3123); the
+ * morning paper passes neither.
  *
  * Pure presentation (§6.4). The host mounts it keyed by the goal's id and
  * title, so the title draft starts over when another goal is picked or the
@@ -65,8 +68,11 @@ export interface GoalDetailLabels {
 export interface GoalParentOption {
   id: string;
   title: string;
-  /** Named in the option: a week's parents can be months and years alike. */
-  periodKind?: GoalPeriodKind;
+  /**
+   * Named in the option: a week's parents can be months, years and goals
+   * with no period (#3123) alike.
+   */
+  periodKind?: GoalPeriodKind | null;
 }
 
 /** "Week · 2026-09-27"; a range of its own (#2366) says more than the key. */
@@ -75,10 +81,11 @@ export function formatGoalPeriod(
   labels: Pick<GoalDetailLabels, "formatPeriod" | "tree">,
 ): string {
   return labels.formatPeriod(
-    labels.tree.kinds[goal.periodKind],
+    labels.tree.kinds[goalKindOf(goal.periodKind)],
+    // A goal with no period (#3123) always has days of its own.
     goal.startDate && goal.endDate
       ? labels.tree.formatDateRange(goal.startDate, goal.endDate)
-      : goal.periodKey,
+      : (goal.periodKey ?? ""),
   );
 }
 
@@ -96,6 +103,10 @@ export interface GoalDetailRangeLabels {
   ownNote: string;
   /** Under the fields while the goal keeps its period's days. */
   periodNote: string;
+  /** Under the fields of a goal with no period (#3123): its days are its own. */
+  freeNote: string;
+  /** Both fields emptied on a goal with no period: it has no days to go back to. */
+  freeCleared: string;
   /** One day is in and the other is not, so nothing is saved. */
   incomplete: string;
   /** The last day is before the first, so nothing is saved. */
@@ -108,9 +119,12 @@ export interface GoalDetailRangeLabels {
  * passes none and the panel draws no fields.
  */
 export interface GoalDetailRange {
-  /** The goal's period, shown while it has no days of its own. */
-  periodStart: string;
-  periodEnd: string;
+  /**
+   * The goal's period, shown while it has no days of its own; both null for a
+   * goal with no period (#3123), whose two fields cannot both be emptied.
+   */
+  periodStart: string | null;
+  periodEnd: string | null;
   /**
    * Save both days, or both null to go back to the period's. Called once the
    * focus leaves the two fields with a pair that changed something.
@@ -119,10 +133,35 @@ export interface GoalDetailRange {
   labels: GoalDetailRangeLabels;
 }
 
+export interface GoalDetailKindLabels {
+  heading: string;
+  /** "Year" / "Month" / "Week" / "None" — the select's options. */
+  options: Readonly<Record<GoalKind, string>>;
+  /**
+   * Why some kinds cannot be picked, one sentence for one child kind: "A
+   * month goal sits under this goal, so it cannot be a month or a week."
+   */
+  formatBlocked: (childKind: string, kinds: string) => string;
+  /** Joins the blocked kinds' names: "month and week". */
+  joinKinds: (names: readonly string[]) => string;
+}
+
+/**
+ * The choice of the goal's kind (#3123). `onChange` gets a kind that may be
+ * picked and is not the current one; the host writes it as one update.
+ */
+export interface GoalDetailKind {
+  choices: readonly GoalKindChoice[];
+  onChange: (kind: GoalKind) => void;
+  labels: GoalDetailKindLabels;
+}
+
 export interface GoalDetailPanelProps {
   node: GoalTreeNode;
   /** Draw the first and last day. Absent, no fields are drawn. */
   range?: GoalDetailRange;
+  /** Draw the choice of the goal's kind. Absent, none is drawn. */
+  kind?: GoalDetailKind;
   /** The longer-period goals this one may hang under; empty for a year. */
   parentOptions: readonly GoalParentOption[];
   /**
@@ -160,6 +199,7 @@ const TODO_ROW_ICON = cn(
 export function GoalDetailPanel({
   node,
   range,
+  kind,
   parentOptions,
   parentGoal = null,
   parentSelect = false,
@@ -220,10 +260,12 @@ export function GoalDetailPanel({
         </div>
       </div>
 
+      {kind && <GoalKindField goal={goal} kind={kind} />}
+
       {range && (
         <GoalRangeFields
           // A new saved pair (a bar dragged meanwhile) starts the draft over.
-          key={`${goal.startDate ?? ""}:${goal.endDate ?? ""}:${range.periodStart}`}
+          key={`${goal.startDate ?? ""}:${goal.endDate ?? ""}:${range.periodStart ?? ""}`}
           saved={
             goal.startDate && goal.endDate
               ? { startDate: goal.startDate, endDate: goal.endDate }
@@ -284,8 +326,8 @@ export function GoalDetailPanel({
               <option value="">{labels.parentNone}</option>
               {parentOptions.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {option.periodKind
-                    ? `${labels.tree.kinds[option.periodKind]}: ${option.title}`
+                  {option.periodKind !== undefined
+                    ? `${labels.tree.kinds[goalKindOf(option.periodKind)]}: ${option.title}`
                     : option.title}
                 </option>
               ))}
@@ -430,11 +472,85 @@ export function GoalDetailPanel({
 }
 
 /**
+ * The goal's kind (#3123). A kind its child goals could not sit under is
+ * offered disabled, and the sentence under the select says why — one sentence
+ * per child kind in the way.
+ */
+function GoalKindField({
+  goal,
+  kind,
+}: {
+  goal: Goal;
+  kind: GoalDetailKind;
+}): React.JSX.Element {
+  const noteId = useId();
+  const current = goalKindOf(goal.periodKind);
+  const blockedByChild = new Map<GoalKind, GoalKind[]>();
+  for (const choice of kind.choices) {
+    if (choice.blockedBy === null) continue;
+    const list = blockedByChild.get(choice.blockedBy) ?? [];
+    list.push(choice.kind);
+    blockedByChild.set(choice.blockedBy, list);
+  }
+  const notes = [...blockedByChild].map(([child, kinds]) =>
+    kind.labels.formatBlocked(
+      kind.labels.options[child],
+      kind.labels.joinKinds(kinds.map((k) => kind.labels.options[k])),
+    ),
+  );
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <label
+        htmlFor={`${noteId}-select`}
+        className="text-xs font-medium text-lumen-text-tertiary"
+      >
+        {kind.labels.heading}
+      </label>
+      <select
+        id={`${noteId}-select`}
+        data-goal-kind
+        value={current}
+        onChange={(e) => {
+          const next = kind.choices.find((c) => c.kind === e.target.value);
+          if (next && !next.current && next.blockedBy === null) {
+            kind.onChange(next.kind);
+          }
+        }}
+        aria-describedby={notes.length > 0 ? noteId : undefined}
+        className={cn(
+          "h-9 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:text-base",
+        )}
+      >
+        {kind.choices.map((choice) => (
+          <option
+            key={choice.kind}
+            value={choice.kind}
+            disabled={choice.blockedBy !== null}
+          >
+            {kind.labels.options[choice.kind]}
+          </option>
+        ))}
+      </select>
+      {notes.length > 0 && (
+        <p
+          id={noteId}
+          className="text-xs leading-relaxed text-lumen-text-secondary"
+        >
+          {notes.join(" ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * The two days as a draft, saved as a pair when the focus leaves them (or on
  * Enter): saving each field on its own change would write a half-moved range,
  * and the column's CHECK refuses one day alone (0044). A pair that is
  * incomplete or backwards is said and not saved; clearing both goes back to
- * the period's days.
+ * the period's days — except on a goal with no period (#3123), which has none
+ * to go back to, so that is said and not saved either.
  */
 function GoalRangeFields({
   saved,
@@ -443,15 +559,20 @@ function GoalRangeFields({
   saved: { startDate: string; endDate: string } | null;
   range: GoalDetailRange;
 }): React.JSX.Element {
-  const [start, setStart] = useState(saved?.startDate ?? range.periodStart);
-  const [end, setEnd] = useState(saved?.endDate ?? range.periodEnd);
+  const free = range.periodStart === null || range.periodEnd === null;
+  const [start, setStart] = useState(
+    saved?.startDate ?? range.periodStart ?? "",
+  );
+  const [end, setEnd] = useState(saved?.endDate ?? range.periodEnd ?? "");
   const noteId = useId();
   const problem =
     (start === "") !== (end === "")
       ? range.labels.incomplete
-      : start !== "" && end < start
-        ? range.labels.reversed
-        : null;
+      : free && start === ""
+        ? range.labels.freeCleared
+        : start !== "" && end < start
+          ? range.labels.reversed
+          : null;
 
   // Enter saves, and the blur that follows would save the same pair again
   // (a second undo step) before the saved value comes back. Editing a field
@@ -471,8 +592,8 @@ function GoalRangeFields({
       } else {
         // Nothing of its own to clear: show the period's days again, which
         // is what the note under the fields says they are.
-        setStart(range.periodStart);
-        setEnd(range.periodEnd);
+        setStart(range.periodStart ?? "");
+        setEnd(range.periodEnd ?? "");
       }
       return;
     }
@@ -546,7 +667,11 @@ function GoalRangeFields({
         )}
       >
         {problem ??
-          (saved ? range.labels.ownNote : range.labels.periodNote)}
+          (free
+            ? range.labels.freeNote
+            : saved
+              ? range.labels.ownNote
+              : range.labels.periodNote)}
       </p>
     </fieldset>
   );

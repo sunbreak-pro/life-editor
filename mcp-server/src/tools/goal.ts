@@ -28,7 +28,8 @@ export const GOAL_TOOLS: ToolDefinition[] = [
       "Without period_kind: the year, month and week goals of `date` (default today). " +
       "Each goal carries `achievement` { achieved, via: links|manual|period_end|null, connected, todos {done,total}, children {achieved,total} } " +
       "and `todos`, the live todos linked directly to it. A week goal is achieved when every linked todo is done; " +
-      "a month / year goal when every child goal is achieved and every directly linked todo is done.",
+      "a month / year goal when every child goal is achieved and every directly linked todo is done. " +
+      "Goals with no period (their own start and end dates, made in the app) are not listed here.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -55,7 +56,8 @@ export const GOAL_TOOLS: ToolDefinition[] = [
     name: "create_goal",
     description:
       "Create a Briefing goal for a period. A period may hold any number of goals. " +
-      "A goal's parent has a longer period (a week goal's parent is a month or year goal, a month goal's a year goal; a year goal has none). " +
+      "A goal's parent has a longer period (a week goal's parent is a month or year goal, a month goal's a year goal), " +
+      "or is a goal with no period (its own start and end dates, made in the app), which any of the three may hang under. " +
       "Link todos to it afterwards with link_goal_todo.",
     inputSchema: {
       type: "object" as const,
@@ -73,7 +75,8 @@ export const GOAL_TOOLS: ToolDefinition[] = [
         },
         parent_id: {
           type: "string",
-          description: "Parent goal ID, of a longer period (optional)",
+          description:
+            "Parent goal ID, of a longer period or with no period (optional)",
         },
         carried_from_id: {
           type: "string",
@@ -90,10 +93,12 @@ export const GOAL_TOOLS: ToolDefinition[] = [
     name: "update_goal",
     description:
       "Update a goal. Only provide fields you want to change; the period itself cannot change (carry over instead). " +
+      "A goal with no period (periodKind null, made in the app) runs from startDate to endDate and takes no parent. " +
       "manual_achieved marks achievement by hand and is refused while the goal is connected to todos or child goals — " +
       "those decide it. Once the goal's period has ended, period_end_decision records the review answer: " +
       "'achieved' counts the goal as achieved whatever its todos say, 'carried' and 'dropped' do not. " +
-      "A decision is refused while the period is still running; null, which clears it, is always allowed.",
+      "A decision is refused while the period is still running — for a goal with no period, until its endDate has passed; " +
+      "null, which clears it, is always allowed.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -102,7 +107,7 @@ export const GOAL_TOOLS: ToolDefinition[] = [
         parent_id: {
           type: "string",
           description:
-            "New parent goal ID, of a longer period. Pass null to clear.",
+            "New parent goal ID, of a longer period or with no period. Pass null to clear.",
         },
         sort_order: {
           type: "number",

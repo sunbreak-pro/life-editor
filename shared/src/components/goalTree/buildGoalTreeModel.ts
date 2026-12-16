@@ -1,6 +1,12 @@
-import type { Goal, GoalPeriodKind, GoalTodoLink } from "../../types/goal";
+import type {
+  Goal,
+  GoalKind,
+  GoalPeriodKind,
+  GoalTodoLink,
+} from "../../types/goal";
 import type { TodoStatus } from "../../types/todoTree";
 import {
+  goalKindOf,
   goalPeriodKey,
   judgeGoals,
   type GoalAchievement,
@@ -12,7 +18,9 @@ import { addDaysKey } from "../../utils/scheduleGridLayout";
  * The goal tree as data (#2108, plan Step 9): the year → month → week tree
  * of the CURRENT periods, each goal carrying its judged achievement and the
  * todos linked to it. The morning paper's goals panel reads its nodes; the
- * Connect tab that drew the whole tree went in #3005.
+ * Connect tab that drew the whole tree went in #3005. A goal with no period
+ * (#3123) is shown like a goal with a range of its own: on the days of that
+ * range, and above any shown goal it holds.
  *
  * Achievement is `judgeGoals` over EVERY live goal and link, not just the
  * shown ones — a month goal's progress counts its earlier weeks too, and the
@@ -120,15 +128,35 @@ export function goalPeriodBounds(
   };
 }
 
-const KIND_RANK: Record<GoalPeriodKind, number> = {
-  year: 0,
-  month: 1,
-  week: 2,
+/**
+ * A goal's first and last day: its own range when it has one, else its
+ * period's. Null only for a goal with neither, which 0047's CHECK refuses.
+ */
+export function goalDaySpan(goal: Goal): { start: string; end: string } | null {
+  if (goal.startDate && goal.endDate) {
+    return { start: goal.startDate, end: goal.endDate };
+  }
+  if (goal.periodKind === null || goal.periodKey === null) return null;
+  return goalPeriodBounds(goal.periodKind, goal.periodKey);
+}
+
+/*
+ * Longest first, with a goal of no period (#3123) before the year: it may
+ * hold years, and is never held. The timechart's rows keep the same order
+ * (buildTimechartRows.ts); the Briefing's lists go shortest first instead and
+ * put it last for the same reason (goalLinkPreview.ts, morningGoals.ts,
+ * eveningDay.ts).
+ */
+const KIND_RANK: Record<GoalKind, number> = {
+  free: 0,
+  year: 1,
+  month: 2,
+  week: 3,
 };
 
 export function compareGoals(a: Goal, b: Goal): number {
   return (
-    KIND_RANK[a.periodKind] - KIND_RANK[b.periodKind] ||
+    KIND_RANK[goalKindOf(a.periodKind)] - KIND_RANK[goalKindOf(b.periodKind)] ||
     a.sortOrder - b.sortOrder ||
     a.id.localeCompare(b.id)
   );
@@ -153,7 +181,7 @@ export function buildGoalTreeModel({
     links,
   });
 
-  const periodKeys = {
+  const periodKeys: Record<GoalPeriodKind, string> = {
     year: goalPeriodKey("year", todayKey),
     month: goalPeriodKey("month", todayKey),
     week: goalPeriodKey("week", todayKey),
@@ -162,8 +190,12 @@ export function buildGoalTreeModel({
   const goalById = new Map(liveGoals.map((g) => [g.id, g]));
   const shown = new Set<string>();
   for (const goal of liveGoals) {
-    const inCurrentPeriod = goal.periodKey === periodKeys[goal.periodKind];
-    if (inCurrentPeriod) periodCounts[goal.periodKind] += 1;
+    const inCurrentPeriod =
+      goal.periodKind !== null &&
+      goal.periodKey === periodKeys[goal.periodKind];
+    if (inCurrentPeriod && goal.periodKind !== null) {
+      periodCounts[goal.periodKind] += 1;
+    }
     if (!inCurrentPeriod && !rangeHolds(goal, todayKey)) continue;
     // The goal and its ancestors; the guard stops on a (bad-data) cycle.
     let cursor: Goal | undefined = goal;
@@ -250,13 +282,14 @@ export function goalProgress(achievement: GoalAchievement): {
 
 /** Each kind's keys among the longer periods that hold `goal`. */
 function holdingPeriodKeys(
-  goal: Goal,
+  kind: GoalPeriodKind,
+  key: string,
 ): Readonly<Record<GoalPeriodKind, readonly string[]>> {
-  if (goal.periodKind === "year") return { year: [], month: [], week: [] };
-  if (goal.periodKind === "month") {
-    return { year: [goal.periodKey.slice(0, 4)], month: [], week: [] };
+  if (kind === "year") return { year: [], month: [], week: [] };
+  if (kind === "month") {
+    return { year: [key.slice(0, 4)], month: [], week: [] };
   }
-  const days = [goal.periodKey, addDaysKey(goal.periodKey, 6)];
+  const days = [key, addDaysKey(key, 6)];
   return {
     year: days.map((day) => day.slice(0, 4)),
     month: days.map((day) => day.slice(0, 7)),
@@ -268,17 +301,28 @@ function holdingPeriodKeys(
  * The goals `goal` may hang under: any longer period that holds it (#2399) —
  * a month's year; a week's month or year, or either of two when the week
  * straddles them (a week is filed under its Sunday, but its Saturday may
- * already be in the next month or year). Longest first, and empty for a year,
- * which is the top. The writes check the kinds again (assertGoalParentKind).
+ * already be in the next month or year). A goal with no period (#3123) whose
+ * days overlap the goal's is offered to all three kinds, and nothing is
+ * offered to a goal with no period, which is always at the top. Longest first.
+ * The writes check the kinds again (assertGoalParentKind).
  */
 export function goalParentOptions(goals: readonly Goal[], goal: Goal): Goal[] {
-  const holding = holdingPeriodKeys(goal);
+  if (goal.periodKind === null || goal.periodKey === null) return [];
+  const holding = holdingPeriodKeys(goal.periodKind, goal.periodKey);
+  const span = goalDaySpan(goal);
   return goals
-    .filter(
-      (g) =>
-        !g.isDeleted &&
-        g.id !== goal.id &&
-        holding[g.periodKind].includes(g.periodKey),
-    )
+    .filter((g) => {
+      if (g.isDeleted || g.id === goal.id) return false;
+      if (g.periodKind === null || g.periodKey === null) {
+        const other = goalDaySpan(g);
+        return (
+          span !== null &&
+          other !== null &&
+          other.start <= span.end &&
+          span.start <= other.end
+        );
+      }
+      return holding[g.periodKind].includes(g.periodKey);
+    })
     .sort(compareGoals);
 }

@@ -56,6 +56,42 @@
     },
     { "kind": "week", "key": "2026-10", "valid": false }
   ],
+  "periodEnded": [
+    {
+      "_note": "a week ends once a later week holds today",
+      "goal": { "periodKind": "week", "periodKey": "2026-10-04", "endDate": null },
+      "today": "2026-10-10",
+      "ended": false
+    },
+    {
+      "goal": { "periodKind": "week", "periodKey": "2026-10-04", "endDate": null },
+      "today": "2026-10-11",
+      "ended": true
+    },
+    {
+      "_note": "a period goal's own end date does not move its review (#2366)",
+      "goal": { "periodKind": "month", "periodKey": "2026-10", "endDate": "2026-10-05" },
+      "today": "2026-10-20",
+      "ended": false
+    },
+    {
+      "_note": "no period (#3123): its end date is its last day, so it has not ended on it",
+      "goal": { "periodKind": null, "periodKey": null, "endDate": "2026-10-20" },
+      "today": "2026-10-20",
+      "ended": false
+    },
+    {
+      "goal": { "periodKind": null, "periodKey": null, "endDate": "2026-10-20" },
+      "today": "2026-10-21",
+      "ended": true
+    },
+    {
+      "_note": "no period and no end date (bad data — 0047 refuses it) never ends",
+      "goal": { "periodKind": null, "periodKey": null, "endDate": null },
+      "today": "2026-10-21",
+      "ended": false
+    }
+  ],
   "achievement": [
     {
       "name": "week: every linked todo done → achieved by links",
@@ -624,6 +660,66 @@
           "via": null,
           "connected": true,
           "todos": { "done": 0, "total": 1 },
+          "children": { "achieved": 0, "total": 0 }
+        }
+      }
+    },
+    {
+      "name": "no period (#3123): judged like a month, by a year under it and its own todos",
+      "goals": [
+        {
+          "id": "f",
+          "periodKind": null,
+          "parentGoalId": null,
+          "manualAchievedAt": null,
+          "periodEndDecision": null,
+          "isDeleted": false
+        },
+        {
+          "id": "y",
+          "periodKind": "year",
+          "parentGoalId": "f",
+          "manualAchievedAt": null,
+          "periodEndDecision": null,
+          "isDeleted": false
+        },
+        {
+          "id": "w",
+          "periodKind": "week",
+          "parentGoalId": "y",
+          "manualAchievedAt": null,
+          "periodEndDecision": null,
+          "isDeleted": false
+        }
+      ],
+      "todos": [
+        { "id": "t1", "done": true, "isDeleted": false },
+        { "id": "t2", "done": false, "isDeleted": false }
+      ],
+      "links": [
+        { "goalId": "w", "todoId": "t1", "isDeleted": false },
+        { "goalId": "f", "todoId": "t2", "isDeleted": false }
+      ],
+      "expected": {
+        "f": {
+          "achieved": false,
+          "via": null,
+          "connected": true,
+          "todos": { "done": 0, "total": 1 },
+          "children": { "achieved": 1, "total": 1 }
+        },
+        "y": {
+          "achieved": true,
+          "via": "links",
+          "connected": true,
+          "todos": { "done": 0, "total": 0 },
+          "children": { "achieved": 1, "total": 1 }
+        },
+        "w": {
+          "achieved": true,
+          "via": "links",
+          "connected": true,
+          "todos": { "done": 1, "total": 1 },
           "children": { "achieved": 0, "total": 0 }
         }
       }

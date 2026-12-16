@@ -120,7 +120,7 @@ function makeDS(
     fetchGoalTodoLinks: vi.fn(async () => seed.links ?? []),
     createGoal: vi.fn(
       async (input: Parameters<DataService["createGoal"]>[0]) => {
-        const created = goal(input.id, input.title, input.periodKey, {
+        const created = goal(input.id, input.title, input.periodKey ?? undefined, {
           periodKind: input.periodKind,
           sortOrder: input.sortOrder ?? 0,
           carriedFromGoalId: input.carriedFromGoalId ?? null,

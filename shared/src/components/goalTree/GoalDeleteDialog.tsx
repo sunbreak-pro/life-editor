@@ -3,7 +3,8 @@ import { SquareCheck, Target, X } from "lucide-react";
 import { WIDE_QUERY } from "../../constants/breakpoints";
 import { DIALOG_AUTOFOCUS_SKIP } from "../../hooks/useDialogA11y";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import type { GoalPeriodKind } from "../../types/goal";
+import type { GoalKind } from "../../types/goal";
+import { goalKindOf } from "../../utils/goalAchievement";
 import { Button } from "../Button";
 import { cn } from "../cn";
 import { Modal } from "../Modal";
@@ -39,7 +40,7 @@ import {
  */
 
 export interface GoalDeleteDialogLabels {
-  kinds: Readonly<Record<GoalPeriodKind, string>>;
+  kinds: Readonly<Record<GoalKind, string>>;
   /** "Delete goal" — the heading that names the dialog. */
   title: string;
   /** The corner ×'s spoken name. */
@@ -101,11 +102,12 @@ function periodText(
   labels: GoalDeleteDialogLabels,
 ): string {
   return labels.formatPeriod(
-    labels.formatGoalKind(labels.kinds[goal.periodKind]),
-    // A range of its own (#2366) says more than the period's key.
+    labels.formatGoalKind(labels.kinds[goalKindOf(goal.periodKind)]),
+    // A range of its own (#2366) says more than the period's key; a goal
+    // with no period (#3123) always has one.
     goal.startDate && goal.endDate
       ? labels.formatDateRange(goal.startDate, goal.endDate)
-      : goal.periodKey,
+      : (goal.periodKey ?? ""),
   );
 }
 
@@ -229,7 +231,7 @@ export function GoalDeleteDialog({
                 role="checkbox"
                 aria-checked={!keptIds.has(child.goal.id)}
                 aria-label={labels.formatGoalRow(
-                  labels.kinds[child.goal.periodKind],
+                  labels.kinds[goalKindOf(child.goal.periodKind)],
                   child.goal.title,
                 )}
                 disabled={busy}

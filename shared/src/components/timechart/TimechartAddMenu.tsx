@@ -3,8 +3,10 @@ import { ListTodo, Plus, Target, X } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "../Button";
 import { Menu, MenuItem } from "../Menu";
-import type { GoalPeriodKind } from "../../types/goal";
+import type { GoalKind, GoalPeriodKind } from "../../types/goal";
+import { goalKindOf } from "../../utils/goalAchievement";
 import { isImeComposing } from "../../utils/imeGuard";
+import { addDaysKey } from "../../utils/scheduleGridLayout";
 
 /*
  * The timechart's 「追加」 (#3068): a menu on the toolbar offering a goal or a
@@ -12,7 +14,9 @@ import { isImeComposing } from "../../utils/imeGuard";
  * prototype draws it.
  *
  * A goal takes its title, its period (the one holding today, as on the
- * morning paper) and, optionally, a goal above it. A todo takes its title and,
+ * morning paper) and, optionally, a goal above it. Or, with 「期間を決める」
+ * (#3123), no period: a first day (today) and a last day (30 days on) of its
+ * own, and no goal above it — one with no period is always at the top. A todo takes its title and,
  * optionally, a day; with a goal picked on the chart, it is linked to that
  * goal, and the box says so.
  *
@@ -35,11 +39,19 @@ export interface TimechartAddLabels {
   goalPlaceholder: string;
   todoPlaceholder: string;
   periodLabel: string;
-  /** 「今週の目標」 — the period holding today, by kind. */
-  periods: Readonly<Record<GoalPeriodKind, string>>;
+  /**
+   * 「今週の目標」 — the period holding today, by kind; 「期間を決める」 for a
+   * goal with days of its own (#3123).
+   */
+  periods: Readonly<Record<GoalKind, string>>;
+  /** The two days of a goal with no period. */
+  startLabel: string;
+  endLabel: string;
+  /** The last day is before the first, so it cannot be added. */
+  reversed: string;
   parentLabel: string;
   parentNone: string;
-  kinds: Readonly<Record<GoalPeriodKind, string>>;
+  kinds: Readonly<Record<GoalKind, string>>;
   dateLabel: string;
   submit: string;
   submitting: string;
@@ -49,7 +61,7 @@ export interface TimechartAddLabels {
 export interface TimechartAddParentOption {
   id: string;
   title: string;
-  periodKind: GoalPeriodKind;
+  periodKind: GoalPeriodKind | null;
 }
 
 export interface TimechartAddMenuProps {
@@ -109,8 +121,11 @@ export function TimechartAddMenu({
 
 export interface TimechartNewGoal {
   title: string;
-  periodKind: GoalPeriodKind;
+  /** Null for a goal with no period (#3123), which then has `range`. */
+  periodKind: GoalPeriodKind | null;
   parentGoalId: string | null;
+  /** The days of a goal with no period; null for one with a period. */
+  range: { startDate: string; endDate: string } | null;
 }
 
 export interface TimechartNewTodo {
@@ -122,23 +137,36 @@ export interface TimechartNewTodo {
 export interface TimechartAddBoxProps {
   kind: TimechartAddKind;
   /** The goal picked on the chart: a todo is linked to it. */
-  linkGoal: { id: string; title: string; periodKind: GoalPeriodKind } | null;
+  linkGoal: {
+    id: string;
+    title: string;
+    periodKind: GoalPeriodKind | null;
+  } | null;
   /** The goals a new goal of `periodKind` may hang under. */
   parentOptions: (periodKind: GoalPeriodKind) => TimechartAddParentOption[];
   /** Resolves true when the write landed. */
   onCreateGoal: (goal: TimechartNewGoal) => Promise<boolean>;
   onCreateTodo: (todo: TimechartNewTodo) => Promise<boolean>;
   onClose: () => void;
+  /** `YYYY-MM-DD` — the first day a goal with no period starts on. */
+  todayKey: string;
   narrow: boolean;
   labels: TimechartAddLabels;
 }
 
-/** The next shorter period: what a goal added under `kind` usually is. */
-function shorterKind(kind: GoalPeriodKind): GoalPeriodKind {
+/**
+ * The next shorter period: what a goal added under `kind` usually is. Under a
+ * goal with no period (#3123), a month.
+ */
+function shorterKind(kind: GoalPeriodKind | null): GoalPeriodKind {
+  if (kind === null) return "month";
   return kind === "year" ? "month" : "week";
 }
 
-const PERIOD_KINDS: readonly GoalPeriodKind[] = ["year", "month", "week"];
+const ADD_KINDS: readonly GoalKind[] = ["year", "month", "week", "free"];
+
+/** A new goal with no period runs for this many days after today (#3123). */
+const FREE_PERIOD_DAYS = 30;
 
 export function TimechartAddBox({
   kind,
@@ -147,14 +175,21 @@ export function TimechartAddBox({
   onCreateGoal,
   onCreateTodo,
   onClose,
+  todayKey,
   narrow,
   labels,
 }: TimechartAddBoxProps): React.JSX.Element {
   const isGoal = kind === "goal";
   // With a goal picked, a new goal starts as its child: one period shorter,
   // under it — when it may hang there at all.
-  const [periodKind, setPeriodKind] = useState<GoalPeriodKind>(() =>
+  const [goalKind, setGoalKind] = useState<GoalKind>(() =>
     linkGoal ? shorterKind(linkGoal.periodKind) : "week",
+  );
+  const periodKind: GoalPeriodKind | null =
+    goalKind === "free" ? null : goalKind;
+  const [startDate, setStartDate] = useState(todayKey);
+  const [endDate, setEndDate] = useState(() =>
+    addDaysKey(todayKey, FREE_PERIOD_DAYS),
   );
   const [parentId, setParentId] = useState<string>(() =>
     linkGoal &&
@@ -168,20 +203,26 @@ export function TimechartAddBox({
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
   const titleId = useId();
-  const options = isGoal ? parentOptions(periodKind) : [];
+  // A goal with no period takes no goal above it, so none is offered.
+  const options = isGoal && periodKind !== null ? parentOptions(periodKind) : [];
   // A parent the new period cannot hang under is dropped, not sent.
   const parent = options.some((o) => o.id === parentId) ? parentId : "";
   const blank = title.trim() === "";
+  const free = isGoal && periodKind === null;
+  const rangeProblem =
+    free && (startDate === "" || endDate === "" || endDate < startDate);
+  const reversedNoteId = useId();
 
   const submit = async (): Promise<void> => {
     const text = title.trim();
-    if (!text || busy) return;
+    if (!text || busy || rangeProblem) return;
     setBusy(true);
     const ok = isGoal
       ? await onCreateGoal({
           title: text,
           periodKind,
-          parentGoalId: parent || null,
+          parentGoalId: periodKind === null ? null : parent || null,
+          range: periodKind === null ? { startDate, endDate } : null,
         })
       : await onCreateTodo({ title: text, date: date || null });
     setBusy(false);
@@ -222,16 +263,43 @@ export function TimechartAddBox({
       {isGoal && (
         <select
           aria-label={labels.periodLabel}
-          value={periodKind}
-          onChange={(e) => setPeriodKind(e.target.value as GoalPeriodKind)}
+          value={goalKind}
+          onChange={(e) => {
+            const next = ADD_KINDS.find((k) => k === e.target.value);
+            if (next) setGoalKind(next);
+          }}
           className={field}
         >
-          {PERIOD_KINDS.map((k) => (
+          {ADD_KINDS.map((k) => (
             <option key={k} value={k}>
               {labels.periods[k]}
             </option>
           ))}
         </select>
+      )}
+      {free && (
+        <>
+          <input
+            type="date"
+            aria-label={labels.startLabel}
+            value={startDate}
+            max={endDate || undefined}
+            onChange={(e) => setStartDate(e.target.value)}
+            aria-invalid={rangeProblem ? true : undefined}
+            aria-describedby={rangeProblem ? reversedNoteId : undefined}
+            className={field}
+          />
+          <input
+            type="date"
+            aria-label={labels.endLabel}
+            value={endDate}
+            min={startDate || undefined}
+            onChange={(e) => setEndDate(e.target.value)}
+            aria-invalid={rangeProblem ? true : undefined}
+            aria-describedby={rangeProblem ? reversedNoteId : undefined}
+            className={field}
+          />
+        </>
       )}
       {isGoal && options.length > 0 && (
         <select
@@ -243,7 +311,7 @@ export function TimechartAddBox({
           <option value="">{labels.parentNone}</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
-              {`${labels.kinds[o.periodKind]}: ${o.title}`}
+              {`${labels.kinds[goalKindOf(o.periodKind)]}: ${o.title}`}
             </option>
           ))}
         </select>
@@ -278,7 +346,7 @@ export function TimechartAddBox({
         size="sm"
         variant="primary"
         onClick={() => void submit()}
-        disabled={blank}
+        disabled={blank || rangeProblem}
         busy={busy}
         busyLabel={labels.submitting}
         className={narrow ? "min-h-11" : undefined}
@@ -294,6 +362,14 @@ export function TimechartAddBox({
       >
         <X aria-hidden className="size-3.5" />
       </button>
+      {rangeProblem && (
+        <p
+          id={reversedNoteId}
+          className="basis-full text-xs text-lumen-warning"
+        >
+          {labels.reversed}
+        </p>
+      )}
     </div>
   );
 }

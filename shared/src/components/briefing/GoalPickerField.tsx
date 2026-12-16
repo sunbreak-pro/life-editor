@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
-import type { Goal, GoalPeriodKind } from "../../types/goal";
+import type { Goal, GoalKind } from "../../types/goal";
 import {
+  goalKindOf,
   judgeGoals,
   type GoalAchievementTodo,
 } from "../../utils/goalAchievement";
@@ -49,8 +50,11 @@ import {
 export interface GoalPickerLabels extends GoalProgressLabels {
   /** Accessible name of the whole list. */
   listLabel: string;
-  /** Group headings: 今週 / 今月 / 今年. */
-  periods: Readonly<Record<GoalPeriodKind, string>>;
+  /**
+   * Group headings: 今週 / 今月 / 今年, and 期間を決めた目標 for the goals with
+   * no period whose days hold today (#3123).
+   */
+  periods: Readonly<Record<GoalKind, string>>;
   /** 「保存すると変わる数字」 */
   previewHeading: string;
   /** 「達成が外れました」— the S1 / S2 chip. */
@@ -65,6 +69,7 @@ export type GoalPickerLabelKey =
   | "goalLink.periodWeek"
   | "goalLink.periodMonth"
   | "goalLink.periodYear"
+  | "goalLink.periodFree"
   | "goalLink.unconnected"
   | "goalLink.achieved"
   | "goalLink.becomesAchieved"
@@ -87,6 +92,7 @@ export function goalPickerLabels(
       week: translate("goalLink.periodWeek"),
       month: translate("goalLink.periodMonth"),
       year: translate("goalLink.periodYear"),
+      free: translate("goalLink.periodFree"),
     },
     unconnected: translate("goalLink.unconnected"),
     achieved: translate("goalLink.achieved"),
@@ -103,7 +109,7 @@ export interface GoalPickerChipLabels {
   /** The button that opens the rows, after a plus. */
   add: string;
   /** "Week · Get the proposal approved". */
-  formatChip: (kind: GoalPeriodKind, title: string) => string;
+  formatChip: (kind: GoalKind, title: string) => string;
   /** The ×'s spoken name. */
   formatRemove: (title: string) => string;
 }
@@ -159,11 +165,12 @@ export function GoalPickerField({
   const titleOf = (id: string): string =>
     snapshot.goals.find((g) => g.id === id)?.title ?? "";
 
-  const groups: Array<{ kind: GoalPeriodKind; goals: Goal[] }> = [];
+  const groups: Array<{ kind: GoalKind; goals: Goal[] }> = [];
   for (const goal of goals) {
+    const kind = goalKindOf(goal.periodKind);
     const last = groups[groups.length - 1];
-    if (last && last.kind === goal.periodKind) last.goals.push(goal);
-    else groups.push({ kind: goal.periodKind, goals: [goal] });
+    if (last && last.kind === kind) last.goals.push(goal);
+    else groups.push({ kind, goals: [goal] });
   }
 
   const toggle = (id: string): void => {
@@ -193,7 +200,7 @@ export function GoalPickerField({
                 className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg px-2 py-0.5 text-xs text-lumen-text"
               >
                 <span className="min-w-0 truncate">
-                  {chips.formatChip(goal.periodKind, goal.title)}
+                  {chips.formatChip(goalKindOf(goal.periodKind), goal.title)}
                 </span>
                 <button
                   type="button"

@@ -63,7 +63,7 @@ const TREE = buildGoalDeleteTree({
 });
 
 const LABELS: GoalDeleteDialogLabels = {
-  kinds: { year: "Year", month: "Month", week: "Week" },
+  kinds: { year: "Year", month: "Month", week: "Week", free: "Custom" },
   title: "Delete goal",
   close: "Close",
   formatMessage: (title) => `Delete ${title}?`,

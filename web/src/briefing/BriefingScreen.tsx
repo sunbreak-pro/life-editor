@@ -21,6 +21,7 @@ import {
   eveningBodyLines,
   eveningDayCounts,
   eveningEvents,
+  formatGoalPeriod,
   getDayStartHour,
   goalMarkTitles,
   goalParentOptions,
@@ -972,7 +973,12 @@ export function BriefingScreen({
           }
           labels={{
             ...goalLinkLabels,
-            periodLabel: morningGoalsLabels.periods[panelGoal.periodKind],
+            // A goal with no period (#3123), reached from a goal it holds,
+            // is named by its kind and days instead.
+            periodLabel:
+              panelGoal.periodKind === null
+                ? formatGoalPeriod(panelGoal, goalDetailLabels)
+                : morningGoalsLabels.periods[panelGoal.periodKind],
           }}
         />
       </>

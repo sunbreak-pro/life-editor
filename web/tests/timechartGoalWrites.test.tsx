@@ -1018,3 +1018,210 @@ describe("deleting a goal from its panel (#3005)", () => {
     expect(ds.restoreGoal).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * #3123 — a goal's kind (none / year / month / week) picked on its panel, and
+ * a goal with no period added from the box. Each is ONE write holding every
+ * field it moves, since 0047's CHECKs see the row after every UPDATE, and its
+ * undo is one write back.
+ */
+describe("a goal's kind (#3123)", () => {
+  const kindSelect = (panel: ReturnType<typeof within>) =>
+    panel.getByRole("combobox", {
+      name: i18n.t("connect.goals.kindField.heading"),
+    }) as HTMLSelectElement;
+
+  it("turns a month into a goal with no period in one write, and back in one undo", async () => {
+    const ds = liveDS();
+    const { panel } = await mount(ds);
+    pick("m2");
+    fireEvent.change(kindSelect(panel()), { target: { value: "free" } });
+    await waitFor(() => expect(history()).toBe("undo -"));
+    expect(ds.updateGoal).toHaveBeenCalledTimes(1);
+    expect(ds.updateGoal).toHaveBeenCalledWith("m2", {
+      periodKind: null,
+      periodKey: null,
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      parentGoalId: null,
+    });
+    // Its bar keeps the month's days, now its own, and says what it is.
+    await waitFor(() =>
+      expect(barName("Read one book")).toContain(
+        i18n.t("timechart.kindNames.free"),
+      ),
+    );
+
+    undo();
+    await waitFor(() => expect(ds.updateGoal).toHaveBeenCalledTimes(2));
+    expect(ds.updateGoal).toHaveBeenLastCalledWith("m2", {
+      periodKind: "month",
+      periodKey: "2026-12",
+      startDate: null,
+      endDate: null,
+      parentGoalId: null,
+    });
+    redo();
+    await waitFor(() => expect(ds.updateGoal).toHaveBeenCalledTimes(3));
+    expect(ds.updateGoal).toHaveBeenLastCalledWith("m2", {
+      periodKind: null,
+      periodKey: null,
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      parentGoalId: null,
+    });
+  });
+
+  it("drops a goal above that cannot hold the new kind, in the same write", async () => {
+    const ds = liveDS();
+    const { panel } = await mount(ds);
+    pick("m1");
+    fireEvent.change(kindSelect(panel()), { target: { value: "year" } });
+    await waitFor(() => expect(history()).toBe("undo -"));
+    expect(ds.updateGoal).toHaveBeenCalledTimes(1);
+    // A year cannot sit under the year it was in.
+    expect(ds.updateGoal).toHaveBeenCalledWith("m1", {
+      periodKind: "year",
+      periodKey: "2026",
+      startDate: null,
+      endDate: null,
+      parentGoalId: null,
+    });
+    undo();
+    await waitFor(() =>
+      expect(ds.updateGoal).toHaveBeenLastCalledWith("m1", {
+        periodKind: "month",
+        periodKey: "2026-12",
+        startDate: null,
+        endDate: null,
+        parentGoalId: "y1",
+      }),
+    );
+  });
+
+  it("offers no kind its child goals could not sit under, and says why", async () => {
+    const ds = liveDS();
+    const { panel } = await mount(ds);
+    pick("y1");
+    const select = kindSelect(panel());
+    const disabled = Array.from(select.options)
+      .filter((o) => o.disabled)
+      .map((o) => o.value);
+    expect(disabled).toEqual(["month", "week"]);
+    panel().getByText(
+      i18n.t("connect.goals.kindField.blocked", {
+        child: i18n.t("connect.goals.kinds.month"),
+        kinds: [
+          i18n.t("connect.goals.kinds.month"),
+          i18n.t("connect.goals.kinds.week"),
+        ].join(i18n.t("connect.goals.kindField.separator")),
+      }),
+    );
+    fireEvent.change(select, { target: { value: "week" } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(ds.updateGoal).not.toHaveBeenCalled();
+  });
+
+  it("keeps both days of a goal with no period: clearing them saves nothing", async () => {
+    const ds = liveDS();
+    const { panel } = await mount(ds);
+    pick("m2");
+    fireEvent.change(kindSelect(panel()), { target: { value: "free" } });
+    await waitFor(() => expect(ds.updateGoal).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      panel().getByText(i18n.t("timechart.range.freeNote")),
+    );
+    const start = panel().getByLabelText(i18n.t("connect.goals.startDate"));
+    const end = panel().getByLabelText(i18n.t("connect.goals.endDate"));
+    fireEvent.change(start, { target: { value: "" } });
+    fireEvent.change(end, { target: { value: "" } });
+    fireEvent.blur(end);
+    panel().getByText(i18n.t("timechart.range.freeCleared"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(ds.updateGoal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("「期間を決める」 in the add box (#3123)", () => {
+  function openGoalBox() {
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("timechart.add.button") }),
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: i18n.t("timechart.add.goal") }),
+    );
+    const box = within(
+      screen.getByRole("group", { name: i18n.t("timechart.add.goal") }),
+    );
+    fireEvent.change(
+      box.getByRole("combobox", { name: i18n.t("timechart.add.periodLabel") }),
+      { target: { value: "free" } },
+    );
+    return box;
+  }
+
+  it("adds a goal with no period from today for 30 days, with no goal above", async () => {
+    const ds = liveDS();
+    await mount(ds);
+    const box = openGoalBox();
+    expect(
+      (box.getByLabelText(i18n.t("timechart.add.startLabel")) as HTMLInputElement)
+        .value,
+    ).toBe("2026-12-16");
+    expect(
+      (box.getByLabelText(i18n.t("timechart.add.endLabel")) as HTMLInputElement)
+        .value,
+    ).toBe("2027-01-15");
+    // A goal with no period takes no goal above it, so none is offered.
+    expect(
+      box.queryByRole("combobox", { name: i18n.t("timechart.add.parentLabel") }),
+    ).toBeNull();
+    const input = box.getByRole("textbox", { name: i18n.t("timechart.add.goal") });
+    fireEvent.change(input, { target: { value: "Learn to swim" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(ds.createGoal).toHaveBeenCalledTimes(1));
+    const id = vi.mocked(ds.createGoal).mock.calls[0]?.[0].id ?? "";
+    expect(ds.createGoal).toHaveBeenCalledWith({
+      id,
+      title: "Learn to swim",
+      periodKind: null,
+      periodKey: null,
+      sortOrder: 0,
+      parentGoalId: null,
+      startDate: "2026-12-16",
+      endDate: "2027-01-15",
+    });
+    // Drawn as a bar over its own days, above the year.
+    await waitFor(() => expect(hasRow(id)).toBe(true));
+    expect(goalOrder()[0]).toBe(id);
+  });
+
+  it("does not add one whose last day is before its first", async () => {
+    const ds = liveDS();
+    await mount(ds);
+    const box = openGoalBox();
+    fireEvent.change(box.getByLabelText(i18n.t("timechart.add.endLabel")), {
+      target: { value: "2026-12-01" },
+    });
+    box.getByText(i18n.t("timechart.add.reversed"));
+    const input = box.getByRole("textbox", { name: i18n.t("timechart.add.goal") });
+    fireEvent.change(input, { target: { value: "Backwards" } });
+    expect(
+      (
+        box.getByRole("button", {
+          name: i18n.t("timechart.add.submit"),
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(ds.createGoal).not.toHaveBeenCalled();
+  });
+});

@@ -18,7 +18,8 @@ import {
  *
  * A goal added from the timechart lands in the period holding today, as one
  * added on the morning paper does; its parent is offered from the longer
- * periods that hold that period (`goalParentOptions`).
+ * periods that hold that period (`goalParentOptions`). A goal added with no
+ * period (#3123) takes the days typed for it and no parent.
  *
  * Pure: no React, no clock (the host passes `todayKey`), no I/O.
  */
@@ -122,11 +123,14 @@ export function newGoalParentOptions(
   return goalParentOptions(goals, draft);
 }
 
-/** The sort order that puts a new goal last in its period. */
+/**
+ * The sort order that puts a new goal last in its period; with no period
+ * (both null, #3123), last among the goals with none.
+ */
 export function newGoalSortOrder(
   goals: readonly Goal[],
-  kind: GoalPeriodKind,
-  periodKey: string,
+  kind: GoalPeriodKind | null,
+  periodKey: string | null,
 ): number {
   return goals.filter(
     (g) => !g.isDeleted && g.periodKind === kind && g.periodKey === periodKey,

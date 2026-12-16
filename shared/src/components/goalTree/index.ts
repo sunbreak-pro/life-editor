@@ -10,12 +10,14 @@
 export type {
   Goal,
   GoalDateRange,
+  GoalKind,
   GoalPeriodKind,
   GoalTodoLink,
 } from "../../types/goal";
 export {
   buildGoalTreeModel,
   goalProgress,
+  goalDaySpan,
   goalParentOptions,
   goalPeriodBounds,
   type BuildGoalTreeModelInput,
@@ -40,7 +42,18 @@ export {
 export {
   formatGoalPeriod,
   GoalDetailPanel,
+  type GoalDetailKind,
+  type GoalDetailKindLabels,
   type GoalDetailLabels,
   type GoalDetailPanelProps,
   type GoalParentOption,
 } from "./GoalDetailPanel";
+export {
+  GOAL_KIND_CHOICES,
+  goalKindChoices,
+  goalPeriodChange,
+  goalPeriodFields,
+  type GoalKindChoice,
+  type GoalPeriodFields,
+} from "./goalPeriodChange";
+export { goalKindOf } from "../../utils/goalAchievement";

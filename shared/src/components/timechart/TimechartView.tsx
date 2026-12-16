@@ -13,7 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import type { Goal, GoalPeriodKind, GoalTodoLink } from "../../types/goal";
+import type { Goal, GoalKind, GoalTodoLink } from "../../types/goal";
+import { goalKindOf } from "../../utils/goalAchievement";
 import type { TodoNode } from "../../types/todoTree";
 import { cn } from "../cn";
 import { EmptyState } from "../EmptyState";
@@ -117,7 +118,8 @@ export interface TimechartLabels {
   undated: string;
   /** A goal or todo with no title. */
   untitled: string;
-  kinds: Readonly<Record<GoalPeriodKind, string>>;
+  /** A goal's kind on its row, "free" for a goal with no period (#3123). */
+  kinds: Readonly<Record<GoalKind, string>>;
   /** Names the chart's scroll box, which the arrow keys move. */
   scrollLabel: string;
   /** A bar's accessible name: title, period and state. */
@@ -1027,7 +1029,7 @@ function GoalLabel({
         <span aria-hidden className={cn("block shrink-0", narrow ? "w-7" : "w-6")} />
       )}
       <span className="shrink-0 whitespace-nowrap rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary">
-        {labels.kinds[row.goal.periodKind]}
+        {labels.kinds[goalKindOf(row.goal.periodKind)]}
       </span>
       <span
         className={cn(

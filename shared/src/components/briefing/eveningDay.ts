@@ -1,9 +1,10 @@
 import type { DailyNode } from "../../types/daily";
-import type { Goal, GoalPeriodKind } from "../../types/goal";
+import type { Goal, GoalKind, GoalPeriodKind } from "../../types/goal";
 import type { ScheduleItem } from "../../types/schedule";
 import type { TodoNode } from "../../types/todoTree";
 import { dateKeyOfInstant, todayDateKey } from "../../utils/dateKey";
 import {
+  goalHasPeriod,
   goalPeriodKey,
   type GoalAchievementLink,
 } from "../../utils/goalAchievement";
@@ -188,14 +189,25 @@ export interface EveningGoalMove extends GoalProgressChange {
   periodKind: GoalPeriodKind;
 }
 
-const KIND_RANK: Readonly<Record<GoalPeriodKind, number>> = {
+/* Shortest first, a goal with no period last (goalLinkPreview.ts). */
+const KIND_RANK: Readonly<Record<GoalKind, number>> = {
   week: 0,
   month: 1,
   year: 2,
+  free: 3,
 };
 
-const currentGoals = (goals: readonly Goal[], dateKey: string): Goal[] =>
+/*
+ * The goals of the year, month and week holding `dateKey`. A goal with no
+ * period (#3123) is none of them, so it is never 「今日進んだ目標」 here,
+ * just as it is not on the morning paper's three lists.
+ */
+const currentGoals = (
+  goals: readonly Goal[],
+  dateKey: string,
+): Array<Goal & { periodKind: GoalPeriodKind; periodKey: string }> =>
   goals
+    .filter(goalHasPeriod)
     .filter(
       (g) =>
         !g.isDeleted && g.periodKey === goalPeriodKey(g.periodKind, dateKey),

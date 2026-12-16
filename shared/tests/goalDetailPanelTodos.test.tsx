@@ -46,7 +46,7 @@ const LINKS = TODOS.map((t, i) => ({
 }));
 
 const TREE: GoalTreeLabels = {
-  kinds: { year: "Year", month: "Month", week: "Week" },
+  kinds: { year: "Year", month: "Month", week: "Week", free: "Custom" },
   formatDateRange: (start, end) => `${start} – ${end}`,
   achieved: "Achieved",
   unconnected: "Unconnected",

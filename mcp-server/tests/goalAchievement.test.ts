@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  goalPeriodEnded,
   goalPeriodKey,
   isGoalPeriodKey,
   judgeGoals,
@@ -31,6 +32,15 @@ const read = (path: string): string =>
 interface Fixture {
   periodKeys: { kind: GoalPeriodKind; date: string; key: string }[];
   periodKeyValidity: { kind: GoalPeriodKind; key: string; valid: boolean }[];
+  periodEnded: {
+    goal: {
+      periodKind: GoalPeriodKind | null;
+      periodKey: string | null;
+      endDate: string | null;
+    };
+    today: string;
+    ended: boolean;
+  }[];
   achievement: (GoalAchievementInput & {
     name: string;
     expected: Record<string, GoalAchievement>;
@@ -57,6 +67,21 @@ describe("isGoalPeriodKey (shared fixture)", () => {
       expect(isGoalPeriodKey(kind, key)).toBe(valid);
     },
   );
+});
+
+describe("goalPeriodEnded (shared fixture, #3123)", () => {
+  it.each(fixture.periodEnded)(
+    "$goal.periodKind $goal.periodKey / $goal.endDate on $today → $ended",
+    ({ goal, today, ended }) => {
+      expect(goalPeriodEnded(goal, today)).toBe(ended);
+    },
+  );
+
+  it("refuses to key a goal with no period instead of answering undefined", () => {
+    expect(() =>
+      goalPeriodKey(null as unknown as GoalPeriodKind, "2026-10-05"),
+    ).toThrow(/not a period kind/);
+  });
 });
 
 describe("judgeGoals (shared fixture)", () => {

@@ -1,10 +1,11 @@
 import type {
   Goal,
+  GoalKind,
   GoalPeriodEndDecision,
   GoalPeriodKind,
   GoalTodoLink,
 } from "../types/goal";
-import { isGoalPeriodKey } from "../utils/goalAchievement";
+import { goalKindOf, isGoalPeriodKey } from "../utils/goalAchievement";
 import {
   ITEMS_META_COLUMNS,
   assertItemsMetaPair,
@@ -39,8 +40,9 @@ export type ItemsMetaGoalInsertRow = ItemsMetaInsertRow<"goal">;
 export interface GoalsPayloadRow {
   item_id: string;
   user_id: string;
-  period_kind: GoalPeriodKind;
-  period_key: string;
+  /** Both, or both NULL for a goal with no period (0047, #3123). */
+  period_kind: GoalPeriodKind | null;
+  period_key: string | null;
   sort_order: number;
   parent_goal_id: string | null;
   manual_achieved_at: string | null;
@@ -51,11 +53,13 @@ export interface GoalsPayloadRow {
   /** 0044 (#2366). Both or neither; absent on a row read before it. */
   start_date?: string | null;
   end_date?: string | null;
+  /** 0047 (#3004 / #3123); absent on a row read before it. */
+  has_timechart?: boolean;
 }
 
 /** `parent_goal_role` is a generated column (0034) — never written. */
 export type GoalsPayloadUpdatePatch = Partial<
-  Omit<GoalsPayloadRow, "item_id" | "user_id" | "period_kind" | "period_key">
+  Omit<GoalsPayloadRow, "item_id" | "user_id">
 >;
 
 export const ITEMS_META_GOAL_COLUMNS = ITEMS_META_COLUMNS;
@@ -63,7 +67,7 @@ export const ITEMS_META_GOAL_COLUMNS = ITEMS_META_COLUMNS;
 export const GOALS_PAYLOAD_COLUMNS =
   "item_id, user_id, period_kind, period_key, sort_order, parent_goal_id, " +
   "manual_achieved_at, period_end_decision, decided_at, " +
-  "carried_from_goal_id, legacy_key, start_date, end_date";
+  "carried_from_goal_id, legacy_key, start_date, end_date, has_timechart";
 
 export interface GoalTodoLinkRow {
   id: string;
@@ -85,14 +89,21 @@ export const GOAL_TODO_LINK_COLUMNS =
 
 /**
  * The kinds a goal's parent may be: always a longer period (#2399). A week may
- * sit under a month or directly under a year; a year is the top.
+ * sit under a month or directly under a year. A goal with no period (#3123)
+ * may be the parent of any of the three, and is itself always at the top: its
+ * days are its own, so no period can be said to hold it. Which free goal a
+ * period goal may hang under (one whose days overlap) is the screen's offer,
+ * not a rule the writes check.
+ *
+ * mcp-server/src/handlers/goalHandlers.ts holds the same table (PARENT_KINDS).
  */
 export const GOAL_PARENT_KINDS: Readonly<
-  Record<GoalPeriodKind, readonly GoalPeriodKind[]>
+  Record<GoalKind, readonly GoalKind[]>
 > = {
-  week: ["month", "year"],
-  month: ["year"],
-  year: [],
+  week: ["month", "year", "free"],
+  month: ["year", "free"],
+  year: ["free"],
+  free: [],
 };
 
 /**
@@ -109,12 +120,41 @@ export function assertGoalPeriod(
   }
 }
 
+/**
+ * Throw unless the goal's period pair holds together: both set and a valid
+ * key, or both null with both days set (0047's goals_payload_period_pair).
+ */
+export function assertGoalPeriodPair(
+  label: string,
+  kind: GoalPeriodKind | null,
+  key: string | null,
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+): void {
+  if (kind === null || key === null) {
+    if (kind !== null || key !== null) {
+      throw new Error(
+        `${label}: period kind and period key are set together or not at all`,
+      );
+    }
+    if (!startDate || !endDate) {
+      throw new Error(
+        `${label}: a goal with no period needs its first and last day`,
+      );
+    }
+    return;
+  }
+  assertGoalPeriod(label, kind, key);
+}
+
 /** Throw unless a `parentKind` goal may be the parent of a `childKind` one. */
 export function assertGoalParentKind(
   label: string,
-  childKind: GoalPeriodKind,
-  parentKind: GoalPeriodKind,
+  childPeriodKind: GoalPeriodKind | null,
+  parentPeriodKind: GoalPeriodKind | null,
 ): void {
+  const childKind = goalKindOf(childPeriodKind);
+  const parentKind = goalKindOf(parentPeriodKind);
   const allowed = GOAL_PARENT_KINDS[childKind];
   if (!allowed.includes(parentKind)) {
     throw new Error(
@@ -149,6 +189,7 @@ export function rowsToGoal(
     legacyKey: payload.legacy_key,
     startDate: payload.start_date ?? null,
     endDate: payload.end_date ?? null,
+    hasTimechart: payload.has_timechart ?? false,
     isDeleted: meta.is_deleted,
     createdAt: meta.created_at,
     updatedAt: meta.updated_at,
@@ -172,15 +213,19 @@ export function rowToGoalTodoLink(row: GoalTodoLinkRow): GoalTodoLink {
 export interface GoalCreateInput {
   id: string;
   title: string;
-  periodKind: GoalPeriodKind;
-  periodKey: string;
+  /** Both, or both null for a goal with no period (#3123). */
+  periodKind: GoalPeriodKind | null;
+  periodKey: string | null;
   sortOrder?: number;
+  /** Always absent or null for a goal with no period. */
   parentGoalId?: string | null;
   carriedFromGoalId?: string | null;
   legacyKey?: string | null;
-  /** A range of its own (#2366); both or neither. */
+  /** A range of its own (#2366); both or neither, and both with no period. */
   startDate?: string | null;
   endDate?: string | null;
+  /** Listed as a chart of its own (#3004). Absent, false. */
+  hasTimechart?: boolean;
 }
 
 /** Throw unless the range is both-or-neither and does not run backwards. */
@@ -205,8 +250,19 @@ export function goalCreateToRows(
   input: GoalCreateInput,
   userId: string,
 ): { meta: ItemsMetaGoalInsertRow; payload: GoalsPayloadRow } {
-  assertGoalPeriod("goalCreateToRows", input.periodKind, input.periodKey);
+  assertGoalPeriodPair(
+    "goalCreateToRows",
+    input.periodKind,
+    input.periodKey,
+    input.startDate,
+    input.endDate,
+  );
   assertGoalDateRange("goalCreateToRows", input.startDate, input.endDate);
+  if (input.periodKind === null && (input.parentGoalId ?? null) !== null) {
+    throw new Error(
+      "goalCreateToRows: a goal with no period has no goal above it",
+    );
+  }
   return {
     meta: toItemsMetaInsertRow({
       id: input.id,
@@ -226,6 +282,7 @@ export function goalCreateToRows(
       decided_at: null,
       carried_from_goal_id: input.carriedFromGoalId ?? null,
       legacy_key: input.legacyKey ?? null,
+      has_timechart: input.hasTimechart ?? false,
       // Only when set: a goal without a range leaves both columns NULL.
       ...(input.startDate && input.endDate
         ? { start_date: input.startDate, end_date: input.endDate }
@@ -239,20 +296,26 @@ export function goalCreateToRows(
 // ---------------------------------------------------------------------------
 
 /**
- * What may change after creation. The period is fixed: moving a goal to the
- * next period is a carry-over, which creates a new goal
- * (`carriedFromGoalId`), so the history of the old one stays put.
+ * What may change after creation. The period kind changes only when the user
+ * picks another one on the goal's panel (#3123): `periodKind` and `periodKey`
+ * then come as a pair, with the days and the goal above that go with them.
+ * Moving a goal to the NEXT period of the same kind is still a carry-over,
+ * which creates a new goal (`carriedFromGoalId`), so the history of the old
+ * one stays put.
  */
 export type GoalUpdates = Partial<
   Pick<
     Goal,
     | "title"
+    | "periodKind"
+    | "periodKey"
     | "sortOrder"
     | "parentGoalId"
     | "manualAchievedAt"
     | "periodEndDecision"
     | "startDate"
     | "endDate"
+    | "hasTimechart"
   >
 >;
 
@@ -274,10 +337,40 @@ export function goalUpdatesToPatches(
   // an explicit null. A spread form value with an unset field must not wipe
   // the parent or the hand mark on every device.
   const payloadPatch: GoalsPayloadUpdatePatch = {};
+  // The period moves as a pair (0047's CHECK). Going to no period needs the
+  // days in the same write, since the mapper cannot see the row's: the CHECK
+  // would refuse the row left without them.
+  if (updates.periodKind !== undefined || updates.periodKey !== undefined) {
+    if (updates.periodKind === undefined || updates.periodKey === undefined) {
+      throw new Error(
+        "goalUpdatesToPatches: period kind and period key change together",
+      );
+    }
+    assertGoalPeriodPair(
+      "goalUpdatesToPatches",
+      updates.periodKind,
+      updates.periodKey,
+      updates.startDate,
+      updates.endDate,
+    );
+    payloadPatch.period_kind = updates.periodKind;
+    payloadPatch.period_key = updates.periodKey;
+    if (updates.periodKind === null) {
+      if (updates.parentGoalId) {
+        throw new Error(
+          "goalUpdatesToPatches: a goal with no period has no goal above it",
+        );
+      }
+      // Not mentioned still means none: a goal with no period is at the top.
+      payloadPatch.parent_goal_id = null;
+    }
+  }
   if (updates.sortOrder !== undefined)
     payloadPatch.sort_order = updates.sortOrder;
-  if (updates.parentGoalId !== undefined)
+  if (updates.parentGoalId !== undefined && updates.periodKind !== null)
     payloadPatch.parent_goal_id = updates.parentGoalId;
+  if (updates.hasTimechart !== undefined)
+    payloadPatch.has_timechart = updates.hasTimechart;
   if (updates.manualAchievedAt !== undefined)
     payloadPatch.manual_achieved_at = updates.manualAchievedAt;
   // The range moves as a pair (0044's CHECK): one end alone is refused.
