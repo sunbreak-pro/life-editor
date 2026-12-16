@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # 画面の案は 2026-12-09 に確認済み。土台は PR #2996 で main に着地。次は Worker の配布と実測、そのあと #2983 と #2984
+Status: DEFERRED — 2026-12-16 に保留（Claude Duet を先に試す）。土台は PR #2996 で main に着地し、手順 9 の実測から先は、再開が決まるまで進めない。手順 8 の Worker の配布は、MCP の直しを届けるために行ってよい
 Created: 2026-12-04
 Branch: claude/in-app-claude-foundation-2955 # 土台のブランチ。残りの 2 本は、Issue の起票のあとに決まる
 Owner-chat: main
@@ -455,3 +455,4 @@ AC を満たせない見込みになったら、自己免除せず、方針「�
 - 2026-12-09（Step 2 = 前提の確認）: 公式の文書（platform.claude.com の refusals-and-fallback・api/errors・sdks/typescript・pricing・prompt-caching・preserved-thinking）と `claude-api` スキルの参照ファイルを読んだ。確かめたこと: Cloudflare Workers は SDK の対応ランタイム。`max_tokens` が 16,000 の非ストリーミングは使える（既定の期限は 10 分）。乗り換えは `client.beta.messages.create` に `fallbacks: "default"` とベータの印を付け、費用は `usage.iterations` の 1 件ずつをその `model` の単価で数える。キャッシュの書き込みは 5 ドル、最小の長さは 512 トークン。考えた跡は書き換えずに返す必要があり、合わないと 400 になることがある。上限の返り方は 3 通りで、設計の「上限に達したとき」を直した。食い違いを直した点: 失敗の `code` に `history_invalid` と `not_found` を足し、画面の決まりに「会話を続けられないとき」を足した。未確認: クレジット切れの HTTP の状態、乗り換えと道具・キャッシュの併用を明言する文、乗り換え先のモデルの公式の一覧。Step 9 の実測で確かめる。
 - 2026-12-09: こうだいさんが、Console での API キーの作成と `wrangler secret put ANTHROPIC_API_KEY` を済ませた（Worker の秘密の値の名前の一覧で確かめた）。同じ日に `npm run deploy` も実行されたが、土台のコードが入る前だったので、出たのは #2961 の MCP の直しだけ（Cloudflare の版 aae3992a）。土台の PR のあとに、もう一度配布が要る。
 - 2026-12-09（Step 3〜5 = 土台の実装・テスト・セキュリティの確認）: PR #2996。`node scripts/local-ci.mjs` が 19 / 19 ステップ PASS、`mcp-server` のテストは 720 件（新しい入口が 41 件）。別の役の確認は 3 回通し、最後の commit で直さないと通せない指摘が 0 件。直したほうがよい 7 件（返事が空のときの扱い・トークンの形を先に見る・Supabase の 429 を失敗にする・道具の名前の固定・履歴から道具が動かないことのテスト・上限のときの計画書の文・共有シークレットのテストの値）を入れた。差分は 2,142 行で、受け入れ条件の ±900 行を超えた。こうだいさんが 2026-12-09 に、条件を直して 1 本で入れると決めた。実物の Worker と実物の API での動きは未確認で、配布のあとの Step 9 で確かめる。
+- 2026-12-16: こうだいさんが、残りの 2 本（#2983 と #2984）を止めて Claude Duet を先に試すと決めた（[決定の記録](../../../decisions/2026-12-16-hold-in-app-chat-and-try-duet.md)）。土台の実測（Step 9）も、2 本の保留に合わせて行わない（Claude Code の判断）。Worker の配布（Step 8）は、MCP の直しを届けるために行ってよい。配ると `/app/chat` も本番に出るが、通すのは本人のログインのトークンだけで、呼ぶ画面はまだ無い。土台のコードは残す。再開の条件は決定の記録にある。
