@@ -29,8 +29,8 @@ promoted-to: null
 ## 選択肢と裁定
 
 - A: 止めて Duet を試す（**採用** — ユーザー回答 2026-12-16）。#2983 と #2984 を保留にし、Duet で life-editor の今日の予定が読めるかを試す。読めたら 2 週間使い、足りなければ再開する。土台のコードは残す。
-- B: 計画どおり作る（却下 — Duet と役目が重なる画面を、自分で保守し続けることになる）。
-- C: いま取りやめる（却下 — Duet で life-editor が読めるかが分からないうちは、土台のコードを消さない）。
+- B: 計画どおり作る（却下 — A を選んだため。報告書では、Duet と役目が重なる画面を自分で保守し続けることになると書いた）。
+- C: いま取りやめる（却下 — A を選んだため。土台のコードは残す）。
 
 ## 却下案が復活する条件
 
@@ -45,6 +45,7 @@ Duet を 2 週間使って足りていたら、#2983 と #2984 を閉じて土�
 ## 波及
 
 - #2983 と #2984 に `status:frozen` を付けた。`issue-workflow` はこのラベルの Issue を選ばない。
-- 計画書 `docs/vision/plans/2026-12-02-in-app-claude-foundation.md` を DEFERRED にした。
+- 計画書 `docs/vision/plans/2026-12-02-in-app-claude-foundation.md` を DEFERRED にした。土台（#2955）に残る実測（Step 9）も、2 本の保留に合わせて行わない。これは Claude Code の判断で、こうだいさんの回答には含まれない。
+- Worker の配布（Step 8）は止めない。2026-12-13 の MCP の直しをスマホ側に届けるために要る。配ると `/app/chat` も本番に出るが、通すのは本人のログインのトークンだけで、呼ぶ画面はまだ無い。
 - 完成の計画書 `docs/vision/plans/2026-11-16-completion-scope-and-schedule.md` の「アプリの中から Claude を呼ぶ機能」の段に、保留を書いた。
 - 画面の形の決定（`2026-12-09-chat-section-replaces-comment-button`）と、付与クレジットの決定（`2026-12-02-use-granted-api-credits-in-app`）は、そのまま有効である。再開するときは、その形で作る。
