@@ -357,6 +357,23 @@ describe("the list of charts (#3004)", () => {
     expect(back().className).toContain("hover:bg-lumen-accent");
   });
 
+  it("keeps a goal's title row on one line on Desktop", async () => {
+    const { ds } = liveDS();
+    mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open the timechart of “Read one book”",
+      }),
+    );
+    await screen.findByRole("button", { name: "Add to the list" });
+    expect(
+      document.querySelector<HTMLElement>("[data-timechart-heading]")!.dataset
+        .twoLines,
+    ).toBeUndefined();
+  });
+
   it("draws 「← 一覧」 at the tap floor on a phone", async () => {
     setNarrow();
     const { ds } = liveDS();
@@ -368,7 +385,7 @@ describe("the list of charts (#3004)", () => {
 
   // jsdom has no layout, so this pins the structure that keeps the name from
   // being squeezed to nothing between the two buttons, not its width.
-  it("gives a goal's name its own line on a phone, and only there", async () => {
+  it("gives a goal's name its own line on a phone, but not on the chart of all goals", async () => {
     setNarrow();
     const { ds } = liveDS();
     mount(ds);
