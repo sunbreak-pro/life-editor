@@ -1,7 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
-import { useLayoutEffect, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import type { RoutineNode, ScheduleItem } from "@life-editor/shared";
+import {
+  SYNC_DOMAINS,
+  SyncContext,
+  clearDomainSnapshots,
+  useRoutinesAPI,
+  writeDomainSnapshot,
+  type RoutineNode,
+  type ScheduleItem,
+  type WebSyncContextValue,
+} from "@life-editor/shared";
+import { stubDataService } from "./helpers";
 import { useScheduleRepeats } from "../src/schedule/useScheduleRepeats";
 import type { UseScheduleRepeatsArgs } from "../src/schedule/useScheduleRepeats";
 import { useRepeatRevealIntent } from "../src/schedule/useScheduleShellIntents";
@@ -413,42 +423,61 @@ describe("useScheduleRepeats — the Settings show-next arriving (#3040)", () =>
     expect(s.ensureRoutineItemsForDateRange).toHaveBeenCalledTimes(1);
   });
 
-  it("jumps when the list is handed over one render after 'settled'", async () => {
+  it("jumps when the routine list mounts on the snapshot Settings left behind", async () => {
     /*
-     * What RoutineProvider does on a mount that may skip its read (the Settings
-     * card has just left a fresh snapshot behind): `confirmed` is true from the
-     * first render, and the snapshot's list arrives through a layout effect, one
-     * synchronous render later. The first effect pass therefore sees an empty
-     * list that already calls itself settled — and used to drop the jump, which
-     * is every jump Settings asks for in the real app.
+     * #3049: the Settings card has just read the routines, so the Schedule's
+     * routine list mounts on a fresh snapshot and skips its read. The list
+     * reaches the hook through a layout effect, one render after the first,
+     * and `confirmed` used to be true on that first render already: the
+     * effect saw an empty, "settled" list and dropped every jump Settings
+     * asked for. Driven through the real routine hook, the way CalendarTab
+     * derives `routinesSettled`, so the case fails again if useDomainLoad
+     * reports `confirmed` before the list is in (#3051).
      */
-    const listeners = new Set<() => void>();
-    let list: readonly { id: string }[] = [];
-    const subscribe = (l: () => void): (() => void) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
+    const sync: WebSyncContextValue = {
+      syncVersion: 0,
+      domainVersions: Object.fromEntries(
+        SYNC_DOMAINS.map((d) => [d, 0]),
+      ) as WebSyncContextValue["domainVersions"],
+      triggerSync: async () => {},
+      epoch: 1,
+      getRevision: () => 4,
     };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <SyncContext.Provider value={sync}>{children}</SyncContext.Provider>
+    );
+    const fetchAllRoutines = vi.fn().mockResolvedValue([routine("routine-1")]);
+    const ds = stubDataService({ fetchAllRoutines });
+    clearDomainSnapshots();
+    writeDomainSnapshot("routines", ds, undefined, [routine("routine-1")], {
+      epoch: 1,
+      revision: 4,
+    });
     const requestReveal = vi.fn();
     const onConsume = vi.fn();
 
-    renderHook(() => {
-      const routines = useSyncExternalStore(subscribe, () => list);
-      useLayoutEffect(() => {
-        list = [{ id: "routine-1" }];
-        listeners.forEach((l) => l());
-      }, []);
-      useRepeatRevealIntent({
-        pendingRepeatReveal: "routine-1",
-        onConsumeRepeatReveal: onConsume,
-        routines,
-        routinesSettled: true,
-        requestReveal,
-      });
-    });
+    renderHook(
+      () => {
+        const { routines, routinesConfirmed, error } = useRoutinesAPI({
+          dataService: ds,
+        });
+        useRepeatRevealIntent({
+          pendingRepeatReveal: "routine-1",
+          onConsumeRepeatReveal: onConsume,
+          routines,
+          routinesSettled: routinesConfirmed || error != null,
+          requestReveal,
+        });
+      },
+      { wrapper },
+    );
 
     await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
     expect(requestReveal).toHaveBeenCalledTimes(1);
     expect(requestReveal).toHaveBeenCalledWith("routine-1");
+    // The skip is what this case is about: no read landed to rescue the jump.
+    expect(fetchAllRoutines).not.toHaveBeenCalled();
+    clearDomainSnapshots();
   });
 
   it("does nothing without an intent", () => {

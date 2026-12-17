@@ -1,6 +1,16 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { useDomainLoad } from "../src/hooks/useDomainLoad";
+import {
+  SyncContext,
+  type WebSyncContextValue,
+} from "../src/context/SyncContextValue";
+import { SYNC_DOMAINS } from "../src/context/syncDomains";
+import {
+  clearDomainSnapshots,
+  writeDomainSnapshot,
+} from "../src/state/domainSnapshotStore";
 import { stubDataService } from "./helpers/dataServiceStub";
 import type { DataService } from "../src/services/DataService";
 
@@ -184,5 +194,116 @@ describe("useDomainLoad (#672)", () => {
       hook.rerender({ dataService: ds, version: 1 });
     });
     await waitFor(() => expect(hook.result.current.error).toBeNull());
+  });
+});
+
+describe("useDomainLoad confirmed on a skipped mount (#3051)", () => {
+  /*
+   * A mount that finds a fresh snapshot skips its read and is confirmed on
+   * the strength of that snapshot. The snapshot reaches the caller through a
+   * layout effect, one render after the first, so the flag has to wait for
+   * it: #3049 was a reader that trusted `confirmed` on the first render and
+   * found an empty list.
+   */
+  const EPOCH = 1;
+  const REVISION = 4;
+  const sync: WebSyncContextValue = {
+    syncVersion: 0,
+    domainVersions: Object.fromEntries(
+      SYNC_DOMAINS.map((d) => [d, 0]),
+    ) as WebSyncContextValue["domainVersions"],
+    triggerSync: async () => {},
+    epoch: EPOCH,
+    getRevision: () => REVISION,
+  };
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <SyncContext.Provider value={sync}>{children}</SyncContext.Provider>
+  );
+
+  interface Seen {
+    confirmed: boolean;
+    list: string[];
+  }
+
+  /**
+   * Mounts on a snapshot filed under the Provider's current state, with
+   * `apply` writing the caller's own state as every domain hook does, and
+   * records what each render saw.
+   */
+  function mountFresh(
+    ds: DataService,
+    load: () => Promise<string[]>,
+    replay: (list: string[]) => string[] = (list) => list,
+  ) {
+    writeDomainSnapshot("notes", ds, undefined, ["replayed"], {
+      epoch: EPOCH,
+      revision: REVISION,
+    });
+    const seen: Seen[] = [];
+    const hook = renderHook(
+      () => {
+        const [list, setList] = useState<string[]>([]);
+        const state = useDomainLoad<string[]>({
+          domain: "test",
+          dataService: ds,
+          version: 0,
+          load,
+          apply: (data) => setList(replay(data)),
+          fallbackMessage: "failed",
+          snapshotKey: "notes",
+          skipWhenFresh: ["notes"],
+        });
+        seen.push({ confirmed: state.confirmed, list });
+        return { ...state, list };
+      },
+      { wrapper },
+    );
+    return { hook, seen };
+  }
+
+  beforeEach(() => {
+    clearDomainSnapshots();
+  });
+
+  it("is never confirmed in a render that does not hold the replayed list yet", async () => {
+    const load = vi.fn().mockResolvedValue(["read"]);
+    const { hook, seen } = mountFresh(stubDataService(), load);
+
+    expect(hook.result.current.confirmed).toBe(true);
+    expect(hook.result.current.list).toEqual(["replayed"]);
+    // The first render is the one before the layout effect hands the list
+    // over; it must not already call itself confirmed.
+    expect(seen[0]).toEqual({ confirmed: false, list: [] });
+    for (const render of seen.filter((r) => r.confirmed)) {
+      expect(render.list).toEqual(["replayed"]);
+    }
+    // It really was the skip that confirmed it, not a read landing.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("reads instead of skipping when the replay throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let release: (rows: string[]) => void = () => {};
+    const load = vi.fn(
+      () =>
+        new Promise<string[]>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const { hook, seen } = mountFresh(stubDataService(), load, (list) => {
+      if (list[0] === "replayed") throw new Error("cannot draw this shape");
+      return list;
+    });
+
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    // Nothing usable is on screen, so nothing may claim to be confirmed.
+    expect(hook.result.current.confirmed).toBe(false);
+    expect(seen.every((r) => !r.confirmed)).toBe(true);
+
+    await act(async () => release(["read"]));
+    expect(hook.result.current.list).toEqual(["read"]);
+    expect(hook.result.current.confirmed).toBe(true);
   });
 });
