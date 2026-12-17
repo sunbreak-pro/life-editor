@@ -208,6 +208,7 @@
       "initialViewNarrowNote": "Narrow windows always open on the month grid. Whether a wide window opens on the week or the month is set from a wide window.",
       "repeatsHeading": "Repeats",
       "repeatsDescription": "Every repeating event. Open the next one on the calendar, or delete a repeat together with its events.",
+      "repeatsDescriptionNarrow": "Every repeating event. Open the next one on the calendar.",
       "repeatsEmpty": "No repeating events yet.",
       "repeatsLoadFailed": "Couldn't load the repeats.",
       "repeatDeleting": "Deleting…"

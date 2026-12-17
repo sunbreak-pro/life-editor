@@ -56,19 +56,21 @@ export interface SettingsRepeatListProps {
   onShowNext: (id: string) => void;
   /** Delete the whole series. Omitted, the row offers no delete (narrow). */
   onDelete?: (id: string) => void;
-  /** The row whose delete is running. */
-  deletingId?: string | null;
+  /** The rows whose delete is running — two deletes can overlap. */
+  deletingIds?: ReadonlySet<string>;
   /** Omitted when retrying cannot help (no data service at all). */
   onRetry?: () => void;
   labels: SettingsRepeatListLabels;
 }
+
+const NONE_DELETING: ReadonlySet<string> = new Set();
 
 export function SettingsRepeatList({
   status,
   rows,
   onShowNext,
   onDelete,
-  deletingId = null,
+  deletingIds = NONE_DELETING,
   onRetry,
   labels,
 }: SettingsRepeatListProps) {
@@ -131,10 +133,13 @@ export function SettingsRepeatList({
                   >
                     {r.title}
                   </span>
-                  {/* The date never shrinks: a long frequency truncates
-                      first, so the next date stays readable at 390px. */}
-                  <span className="flex min-w-0 items-baseline gap-2 text-xs text-lumen-text-secondary">
-                    <span className="min-w-0 flex-1 truncate">
+                  {/* Wide: one line, where the date never shrinks and a long
+                      frequency truncates first. Narrow (#3048): at 390px the
+                      buttons leave that line too little width, and sharing it
+                      cut even a two-day frequency to "日…". So it takes a
+                      line of its own above the date and wraps there. */}
+                  <span className="flex min-w-0 flex-col gap-0.5 text-xs text-lumen-text-secondary md:flex-row md:items-baseline md:gap-2">
+                    <span className="min-w-0 break-words md:flex-1 md:truncate">
                       {r.frequencyLabel}
                     </span>
                     <span className="shrink-0 whitespace-nowrap tabular-nums">
@@ -170,7 +175,7 @@ export function SettingsRepeatList({
                           className="text-lumen-danger"
                         />
                       }
-                      busy={deletingId === r.id}
+                      busy={deletingIds.has(r.id)}
                       busyLabel={labels.deleting}
                       aria-describedby={titleId}
                       onClick={() => onDelete(r.id)}

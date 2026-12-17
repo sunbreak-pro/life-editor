@@ -146,6 +146,12 @@ async function mount() {
       <>
         <p data-testid="section">{nav.section}</p>
         <p data-testid="reveal">{nav.pendingRepeatReveal ?? "none"}</p>
+        <button
+          type="button"
+          data-testid="leave"
+          onClick={() => nav.setSection("briefing")}
+        />
+
         {nav.section === "settings" && (
           <SettingsScreen onShowRepeatNext={nav.showRepeatNext} />
         )}
@@ -271,6 +277,87 @@ describe("Settings repeat list (#3040)", () => {
 
     expect(state.routine.deleteRoutine).toHaveBeenCalledTimes(1);
     expect(state.routine.deleteRoutine.mock.calls[0][0]).toBe("routine-1");
+  });
+
+  it("keeps each row busy until its own delete ends when two overlap (#3048)", async () => {
+    // One `deletingId` used to hold the running delete, so the first delete
+    // to finish cleared the second row's busy mark while its write still ran.
+    state.routine.routines = [
+      routine("routine-1", { title: "Morning run" }),
+      routine("routine-2", { title: "Evening walk" }),
+    ];
+    const settle = new Map<string, () => void>();
+    state.routine.deleteRoutine = vi.fn(
+      (id: string) =>
+        new Promise((resolve) => {
+          settle.set(id, () =>
+            resolve({ landed: true, deletedScheduleItemIds: [] }),
+          );
+        }),
+    );
+    await mount();
+
+    async function startDelete(id: string) {
+      fireEvent.click(
+        within(row(id)).getByRole("button", { name: "scheduleScreen.delete" }),
+      );
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "scheduleScreen.delete" }),
+      );
+      await act(async () => {});
+    }
+    const busy = (id: string): boolean =>
+      within(row(id)).queryByRole("button", {
+        name: "settings.schedule.repeatDeleting",
+      }) !== null;
+
+    await startDelete("routine-1");
+    await startDelete("routine-2");
+    expect(busy("routine-1")).toBe(true);
+    expect(busy("routine-2")).toBe(true);
+
+    await act(async () => settle.get("routine-1")!());
+    expect(busy("routine-1")).toBe(false);
+    expect(busy("routine-2")).toBe(true);
+
+    await act(async () => settle.get("routine-2")!());
+    expect(busy("routine-2")).toBe(false);
+  });
+
+  it("does not mention the delete in the description on narrow (#3048)", async () => {
+    state.isWide = false;
+    await mount();
+
+    within(card()).getByText("settings.schedule.repeatsDescriptionNarrow");
+    expect(
+      within(card()).queryByText("settings.schedule.repeatsDescription"),
+    ).toBeNull();
+  });
+
+  it("mentions the delete in the description on wide", async () => {
+    await mount();
+
+    within(card()).getByText("settings.schedule.repeatsDescription");
+  });
+
+  it("drops a show-next the Schedule never consumed once the user leaves (#3048)", async () => {
+    // The Schedule is not mounted here, so the intent stands exactly as it
+    // does while the routine list has not answered.
+    await mount();
+    fireEvent.click(
+      within(row("routine-1")).getByRole("button", {
+        name: "scheduleScreen.repeatShowNext",
+      }),
+    );
+    await act(async () => {});
+    expect(screen.getByTestId("reveal").textContent).toBe("routine-1");
+
+    fireEvent.click(screen.getByTestId("leave"));
+    await act(async () => {});
+
+    expect(screen.getByTestId("section").textContent).toBe("briefing");
+    expect(screen.getByTestId("reveal").textContent).toBe("none");
   });
 
   it("offers no delete on narrow (#2569)", async () => {

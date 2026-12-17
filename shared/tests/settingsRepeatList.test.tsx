@@ -120,11 +120,20 @@ describe("SettingsRepeatList (#3040)", () => {
   });
 
   it("shows the running delete as busy on its own row only", () => {
-    renderList({ deletingId: "r-1" });
+    renderList({ deletingIds: new Set(["r-1"]) });
 
     const busy = within(row("r-1")).getByRole("button", { name: "Deleting" });
     expect(busy.getAttribute("aria-busy")).toBe("true");
     within(row("r-2")).getByRole("button", { name: "Delete" });
+  });
+
+  it("shows every running delete as busy when two overlap (#3048)", () => {
+    renderList({ deletingIds: new Set(["r-1", "r-2"]) });
+
+    for (const id of ["r-1", "r-2"]) {
+      const busy = within(row(id)).getByRole("button", { name: "Deleting" });
+      expect(busy.getAttribute("aria-busy")).toBe("true");
+    }
   });
 
   it("announces the loading state", () => {
