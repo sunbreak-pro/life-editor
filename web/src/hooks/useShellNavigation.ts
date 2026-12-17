@@ -221,14 +221,22 @@ export function useShellNavigation({
    * route away (nav rail, applyDestination, returnFromItem) can forget it.
    * Every move that raises one lands on Schedule in the same batch, so this
    * never sees a fresh intent off the Schedule.
+   *
+   * #3140: the repeat jump also goes when the Timechart tab comes up, because
+   * only CalendarTab reads it and a move to the Timechart is a walk away just
+   * the same. showRepeatNext switches to the Calendar in the same batch as it
+   * raises the jump, so a jump pressed with the Timechart last open is never
+   * seen beside it. The todos and new-todo flags keep the section-only rule.
    */
-  if (
-    section !== "schedule" &&
-    (pendingRepeatReveal !== null || pendingTodoTray || pendingNewTodo)
-  ) {
-    setPendingRepeatReveal(null);
+  if (section !== "schedule" && (pendingTodoTray || pendingNewTodo)) {
     setPendingTodoTray(false);
     setPendingNewTodo(false);
+  }
+  if (
+    (section !== "schedule" || scheduleTab !== "calendar") &&
+    pendingRepeatReveal !== null
+  ) {
+    setPendingRepeatReveal(null);
   }
 
   // Startup section (§216): remember the last-visited section so the "resume"

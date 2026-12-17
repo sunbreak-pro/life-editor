@@ -184,6 +184,74 @@ describe("the Settings repeat list's show-next (#3040)", () => {
     expect(result.current.pendingRepeatReveal).toBe("routine-9");
   });
 
+  it("drops an unconsumed intent when the user moves to the Timechart tab (#3140)", () => {
+    // Only CalendarTab reads the jump. Left standing on the Timechart, it
+    // would fire on the user's next visit to the Calendar, long after the
+    // press.
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    act(() => result.current.setScheduleTab("timechart"));
+    expect(result.current.pendingRepeatReveal).toBe(null);
+
+    act(() => result.current.setScheduleTab("calendar"));
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("drops it when the goals open the Timechart (#3140)", () => {
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    act(() => result.current.openGoalsTimechart());
+
+    expect(result.current.scheduleTab).toBe("timechart");
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("lands on the Calendar with the jump when the Timechart was last open (#3140)", () => {
+    // The press switches the tab and raises the jump in one batch. Were the
+    // Timechart seen beside the fresh jump, the drop above would eat it.
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.setSection("schedule"));
+    act(() => result.current.setScheduleTab("timechart"));
+    act(() => result.current.setSection("settings"));
+
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    expect(result.current.section).toBe("schedule");
+    expect(result.current.scheduleTab).toBe("calendar");
+    expect(result.current.pendingRepeatReveal).toBe("routine-9");
+  });
+
+  it("keeps the jump through a leave guard that answers later (#3140)", async () => {
+    // The guard runs the move in a promise callback, a different batching
+    // path from the plain call above.
+    const { result } = renderHook(() =>
+      useShellNavigation({ confirmLeave: () => Promise.resolve(true) }),
+    );
+    await act(async () => result.current.setSection("schedule"));
+    act(() => result.current.setScheduleTab("timechart"));
+    await act(async () => result.current.setSection("settings"));
+
+    await act(async () => result.current.showRepeatNext("routine-9"));
+
+    expect(result.current.scheduleTab).toBe("calendar");
+    expect(result.current.pendingRepeatReveal).toBe("routine-9");
+  });
+
+  it("leaves the todos and new-todo flags standing on the Timechart", () => {
+    // #3140 narrows only the repeat jump. These two keep the section-only
+    // rule from #3048.
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.handleNavigate("nav:tasks"));
+    act(() => result.current.handleNewTodo());
+
+    act(() => result.current.setScheduleTab("timechart"));
+
+    expect(result.current.pendingTodoTray).toBe(true);
+    expect(result.current.pendingNewTodo).toBe(true);
+  });
+
   it("drops a pending intent on going back", () => {
     const { result } = renderHook(() => useShellNavigation());
     act(() => result.current.setSection("settings"));
