@@ -35,6 +35,7 @@ import {
 import {
   flatNoteDraggableId,
   noteDraggableId,
+  tagCardsAutoScroll,
   type NoteTagDnd,
 } from "./useNoteTagDnd";
 import { NoteTagFilterPanel } from "./NoteTagFilterPanel";
@@ -726,6 +727,7 @@ export function NotesSidebarList({
           <DndContext
             sensors={dnd.sensors}
             collisionDetection={pointerWithin}
+            autoScroll={{ canScroll: tagCardsAutoScroll }}
             onDragStart={dnd.handleDragStart}
             onDragOver={dnd.handleDragOver}
             onDragEnd={dnd.handleDragEnd}

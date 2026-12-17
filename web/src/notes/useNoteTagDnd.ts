@@ -51,6 +51,19 @@ export const UNTAGGED_DROP_ID = "note-untagged-drop";
 export const tagDroppableId = (tagId: string): string =>
   `${TAG_DROP_PREFIX}${tagId}`;
 
+/** Marks the scroll box of the tag cards (TagDropTargets). */
+export const TAG_CARDS_SCROLLER_ATTR = "data-note-tag-cards-scroller";
+
+/*
+ * `autoScroll.canScroll` of the default list's DndContext (#2882). @dnd-kit
+ * auto-scrolls the scrollers around whatever the held row is over, so over a
+ * card it scrolled the cards' box as well, on top of the cards' own edge
+ * scroll, and they ran past at about 2.6 times the speed meant. The cards'
+ * box is left to its own edge scroll alone; every other scroller is as before.
+ */
+export const tagCardsAutoScroll = (element: Element): boolean =>
+  !element.hasAttribute(TAG_CARDS_SCROLLER_ATTR);
+
 const parseTagDroppable = (id: string): string | null =>
   id.startsWith(TAG_DROP_PREFIX) ? id.slice(TAG_DROP_PREFIX.length) : null;
 

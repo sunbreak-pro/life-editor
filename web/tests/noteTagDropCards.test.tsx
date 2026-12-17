@@ -28,12 +28,21 @@ const state = vi.hoisted(() => ({
   assignTagToItem: vi.fn(),
   unassignTagFromItem: vi.fn(),
   overId: null as string | null,
+  // What the default list hands @dnd-kit as `autoScroll.canScroll`.
+  canScroll: null as ((element: Element) => boolean) | null,
 }));
 
 vi.mock("@dnd-kit/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@dnd-kit/core")>();
+  const { createElement } = await import("react");
   return {
     ...actual,
+    DndContext: (props: Parameters<typeof actual.DndContext>[0]) => {
+      if (typeof props.autoScroll === "object" && props.autoScroll.canScroll) {
+        state.canScroll = props.autoScroll.canScroll;
+      }
+      return createElement(actual.DndContext, props);
+    },
     pointerWithin: ({
       droppableContainers,
     }: Parameters<typeof actual.pointerWithin>[0]) =>
@@ -189,6 +198,7 @@ beforeEach(() => {
   clearRecentNotes();
   document.documentElement.removeAttribute("data-reduce-motion");
   state.overId = null;
+  state.canScroll = null;
   state.notes = [note({ id: "note-a", title: "Alpha" })];
   // Home carries no note: an empty tag is a target too.
   state.tags = [
@@ -352,6 +362,20 @@ describe("the tag cards of the default list (#2882)", () => {
     expect(surface()).toBeNull();
     advance(500);
     expect(state.assignTagToItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps the drag library from scrolling the cards as well", () => {
+    // Over a card @dnd-kit scrolls the scrollers around it, which stacked on
+    // the cards' own edge scroll; jsdom has no layout to see the speed, so
+    // this pins the box being handed to the edge scroll alone.
+    render(<NotesView />);
+    pressAndTravel();
+    const box = screen.getByTestId("note-tag-drop-cards");
+    expect(state.canScroll).not.toBeNull();
+    expect(state.canScroll!(box)).toBe(false);
+    expect(state.canScroll!(surface()!)).toBe(true);
+    expect(state.canScroll!(document.body)).toBe(true);
+    release();
   });
 
   it("says where tags are made when there is none", () => {

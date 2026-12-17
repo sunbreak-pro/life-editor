@@ -16,7 +16,7 @@ import {
   useWikiTagsUnifiedContext,
   type WikiTagUnified,
 } from "@life-editor/shared";
-import { tagDroppableId } from "./useNoteTagDnd";
+import { TAG_CARDS_SCROLLER_ATTR, tagDroppableId } from "./useNoteTagDnd";
 import { motionAllowed, type TagDropLanding } from "./useTagDropLanding";
 import { TreeDragGhost } from "../components/TreeDragGhost";
 
@@ -142,8 +142,10 @@ export function TagDropTargets({
 
   /*
    * Holding the row near the cards' top or bottom edge scrolls them. @dnd-kit
-   * only auto-scrolls the held row's own ancestors (the side list), so the
-   * cards' box is scrolled here. Only while the row is still held.
+   * would scroll this box only while the row is over a card (it follows the
+   * scrollers around the droppable under the pointer), not in the gaps or
+   * over a carried card, so the box is scrolled here at one speed and
+   * @dnd-kit is kept off it (tagCardsAutoScroll). Only while the row is held.
    */
   const holding = landing === null;
   useEffect(() => {
@@ -222,6 +224,7 @@ export function TagDropTargets({
         ref={scrollerRef}
         onScroll={remeasure}
         data-testid="note-tag-drop-cards"
+        {...{ [TAG_CARDS_SCROLLER_ATTR]: "" }}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {tags.length === 0 ? (
