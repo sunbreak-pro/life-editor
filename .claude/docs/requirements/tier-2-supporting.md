@@ -24,7 +24,7 @@
 **Owner Provider/Module**: `AudioProvider` / `frontend/src/components/Work/Music/` / `src-tauri/src/commands/{sound,custom_sound}_commands.rs`
 **MCP Coverage**: —
 **Supports Value Prop**: 補助（V1/V2/V3 直接支えず）
-**Platform**: Desktop only（Mobile では AudioProvider 省略 — CLAUDE.md §2）
+**Platform**: Desktop only（当時は iOS / Android の殻で AudioProvider を省いていた。殻は #2760 で消した）
 
 ### Purpose
 
@@ -43,7 +43,7 @@
 - やらない:
   - 楽曲ストリーミング（Spotify / Apple Music 連携なし）
   - 外部サウンドライブラリ連携
-  - Mobile での Audio Mixer（AudioProvider 省略）
+  - Mobile での Audio Mixer（当時は殻で AudioProvider を省いていた。殻は #2760 で消した）
 
 ### Acceptance Criteria
 
@@ -213,7 +213,7 @@ Notes / Dailies / Schedule Items など RichTextEditor を持つエンティテ�
 **Status**: ✗RETIRED（移行 SSOT Phase 5-A 決定・機能ごと退役。汎用 Database を凍結し File Explorer を退役する決定 = [`decisions/D-20260704-main-1.md`](../../decisions/D-20260704-main-1.md)。以下の本文は履歴として保持 → CLAUDE.md §8）
 **Owner Provider/Module**: `FileExplorerProvider` / `frontend/src/components/Materials/Files/` / `src-tauri/src/commands/{files,attachment}_commands.rs`
 **MCP Coverage**: —（旧 `list_files` / `read_file` / `write_file` / `create_directory` / `rename_file` / `delete_file` / `search_files` は 2026-07-26 #362 で退役。UI 退役後も残っていた分の後始末 → `tier-1-core.md` §MCP Server Boundary）
-**Platform**: Desktop only（Mobile では FileExplorerProvider 省略 — CLAUDE.md §2）
+**Platform**: Desktop only（当時は iOS / Android の殻で FileExplorerProvider を省いていた。殻は #2760 で消した）
 
 ### Purpose
 
@@ -230,7 +230,7 @@ Notes / Dailies / Schedule Items など RichTextEditor を持つエンティテ�
   - `open_in_system` で OS ファイラ / 既定アプリ起動
   - MCP 7 ツールによる Claude 経由の読み書き
 - やらない:
-  - Mobile での File Explorer 利用（FileExplorerProvider 省略）
+  - Mobile での File Explorer 利用（当時は殻で FileExplorerProvider を省いていた。殻は #2760 で消した）
   - クラウドストレージ連携（Google Drive は MCP 経由で将来対応）
   - 50MB 超のファイル読み込み
   - バイナリエディタ
@@ -418,7 +418,7 @@ Life Editor の全 UI を en / ja で切替可能にする。Settings からい�
 **Status**: ◎完成
 **Owner Provider/Module**: `ShortcutConfigProvider` / `frontend/src/context/ShortcutConfigContext.tsx`
 **MCP Coverage**: —
-**Platform**: Desktop only（Mobile では ShortcutConfigProvider 省略 — CLAUDE.md §2）
+**Platform**: Desktop 向け（ShortcutConfigProvider はどの画面幅でも同じ鎖に入る。スマホのブラウザでは Settings のショートカットのカードを画面幅で隠す = `web/src/settings/SettingsScreen.tsx` の `isWide`。iOS / Android の殻で Provider を省いていた分岐は、殻とともに #2760 で消した — CLAUDE.md §2）
 
 ### Purpose
 
@@ -432,7 +432,7 @@ Life Editor の全 UI を en / ja で切替可能にする。Settings からい�
   - 重複検出（同一キーを複数アクションに割当できない）
   - ~~Cmd+K（コマンドパレット 16 コマンド）~~（2026-11-16 #2719 でパレットごと削除）/ Ctrl+` （Terminal）/ Cmd+Z（Undo）等の標準キー
 - やらない:
-  - Mobile でのショートカット利用（ShortcutConfigProvider 省略、OS キーボード非前提）
+  - Mobile でのショートカットの設定（Settings のカードを画面幅で隠す。OS キーボード非前提）
   - アプリ外からのグローバルショートカット登録（Tauri global-shortcut 未導入）
 
 ### Acceptance Criteria

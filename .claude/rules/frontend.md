@@ -40,10 +40,10 @@ Realtime の変更通知は**ドメインごとのカウンタ**（一覧は `sh
 
 一本鎖ではなく **2 階建て**: 常時マウントの**グローバル層**と、section switch の内側で入れ替わる**セクション層**。実際のネストはコードが正（`web/src/main.tsx` + `web/src/AppProviders.tsx` — #676 で Provider 鎖を `MainScreen.tsx` から移設済み）。
 
-- **グローバル層**（外→内）: I18n → Theme（`main.tsx`）→ Toast → Sync → UndoRedo（`UndoRedoHost` 経由）→ ShortcutConfig → RightSidebar（`AppProviders.tsx`）
+- **グローバル層**（外→内）: I18n → Theme（`main.tsx`）→ Toast → Sync → UndoRedo（`UndoRedoHost` 経由）→ ShortcutConfig → RightSidebar → ItemPanel（`AppProviders.tsx`）
 - **セクション層**（section switch の内側。セクションごとに独立した鎖で、横並びの兄弟関係）:
   - Materials: WikiTagsUnified → TodoTree / NotesUnified / DailiesUnified
-  - Schedule: TagGroup → Routine → ScheduleItems
+  - Schedule: TodoTree → WikiTagsUnified → TagGroup → Routine → ScheduleItems（`sectionDescriptors.tsx`）
 - **不変式**: 内側 Provider は外側 Context に依存可、逆は不可（例: ScheduleItemsProvider → RoutineProvider）。逆向きの依存が要るときは、ref で内→外へ関数を渡し戻さず、Provider の順序を入れ替える（#676 (c)）
 - **セクション層 gotcha**: セクション層 Provider は画面遷移で unmount するが、グローバル層は生き残る。グローバル層に状態を預ける機能は unmount 跨ぎの整合を自前で守ること（実例 = `TodoTreeContext.tsx` の unmount 時 UndoRedo stack clear）
 - **ホストごとに省く Provider は無い**: ブラウザ（スマホを含む）と Desktop は同じ鎖を組む。iOS / Android の殻で ShortcutConfig を省いていた分岐（#320）は、殻とともに #2760 で消した。スマホで出さない機能は、Provider ではなく画面幅（`useMediaQuery`）で隠す。Optional バリアントの hook（`useShortcutConfig` など）は、Provider の外で描く部品（テストと単独の描画）と、失敗を知らせる経路のために残す（使い分け → `docs/vision/coding-principles.md §4`）

@@ -19,7 +19,7 @@ Branch: claude/design-settings-v2
   - Shortcuts: キー再割当（リバインド）+ 重複検出（`tier-2-supporting.md:417`）。**Desktop 専用機能**（`:406`、Mobile はやらない `:420`）
 - **表示するデータ**: 設定値 3 つ（theme = light|dark / fontSize = 1–10 段 / language = en|ja）+ ショートカット定義 10 件・3 カテゴリ（global 3 / navigation 5 / edit 2 — `shared/src/constants/defaultShortcuts.ts:9-83`）。件数は少なく全件即時ロード。要件の「29 件 / 6 カテゴリ」（`tier-2-supporting.md:410`）は旧 frontend 時代の数で、web-lean 現行は 10 件
 - **主要操作**: テーマ切替 / フォントサイズスライダー / 言語切替 / ショートカットのキーキャプチャ再割当・個別リセット・全リセット。**すべて即時適用で保存ボタンは無い**
-- **Desktop / Mobile の責務分割**: Appearance と Language は両対応（閲覧 + 軽量操作で Quick capture 責務に収まる）。**Shortcuts ブロックは Mobile では非表示にする（閲覧のみ表示も採らない）** — ハードウェアキーボード非前提で再割当も参照も実益がなく、ShortcutConfig は Mobile 省略 Provider（CLAUDE.md §2、`tier-2-supporting.md:420`）。現行実装も Provider 不在時はブロックごと消える null ガード構造（`web/src/settings/SettingsScreen.tsx:82`）で、この方針と整合する
+- **Desktop / Mobile の責務分割**: Appearance と Language は両対応（閲覧 + 軽量操作で Quick capture 責務に収まる）。**Shortcuts ブロックは Mobile では非表示にする（閲覧のみ表示も採らない）** — ハードウェアキーボード非前提で再割当も参照も実益がない（`tier-2-supporting.md:435`）。ShortcutConfigProvider はどの画面幅でも同じ鎖に入る（ホストごとに省く Provider は無い — CLAUDE.md §2。iOS / Android の殻で省いていた分岐は #2760 で消した）。現行実装は画面幅でブロックを隠す（`web/src/settings/SettingsScreen.tsx` の `isWide && shortcuts`）。Provider の外で描いたとき（テスト）もブロックごと消える null ガードを兼ね、この方針と整合する
 
 ## 2. 現状 UI インベントリ
 

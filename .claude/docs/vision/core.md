@@ -4,17 +4,17 @@
 
 > ⚠️ **失効中の章あり（2026-05-14 時点）** — 本ファイルは Tauri 2 + Cloudflare D1 + SQLite SSOT 前提で書かれている。`refactor/web-first-v2` 移行で以下は **既に反転済み**：
 >
-> - §1 Elevator pitch の「Tauri アプリ / SQLite ローカル SSOT / オフライン完全動作」 → **Electron + Capacitor + Web + Supabase / 常時オンライン前提**
+> - §1 Elevator pitch の「Tauri アプリ / SQLite ローカル SSOT / オフライン完全動作」 → **Electron + Web + Supabase / 常時オンライン前提**（移行の途中まではスマホ用のアプリの殻も持っていた。殻は #2760 で消した）
 > - §1 意図的に外した「Web UI」 → **Web URL も配布対象**
 > - §3 V2「オフライン完全動作」 → **オンライン前提**（編集中バナーで圏外通知）。2026-10-21 に **一部オフライン対応**へ再転換した（D-20261021-main-1）。圏外では前回までのデータを見られ、Daily・Todo の追加・Note の一部を書ける。正本 = 移行 SSOT §3 表「オフライン」行
 > - §4 NG-2「Web UI 提供しない」 → **撤回**
-> - §4 NG-5「モバイル単独起動サポートしない」 → **撤回**（Capacitor で Mobile 単独も配布）
+> - §4 NG-5「モバイル単独起動サポートしない」 → **撤回**（当時はスマホ用のアプリの殻で Mobile 単独も配布した。殻は #2760 で消し、今はスマホから公開 Web URL をブラウザで開く — CLAUDE.md §2）
 > - §5 Platform Strategy「Tauri 2.0」「Cloudflare Workers + D1」 → **新スタックへ全置換予定**
 >
 > **2026-07-08 追記の反転点**:
 >
 > - §1 / §3 V1 の「アプリ内ターミナル（portable-pty）」 → **2026-07-05 に機能ごと退役決定**（MCP Server は存続・Claude Code の常設起動導線は再設計中）
-> - §5 Provider セット差分の「CalendarTags」 → **DU-F で全プラットフォーム撤去済み**、「WikiTag」 → **Mobile でも有効化済み**（現行の省略リストは CLAUDE.md §2 が正）
+> - §5 Provider セット差分の「CalendarTags」 → **DU-F で全プラットフォーム撤去済み**、「WikiTag」 → **Mobile でも有効化済み**（ホストごとに省く Provider は、スマホ用のアプリの殻とともに #2760 で無くなった — CLAUDE.md §2）
 >
 > **2026-08-30 追記の反転点**:
 >
@@ -38,7 +38,7 @@
 
 ### Elevator pitch
 
-カレンダー中心の AI 連携ワークスペース。タスク・スケジュール・メモ・知識・家計などを一つのデスクトップアプリに集約し、アプリ内ターミナルから Claude Code が MCP Server 経由で全データを自然言語で操作する。SQLite ローカル SSOT + Cloud Sync で Desktop ↔ iOS 間を同期しつつ、オフラインでも完全動作する。（当時。現行 = Electron + Capacitor + Web + Supabase — 正本 = 移行 SSOT）
+カレンダー中心の AI 連携ワークスペース。タスク・スケジュール・メモ・知識・家計などを一つのデスクトップアプリに集約し、アプリ内ターミナルから Claude Code が MCP Server 経由で全データを自然言語で操作する。SQLite ローカル SSOT + Cloud Sync で Desktop ↔ iOS 間を同期しつつ、オフラインでも完全動作する。（当時。現行 = Electron + Web + Supabase — 正本 = 移行 SSOT）
 
 ### 意図的に外したもの
 
@@ -83,7 +83,7 @@
 
 ### V2: ローカル SQLite が SSOT — オフライン完全動作 + マルチデバイス同期
 
-- **根拠**: rusqlite (WAL) + Tauri 2.0 + Cloud Sync（Cloudflare Workers + D1, 設計中）（当時。現行 = Electron + Capacitor + Web + Supabase — 正本 = 移行 SSOT）
+- **根拠**: rusqlite (WAL) + Tauri 2.0 + Cloud Sync（Cloudflare Workers + D1, 設計中）（当時。現行 = Electron + Web + Supabase — 正本 = 移行 SSOT）
 - **比較**: Notion はクラウド必須でオフライン制限、Obsidian は同期が Sync プラン（有料）か自前運用、Apple Reminders は Apple エコシステム外と連携困難
 
 ### V3: Notion 的汎用 DB + 特化機能の両立
@@ -108,12 +108,12 @@
 
 ## 5. Platform Strategy
 
-> ⚠️ **§5 反転点**: 本章記載の Tauri 2.0 / Cloudflare Workers + D1 は新スタック (Electron + Capacitor + Web + Supabase) に全置換予定。Phase 5 完了時に本章を全面改訂する。並立期間中の実体は [移行 SSOT](../../2026-05-04-cross-platform-migration.md) を正本とする。
+> ⚠️ **§5 反転点**: 本章記載の Tauri 2.0 / Cloudflare Workers + D1 は新スタック (Electron + Web + Supabase) に全置換予定。Phase 5 完了時に本章を全面改訂する。並立期間中の実体は [移行 SSOT](../../2026-05-04-cross-platform-migration.md) を正本とする。
 
 ### 役割定義
 
 - **Desktop (macOS / Windows / Linux — Tauri 2.0)**: Primary creation device。すべての機能が揃う。コーディング、AI 対話、深い思考作業（当時。現行 = Electron — 正本 = 移行 SSOT）
-- **Mobile (iOS — Tauri 2.0)**: Consumption + Quick capture。外出時の参照・スケジュール確認・メモ追加（当時。現行 = Capacitor + 公開 Web URL — 正本 = 移行 SSOT）
+- **Mobile (iOS — Tauri 2.0)**: Consumption + Quick capture。外出時の参照・スケジュール確認・メモ追加（当時。現行 = スマホのブラウザで公開 Web URL を開く。スマホ用のアプリの殻は #2760 で消した — 正本 = CLAUDE.md §2）
 - **Cloud (Cloudflare Workers + D1)**: Desktop ↔ iOS 間の SQLite テーブル双方向同期のみ。Web UI / 認証 UI は提供しない（当時。現行 = Supabase + Web 配信は Cloudflare Workers — 正本 = 移行 SSOT）
 
 ### Provider セット差分（詳細）
@@ -123,6 +123,6 @@
 - **デスクトップ Provider**（外→内）: ErrorBoundary → Theme → Toast → UndoRedo → ScreenLock → TodoTree → Calendar → Template → Memo → Note → FileExplorer → Routine → ScheduleItems → CalendarTags → Timer → Audio → WikiTag → ShortcutConfig
 - **モバイル Provider**（外→内）: ErrorBoundary → Theme → Toast → UndoRedo → TodoTree → Calendar → Template → Memo → Note → Routine → ScheduleItems → Timer
 
-モバイルで省略: ScreenLock, FileExplorer, CalendarTags, Audio, WikiTag, ShortcutConfig
+当時モバイルで省いていた Provider: ScreenLock, FileExplorer, CalendarTags, Audio, WikiTag, ShortcutConfig（スマホ用のアプリの殻は #2760 で消した。今はブラウザと Desktop が同じ鎖を組み、ホストごとに省く Provider は無い — CLAUDE.md §2）
 
-機能差分マトリクスは CLAUDE.md §2 Platform を参照。
+画面ごとの機能差分は [`mobile-scope.md`](../requirements/mobile-scope.md) を参照（CLAUDE.md §2）。

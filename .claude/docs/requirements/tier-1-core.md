@@ -234,7 +234,7 @@ TodoTree を SSOT として、日次実行対象（Schedule）と長期構造（
 ### Known Issues / Tech Debt
 
 - ADR-0003 統合済み（3 Provider 分割でパフォーマンス改善）
-- CLAUDE.md §2 Platform 参照（Mobile では CalendarTagsProvider 省略 → 現行は CalendarTags 全撤去済・全面改訂 Phase 5）
+- CalendarTags は DU-F で全撤去済み。当時の iOS / Android の殻で CalendarTagsProvider を省いていた分岐も、殻とともに #2760 で消した（ホストごとに省く Provider は無い — CLAUDE.md §2）
 - Routine の頻度は MCP から変更できない（#1620 で `update_routine` を見送り — 生成済みの未来の発生分を揃える reconcile がアプリ側にしか無いため）
 - ~~conflict: 同じ Routine から手動編集された ScheduleItem と自動再生成の競合解決ルールが未文書化~~ → **解消 (2026-07-14 文書化 / 2026-07-26 #352 でテスト化)**: 上記「競合解決ルール」+ `shared/tests/reconcileRoutine.test.tsx`
 
