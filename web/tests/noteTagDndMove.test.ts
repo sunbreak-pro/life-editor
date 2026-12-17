@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { UNTAGGED_GROUP_KEY } from "@life-editor/shared";
 import type { DragEndEvent } from "@dnd-kit/core";
@@ -170,6 +170,66 @@ describe("a drop from the flat default list (#2579)", () => {
   });
 
   it("keeps the grouped list's move as it was", () => {
+    expect(
+      drop(noteDraggableId("tag-a", NOTE), tagDroppableId("tag-b")),
+    ).toEqual({ noteId: NOTE, fromTagId: "tag-a", toTagId: "tag-b" });
+  });
+});
+
+/*
+ * #2882 — a drop on a tag card lands on a clock (useTagDropLanding): with
+ * motion the write waits for the row to reach the card at 180ms. Whatever
+ * ends the landing early must still write it once, and a timer must not
+ * write it again.
+ */
+describe("a drop from the flat default list lands on a clock (#2882)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.documentElement.removeAttribute("data-reduce-motion");
+  });
+
+  function landWithMotion() {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute("data-reduce-motion", "off");
+    const onMove = vi.fn();
+    const hook = renderHook(() => useNoteTagDnd({ notes: [], onMove }));
+    act(() =>
+      hook.result.current.handleDragEnd(
+        endEvent(flatNoteDraggableId(NOTE), tagDroppableId("tag-b")),
+      ),
+    );
+    return { onMove, hook };
+  }
+
+  it("writes when the row reaches the card, and ends at 400ms", () => {
+    const { onMove, hook } = landWithMotion();
+    expect(hook.result.current.landing?.phase).toBe("fly");
+    expect(onMove).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(180));
+    expect(onMove).toHaveBeenCalledExactlyOnceWith({
+      noteId: NOTE,
+      fromTagId: null,
+      toTagId: "tag-b",
+    });
+    expect(hook.result.current.landing?.phase).toBe("landed");
+    act(() => vi.advanceTimersByTime(120));
+    expect(hook.result.current.landing?.phase).toBe("fading");
+    act(() => vi.advanceTimersByTime(100));
+    expect(hook.result.current.landing).toBeNull();
+    expect(onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes a landing cut short by unmounting, once", () => {
+    const { onMove, hook } = landWithMotion();
+    hook.unmount();
+    expect(onMove).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(500));
+    expect(onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the grouped list's heading drop immediate", () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute("data-reduce-motion", "off");
     expect(
       drop(noteDraggableId("tag-a", NOTE), tagDroppableId("tag-b")),
     ).toEqual({ noteId: NOTE, fromTagId: "tag-a", toTagId: "tag-b" });

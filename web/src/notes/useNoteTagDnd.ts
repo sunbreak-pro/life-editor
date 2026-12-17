@@ -9,6 +9,7 @@ import {
   type DragOverEvent,
 } from "@dnd-kit/core";
 import { UNTAGGED_GROUP_KEY, type NoteNode } from "@life-editor/shared";
+import { useTagDropLanding, type TagDropFlight } from "./useTagDropLanding";
 
 /*
  * Web-side @dnd-kit glue for the Notes tag-heading side list (life-tags
@@ -31,8 +32,12 @@ import { UNTAGGED_GROUP_KEY, type NoteNode } from "@life-editor/shared";
  * move the other direction.
  *
  * The flat default list drags too since #2579. Its rows come from no heading
- * and land on the every-tag panel (TagDropTargets), so a drop there only adds,
- * and one onto a tag the note already has writes nothing (planTagMove).
+ * and land on the tag cards over the main area (TagDropTargets), so a drop
+ * there only adds, and one onto a tag the note already has writes nothing
+ * (planTagMove). Since #2882 that drop is not written at once: the row first
+ * flies into the card and the write follows on the landing's clock
+ * (useTagDropLanding). The grouped list's heading drop (#1687) still writes
+ * on the spot.
  *
  * Lives in web/ (not shared/) so the shared package stays UI/dnd-free.
  */
@@ -70,6 +75,9 @@ const FLAT_LIST_DRAG_KEY = "note-flat-list";
 /** Draggable id for a row of the flat default list (#2579). */
 export const flatNoteDraggableId = (noteId: string): string =>
   noteDraggableId(FLAT_LIST_DRAG_KEY, noteId);
+
+const isFlatListDrag = (dragId: string): boolean =>
+  dragId.startsWith(`${FLAT_LIST_DRAG_KEY}${NOTE_DRAG_SEP}`);
 
 const parseNoteId = (dragId: string): string => {
   const idx = dragId.indexOf(NOTE_DRAG_SEP);
@@ -160,14 +168,27 @@ export function useNoteTagDnd({ notes, onMove }: UseNoteTagDndParams) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overTagId, setOverTagId] = useState<string | null>(null);
 
+  const commitLanding = useCallback(
+    (noteId: string, tagId: string) =>
+      onMove({ noteId, fromTagId: null, toTagId: tagId }),
+    [onMove],
+  );
+  const { landing, land, flush } = useTagDropLanding(commitLanding);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor),
   );
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    setActiveId(parseNoteId(event.active.id as string));
-  }, []);
+  const handleDragStart = useCallback(
+    (event: DragStartEvent) => {
+      // A row picked up while the last one is still landing: that write
+      // goes out now rather than under the new drag's cards.
+      flush();
+      setActiveId(parseNoteId(event.active.id as string));
+    },
+    [flush],
+  );
 
   const handleDragOver = useCallback((event: DragOverEvent) => {
     const overId = event.over?.id as string | undefined;
@@ -187,9 +208,18 @@ export function useNoteTagDnd({ notes, onMove }: UseNoteTagDndParams) {
       if (toTagId === undefined) return; // not a heading at all
       // Dropping a row back on its own heading is the gesture cancelled.
       if (toTagId === fromTagId) return;
+      if (isFlatListDrag(dragId) && toTagId !== null) {
+        land({
+          noteId,
+          noteTitle: notes.find((n) => n.id === noteId)?.title ?? "",
+          tagId: toTagId,
+          flight: flightOf(event),
+        });
+        return;
+      }
       onMove({ noteId, fromTagId, toTagId });
     },
-    [onMove],
+    [onMove, land, notes],
   );
 
   const handleDragCancel = useCallback(() => {
@@ -207,10 +237,30 @@ export function useNoteTagDnd({ notes, onMove }: UseNoteTagDndParams) {
     activeId,
     activeNote,
     overTagId,
+    /** The flat list's drop on its way into a tag card (#2882), or null. */
+    landing,
     handleDragStart,
     handleDragOver,
     handleDragEnd,
     handleDragCancel,
+  };
+}
+
+/**
+ * Where the held row was let go and how far it is to the card's centre.
+ * Null when @dnd-kit has no rect for either (jsdom has no layout).
+ */
+function flightOf(event: DragEndEvent): TagDropFlight | null {
+  const from = event.active.rect?.current?.translated;
+  const to = event.over?.rect;
+  if (!from || !to) return null;
+  return {
+    left: from.left,
+    top: from.top,
+    width: from.width,
+    height: from.height,
+    dx: to.left + to.width / 2 - (from.left + from.width / 2),
+    dy: to.top + to.height / 2 - (from.top + from.height / 2),
   };
 }
 

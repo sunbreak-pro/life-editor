@@ -196,7 +196,7 @@ describe("Notes sidebar rows on narrow (#2032)", () => {
   });
 
   // #2579 brought the drag to the Desktop default list, the list this is.
-  it("draws no tag drop panel either, with tags to drop on", () => {
+  it("draws no tag drop cards either, with tags to drop on", () => {
     state.tags = [WORK];
     render(<NotesView />);
     pressAndTravel();
@@ -337,8 +337,8 @@ describe("Notes sidebar rows on Desktop (#2032 leaves them alone)", () => {
     expect(li.getAttribute("aria-roledescription")).toBe("draggable");
     pressAndTravel();
     expect(li.classList.contains("opacity-40")).toBe(true);
-    // The headings are the targets there; the every-tag panel is the flat
-    // list's (#2579).
+    // The headings are the targets there; the tag cards are the flat
+    // list's (#2579, #2882).
     expect(screen.queryByTestId("note-tag-drop-targets")).toBeNull();
     await releaseDrag();
   });
@@ -366,7 +366,9 @@ describe("Notes sidebar rows on Desktop (#2032 leaves them alone)", () => {
       };
     });
 
-    it("picks a row up and offers every live tag over the list", async () => {
+    // #2882 moved the targets out of this list to cards over the main area;
+    // noteTagDropCards.test.tsx covers where they land and the drop itself.
+    it("picks a row up and offers a card per live tag", async () => {
       render(<NotesView />);
       const li = row();
       expect(li.getAttribute("aria-roledescription")).toBe("draggable");
@@ -375,10 +377,12 @@ describe("Notes sidebar rows on Desktop (#2032 leaves them alone)", () => {
       pressAndTravel();
       expect(li.classList.contains("opacity-40")).toBe(true);
       const panel = screen.getByRole("region", {
-        name: "materials.notes.assignTagHint",
+        name: "materials.notes.tagDropTitle",
       });
       const targets = within(panel).getAllByTestId("note-tag-drop-target");
-      expect(targets.map((t) => t.textContent)).toEqual(["Work", "Home"]);
+      expect(
+        targets.map((t) => within(t).queryByText(/^(Work|Home)$/)?.textContent),
+      ).toEqual(["Work", "Home"]);
       await releaseDrag();
       expect(screen.queryByTestId("note-tag-drop-targets")).toBeNull();
     });
@@ -392,7 +396,7 @@ describe("Notes sidebar rows on Desktop (#2032 leaves them alone)", () => {
       await releaseDrag();
     });
 
-    it("takes the panel away when the drag is cancelled", async () => {
+    it("takes the cards away when the drag is cancelled", async () => {
       render(<NotesView />);
       pressAndTravel();
       screen.getByTestId("note-tag-drop-targets");

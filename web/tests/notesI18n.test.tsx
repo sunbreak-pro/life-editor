@@ -211,3 +211,44 @@ describe("Notes i18n — password dialog (#1843)", () => {
     }
   });
 });
+
+/*
+ * #2882 — the copy of the tag cards a held note row drops on. The cards come
+ * up only mid-drag, which this suite does not drive, so the catalog is read
+ * directly: a key missing from one language comes back as its own name.
+ */
+describe("Notes i18n — tag drop cards (#2882)", () => {
+  const COPY = [
+    ["tagDropTitle", {}, "タグに入れる", "Add to a tag"],
+    [
+      "tagDropLead",
+      { title: "買い物" },
+      "「買い物」を、付けたいタグの札の上で離します",
+      "Release “買い物” over the tag you want to add",
+    ],
+    ["tagDropRelease", {}, "ここで離すと付きます", "Release to add it here"],
+    ["tagDropAdded", { tag: "仕事" }, "「仕事」を付けました", "Added “仕事”"],
+    ["tagDropCardRelease", {}, "ここで離す", "Release here"],
+    ["tagDropCarried", {}, "付与済み", "Already added"],
+    ["tagDropLanded", {}, "付きました", "Added"],
+    [
+      "tagDropNoTags",
+      {},
+      "タグがまだありません。タグは「つながり」で作れます",
+      "No tags yet. Tags are made in Connect",
+    ],
+  ] as const;
+
+  it("has every line in Japanese", () => {
+    for (const [key, opts, ja] of COPY) {
+      expect(i18n.t(`materials.notes.${key}`, opts)).toBe(ja);
+    }
+  });
+
+  it("has every line in English", async () => {
+    await i18n.changeLanguage("en");
+    for (const [key, opts, , en] of COPY) {
+      expect(i18n.t(`materials.notes.${key}`, opts)).toBe(en);
+    }
+  });
+});
