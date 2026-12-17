@@ -143,7 +143,7 @@ describe("useDomainLoad confirmed (#2951)", () => {
     expect(result.current.confirmed).toBe(false);
   });
 
-  it("is true from the first render when the mount skips on a snapshot this page read", async () => {
+  it("is true from the render that holds the replayed snapshot when the mount skips on a snapshot this page read", async () => {
     const value: WebSyncContextValue = {
       syncVersion: 0,
       domainVersions: Object.fromEntries(

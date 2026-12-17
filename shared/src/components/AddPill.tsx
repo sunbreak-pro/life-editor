@@ -12,13 +12,14 @@ import { FOCUS_RING_TIGHT } from "./styleTokens";
  * narrow Schedule, replacing its floating "+" — which is the point at which a
  * copy becomes a definition.
  *
- * Hosts today: `web/src/notes/NotesView.tsx` (「+ノート」),
- * `web/src/schedule/CalendarNarrowLayout.tsx` (「+追加」, narrow only),
- * `web/src/schedule/ScheduleSidebar.tsx` (「+Todo」 — inherited from the
- * Kanban board's toolbar when #1153 retired it).
+ * Hosts today: none. Notes dropped it when its create button moved beside the
+ * sidebar search (#2926), and the Schedule hosts (`CalendarNarrowLayout.tsx`,
+ * `ScheduleSidebar.tsx`) no longer import it; `rg AddPill shared/src web/src`
+ * finds only this file and its export. `shared/tests/addPill.test.tsx` still
+ * pins the recipe.
  *
  * The host keeps the row: this part is the button and nothing else, because
- * the three placements differ (right-aligned in a padded strip, in a toolbar's
+ * the placements differ (right-aligned in a padded strip, in a toolbar's
  * action group, opposite a day caption). Wrapping the alignment in here would
  * make every host fight it with `className`, and `cn` is a plain joiner — the
  * loser of two competing utilities is decided by CSS source order, not by

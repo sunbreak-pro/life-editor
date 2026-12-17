@@ -688,9 +688,10 @@ describe("NotesView — desktop (wide)", () => {
 
   /*
    * #875 pinned the narrow add entry to the screen's right edge and #1372 took
-   * the centred one away, so narrow is the width where the toolbar pill is the
-   * ONLY way in. Pinned separately from the wide case because that is exactly
-   * the width a removal like this can strand.
+   * the centred one away; #2926 then moved wide's create button beside the
+   * sidebar search, leaving narrow with the create button under the drawer's
+   * list (#2933) and the empty state's CTA. Pinned separately from the wide
+   * case because that is exactly the width a removal like this can strand.
    */
   it("keeps a working add entry at narrow width with nothing selected", () => {
     state.isWide = false;
@@ -1014,12 +1015,11 @@ describe("NotesView — mobile (narrow)", () => {
     expect(caps).toEqual(["max-w-[46rem]"]);
   });
 
-  it("creates straight into the editor, the way the desktop pill does", () => {
+  it("creates straight into the editor, the way the wide sidebar's + does", () => {
     render(<NotesView />);
 
-    // Two create affordances carry this label — the main toolbar pill and the
-    // list's own button. Both route through the host's one handler; the pill is
-    // the one a phone reaches without opening the drawer.
+    // The button under the drawer's list (#2933) routes through the host's
+    // one handler, the same one the wide sidebar's + uses.
     fireEvent.click(
       screen.getAllByRole("button", { name: /materials\.notes\.addAria/ })[0],
     );
@@ -2040,8 +2040,8 @@ describe("NotesView — a search that matches nothing (#1470)", () => {
  * The Issue was filed off the Desktop audit and fixed against it; the Mobile
  * audit then reported the identical three symptoms at 390x844, which is a
  * different SURFACE even though #876 gave it the same component: on narrow the
- * list is mounted inside the hamburger's MobileDrawer, the create pill is the
- * one thing reachable without opening that drawer, and the centre panel behind
+ * list is mounted inside the hamburger's MobileDrawer, the create button
+ * sits under that drawer's list (#2933), and the centre panel behind
  * it is showing the empty state rather than a note.
  *
  * The cases above all run wide (`state.isWide` is reset to true), so nothing
@@ -2067,11 +2067,12 @@ describe("NotesView — a search that matches nothing, on narrow (#1470)", () =>
     screen.getByText("materials.notes.mainEmpty");
   });
 
-  it("leaves the one create entry a phone can reach without the drawer", () => {
+  it("leaves the one create button, the bar under the drawer's list", () => {
     render(<NotesView />);
 
-    // The toolbar pill, and not the list's accent CTA underneath it — which
-    // here would offer to make a note out of the search term.
+    // The bar under the drawer's list (#2933), and not an empty-state CTA: the
+    // no-match state carries none, so it cannot offer to make a note out of
+    // the search term.
     expect(
       screen.getAllByRole("button", { name: "materials.notes.addAria" }).length,
     ).toBe(1);

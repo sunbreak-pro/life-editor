@@ -42,7 +42,7 @@ Realtime の変更通知は**ドメインごとのカウンタ**（一覧は `sh
 
 - **グローバル層**（外→内）: I18n → Theme（`main.tsx`）→ Toast → Sync → UndoRedo（`UndoRedoHost` 経由）→ ShortcutConfig → RightSidebar → ItemPanel（`AppProviders.tsx`）
 - **セクション層**（section switch の内側。セクションごとに独立した鎖で、横並びの兄弟関係）:
-  - Materials: WikiTagsUnified → TodoTree / NotesUnified / DailiesUnified
+  - Materials: タブごとに別の鎖。Notes タブは WikiTagsUnified → NotesUnifiedHost（NotesUnified）、Daily タブは WikiTagsUnified → DailiesUnified。TodoTree は載らない（`sectionDescriptors.tsx`）
   - Schedule: TodoTree → WikiTagsUnified → TagGroup → Routine → ScheduleItems（`sectionDescriptors.tsx`）
 - **不変式**: 内側 Provider は外側 Context に依存可、逆は不可（例: ScheduleItemsProvider → RoutineProvider）。逆向きの依存が要るときは、ref で内→外へ関数を渡し戻さず、Provider の順序を入れ替える（#676 (c)）
 - **セクション層 gotcha**: セクション層 Provider は画面遷移で unmount するが、グローバル層は生き残る。グローバル層に状態を預ける機能は unmount 跨ぎの整合を自前で守ること（実例 = `TodoTreeContext.tsx` の unmount 時 UndoRedo stack clear）
