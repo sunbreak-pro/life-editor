@@ -9,6 +9,7 @@ import {
 import {
   selectRecentTaggedItems,
   TagHubDetailPanel,
+  TagHubEditBlock,
   UNTAGGED_TAG_ID,
   type TagHubDetailLabels,
   type TagHubGroup,
@@ -16,6 +17,7 @@ import {
   type TagHubTagSummary,
 } from "../src/components";
 import type { WikiTagAssignment } from "../src/types/wikiTagUnified";
+import { TAG_HUB_LABELS } from "./tagHubLabels";
 
 /*
  * The hub's detail-panel face (#1472): the derivation that picks "recently
@@ -344,5 +346,44 @@ describe("TagHubDetailPanel", () => {
     expect(
       screen.queryByRole("region", { name: "Recently tagged" }),
     ).toBeNull();
+  });
+});
+
+/*
+ * #3139 — the edit block's name field. With no "Unsaved" text in the footer
+ * (#2603), its frame and the save button are the only signal of an unsaved
+ * draft. `cn` is a plain join, so a grey border class beside the accent one
+ * lost to the CSS emit order; the field must carry exactly one of them.
+ */
+describe("TagHubEditBlock — the name field's unsaved frame (#3139)", () => {
+  beforeEach(cleanup);
+
+  const renderBlock = (dirty: boolean): HTMLElement => {
+    render(
+      <TagHubEditBlock
+        tag={WORK}
+        edits={dirty ? { name: "Work stuff" } : {}}
+        dirty={dirty}
+        onEdit={vi.fn()}
+        onDropEdit={vi.fn()}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+        labels={TAG_HUB_LABELS.edit}
+      />,
+    );
+    return screen.getByLabelText(TAG_HUB_LABELS.edit.nameLabel);
+  };
+
+  it("draws the accent frame, and not the grey one, while unsaved", () => {
+    const name = renderBlock(true);
+    expect(name).toHaveClass("border-lumen-accent");
+    expect(name).not.toHaveClass("border-lumen-border");
+  });
+
+  it("keeps the grey frame, and not the accent one, while saved", () => {
+    const name = renderBlock(false);
+    expect(name).toHaveClass("border-lumen-border");
+    expect(name).not.toHaveClass("border-lumen-accent");
   });
 });
