@@ -92,9 +92,9 @@ import { useTodoAddDialog } from "./useTodoAddDialog";
  * themselves — which of the two failure surfaces is right (#296), where the
  * sidebar portal and the single shared overlay set are mounted, and which
  * layout renders at all. #1642 P2 took the last pieces of CONTENT out (the
- * failure toasts, the shell intents, the todo create dialog, the todo tab's
- * tag list and the repeat panel's pending jumps): a new
- * feature should land in the hook that owns its part, not here.
+ * failure toasts, the shell intents and the todo create dialog, each into a
+ * hook of its own): a new feature should land in the hook that owns its part,
+ * not here.
  */
 
 export function CalendarTab({
@@ -207,8 +207,9 @@ export function CalendarTab({
   // already excludes soft-deleted todos (useTodoTreeAPI). A-2 (#297) writes
   // scheduledAt back via updateNode on grid drag/resize.
   // addNode (#376): the creation panel's todo tab writes a NEW TodoNode that is
-  // already scheduled into the target slot — the same provider the tray and the
-  // chip drags write through, so there is no second source of todo truth.
+  // already scheduled into the target slot — the same provider the side
+  // column's todo rows and the chip drags write through, so there is no
+  // second source of todo truth.
   // refetch (#625): the Event <-> Todo conversion writes through the
   // DataService, not through this provider's own persist path, so the tree
   // in memory would keep showing the pre-conversion shape until Realtime got
@@ -717,7 +718,8 @@ export function CalendarTab({
     // would hide the new row the moment it lands.
     clearTagLens: clearForCreate,
     tags: createTags,
-    // #2406: the todo tab's "and open" lands in the in-Schedule todo detail.
+    // #2406: the creation panel's todo tab's "and open" lands in the
+    // in-Schedule todo detail.
     openTodoDetail: setTodoDetailId,
     convertToRepeat: convertSavedToRepeat,
     copyEvent: createCopyEvent,
@@ -809,7 +811,7 @@ export function CalendarTab({
   });
 
   /*
-   * #1153: the two things the retired Todo tab owned, now owned here.
+   * #1153: the two things the retired Todos board owned, now owned here.
    *
    * `useTodoLinking` is the "[[" plumbing for the todo BODY — the detail
    * overlay gained a body editor when the board that had one went away, and an
@@ -847,8 +849,7 @@ export function CalendarTab({
     },
   });
 
-  // Settings' 「次の回を表示」 (#3040). The side column's repeat list and its
-  // row panel went with #2990, so this is the jump's one caller.
+  // Settings' 「次の回を表示」 (#3040), the jump's one caller since #2990.
   useRepeatRevealIntent({
     pendingRepeatReveal,
     onConsumeRepeatReveal,

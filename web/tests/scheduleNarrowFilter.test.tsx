@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import {
+  COUNT_BADGE,
+  TOOLBAR_TOGGLE_OFF,
+  TOOLBAR_TOGGLE_ON,
+} from "@life-editor/shared";
 import { CalendarNarrowLayout } from "../src/schedule/CalendarNarrowLayout";
 import type {
   CalendarNarrowFilter,
@@ -10,7 +15,8 @@ import type {
  * #2079 → #3041 — the filter button in narrow's month header. #2079 added it
  * to open the tag panel; #3041 points it at the drawer, where every filter
  * lives. This file pins the button's own contract: it calls the host's opener,
- * lights while a filter is on, carries the count, meets the touch floor, and
+ * lights while a filter is on (by its name, not a pressed state — #3054),
+ * carries the count, meets the touch floor, and
  * stands 0.5rem apart from the steppers. Which opener the host hands it (the
  * drawer, not the tag dialog) is pinned in scheduleNarrowHost.test.tsx.
  *
@@ -22,6 +28,14 @@ vi.mock("@life-editor/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@life-editor/shared")>()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+
+function split(classes: string): string[] {
+  return classes.split(/\s+/).filter(Boolean);
+}
+
+function classesOf(el: HTMLElement): string[] {
+  return split(el.className);
+}
 
 function renderWith(filter?: Partial<CalendarNarrowFilter>) {
   const onOpen = vi.fn();
@@ -109,8 +123,35 @@ describe("narrow's filter button (#2079 / #3041)", () => {
   it("is off and badge-less with no filter", () => {
     renderWith();
     const btn = screen.getByRole("button", { name: "Filters" });
-    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(btn.hasAttribute("aria-pressed")).toBe(false);
     expect(btn.querySelector("[data-filter-count]")).toBeNull();
+  });
+
+  /*
+   * #3054 (the #3065 cause): stacking the ON colours over the OFF ones left
+   * the winner to Tailwind's emit order, and the grey frame and words won. So
+   * each state carries its own pair and none of the other's.
+   */
+  it("carries only the OFF colours while no filter is on", () => {
+    renderWith();
+    const classes = classesOf(screen.getByRole("button", { name: "Filters" }));
+    expect(classes).toEqual(expect.arrayContaining(split(TOOLBAR_TOGGLE_OFF)));
+    for (const c of split(TOOLBAR_TOGGLE_ON)) expect(classes).not.toContain(c);
+  });
+
+  it("carries only the ON colours while a filter is on", () => {
+    renderWith({ active: true, count: 1, label: "Filtering (1)" });
+    const classes = classesOf(
+      screen.getByRole("button", { name: "Filtering (1)" }),
+    );
+    expect(classes).toEqual(expect.arrayContaining(split(TOOLBAR_TOGGLE_ON)));
+    for (const c of split(TOOLBAR_TOGGLE_OFF)) expect(classes).not.toContain(c);
+  });
+
+  it("draws the toolbar's badge", () => {
+    renderWith({ active: true, count: 2 });
+    const badge = document.querySelector("[data-filter-count]") as HTMLElement;
+    expect(badge.className).toBe(COUNT_BADGE);
   });
 
   it("lights up and shows the count while a filter is on", () => {
@@ -118,7 +159,9 @@ describe("narrow's filter button (#2079 / #3041)", () => {
     const btn = screen.getByRole("button", {
       name: "Filtering (2 filters on)",
     });
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    // The state is said once, by the name above; a pressed state on top of
+    // it made a screen reader say it twice.
+    expect(btn.hasAttribute("aria-pressed")).toBe(false);
     expect(btn.className).toContain("border-lumen-accent");
     expect(btn.querySelector("[data-filter-count]")?.textContent).toBe("2");
   });

@@ -3,13 +3,13 @@ import type { TranslationKey } from "@life-editor/shared";
 /*
  * Which "nothing here" sentence a day list should show (#774).
  *
- * The Mobile day view can be pointed at ANY day — the month sheet hands back a
- * date, and the arrows step one day at a time — but its empty state always read
+ * The narrow day list can be pointed at ANY day — a tap on the month opens the
+ * drawer on that day (#1148) — but its empty state always read
  * "今日の予定はありません". Scrolling back to June and being told nothing is
  * scheduled *today* is a sentence about a day the user is not looking at.
  *
- * Desktop's list never takes the "this day" branch: that list IS today's, so
- * for it the two branches would say the same thing.
+ * Desktop's side column never takes the "this day" branch: its list IS
+ * today's, so for it the two branches would say the same thing.
  *
  * Pure data, for the same reason as todoChipPanel.ts and unsavedCloseGuard.ts:
  * CalendarTab needs the whole Provider stack plus real layout to render, so a

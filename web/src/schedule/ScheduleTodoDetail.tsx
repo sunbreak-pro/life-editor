@@ -53,8 +53,8 @@ import { useNoteAttachLabels, type ScheduleNoteAttach } from "./noteAttach";
  * Deliberately NOT EventEditorPane: that pane edits a schedule_item and a todo
  * has none (#564), so the todo counterpart is TodoDetailPanel + TagPicker.
  *
- * #1153 made it the ONLY todo detail in the app. The Todo tab it used to hand
- * off to ("open in Todos", the #564 escape hatch) is retired, so the two things
+ * #1153 made it the ONLY todo detail in the app. The Todos board it used to
+ * hand off to ("open in Todos", the #564 escape hatch) is retired, so the two things
  * that lived only over there had to come here rather than be lost: the body
  * editor and its "[[" wiring. That is what the TodoBodyDraft wrapper and the
  * `linking` prop below are — lifted verbatim out of the board's

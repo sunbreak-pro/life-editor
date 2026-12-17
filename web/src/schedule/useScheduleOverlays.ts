@@ -19,17 +19,26 @@ import { useEffect, useState } from "react";
  * Pure UI state: no writes, no data. Which is why it can be lifted at all.
  */
 
-/** Anchor id + viewport coords of the single-click bubble (#299, Desktop). */
+/**
+ * The Desktop bubble (#299): the item it is for and the viewport point it
+ * opens at. A grid press anchors it at the press; a side-column row anchors
+ * it beside the column (#3006, agendaRowPanelAnchor).
+ */
 export interface SchedulePopover {
   id: string;
   x: number;
   y: number;
   /**
-   * The bubble takes focus when it opens (#2049). Set only for a keyboard
-   * press in the month cell's "他 N 件" panel, which closes as it hands over
-   * and would otherwise leave focus nowhere.
+   * The bubble takes focus when it opens (#2049). Set for a keyboard press in
+   * the month cell's "他 N 件" panel, which closes as it hands over and would
+   * otherwise leave focus nowhere, and for a side-column row's panel (#3006).
    */
   focus?: boolean;
+  /**
+   * The width a side-column row's panel asks for (#3006). Left out, the
+   * bubble keeps the Schedule's own width (SCHEDULE_ITEM_PANEL_WIDTH).
+   */
+  width?: number;
 }
 
 /**

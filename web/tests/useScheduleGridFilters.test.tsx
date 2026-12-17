@@ -792,6 +792,27 @@ describe("useScheduleGridFilters — the kind (#3007)", () => {
     expect(setSelectedId).toHaveBeenCalledWith(null);
   });
 
+  /*
+   * #3054: two hosts list setKind in their effects' dependencies, so a new
+   * identity per selection would re-run them on every click.
+   */
+  it("keeps one identity across selections", () => {
+    const { hook, args } = setup({ rangeItems: [item("event-1")] });
+    const before = hook.result.current.setKind;
+    hook.rerender({ ...args, selected: item("event-1") });
+    expect(hook.result.current.setKind).toBe(before);
+  });
+
+  it("still drops the selection made after it was handed out", () => {
+    const { hook, args, setSelectedId } = setup({
+      rangeItems: [item("event-1")],
+    });
+    const setKind = hook.result.current.setKind;
+    hook.rerender({ ...args, selected: item("event-1") });
+    act(() => setKind("todos"));
+    expect(setSelectedId).toHaveBeenCalledWith(null);
+  });
+
   it("puts the day's rows through the kind as well", () => {
     const day = [item("event-1")];
     const chips = [chip("task-1")];

@@ -1,8 +1,11 @@
 import { useCallback, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
 import {
+  COUNT_BADGE,
   HORIZONTAL_SWIPE_TOUCH_CLASS,
   MonthGrid,
+  TOOLBAR_TOGGLE_OFF,
+  TOOLBAR_TOGGLE_ON,
   ScheduleBodyFold,
   cn,
   useHorizontalSwipe,
@@ -85,8 +88,15 @@ import type { ScheduleCopy } from "./scheduleCopy";
  * under `!isWide` (CalendarTab's fold, WIDE_BREAKPOINT_PX = 768). Desktop's own
  * steppers are CalendarDesktopLayout's toolbar and are not this string.
  */
-const ICON_BTN =
-  "flex size-8 min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center rounded-lumen-md border border-lumen-border-strong text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+const ICON_BTN_SHAPE =
+  "flex size-8 min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center rounded-lumen-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+
+/*
+ * The shape carries no colour so the filter button can take the ON or OFF
+ * colours whole: stacking the ON pair over a grey one leaves the winner to
+ * Tailwind's emit order, and the grey one won (#3065, #3054).
+ */
+const ICON_BTN = `${ICON_BTN_SHAPE} ${TOOLBAR_TOGGLE_OFF}`;
 
 /**
  * The filters' entry on narrow. #2079 put a tag-filter button here, because
@@ -206,15 +216,16 @@ export function CalendarNarrowLayout({
               type="button"
               // The count rides the NAME, as on Desktop's toolbar: the badge
               // is aria-hidden, so a screen reader hears the sentence once.
+              // No aria-pressed: the button only opens the drawer, and a
+              // pressed state on top of "filtering (N)" said the state twice
+              // (#3054).
               aria-label={header.filter.label}
-              aria-pressed={header.filter.active}
               onClick={header.filter.onOpen}
               className={cn(
-                ICON_BTN,
+                ICON_BTN_SHAPE,
                 // `relative` so the badge hangs off this button's corner.
                 "relative",
-                header.filter.active &&
-                  "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent hover:text-lumen-accent",
+                header.filter.active ? TOOLBAR_TOGGLE_ON : TOOLBAR_TOGGLE_OFF,
               )}
             >
               <ListFilter aria-hidden className="size-4" />
@@ -222,12 +233,9 @@ export function CalendarNarrowLayout({
                 <span
                   aria-hidden
                   data-filter-count={header.filter.count}
-                  // ScheduleToolbar's badge (COUNT_BADGE, which the shared
-                  // barrel does not export): opaque accent (§5), tabular
-                  // digits, a 1rem floor so a single digit stays a circle,
-                  // top-right like the toolbar's (#2980). It hangs past the
-                  // button's edge into the gap, so it takes no press.
-                  className="pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums"
+                  // The toolbar's badge, top-right like it (#2980). It hangs
+                  // past the button's edge into the gap, so it takes no press.
+                  className={COUNT_BADGE}
                 >
                   {header.filter.count}
                 </span>

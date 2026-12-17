@@ -8,16 +8,15 @@ import {
 import { formatRepeatCycle } from "./scheduleCopy";
 
 /*
- * The repeat list's rows, as one pure function (#3040). Two hosts draw them:
- * the Schedule's sidebar tab (useScheduleRepeats) and the Settings "繰り返し"
- * card (useSettingsRepeats), which sits outside RoutineProvider and reads the
- * routines itself. One builder keeps the two lists from spelling a frequency
- * or a next date differently.
+ * The repeat list's rows, as one pure function (#3040). The Settings
+ * "繰り返し" card draws them (useSettingsRepeats); the Schedule's own list of
+ * them went with #2990. Kept as a builder of its own so the rows' spelling of
+ * a frequency or a next date stays testable without a Provider.
  *
  * Not filtered on purpose: the list exists to reach routines the calendar
  * cannot show — an interval starting next month, archived / hidden ones, and
  * the malformed ones that fire on no day at all (#407). Sorted by `order`,
- * the ordering the retired Routines tab used.
+ * the routines' own ordering.
  */
 
 export interface RepeatRowCopy {

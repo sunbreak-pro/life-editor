@@ -46,14 +46,10 @@ export const AGENDA_ROW_PANEL_WIDTH = 360;
 const AGENDA_ROW_PANEL_GAP = 8;
 
 /**
- * The bubble's state, plus the width a row's panel asks for (#3006). Left
- * out, the bubble keeps the Schedule's own width (SCHEDULE_ITEM_PANEL_WIDTH).
- * Declared here, beside the one gesture that sets it, so the overlay state
- * (useScheduleOverlays) stays the plain anchor it was.
+ * The bubble's state. `width` lives on SchedulePopover itself since #3054;
+ * this name stays only because ScheduleOverlays still imports it.
  */
-export interface ScheduleRowPopover extends SchedulePopover {
-  width?: number;
-}
+export type ScheduleRowPopover = SchedulePopover;
 
 /**
  * Where a side-column row's panel opens on Desktop (#3006): to the LEFT of
@@ -76,7 +72,7 @@ export interface UseScheduleSelectionArgs {
    * Opens / closes the bubble. #1608 made this the ONLY timing there is —
    * every gesture below writes it synchronously (see handleItemActivate).
    */
-  setPopover: (popover: ScheduleRowPopover | null) => void;
+  setPopover: (popover: SchedulePopover | null) => void;
   /** Desktop's detail-edit overlay flag (narrow opens on the selection). */
   setOverlayOpen: (open: boolean) => void;
   /** The todo chip's own detail surface (#626 / #761 — useScheduleTodoChips). */
@@ -243,7 +239,7 @@ export function useScheduleSelection({
         column.getBoundingClientRect(),
       );
       setSelectedId(id);
-      const popover: ScheduleRowPopover = {
+      const popover: SchedulePopover = {
         id,
         ...at,
         focus: true,

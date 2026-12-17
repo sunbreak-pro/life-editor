@@ -190,7 +190,7 @@ describe("narrow Schedule hamburger (#1033) — the date row", () => {
     // not a hamburger: it only opens, and it says what is filtered. A drawer
     // toggle put back into the row — from either file — is one more control,
     // and it is also the only thing in the row that would carry
-    // `aria-expanded` (the filter is a toggle by `aria-pressed`).
+    // `aria-expanded` (the filter says its state by its name alone, #3054).
     mountNarrow();
     const row = dateRow();
     const names = Array.from(row.querySelectorAll("button"))
@@ -262,7 +262,7 @@ describe("narrow Schedule filter button (#3041)", () => {
     mountNarrow();
     const btn = filterButton();
     expect(btn.getAttribute("aria-label")).toBe(FILTER);
-    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(btn.hasAttribute("aria-pressed")).toBe(false);
     expect(btn.querySelector("[data-filter-count]")).toBeNull();
   });
 
@@ -280,7 +280,7 @@ describe("narrow Schedule filter button (#3041)", () => {
     expect(drawerState()).toBe("closed");
     const btn = filterButton();
     expect(btn.getAttribute("aria-label")).toBe(FILTER_ON);
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(btn.hasAttribute("aria-pressed")).toBe(false);
     expect(btn.querySelector("[data-filter-count]")?.textContent).toBe("1");
   });
 

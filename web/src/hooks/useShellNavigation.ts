@@ -37,9 +37,9 @@ export type ScheduleTab = "calendar" | "timechart";
  */
 export type NavDestination =
   | { section: "materials"; tab: MaterialsTab }
-  // Schedule has no tab arm. Its todo tray is a sidebar tab the section owns,
-  // so "show my todos" is an INTENT the section consumes (pendingTodoTray /
-  // pendingNewTodo / pendingItemNav), not a destination. Its band came back in
+  // Schedule has no tab arm. Its todos are the side column's Todo kind, which
+  // the section owns, so "show my todos" is an INTENT the section consumes
+  // (pendingTodoTray / pendingNewTodo / pendingItemNav), not a destination. Its band came back in
   // #3003 (Calendar / Timechart), and every one of those intents lands on the
   // Calendar tab (showCalendarFor below), so a destination never names it.
   | { section: Exclude<SectionId, "materials"> };
@@ -186,17 +186,17 @@ export function useShellNavigation({
   // the section later never re-opens the add dialog.
   const [pendingNewTodo, setPendingNewTodo] = useState(false);
   /*
-   * nav:tasks intent (#1153). "Go to my todos" used to be a tab switch; the
-   * tray it now means is a sidebar tab the Schedule section owns, so the shell
-   * asks rather than sets. Same consume-once flag shape as pendingNewTodo —
+   * nav:tasks intent (#1153). "Go to my todos" used to be a tab switch; it now
+   * means the side column's Todo kind, which the Schedule section owns, so the
+   * shell asks rather than sets. Same consume-once flag shape as pendingNewTodo —
    * without it, arriving at Schedule by any other route would keep re-opening
    * the drawer.
    */
   const [pendingTodoTray, setPendingTodoTray] = useState(false);
   /*
    * Profile intent (#1624). The sidebar's account row opens Settings on its
-   * Profile category, which is SettingsScreen's own state — so, like the tray
-   * above, the shell asks and the screen consumes.
+   * Profile category, which is SettingsScreen's own state — so, like the todos
+   * flag above, the shell asks and the screen consumes.
    */
   const [pendingProfile, setPendingProfile] = useState(false);
   /*
@@ -215,7 +215,7 @@ export function useShellNavigation({
    * up. The repeat jump waits, unconsumed, for a routine list that has not
    * answered, and a move to another section used to keep it — so the next
    * visit to Schedule jumped to a repeat the user had walked away from. The
-   * tray and new-todo flags are consumed on CalendarTab's mount and do not
+   * todos and new-todo flags are consumed on CalendarTab's mount and do not
    * stand today; they are dropped with it so no Schedule flag can outlive the
    * section. Dropped by WATCHING the section, like the back trail below, so no
    * route away (nav rail, applyDestination, returnFromItem) can forget it.
@@ -318,7 +318,7 @@ export function useShellNavigation({
   );
 
   /*
-   * #3003: every intent addressed to Schedule (the todo tray, the new-todo
+   * #3003: every intent addressed to Schedule (the todos, the new-todo
    * dialog, a todo or event to open, a repeat to reveal) is consumed by
    * CalendarTab alone. Raised while the Timechart tab is up, it would sit
    * unconsumed and fire whenever the user next opened the Calendar, so the
@@ -352,7 +352,7 @@ export function useShellNavigation({
       // #1153: nav:tasks and nav:schedule now share a destination, so the
       // intent is what tells them apart. Raised INSIDE the guard for the same
       // reason handleNewTodo does it — a refused navigation must not leave a
-      // flag that opens the tray on the user's next visit.
+      // flag that shows the todos on the user's next visit.
       guarded(() => {
         applyDestination(dest);
         if (id === "nav:tasks") {
@@ -411,8 +411,8 @@ export function useShellNavigation({
   // global:new-task executor. Todo creation lives behind the TodoTree
   // Provider, which only the Schedule section mounts, so the shell can't call
   // the create API directly. Instead it navigates to Schedule and raises a
-  // "pending new todo" flag; the section consumes it, opens the todo tray and
-  // its create dialog (which auto-focuses the title input and creates the todo
+  // "pending new todo" flag; the section consumes it, shows the todos and
+  // opens the create dialog (which auto-focuses the title input and creates the todo
   // on submit). That is the app's own create-and-focus entry — no new
   // DataService API, no title-less junk rows.
   //
