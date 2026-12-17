@@ -39,6 +39,7 @@ export {
   MonthGrid,
   type MonthGridProps,
   type MonthGridItem,
+  type MonthGridSlide,
 } from "./MonthGrid";
 export { monthCellFold } from "./MonthGridParts";
 export {

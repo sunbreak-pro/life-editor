@@ -8,7 +8,7 @@ import {
   TOOLBAR_TOGGLE_ON,
   ScheduleBodyFold,
   cn,
-  useHorizontalSwipe,
+  useMonthSlide,
   useTranslation,
   type MonthGridItem,
   type ScheduleLoadState,
@@ -55,6 +55,12 @@ import type { ScheduleCopy } from "./scheduleCopy";
  * stays a scroll, a tap stays a day tap, and a press that starts at the left
  * screen edge is left to the drawer's edge swipe (#1050) — the rule and its
  * reasons are in useHorizontalSwipe.
+ *
+ * #3002: and the page SLIDES. The day cells follow the finger with the months
+ * either side showing, and the steppers slide them too; the weekday row stays
+ * put. The rules (when a release pages, "reduce motion", why the month
+ * changes before the strip arrives) are in useMonthSlide. 今日 and a tap on
+ * another month's grey day still cut straight to it.
  *
  * CREATION left with the list. #1034 had put the "+" pill in the day list's
  * header (retiring #632's floating FAB) on the argument that a create button
@@ -175,9 +181,11 @@ export function CalendarNarrowLayout({
 
   // #2034: finger left = the next month, finger right = the previous one —
   // the page follows the finger, as it does in every phone calendar.
-  const swipe = useHorizontalSwipe({
-    onSwipeLeft: header.onNext,
-    onSwipeRight: header.onPrev,
+  // #3002: the steppers go through the same hook, so they slide as well.
+  const slide = useMonthSlide({
+    monthKey: month.anchorDate,
+    onNext: header.onNext,
+    onPrev: header.onPrev,
   });
 
   return (
@@ -248,7 +256,7 @@ export function CalendarNarrowLayout({
             <button
               type="button"
               aria-label={t("scheduleScreen.prev")}
-              onClick={header.onPrev}
+              onClick={slide.prev}
               className={ICON_BTN}
             >
               <ChevronLeft aria-hidden className="size-4" />
@@ -256,7 +264,7 @@ export function CalendarNarrowLayout({
             <button
               type="button"
               aria-label={t("scheduleScreen.next")}
-              onClick={header.onNext}
+              onClick={slide.next}
               className={ICON_BTN}
             >
               <ChevronRight aria-hidden className="size-4" />
@@ -309,7 +317,7 @@ export function CalendarNarrowLayout({
            * tap target. Opening one is the drawer's job.
            */}
           <div
-            {...swipe}
+            {...slide.swipe}
             className={cn(
               "min-h-0 flex-1 overflow-y-auto pb-3 pt-3",
               HORIZONTAL_SWIPE_TOUCH_CLASS,
@@ -326,6 +334,7 @@ export function CalendarNarrowLayout({
               formatMoreCount={formatMoreCount}
               formatDayLabel={month.formatDayLabel}
               ariaLabel={t("scheduleScreen.calendar")}
+              slide={slide.grid}
             />
           </div>
         </>

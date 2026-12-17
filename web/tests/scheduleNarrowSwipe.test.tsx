@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { CalendarNarrowLayout } from "../src/schedule/CalendarNarrowLayout";
 import type { CalendarNarrowLayoutProps } from "../src/schedule/CalendarNarrowLayout";
@@ -127,5 +127,78 @@ describe("the narrow month calendar, swiped (#2034)", () => {
     // The heading row keeps the browser's defaults.
     const heading = screen.getByText("August 2026");
     expect(heading.closest(".touch-pan-y")).toBeNull();
+  });
+});
+
+/*
+ * #3002 — with motion allowed, the same surface and the same steppers slide
+ * the month. The slide's own rules are in shared/tests/monthSlide.test.tsx;
+ * this pins the wiring: the strip is inside the grid, the swipe moves it,
+ * and the steppers go through the slide rather than straight to the host.
+ */
+describe("the narrow month, sliding (#3002)", () => {
+  beforeEach(() => {
+    document.documentElement.setAttribute("data-reduce-motion", "off");
+  });
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-reduce-motion");
+  });
+
+  function propsFor(
+    anchorDate: string,
+    header: CalendarNarrowLayoutProps["header"],
+  ) {
+    return {
+      header,
+      banner: null,
+      state: { loading: false, error: false, onRetry: vi.fn() },
+      month: {
+        anchorDate,
+        today: "2026-08-16",
+        weekdayLabels: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        items: [],
+        onSelectDay: vi.fn(),
+        formatDayLabel: (k: string) => k,
+      },
+    } satisfies CalendarNarrowLayoutProps;
+  }
+
+  it("moves the grid's strip with a horizontal drag", () => {
+    const header = {
+      periodLabel: "August 2026",
+      onPrev: vi.fn(),
+      onNext: vi.fn(),
+      onToday: vi.fn(),
+    };
+    const { container } = render(
+      <CalendarNarrowLayout {...propsFor("2026-08-20", header)} />,
+    );
+    const day = screen.getByRole("button", { name: "2026-08-20" });
+    fireEvent(day, pointerEvent("pointerdown", X, Y));
+    fireEvent(day, pointerEvent("pointermove", X - 10, Y));
+    fireEvent(day, pointerEvent("pointermove", X - 40, Y));
+    const strip = container.querySelector<HTMLElement>("[data-month-strip]");
+    expect(strip?.style.transform).toBe("translateX(-40px)");
+    expect(container.querySelectorAll("[data-month-neighbour]")).toHaveLength(
+      2,
+    );
+  });
+
+  it("slides the next month in from the right on ›", () => {
+    const header = {
+      periodLabel: "August 2026",
+      onPrev: vi.fn(),
+      onNext: vi.fn(),
+      onToday: vi.fn(),
+    };
+    const { container, rerender } = render(
+      <CalendarNarrowLayout {...propsFor("2026-08-20", header)} />,
+    );
+    fireEvent.click(screen.getByLabelText("scheduleScreen.next"));
+    expect(header.onNext).toHaveBeenCalledTimes(1);
+    // The host moves the anchor; the strip starts where August still shows.
+    rerender(<CalendarNarrowLayout {...propsFor("2026-09-01", header)} />);
+    const strip = container.querySelector<HTMLElement>("[data-month-strip]");
+    expect(strip?.style.transform).toBe(`translateX(${window.innerWidth}px)`);
   });
 });

@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "../cn";
 import { type ScheduleItemVariant } from "./scheduleVariantVisuals";
 import {
@@ -13,6 +13,7 @@ import {
 import type { TodoCalendarDrop } from "./todoCalendarDrag";
 import {
   WEEK_STARTS_ON,
+  addMonthsKey,
   monthGridKeys,
   parseDateKey,
   startOfMonthKey,
@@ -73,6 +74,25 @@ export interface MonthGridItem {
    * (buildItemTagColors) and this is only the answer.
    */
   tagColor?: string | null;
+}
+
+/**
+ * Mobile's sliding month (#3002 — useMonthSlide). The day cells are drawn on
+ * a strip the host moves; the weekday row stays where it is.
+ */
+export interface MonthGridSlide {
+  /**
+   * Receives the strip element. Its transform is the host's to write; this
+   * grid never sets one. A callback rather than a ref object, so the grid
+   * reads nothing of the host's during render.
+   */
+  strip: (el: HTMLDivElement | null) => void;
+  /**
+   * Draw the months either side of the strip, off-screen until it moves. Only
+   * while it moves: 84 more cells on a phone for a picture no one is looking
+   * at would be paid on every render of the grid.
+   */
+  neighbours: boolean;
 }
 
 export interface MonthGridProps {
@@ -184,6 +204,27 @@ export interface MonthGridProps {
   /** Already-translated accessible name for the grid (§6.4). */
   ariaLabel?: string;
   className?: string;
+  /** Mobile's sliding month (#3002). Ignored unless `compact`. */
+  slide?: MonthGridSlide;
+}
+
+/** The element the host moves; a component so the ref stays out of render (react-hooks/refs). */
+function MonthSlideStrip({
+  strip,
+  children,
+}: {
+  strip: MonthGridSlide["strip"];
+  children: ReactNode;
+}) {
+  return (
+    <div
+      ref={strip}
+      data-month-strip=""
+      className="relative flex flex-1 flex-col"
+    >
+      {children}
+    </div>
+  );
 }
 
 function MonthGridImpl({
@@ -208,12 +249,29 @@ function MonthGridImpl({
   compact = false,
   ariaLabel,
   className,
+  slide,
 }: MonthGridProps) {
   const rows = useMemo(
     () => monthGridKeys(monthKey, WEEK_STARTS_ON),
     [monthKey],
   );
   const monthNum = parseDateKey(startOfMonthKey(monthKey)).m;
+  const sliding = compact ? slide : undefined;
+  const showNeighbours = !!sliding?.neighbours;
+  // The months the strip can bring in, with the day each will open on — the
+  // 1st, which is where the anchor lands when a slide pages (addMonthsKey).
+  const neighbourMonths = useMemo(() => {
+    if (!showNeighbours) return [];
+    return ([-1, 1] as const).map((dir) => {
+      const key = addMonthsKey(monthKey, dir);
+      return {
+        dir,
+        rows: monthGridKeys(key, WEEK_STARTS_ON),
+        month: parseDateKey(key).m,
+        selected: selectedKey ? key : null,
+      };
+    });
+  }, [showNeighbours, monthKey, selectedKey]);
 
   // Bucket items by their date key once (render order preserved — the host
   // is responsible for chronological sorting).
@@ -235,6 +293,179 @@ function MonthGridImpl({
   );
 
   const { dropDay, cellDrop } = useMonthCellDrop(onDropTodo);
+
+  /*
+   * One day cell. `ghost` draws it for a neighbouring month on the slide strip
+   * (#3002): the same face, and nothing to press, drop on or find. The ghost
+   * months are aria-hidden and inert, and their cells carry no
+   * `data-month-cell`, so a query for a day still finds the one cell that
+   * answers for it.
+   */
+  const renderCell = (
+    dateKey: string,
+    index: number,
+    cellMonth: number,
+    cellSelected: string | null | undefined,
+    ghost: boolean,
+  ): ReactNode => {
+    const { m, d } = parseDateKey(dateKey);
+    const inMonth = m === cellMonth;
+    const isToday = !!todayKey && dateKey === todayKey;
+    const isSelected = !!cellSelected && dateKey === cellSelected;
+    const dayItems = byDay.get(dateKey) ?? [];
+    // Each density counts its own remainder (#1045 — monthCellFold).
+    const { shown, overflow } = monthCellFold(dayItems.length, compact);
+    return (
+      <div
+        key={dateKey}
+        role={ghost ? undefined : "gridcell"}
+        // Only once a host actually picks a day: a grid whose every cell
+        // says aria-selected="false" tells a screen reader there is a
+        // selection to make, and the overview (#692) has none.
+        aria-selected={!ghost && selectedKey ? isSelected : undefined}
+        data-month-cell={ghost ? undefined : dateKey}
+        // #2049: which column, so a panel opened from the first one
+        // can open on its right instead of over the screen's edge.
+        data-month-column={ghost ? undefined : index % 7}
+        // #1627: the cell owns its day, so a drop needs no coordinates.
+        {...(ghost ? undefined : cellDrop(dateKey))}
+        className={cn(
+          // `group/cell` is the #1584 + button's hover reveal — the
+          // button hides until this cell is pointed at.
+          "group/cell relative border-b border-r border-lumen-border last:border-r-0",
+          /*
+           * #1401: a fixed height that clips, so no title can move a
+           * grid line — versus Desktop's floor, which lets a cell grow.
+           *
+           * 88px since #1581 (70px before). 70 was exactly three title
+           * lines under the badge with nothing to spare, which is what
+           * made the cell read as packed. 88 is four lines plus ~6px of
+           * slack, on a badge that is smaller by the same change.
+           *
+           * A FLOOR since #1835, not a fixed height: the row track is
+           * `auto-rows-fr`, so once the grid is `min-h-full` the six
+           * rows divide whatever the viewport has left instead of
+           * stopping 123px short of the bottom bar. They can only grow —
+           * #1401's floor is exactly this number — and they grow into a
+           * box the size of the screen, which is the difference from the
+           * stretch that made the rows tower (a grid free to exceed the
+           * viewport). Six at the floor are taller than most phone
+           * viewports, so the host's wrapper still scrolls
+           * (CalendarNarrowLayout) rather than a week going out of
+           * sight.
+           *
+           * Desktop's floor is five chips plus the "他 N 件" line since
+           * #2049 (it was 3.5rem, for two). In rem, at `text-xs`:
+           * badge 1.25 + 5 chips × 1.333 (line 1.083 + py-0.5) +
+           * remainder line 1.083 + six 0.125 gaps + p-1 top and
+           * bottom 0.5 = 10.25. Six such rows run past most windows, so
+           * the host lets the grid grow and scrolls it
+           * (CalendarDesktopLayout) — a grid held to the window would
+           * clip its last week against `overflow-hidden` instead.
+           */
+          compact ? "min-h-[5.5rem] overflow-hidden" : "min-h-[10.25rem]",
+          isSelected &&
+            "bg-lumen-bg-secondary ring-2 ring-inset ring-lumen-accent",
+          !ghost && dropDay === dateKey && "bg-lumen-hover",
+        )}
+      >
+        {/* Full-cell day-select target (keyboard reachable). Chips sit
+            above it with pointer-events re-enabled. */}
+        {!ghost && onSelectDay && (
+          <button
+            type="button"
+            aria-label={formatDayLabel(dateKey)}
+            onClick={() => onSelectDay(dateKey)}
+            className={cn(
+              "absolute inset-0 z-0 cursor-pointer transition-colors hover:bg-lumen-hover",
+              CELL_FOCUS,
+            )}
+          />
+        )}
+        {!ghost && !compact && onCreateDay && (
+          <MonthCellCreateButton
+            label={formatCreateLabel(dateKey)}
+            onCreate={() => onCreateDay(dateKey)}
+          />
+        )}
+        <div
+          className={cn(
+            "pointer-events-none relative z-10 flex h-full flex-col gap-0.5",
+            // Compact keeps the column stretched so each title line can
+            // use the cell's full width; only the day badge centres.
+            compact ? "px-0.5 pb-0.5 pt-1" : "p-1",
+            !inMonth && "opacity-40",
+          )}
+        >
+          <span
+            className={cn(
+              /*
+               * No `self-*` here: `cn` is a plain string join, so two
+               * utilities for one property are settled by Tailwind's
+               * emit order rather than by call order (#830). The two
+               * branches below are mutually exclusive instead.
+               */
+              "flex items-center justify-center rounded-full px-1 font-semibold tabular-nums",
+              /*
+               * #1581: the phone's date was the loudest thing in a cell
+               * it shares with four titles. 16px box / 10px digits here
+               * against Desktop's 20 / 13 — the digits land level with
+               * the titles below them, and what still separates them is
+               * the weight, the pill and (for today) the accent fill.
+               *
+               * The digits are not shrunk the 5px the request names:
+               * `--text-xs` is 13px in this project, so that would be
+               * 8px and unreadable at arm's length.
+               */
+              compact
+                ? "h-4 min-w-4 self-center text-[0.625rem]"
+                : "h-5 min-w-5 self-start text-xs",
+              isToday
+                ? "bg-lumen-accent text-lumen-on-accent"
+                : inMonth
+                  ? "text-lumen-text"
+                  : "text-lumen-text-tertiary",
+            )}
+          >
+            {d}
+          </span>
+
+          {compact ? (
+            <MonthCompactTitles
+              items={dayItems}
+              shown={shown}
+              overflow={overflow}
+              formatMoreCount={formatMoreCount}
+            />
+          ) : (
+            <MonthFullChips
+              items={dayItems}
+              shown={shown}
+              overflow={overflow}
+              formatMoreCount={formatMoreCount}
+              onShowMore={
+                onShowMore ? (anchor) => onShowMore(dateKey, anchor) : undefined
+              }
+              // Named only when there IS a button to name (#1829). The
+              // formatter is the host's and usually wraps the same day
+              // formatter the cell's own label uses, so calling it on
+              // all 42 cells would double that work for one line.
+              showMoreLabel={
+                onShowMore && overflow > 0
+                  ? formatShowMoreLabel(dateKey)
+                  : undefined
+              }
+              kindLabels={chipKindLabels}
+              onSelectItem={onSelectItem}
+              onItemActivate={onItemActivate}
+              onItemDoubleClick={onItemDoubleClick}
+              onItemContextMenu={onItemContextMenu}
+            />
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -270,169 +501,48 @@ function MonthGridImpl({
       </div>
 
       {/* Day cells */}
-      <div className="grid flex-1 auto-rows-fr grid-cols-7">
-        {rows.flat().map((dateKey, index) => {
-          const { m, d } = parseDateKey(dateKey);
-          const inMonth = m === monthNum;
-          const isToday = !!todayKey && dateKey === todayKey;
-          const isSelected = !!selectedKey && dateKey === selectedKey;
-          const dayItems = byDay.get(dateKey) ?? [];
-          // Each density counts its own remainder (#1045 — monthCellFold).
-          const { shown, overflow } = monthCellFold(dayItems.length, compact);
-          return (
+      {sliding ? (
+        /*
+         * #3002: the strip the host slides. The month on screen stays in the
+         * flow, so the strip is as tall as it always was; the months either
+         * side hang off its edges, outside the grid's clip, until it moves.
+         */
+        <MonthSlideStrip strip={sliding.strip}>
+          <div className="grid flex-1 auto-rows-fr grid-cols-7">
+            {rows
+              .flat()
+              .map((dateKey, index) =>
+                renderCell(dateKey, index, monthNum, selectedKey, false),
+              )}
+          </div>
+          {neighbourMonths.map(({ dir, rows: ghostRows, month, selected }) => (
             <div
-              key={dateKey}
-              role="gridcell"
-              // Only once a host actually picks a day: a grid whose every cell
-              // says aria-selected="false" tells a screen reader there is a
-              // selection to make, and the overview (#692) has none.
-              aria-selected={selectedKey ? isSelected : undefined}
-              data-month-cell={dateKey}
-              // #2049: which column, so a panel opened from the first one
-              // can open on its right instead of over the screen's edge.
-              data-month-column={index % 7}
-              // #1627: the cell owns its day, so a drop needs no coordinates.
-              {...cellDrop(dateKey)}
+              key={dir}
+              aria-hidden
+              inert
+              data-month-neighbour={dir < 0 ? "prev" : "next"}
               className={cn(
-                // `group/cell` is the #1584 + button's hover reveal — the
-                // button hides until this cell is pointed at.
-                "group/cell relative border-b border-r border-lumen-border last:border-r-0",
-                /*
-                 * #1401: a fixed height that clips, so no title can move a
-                 * grid line — versus Desktop's floor, which lets a cell grow.
-                 *
-                 * 88px since #1581 (70px before). 70 was exactly three title
-                 * lines under the badge with nothing to spare, which is what
-                 * made the cell read as packed. 88 is four lines plus ~6px of
-                 * slack, on a badge that is smaller by the same change.
-                 *
-                 * A FLOOR since #1835, not a fixed height: the row track is
-                 * `auto-rows-fr`, so once the grid is `min-h-full` the six
-                 * rows divide whatever the viewport has left instead of
-                 * stopping 123px short of the bottom bar. They can only grow —
-                 * #1401's floor is exactly this number — and they grow into a
-                 * box the size of the screen, which is the difference from the
-                 * stretch that made the rows tower (a grid free to exceed the
-                 * viewport). Six at the floor are taller than most phone
-                 * viewports, so the host's wrapper still scrolls
-                 * (CalendarNarrowLayout) rather than a week going out of
-                 * sight.
-                 *
-                 * Desktop's floor is five chips plus the "他 N 件" line since
-                 * #2049 (it was 3.5rem, for two). In rem, at `text-xs`:
-                 * badge 1.25 + 5 chips × 1.333 (line 1.083 + py-0.5) +
-                 * remainder line 1.083 + six 0.125 gaps + p-1 top and
-                 * bottom 0.5 = 10.25. Six such rows run past most windows, so
-                 * the host lets the grid grow and scrolls it
-                 * (CalendarDesktopLayout) — a grid held to the window would
-                 * clip its last week against `overflow-hidden` instead.
-                 */
-                compact ? "min-h-[5.5rem] overflow-hidden" : "min-h-[10.25rem]",
-                isSelected &&
-                  "bg-lumen-bg-secondary ring-2 ring-inset ring-lumen-accent",
-                dropDay === dateKey && "bg-lumen-hover",
+                "absolute inset-y-0 grid w-full auto-rows-fr grid-cols-7 bg-lumen-bg",
+                dir < 0 ? "right-full" : "left-full",
               )}
             >
-              {/* Full-cell day-select target (keyboard reachable). Chips sit
-                  above it with pointer-events re-enabled. */}
-              {onSelectDay && (
-                <button
-                  type="button"
-                  aria-label={formatDayLabel(dateKey)}
-                  onClick={() => onSelectDay(dateKey)}
-                  className={cn(
-                    "absolute inset-0 z-0 cursor-pointer transition-colors hover:bg-lumen-hover",
-                    CELL_FOCUS,
-                  )}
-                />
-              )}
-              {!compact && onCreateDay && (
-                <MonthCellCreateButton
-                  label={formatCreateLabel(dateKey)}
-                  onCreate={() => onCreateDay(dateKey)}
-                />
-              )}
-              <div
-                className={cn(
-                  "pointer-events-none relative z-10 flex h-full flex-col gap-0.5",
-                  // Compact keeps the column stretched so each title line can
-                  // use the cell's full width; only the day badge centres.
-                  compact ? "px-0.5 pb-0.5 pt-1" : "p-1",
-                  !inMonth && "opacity-40",
+              {ghostRows
+                .flat()
+                .map((dateKey, index) =>
+                  renderCell(dateKey, index, month, selected, true),
                 )}
-              >
-                <span
-                  className={cn(
-                    /*
-                     * No `self-*` here: `cn` is a plain string join, so two
-                     * utilities for one property are settled by Tailwind's
-                     * emit order rather than by call order (#830). The two
-                     * branches below are mutually exclusive instead.
-                     */
-                    "flex items-center justify-center rounded-full px-1 font-semibold tabular-nums",
-                    /*
-                     * #1581: the phone's date was the loudest thing in a cell
-                     * it shares with four titles. 16px box / 10px digits here
-                     * against Desktop's 20 / 13 — the digits land level with
-                     * the titles below them, and what still separates them is
-                     * the weight, the pill and (for today) the accent fill.
-                     *
-                     * The digits are not shrunk the 5px the request names:
-                     * `--text-xs` is 13px in this project, so that would be
-                     * 8px and unreadable at arm's length.
-                     */
-                    compact
-                      ? "h-4 min-w-4 self-center text-[0.625rem]"
-                      : "h-5 min-w-5 self-start text-xs",
-                    isToday
-                      ? "bg-lumen-accent text-lumen-on-accent"
-                      : inMonth
-                        ? "text-lumen-text"
-                        : "text-lumen-text-tertiary",
-                  )}
-                >
-                  {d}
-                </span>
-
-                {compact ? (
-                  <MonthCompactTitles
-                    items={dayItems}
-                    shown={shown}
-                    overflow={overflow}
-                    formatMoreCount={formatMoreCount}
-                  />
-                ) : (
-                  <MonthFullChips
-                    items={dayItems}
-                    shown={shown}
-                    overflow={overflow}
-                    formatMoreCount={formatMoreCount}
-                    onShowMore={
-                      onShowMore
-                        ? (anchor) => onShowMore(dateKey, anchor)
-                        : undefined
-                    }
-                    // Named only when there IS a button to name (#1829). The
-                    // formatter is the host's and usually wraps the same day
-                    // formatter the cell's own label uses, so calling it on
-                    // all 42 cells would double that work for one line.
-                    showMoreLabel={
-                      onShowMore && overflow > 0
-                        ? formatShowMoreLabel(dateKey)
-                        : undefined
-                    }
-                    kindLabels={chipKindLabels}
-                    onSelectItem={onSelectItem}
-                    onItemActivate={onItemActivate}
-                    onItemDoubleClick={onItemDoubleClick}
-                    onItemContextMenu={onItemContextMenu}
-                  />
-                )}
-              </div>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </MonthSlideStrip>
+      ) : (
+        <div className="grid flex-1 auto-rows-fr grid-cols-7">
+          {rows
+            .flat()
+            .map((dateKey, index) =>
+              renderCell(dateKey, index, monthNum, selectedKey, false),
+            )}
+        </div>
+      )}
     </div>
   );
 }

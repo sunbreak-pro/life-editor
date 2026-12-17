@@ -446,7 +446,15 @@ export {
   HORIZONTAL_SWIPE_TOUCH_CLASS,
   type HorizontalSwipeOptions,
   type HorizontalSwipeHandlers,
+  type SwipeDecision,
 } from "./hooks/useHorizontalSwipe";
+// #3002 — the Mobile month that slides under the finger and on the steppers.
+export {
+  useMonthSlide,
+  MONTH_SLIDE_MS,
+  type MonthSlide,
+  type MonthSlideOptions,
+} from "./hooks/useMonthSlide";
 // #3006 — a row's long press on touch and its right-click, as one gesture.
 export {
   useLongPress,

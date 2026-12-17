@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   HORIZONTAL_SWIPE_TOUCH_CLASS,
@@ -209,5 +209,104 @@ describe("useHorizontalSwipe (#2034)", () => {
     const h = setup();
     expect(h.surface.className).toContain("touch-pan-y");
     expect(h.surface.className).toContain("touch-pinch-zoom");
+  });
+});
+
+/*
+ * #3002 — a surface that follows the finger. The hook still owns the axis, the
+ * edge and the click; it only reports the travel and lets the surface decide
+ * the release.
+ */
+function FollowSurface(props: {
+  onSwipeLeft: () => void;
+  onSwipeRight: () => void;
+  onDrag: (dx: number) => void;
+  onDragAbort: () => void;
+  decide?: HorizontalSwipeOptions["decide"];
+}) {
+  const handlers = useHorizontalSwipe(props);
+  return (
+    <div data-testid="surface" {...handlers}>
+      <button type="button">cell</button>
+    </div>
+  );
+}
+
+describe("useHorizontalSwipe — following the finger (#3002)", () => {
+  let clock = 0;
+  beforeEach(() => {
+    clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function setupFollow(decide?: HorizontalSwipeOptions["decide"]) {
+    const spies = {
+      onSwipeLeft: vi.fn(),
+      onSwipeRight: vi.fn(),
+      onDrag: vi.fn(),
+      onDragAbort: vi.fn(),
+    };
+    render(<FollowSurface {...spies} decide={decide} />);
+    return { ...spies, cell: screen.getByRole("button", { name: "cell" }) };
+  }
+
+  it("reports the travel of a claimed press from the claim on", () => {
+    const h = setupFollow();
+    fireEvent(h.cell, pointerEvent("pointerdown", START_X, START_Y));
+    fireEvent(h.cell, pointerEvent("pointermove", START_X - 4, START_Y));
+    expect(h.onDrag).not.toHaveBeenCalled();
+    fireEvent(h.cell, pointerEvent("pointermove", START_X - 10, START_Y));
+    fireEvent(h.cell, pointerEvent("pointermove", START_X - 35, START_Y + 3));
+    expect(h.onDrag.mock.calls).toEqual([[-10], [-35]]);
+  });
+
+  it("reports nothing for a press that went vertical or began at the edge", () => {
+    const h = setupFollow();
+    swipe(h.cell, { dy: 120 });
+    swipe(h.cell, { x: 20, dx: 120 });
+    expect(h.onDrag).not.toHaveBeenCalled();
+    expect(h.onDragAbort).not.toHaveBeenCalled();
+  });
+
+  it("hands the release to `decide` with the travel and the release speed", () => {
+    const decide = vi.fn(() => 0 as const);
+    const h = setupFollow(decide);
+    fireEvent(h.cell, pointerEvent("pointerdown", START_X, START_Y));
+    clock = 400;
+    fireEvent(h.cell, pointerEvent("pointermove", START_X - 10, START_Y));
+    clock = 450;
+    fireEvent(h.cell, pointerEvent("pointermove", START_X - 30, START_Y));
+    clock = 500;
+    fireEvent(h.cell, pointerEvent("pointerup", START_X - 70, START_Y));
+    // The paused start (400ms) is outside the window; the speed is read over
+    // the last 100ms only: 60px in 100ms.
+    expect(decide).toHaveBeenCalledWith(-70, -0.6);
+    expect(h.onSwipeLeft).not.toHaveBeenCalled();
+    expect(h.onDragAbort).toHaveBeenCalledTimes(1);
+  });
+
+  it("pages the way `decide` says, past the fixed threshold or not", () => {
+    const h = setupFollow(() => -1);
+    swipe(h.cell, { dx: -20 });
+    expect(h.onSwipeLeft).toHaveBeenCalledTimes(1);
+    expect(h.onDragAbort).not.toHaveBeenCalled();
+  });
+
+  it("aborts a claimed press the browser cancels", () => {
+    const h = setupFollow();
+    fireEvent(h.cell, pointerEvent("pointerdown", START_X, START_Y));
+    fireEvent(h.cell, pointerEvent("pointermove", START_X - 20, START_Y));
+    fireEvent(h.cell, pointerEvent("pointercancel", START_X - 20, START_Y));
+    expect(h.onDragAbort).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts a short release under the fixed threshold when there is no `decide`", () => {
+    const h = setupFollow();
+    swipe(h.cell, { dx: -40 });
+    expect(h.onDragAbort).toHaveBeenCalledTimes(1);
+    expect(h.onSwipeLeft).not.toHaveBeenCalled();
   });
 });
