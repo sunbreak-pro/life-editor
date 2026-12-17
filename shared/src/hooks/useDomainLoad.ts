@@ -187,6 +187,10 @@ export interface DomainLoadState {
    * can still hold rows another device has deleted or ended (#2951). Once
    * true it stays true for the mount; a failed re-read does not withdraw what
    * an earlier one confirmed.
+   *
+   * Either way it turns true in the same render that holds the data: a
+   * skipped mount waits for its replay to be applied (#3051), so a reader
+   * never sees "confirmed" next to a list that is still empty.
    */
   confirmed: boolean;
   /**
@@ -327,6 +331,13 @@ export function useDomainLoad<T>(
    * starts unconfirmed again, like `settled` does.
    */
   const [confirmedBy, setConfirmedBy] = useState<DataService | null>(null);
+  /*
+   * #3051: the skipped mount's replay has reached the caller. The snapshot is
+   * handed over in a layout effect, one render after the first, so `skip`
+   * alone would call the first render confirmed while the caller's list is
+   * still empty (#3049 dropped every Settings jump on that render).
+   */
+  const [skipApplied, setSkipApplied] = useState(false);
 
   // The callbacks are written inline by every caller, so they are new on every
   // render and cannot go in the dep array — an effect keyed on them would
@@ -367,10 +378,21 @@ export function useDomainLoad<T>(
       // Offline no read will land either, and this is the list on screen.
       if (skip !== null || isOffline())
         latest.current.onFresh?.(snapshot.data);
+      // Batched with the caller's own setState inside `apply`, so the render
+      // that first reports `confirmed` is the one holding the replayed data.
+      // It has to be written here, once, after `apply` has run: nothing during
+      // render can tell that the caller holds the replay, and a passive
+      // effect or a ref would let a render report `confirmed` beside an empty
+      // list again — the exact frame #3051 removes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one pre-paint write per mount, batched with `apply` (#3051)
+      if (skip !== null) setSkipApplied(true);
     } catch (e) {
       logServiceError(latest.current.domain, "replay", e);
       const key = latest.current.snapshotKey;
       if (key !== undefined) dropDomainSnapshot(key);
+      // #3051: nothing usable is on screen, so the skip allowance is void and
+      // the load effect below (same commit, after this) reads instead.
+      skipRef.current = null;
     }
   }, [snapshot, skip]);
 
@@ -454,7 +476,8 @@ export function useDomainLoad<T>(
           settled.anchor !== anchor)));
   const shownError = offline ? null : error;
   const confirmed =
-    confirmedBy === dataService || skip?.dataService === dataService;
+    confirmedBy === dataService ||
+    (skipApplied && skip?.dataService === dataService);
 
   return useMemo(
     () => ({ isLoading, error: shownError, setError, confirmed }),
