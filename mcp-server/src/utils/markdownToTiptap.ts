@@ -249,8 +249,9 @@ export function markdownToTiptap(text: string): TipTapDoc {
       continue;
     }
 
-    // Headings: allow optional space after # (handles both "### Title" and "###Title")
-    const headingMatch = line.match(/^(#{1,6})\s*(.+)$/);
+    // Headings need whitespace after the # run, as in CommonMark: a line that
+    // starts "#2361" or "#tag" is plain text, not a heading (#3116).
+    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
       const rawLevel = headingMatch[1].length;
       const level = Math.min(rawLevel, 3) as 1 | 2 | 3;

@@ -115,3 +115,25 @@ describe("markdownToTiptap — GFM tables", () => {
     ]);
   });
 });
+
+describe("markdownToTiptap — headings need a space after # (#3116)", () => {
+  it("keeps a leading #2361 as paragraph text", () => {
+    expect(markdownToTiptap("#2361 の一覧").content).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "#2361 の一覧" }] },
+    ]);
+  });
+
+  it("still reads '# 見出し' as a heading", () => {
+    expect(markdownToTiptap("# 見出し").content).toEqual([
+      {
+        type: "heading",
+        attrs: { level: 1 },
+        content: [{ type: "text", text: "見出し" }],
+      },
+    ]);
+  });
+
+  it("keeps ###Title as paragraph text", () => {
+    expect(markdownToTiptap("###Title").content[0].type).toBe("paragraph");
+  });
+});

@@ -300,8 +300,14 @@ describe("roundTripsThroughMarkdown — what Markdown cannot carry back", () => 
   });
 
   it("flags text the parser would read as Markdown", () => {
-    // "#tag" at the start of a line is a heading to the parser.
-    expect(roundTripsThroughMarkdown(doc(para(text("#tag メモ"))))).toBe(false);
+    // "# tag" at the start of a line is a heading to the parser.
+    expect(roundTripsThroughMarkdown(doc(para(text("# tag メモ"))))).toBe(
+      false,
+    );
+  });
+
+  it("does not flag a leading #tag, which stays a paragraph (#3116)", () => {
+    expect(roundTripsThroughMarkdown(doc(para(text("#tag メモ"))))).toBe(true);
   });
 
   it("flags two lists in a row, which the parser would merge", () => {
