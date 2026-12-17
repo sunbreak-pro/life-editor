@@ -184,6 +184,37 @@ function ChipFrame({
   );
 }
 
+/*
+ * One colour write per item at a time, and only the newest choice waits
+ * (#3013). The write is two statements (clear the old mark, set the new one),
+ * and a held arrow key chooses faster than one lands: two overlapping writes
+ * can interleave, the later one is then refused by the one-mark-per-item
+ * constraint, and an earlier chip would stay chosen with nothing said.
+ * Keyed by item rather than held in a ref: the constraint is per item, so two
+ * pickers on one item share the line too. An item is in the map only while
+ * one of its writes is under way.
+ */
+const waitingColorWrites = new Map<string, (() => Promise<void>) | null>();
+
+function enqueueColorWrite(itemId: string, write: () => Promise<void>): void {
+  const running = waitingColorWrites.has(itemId);
+  waitingColorWrites.set(itemId, write);
+  if (running) return;
+  void (async () => {
+    for (;;) {
+      const next = waitingColorWrites.get(itemId);
+      if (!next) break;
+      waitingColorWrites.set(itemId, null);
+      try {
+        await next();
+      } catch (err) {
+        console.error("setDisplayColorTag failed", err);
+      }
+    }
+    waitingColorWrites.delete(itemId);
+  })();
+}
+
 export function TagPicker({
   itemId,
   showLabel = false,
@@ -391,9 +422,7 @@ export function TagPicker({
       staged.onColorChange(tagId);
       return;
     }
-    void wiki.setDisplayColorTag(itemId, tagId).catch((err) => {
-      console.error("setDisplayColorTag failed", err);
-    });
+    enqueueColorWrite(itemId, () => wiki.setDisplayColorTag(itemId, tagId));
   };
 
   /*

@@ -403,6 +403,54 @@ describe("#3013 — the colour chips' arrow keys", () => {
     expect(radioFor("Home").getAttribute("tabindex")).toBe("0");
     expect(radioFor("Work").getAttribute("tabindex")).toBe("-1");
   });
+
+  it("writes a held arrow's choices one at a time, and only the newest waiting one", async () => {
+    // The write is two statements; overlapping ones interleave and the later
+    // is refused by the one-mark-per-item constraint, leaving an earlier chip.
+    const { fns } = await renderChips();
+    const pending: { resolve: () => void; reject: (e: Error) => void }[] = [];
+    fns.setDisplayColorTag.mockImplementation(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          pending.push({ resolve, reject });
+        }),
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    fireEvent.keyDown(radioFor("Work"), { key: "ArrowRight" }); // Home: written
+    await waitFor(() => {
+      expect(fns.setDisplayColorTag).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.keyDown(radioFor("Home"), { key: "ArrowRight" }); // Work: waits
+    fireEvent.keyDown(radioFor("Work"), { key: "ArrowRight" }); // Home: replaces it
+    fireEvent.keyDown(radioFor("Home"), { key: "ArrowRight" }); // Work: replaces it
+    expect(fns.setDisplayColorTag).toHaveBeenCalledTimes(1);
+    expect(fns.setDisplayColorTag).toHaveBeenLastCalledWith(ITEM, "assign-home");
+
+    // A write that fails does not strand the choice waiting behind it.
+    await act(async () => {
+      pending[0].reject(new Error("offline"));
+    });
+    await waitFor(() => {
+      expect(fns.setDisplayColorTag).toHaveBeenCalledTimes(2);
+    });
+    expect(fns.setDisplayColorTag).toHaveBeenLastCalledWith(ITEM, "assign-work");
+
+    await act(async () => {
+      pending[1].resolve();
+    });
+    expect(fns.setDisplayColorTag).toHaveBeenCalledTimes(2);
+
+    // The queue is free again for the next press.
+    fireEvent.keyDown(radioFor("Work"), { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(fns.setDisplayColorTag).toHaveBeenCalledTimes(3);
+    });
+    await act(async () => {
+      pending[2].resolve();
+    });
+    logged.mockRestore();
+  });
 });
 
 /*
