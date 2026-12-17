@@ -147,13 +147,15 @@ export function TagHubEditBlock({
               }
             }}
             className={cn(
-              "min-w-0 rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-1.5 text-sm text-lumen-text",
+              "min-w-0 rounded-lumen-md border bg-lumen-bg px-2.5 py-1.5 text-sm text-lumen-text",
               // 44px on a phone (#1561); height only, so the row is no wider.
               "max-md:min-h-11",
               FOCUS_RING_TIGHT,
               // An unsaved field says so on itself; with no "Unsaved" text in
               // the footer (#2603), this and the save button are the signal.
-              dirty && "border-lumen-accent",
+              // One border colour or the other: `cn` is a plain join, and the
+              // accent stacked on the grey lost to the CSS emit order (#3139).
+              dirty ? "border-lumen-accent" : "border-lumen-border",
             )}
           />
         </div>

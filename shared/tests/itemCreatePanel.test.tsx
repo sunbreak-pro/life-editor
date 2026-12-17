@@ -1604,6 +1604,60 @@ describe("ItemCreatePanel — the note row and picker, as the prototype draws th
   });
 });
 
+/*
+ * #3139 — while 新規作成 or 既存から選ぶ is open, its frame and words turn
+ * accent. jsdom computes no Tailwind colours, so what these pin is the class
+ * list: `cn` is a plain join, and with both a grey and an accent class for one
+ * property on the button, the CSS emit order picked the grey one. Each state
+ * must carry exactly one colour class per property.
+ */
+describe("ItemCreatePanel — the note row's open colours (#3139)", () => {
+  /** The un-prefixed lumen colour classes, so hover: variants stay out. */
+  const colours = (el: HTMLElement): string[] =>
+    el.className
+      .split(/\s+/)
+      .filter((c) => /^(border|bg|text)-lumen-/.test(c))
+      .sort();
+
+  const ON = ["border-lumen-accent", "text-lumen-accent"];
+  const OFF = ["border-lumen-border", "text-lumen-text"];
+
+  function rowButton(name: string): HTMLElement {
+    const row = screen.getByRole("group", { name: "Note to link" });
+    return within(row).getByRole("button", { name });
+  }
+
+  it("keeps both buttons grey, and only grey, while closed", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
+    for (const name of ["New note", "Choose existing"]) {
+      const btn = rowButton(name);
+      expect(colours(btn)).toEqual(OFF);
+      expect(btn.className.split(/\s+/)).toContain("hover:bg-lumen-hover");
+    }
+  });
+
+  it("turns 新規作成 accent, and only accent, while open", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
+    fireEvent.click(rowButton("New note"));
+    expect(rowButton("New note")).toHaveAttribute("aria-expanded", "true");
+    expect(colours(rowButton("New note"))).toEqual(ON);
+    expect(colours(rowButton("Choose existing"))).toEqual(OFF);
+  });
+
+  it("turns 既存から選ぶ accent, and only accent, while open", () => {
+    renderPanel();
+    openNotePicker();
+    expect(rowButton("Choose existing")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(colours(rowButton("Choose existing"))).toEqual(ON);
+    expect(colours(rowButton("New note"))).toEqual(OFF);
+  });
+});
+
 describe("ItemCreatePanel — the repeat (#2406)", () => {
   const repeatTabs = () =>
     within(screen.getByRole("tablist", { name: "Repeat" }));

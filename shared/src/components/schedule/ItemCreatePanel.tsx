@@ -968,8 +968,15 @@ function NotePicker({
   );
 }
 
-/** The three buttons of the note row (#2396), sized as one family. */
-const NOTE_ROW_BTN = `inline-flex items-center gap-1.5 rounded-lumen-md border border-lumen-border px-2.5 py-1 text-xs text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11 ${FOCUS_RING_TIGHT}`;
+/**
+ * The three buttons of the note row (#2396), sized as one family. The shape
+ * carries no colour, so a button takes NOTE_ROW_ON or NOTE_ROW_OFF whole: `cn`
+ * is a plain join, and an accent class stacked on a grey one lost to the CSS
+ * emit order (#3139).
+ */
+const NOTE_ROW_BTN = `inline-flex items-center gap-1.5 rounded-lumen-md border px-2.5 py-1 text-xs transition-colors hover:bg-lumen-hover max-md:min-h-11 ${FOCUS_RING_TIGHT}`;
+const NOTE_ROW_ON = "border-lumen-accent text-lumen-accent";
+const NOTE_ROW_OFF = "border-lumen-border text-lumen-text";
 
 /** One staged note, keyed for its chip. */
 interface StagedNote {
@@ -1779,7 +1786,7 @@ export function ItemCreatePanel({
                   className={cn(
                     NOTE_ROW_BTN,
                     DISABLED_OUTLINE_BTN,
-                    newNoteOpen && "border-lumen-accent text-lumen-accent",
+                    newNoteOpen ? NOTE_ROW_ON : NOTE_ROW_OFF,
                   )}
                 >
                   <FilePlus aria-hidden className="size-3.5 shrink-0" />
@@ -1793,7 +1800,7 @@ export function ItemCreatePanel({
                   aria-haspopup={notePicker === "sheet" ? "dialog" : undefined}
                   className={cn(
                     NOTE_ROW_BTN,
-                    pickerOpen && "border-lumen-accent text-lumen-accent",
+                    pickerOpen ? NOTE_ROW_ON : NOTE_ROW_OFF,
                   )}
                 >
                   <FileSearch aria-hidden className="size-3.5 shrink-0" />
