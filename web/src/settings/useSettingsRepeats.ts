@@ -34,8 +34,8 @@ export interface UseSettingsRepeatsArgs {
 export interface SettingsRepeats {
   status: SettingsRepeatListStatus;
   rows: RepeatListRow[];
-  /** The row whose delete is running. */
-  deletingId: string | null;
+  /** The rows whose delete is running — more than one when they overlap. */
+  deletingIds: ReadonlySet<string>;
   deleteRepeat: (id: string) => void;
 }
 
@@ -51,7 +51,11 @@ export function useSettingsRepeats({
   const { routines, isLoading, error, deleteRoutine } = useRoutineContext();
   const { now } = useMinuteClock();
   const listDate = useMemo(() => todayCalendarKey(now), [now]);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  // A set, not one id (#3048): a second delete started while the first runs
+  // would otherwise have its busy mark cleared when the first one finishes.
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   // A list already on screen stays through a re-read or a failed one: it is
   // at worst one Realtime bump stale, which beats a skeleton or an error card.
@@ -96,7 +100,7 @@ export function useSettingsRepeats({
         });
         // Refusing writes nothing and re-reads nothing (#1279).
         if (!confirmed) return;
-        setDeletingId(id);
+        setDeletingIds((prev) => new Set(prev).add(id));
         try {
           await deleteRepeatSeries({
             routineId: id,
@@ -106,12 +110,16 @@ export function useSettingsRepeats({
               toast?.showToast("danger", t("scheduleScreen.repeatDeleteFailed")),
           });
         } finally {
-          setDeletingId(null);
+          setDeletingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
         }
       })();
     },
     [routines, askConfirm, deleteRoutine, t, toast],
   );
 
-  return { status, rows, deletingId, deleteRepeat };
+  return { status, rows, deletingIds, deleteRepeat };
 }

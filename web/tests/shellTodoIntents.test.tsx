@@ -64,6 +64,21 @@ describe("shell todo intents (#1153)", () => {
     expect(result.current.pendingNewTodo).toBe(true);
   });
 
+  it("drops the tray and new-todo flags when the user leaves Schedule (#3048)", () => {
+    // Consumed on CalendarTab's mount today, so they rarely stand — but one
+    // that did would open the drawer or the add dialog on the next visit.
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.handleNavigate("nav:tasks"));
+    act(() => result.current.handleNewTodo());
+    expect(result.current.pendingTodoTray).toBe(true);
+    expect(result.current.pendingNewTodo).toBe(true);
+
+    act(() => result.current.navigateTo({ section: "connect" }));
+
+    expect(result.current.pendingTodoTray).toBe(false);
+    expect(result.current.pendingNewTodo).toBe(false);
+  });
+
   it("lands a '[[' task link on Schedule with the todo stashed", () => {
     // #370 / #507. The destination lost its tab, so the todo id is the only
     // thing left saying WHICH todo to open — the section alone would drop the
@@ -134,6 +149,39 @@ describe("the Settings repeat list's show-next (#3040)", () => {
 
     expect(result.current.section).toBe(before);
     expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("drops an unconsumed intent when the user leaves for another section (#3048)", () => {
+    // The Schedule waits on a routine list that has not answered; a jump left
+    // standing would fire on the user's next visit, long after the press.
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    act(() => result.current.setSection("settings"));
+    expect(result.current.pendingRepeatReveal).toBe(null);
+
+    act(() => result.current.setSection("schedule"));
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("drops it on a destination move too (#3048)", () => {
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    act(() =>
+      result.current.navigateTo({ section: "materials", tab: "notes" }),
+    );
+
+    expect(result.current.pendingRepeatReveal).toBe(null);
+  });
+
+  it("keeps it while the user stays on Schedule", () => {
+    const { result } = renderHook(() => useShellNavigation());
+    act(() => result.current.showRepeatNext("routine-9"));
+
+    act(() => result.current.navigateTo({ section: "schedule" }));
+
+    expect(result.current.pendingRepeatReveal).toBe("routine-9");
   });
 
   it("drops a pending intent on going back", () => {

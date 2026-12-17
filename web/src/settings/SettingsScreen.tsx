@@ -171,7 +171,12 @@ function SettingsRepeatsCard({
   const [mountKey, setMountKey] = useState(0);
   const labels = {
     heading: t("settings.schedule.repeatsHeading"),
-    description: t("settings.schedule.repeatsDescription"),
+    // #3048: narrow offers no delete (#2569), so its line does not mention one.
+    description: t(
+      isWide
+        ? "settings.schedule.repeatsDescription"
+        : "settings.schedule.repeatsDescriptionNarrow",
+    ),
     loading: t("common.loading"),
     empty: t("settings.schedule.repeatsEmpty"),
     loadFailed: t("settings.schedule.repeatsLoadFailed"),
@@ -223,7 +228,7 @@ function SettingsRepeatsBody({
   onRetry: () => void;
   labels: SettingsRepeatListLabels;
 }) {
-  const { status, rows, deletingId, deleteRepeat } = useSettingsRepeats({
+  const { status, rows, deletingIds, deleteRepeat } = useSettingsRepeats({
     askConfirm,
     language,
   });
@@ -234,7 +239,7 @@ function SettingsRepeatsBody({
       onShowNext={onShowNext}
       // #2569: a whole-series delete is not put under a fingertip on narrow.
       onDelete={isWide ? deleteRepeat : undefined}
-      deletingId={deletingId}
+      deletingIds={deletingIds}
       onRetry={onRetry}
       labels={labels}
     />

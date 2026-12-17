@@ -210,6 +210,27 @@ export function useShellNavigation({
     string | null
   >(null);
 
+  /*
+   * #3048: the Schedule's intents only mean something while the Schedule is
+   * up. The repeat jump waits, unconsumed, for a routine list that has not
+   * answered, and a move to another section used to keep it — so the next
+   * visit to Schedule jumped to a repeat the user had walked away from. The
+   * tray and new-todo flags are consumed on CalendarTab's mount and do not
+   * stand today; they are dropped with it so no Schedule flag can outlive the
+   * section. Dropped by WATCHING the section, like the back trail below, so no
+   * route away (nav rail, applyDestination, returnFromItem) can forget it.
+   * Every move that raises one lands on Schedule in the same batch, so this
+   * never sees a fresh intent off the Schedule.
+   */
+  if (
+    section !== "schedule" &&
+    (pendingRepeatReveal !== null || pendingTodoTray || pendingNewTodo)
+  ) {
+    setPendingRepeatReveal(null);
+    setPendingTodoTray(false);
+    setPendingNewTodo(false);
+  }
+
   // Startup section (§216): remember the last-visited section so the "resume"
   // startup preference can restore it on the next launch. Writes on every
   // section change (localStorage only — no re-render).
