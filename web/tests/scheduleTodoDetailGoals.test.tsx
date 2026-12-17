@@ -36,9 +36,10 @@ vi.mock("../src/notes/LazyRichTextEditor", () => ({
 vi.mock("../src/wikitag/TagPicker", () => ({
   TagPicker: () => <div data-testid="tag-picker" />,
 }));
-// #2219: the todo detail draws the colour row too; it needs the tag Provider.
+// #3013: 「タグの色を変える」 in the event editor; the colour choice itself is
+// on the (stubbed) tag chips.
 vi.mock("../src/wikitag/TagColorControls", () => ({
-  TagColorControls: () => null,
+  TagColorEditButton: () => null,
 }));
 
 const FREE: TodoNode = makeTodo({ id: "t-free", title: "住民票を取りに行く" });

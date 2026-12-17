@@ -13,6 +13,7 @@ import {
   ICON_TAP_NARROW,
   isImeComposing,
   ItemRoleBadge,
+  pickDisplayAssignment,
   TagHeadingIcon,
   TagPill,
   TAP_TARGET,
@@ -109,7 +110,21 @@ interface TagPickerProps {
   staged?: {
     tagIds: readonly string[];
     onChange: (tagIds: string[]) => void;
+    /**
+     * With `colorChoice` (#3013): the tag the draft says colours the item, and
+     * where a press on a chip reports. Absent, a press writes on the spot.
+     */
+    colorTagId?: string | null;
+    onColorChange?: (tagId: string) => void;
   };
+  /**
+   * #3013: the chips also choose which tag colours the item on the calendar.
+   * Two tags or more, each chip is a radio in one group; one tag, its chip
+   * shows the colour square instead of the glyph; none, nothing about colour.
+   * Only the event and todo editors pass it, so the note heading and the other
+   * hosts keep their chips as they were.
+   */
+  colorChoice?: boolean;
 }
 
 /**
@@ -178,6 +193,7 @@ export function TagPicker({
   singleRow = false,
   addLabel,
   staged,
+  colorChoice = false,
 }: TagPickerProps) {
   const wiki = useWikiTagsUnifiedContext();
   const { t } = useTranslation();
@@ -351,6 +367,34 @@ export function TagPicker({
     }
   };
 
+  /*
+   * #3013: the tag that colours the item. A staged host keeps its own answer
+   * in the draft; otherwise it is the live pick, or the earliest-assigned tag
+   * the calendar falls back to — what the calendar is already drawing.
+   */
+  const colorMode: "choose" | "swatch" | null = !colorChoice
+    ? null
+    : assignments.length >= 2
+      ? "choose"
+      : assignments.length === 1
+        ? "swatch"
+        : null;
+  const colorTagId =
+    colorMode !== "choose"
+      ? null
+      : staged?.colorTagId !== undefined
+        ? staged.colorTagId
+        : (pickDisplayAssignment(liveAssignments, itemId)?.tagId ?? null);
+  const chooseColor = (tagId: string) => {
+    if (staged?.onColorChange) {
+      staged.onColorChange(tagId);
+      return;
+    }
+    void wiki.setDisplayColorTag(itemId, tagId).catch((err) => {
+      console.error("setDisplayColorTag failed", err);
+    });
+  };
+
   const pills = loading
     ? null
     : assignments.map((a) => {
@@ -368,6 +412,18 @@ export function TagPicker({
             // #2291: the X was 32px and 14px from the "+", and it removes
             // without asking. A touch-floor square below the breakpoint.
             touch="narrow"
+            swatch={colorMode === "swatch"}
+            choice={
+              colorMode === "choose"
+                ? {
+                    checked: tag.id === colorTagId,
+                    label: t("itemActions.displayColorPick", {
+                      name: tag.name,
+                    }),
+                    onChoose: () => chooseColor(tag.id),
+                  }
+                : undefined
+            }
           />
         );
         if (!onTagContextMenu && !onTagLongPress) return pill;
@@ -385,6 +441,15 @@ export function TagPicker({
 
   // On a phone the add button is a "+" with no name beside it.
   const bareAdd = !addLabel && (assignments.length > 0 || loading);
+  // #3013: the chips that choose a colour are one radio group. The name is
+  // spoken only; the screen shows no caption for it.
+  const group =
+    colorMode === "choose"
+      ? {
+          role: "radiogroup",
+          "aria-label": t("itemActions.displayColorLegend"),
+        }
+      : undefined;
 
   return (
     <div
@@ -412,7 +477,17 @@ export function TagPicker({
         ))}
       {loading && <span className="text-xs text-lumen-text-secondary">…</span>}
       {singleRow ? (
-        <span className="contents max-md:flex max-md:min-h-11 max-md:min-w-0 max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:whitespace-nowrap max-md:[&>*]:shrink-0">
+        <span
+          {...group}
+          className="contents max-md:flex max-md:min-h-11 max-md:min-w-0 max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:whitespace-nowrap max-md:[&>*]:shrink-0"
+        >
+          {pills}
+        </span>
+      ) : group ? (
+        <span
+          {...group}
+          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 max-md:gap-y-3"
+        >
           {pills}
         </span>
       ) : (

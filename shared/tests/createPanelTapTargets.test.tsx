@@ -318,7 +318,6 @@ describe("the floor on the other screens FIELD reaches (#2427)", () => {
     memo: "Memo",
     save: "Save",
     originRoutine: "Generated from routine",
-    skipThisDay: "Skip this day",
     delete: "Delete",
   };
   const item: EventEditorItem = {

@@ -7,7 +7,8 @@ import {
   type WikiTagAssignmentUnified,
 } from "@life-editor/shared";
 import { stubDataService, createBumpableSync } from "./helpers";
-import { TagColorControls } from "../src/wikitag/TagColorControls";
+import { TagPicker } from "../src/wikitag/TagPicker";
+import { TagColorEditButton } from "../src/wikitag/TagColorControls";
 
 /*
  * #1580 — which of an item's tags lends it its colour on the calendar.
@@ -24,6 +25,10 @@ import { TagColorControls } from "../src/wikitag/TagColorControls";
  *     wrong about the screen.
  *   - picking another one writes, and writes the TAG id — the hook resolves
  *     the assignment row itself, off the cache it is already rendering from.
+ *
+ * #3013 moved the choice onto the tag chips (<TagPicker colorChoice>), which
+ * is what the todo detail mounts: there the pick writes on the spot. The event
+ * editor stages it instead — eventEditorTagDraft.test.tsx covers that side.
  *
  * The real `useWikiTagsUnifiedAPI` is mounted (via its Provider) rather than
  * stubbed, because "which DataService call does this click make" is the
@@ -44,7 +49,7 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
   };
 });
 
-const ITEM = "event-1";
+const ITEM = "task-1";
 
 const TAGS = [
   { id: "tag-work", name: "Work", color: "#1e3a8a", icon: null },
@@ -85,56 +90,62 @@ function makeHarness(
     ),
     listAllTagConnections: vi.fn(async () => []),
     setDisplayColorTag: vi.fn(async () => undefined),
+    unassignTagFromItem: vi.fn(async () => undefined),
     updateWikiTagUnified: vi.fn(async () => ({ ...TAGS[0] })),
   };
   return { ds: stubDataService(fns) as DataService, fns };
 }
 
-async function renderControls(
-  assignments?: Partial<WikiTagAssignmentUnified>[],
-  onOpenTag?: (tagId: string) => void,
+async function renderChips(
+  assignments: Partial<WikiTagAssignmentUnified>[] = ASSIGNMENTS,
+  colorChoice = true,
 ) {
   const h = makeHarness(assignments);
-  render(
+  const utils = render(
     <SyncWrapper>
       <WikiTagsUnifiedProvider dataService={h.ds}>
-        <TagColorControls itemId={ITEM} onOpenTag={onOpenTag} />
+        <TagPicker itemId={ITEM} colorChoice={colorChoice} />
       </WikiTagsUnifiedProvider>
     </SyncWrapper>,
   );
+  // The chips draw once the bulk load lands.
   await waitFor(() => {
-    expect(screen.getAllByRole("radio").length).toBeGreaterThan(0);
+    expect(h.fns.listAllTagAssignments).toHaveBeenCalled();
+    expect(screen.queryByText("…")).toBeNull();
   });
-  return h;
+  if (assignments.length > 0) await screen.findByText(TAGS[0].name);
+  return { ...h, ...utils };
 }
 
-/** The radio whose accessible name names `tagName`. */
+/** The chip's colour button whose accessible name names `tagName`. */
 const radioFor = (tagName: string) =>
-  screen.getByLabelText(
-    `itemActions.displayColorPick|${tagName}`,
-  ) as HTMLInputElement;
+  screen.getByRole("radio", {
+    name: `itemActions.displayColorPick|${tagName}`,
+  });
+
+const isChecked = (el: HTMLElement) => el.getAttribute("aria-checked") === "true";
 
 describe("#1580 — picking which tag colours an item", () => {
   it("checks the earliest-added tag when nobody has picked", async () => {
-    await renderControls();
+    await renderChips();
     // Work was added in January, Home in February — and the list arrives
     // Home-first, so an implementation that took the first row would fail.
-    expect(radioFor("Work").checked).toBe(true);
-    expect(radioFor("Home").checked).toBe(false);
+    expect(isChecked(radioFor("Work"))).toBe(true);
+    expect(isChecked(radioFor("Home"))).toBe(false);
   });
 
   it("checks the explicit pick instead, when there is one", async () => {
-    await renderControls(
+    await renderChips(
       ASSIGNMENTS.map((a) =>
         a.id === "assign-home" ? { ...a, isDisplayColor: true } : a,
       ),
     );
-    expect(radioFor("Home").checked).toBe(true);
-    expect(radioFor("Work").checked).toBe(false);
+    expect(isChecked(radioFor("Home"))).toBe(true);
+    expect(isChecked(radioFor("Work"))).toBe(false);
   });
 
-  it("writes the choice through the DataService, as the ITEM and its row", async () => {
-    const { fns } = await renderControls();
+  it("writes the choice on the spot, as the ITEM and its row (#3013 todo detail)", async () => {
+    const { fns } = await renderChips();
     fireEvent.click(radioFor("Home"));
     await waitFor(() => {
       expect(fns.setDisplayColorTag).toHaveBeenCalledTimes(1);
@@ -144,166 +155,121 @@ describe("#1580 — picking which tag colours an item", () => {
     expect(fns.setDisplayColorTag).toHaveBeenCalledWith(ITEM, "assign-home");
   });
 
-  it("moves the checked radio without waiting for a reload", async () => {
-    await renderControls();
+  it("moves the check without waiting for a reload", async () => {
+    await renderChips();
     fireEvent.click(radioFor("Home"));
     await waitFor(() => {
-      expect(radioFor("Home").checked).toBe(true);
+      expect(isChecked(radioFor("Home"))).toBe(true);
     });
-    // The old mark has to come off in the same pass. Flipping only the new row
-    // would leave two lit until the next refresh — and the DB, where the swap
-    // did happen, would disagree with the screen.
-    expect(radioFor("Work").checked).toBe(false);
+    // The old mark has to come off in the same pass.
+    expect(isChecked(radioFor("Work"))).toBe(false);
   });
 
-  it("does not touch the tag's own colour when the radio moves", async () => {
+  it("does not touch the tag's own colour when the choice moves", async () => {
     // The colour belongs to the TAG; this control only says which tag speaks.
-    const { fns } = await renderControls();
+    const { fns } = await renderChips();
     fireEvent.click(radioFor("Home"));
     await waitFor(() => {
       expect(fns.setDisplayColorTag).toHaveBeenCalled();
     });
     expect(fns.updateWikiTagUnified).not.toHaveBeenCalled();
   });
-
-  it("says what the default is, so a checked radio is not a mystery", async () => {
-    await renderControls();
-    expect(
-      screen.getByText("itemActions.displayColorDefaultHint"),
-    ).toBeTruthy();
-  });
 });
 
-/*
- * #2219 — the panel only chooses which tag colours the item. The tag's own
- * colour is edited on the Connect screen alone, so no picker is drawn here.
- */
-describe("#2219 — choosing, not repainting", () => {
-  it("draws no colour picker for the tags", async () => {
-    const { fns } = await renderControls();
-    expect(screen.queryByRole("button", { name: /tagColor/ })).toBeNull();
-    expect(fns.updateWikiTagUnified).not.toHaveBeenCalled();
+describe("#3013 — the chips are the colour choice", () => {
+  it("groups two or more chips as one radiogroup, each with its own X", async () => {
+    await renderChips();
+    const group = screen.getByRole("radiogroup", {
+      name: "itemActions.displayColorLegend",
+    });
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    // The X is a separate button, not part of the radio.
+    for (const name of ["Work", "Home"]) {
+      const remove = screen.getByRole("button", {
+        name: `materials.tags.pickerRemove|${name}`,
+      });
+      expect(radioFor(name).contains(remove)).toBe(false);
+    }
   });
 
-  it("says which tag the colour comes from", async () => {
-    await renderControls();
-    expect(screen.getByText("itemActions.displayColorFrom|Work")).toBeTruthy();
+  it("removing a tag does not count as choosing it", async () => {
+    const { fns } = await renderChips();
+    fireEvent.click(
+      screen.getByRole("button", { name: "materials.tags.pickerRemove|Home" }),
+    );
+    expect(fns.setDisplayColorTag).not.toHaveBeenCalled();
   });
 
-  it("marks the chosen tag's label with its colour", async () => {
-    await renderControls();
-    const chosen = document.querySelector(
-      '[data-display-color-chip="chosen"]',
+  it("marks the chosen chip with its tag colour", async () => {
+    const { container } = await renderChips();
+    const chosen = container.querySelector(
+      '[data-tag-choice="checked"]',
     ) as HTMLElement;
     expect(chosen.textContent).toContain("Work");
     // jsdom normalises the inline colour to rgb().
     expect(chosen.style.borderColor).toBe("rgb(30, 58, 138)");
   });
 
-  it("says the standard colour is used when the item has no tags", async () => {
-    const h = makeHarness([]);
-    render(
-      <SyncWrapper>
-        <WikiTagsUnifiedProvider dataService={h.ds}>
-          <TagColorControls itemId={ITEM} />
-        </WikiTagsUnifiedProvider>
-      </SyncWrapper>,
-    );
-    expect(
-      await screen.findByText("itemActions.displayColorNone"),
-    ).toBeTruthy();
+  it("draws one tag's colour square and no radio", async () => {
+    const { container } = await renderChips([ASSIGNMENTS[1]]);
     expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    const square = container.querySelector("[data-tag-swatch]") as HTMLElement;
+    expect(square.style.backgroundColor).toBe("rgb(30, 58, 138)");
+  });
+
+  it("says nothing about colour when there are no tags", async () => {
+    const { container } = await renderChips([]);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(container.querySelector("[data-tag-swatch]")).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/displayColor/);
+  });
+
+  it("leaves the chips as they were for a host that does not opt in", async () => {
+    const { container } = await renderChips(ASSIGNMENTS, false);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(container.querySelector("[data-tag-swatch]")).toBeNull();
+    expect(container.querySelector("[data-tag-choice]")).toBeNull();
+    // The glyph stays.
+    expect(container.querySelectorAll("svg.lucide-tag").length).toBe(2);
+  });
+
+  it("draws none of the sentences the old colour block had", async () => {
+    const { container } = await renderChips();
+    for (const key of [
+      "displayColorFrom",
+      "displayColorByTag",
+      "displayColorDefaultHint",
+      "displayColorNone",
+    ]) {
+      expect(container.textContent ?? "").not.toContain(key);
+    }
   });
 });
 
 /*
- * #2407 — the prototype's colour row: 「色はタグが決まります」 and a link,
- * 「タグの色を変える →」, to the tag on Connect. A LINK, not a picker — the
- * #2219 case above ("draws no colour picker") still holds with it drawn, and
- * the write it would have made never happens here.
- *
- * Opt-in: the todo detail mounts this part too and is out of #2407's scope, so
- * a host that passes no `onOpenTag` gets the row exactly as before.
+ * #2407 / #3013 — 「タグの色を変える」, now an icon button. A way to the tag's
+ * own colour on Connect, not a picker.
  */
-describe("#2407 — the link to the tag's own colour", () => {
-  const LINK = { name: "itemActions.displayColorEditTag" } as const;
-
-  it("draws neither the sentence nor the link without onOpenTag", async () => {
-    await renderControls();
-    expect(screen.queryByText("itemActions.displayColorByTag")).toBeNull();
-    expect(screen.queryByRole("button", LINK)).toBeNull();
-  });
-
-  it("opens the tag the colour comes from", async () => {
+describe("#3013 — the icon button to the tag's colour", () => {
+  it("is an icon with a spoken name and a tooltip, and opens the tag", () => {
     const onOpenTag = vi.fn();
-    const { fns } = await renderControls(undefined, onOpenTag);
-    screen.getByText("itemActions.displayColorByTag");
-    fireEvent.click(screen.getByRole("button", LINK));
-    // Work was added first, so it is the tag the line names — and the one the
-    // link has to open.
-    expect(onOpenTag).toHaveBeenCalledWith("tag-work");
-    // Still no picker, and no write from this row.
-    expect(screen.queryByRole("button", { name: /tagColor/ })).toBeNull();
-    expect(fns.updateWikiTagUnified).not.toHaveBeenCalled();
-    expect(fns.setDisplayColorTag).not.toHaveBeenCalled();
-  });
-
-  it("follows the explicit pick", async () => {
-    const onOpenTag = vi.fn();
-    await renderControls(
-      ASSIGNMENTS.map((a) =>
-        a.id === "assign-home" ? { ...a, isDisplayColor: true } : a,
-      ),
-      onOpenTag,
-    );
-    fireEvent.click(screen.getByRole("button", LINK));
+    render(<TagColorEditButton tagId="tag-home" onOpenTag={onOpenTag} />);
+    const button = screen.getByRole("button", {
+      name: "itemActions.displayColorEditTag",
+    });
+    expect(button.getAttribute("title")).toBe("itemActions.displayColorEditTag");
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("svg.lucide-palette")).not.toBeNull();
+    fireEvent.click(button);
     expect(onOpenTag).toHaveBeenCalledWith("tag-home");
   });
 
-  it("keeps the chips and the default hint beside it", async () => {
-    await renderControls(undefined, vi.fn());
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
-    screen.getByText("itemActions.displayColorDefaultHint");
-  });
-
-  it("floors the link at 44px on narrow only", async () => {
-    await renderControls(undefined, vi.fn());
-    const cls = screen.getByRole("button", LINK).className.split(" ");
-    expect(cls).toContain("max-md:min-h-11");
-    expect(cls).not.toContain("min-h-11");
-  });
-
-  /*
-   * #2479: side by side on a 390px sheet, the shrink-0 link left the sentence
-   * 145px and 「色はタグが決まります」 broke inside a word. Below the
-   * breakpoint the two stack — sentence above, link below — and wide keeps
-   * them on one line. jsdom has no layout, so this pins the classes.
-   */
-  it("stacks the sentence above the link on narrow only", async () => {
-    await renderControls(undefined, vi.fn());
-    const band = document.querySelector("[data-display-color-source]");
-    expect(band).not.toBeNull();
-    const cls = (band?.getAttribute("class") ?? "").split(" ");
-    expect(cls).toContain("max-md:flex-col");
-    expect(cls).not.toContain("flex-col");
-    // Wide is untouched: one line, sentence left, link right.
-    expect(cls).toContain("justify-between");
-    // Sentence first, link second, in the one band.
-    const [first, second] = Array.from(band?.children ?? []);
-    expect(first?.textContent).toBe("itemActions.displayColorByTag");
-    expect(second?.tagName).toBe("BUTTON");
-  });
-
-  it("draws no link on an item with no tags", async () => {
-    const h = makeHarness([]);
-    render(
-      <SyncWrapper>
-        <WikiTagsUnifiedProvider dataService={h.ds}>
-          <TagColorControls itemId={ITEM} onOpenTag={vi.fn()} />
-        </WikiTagsUnifiedProvider>
-      </SyncWrapper>,
-    );
-    await screen.findByText("itemActions.displayColorNone");
-    expect(screen.queryByRole("button", LINK)).toBeNull();
+  it("is 1.75rem wide and 44px below the breakpoint", () => {
+    render(<TagColorEditButton tagId="tag-home" onOpenTag={vi.fn()} />);
+    const cls = screen.getByRole("button").className.split(" ");
+    expect(cls).toContain("size-7");
+    expect(cls).toContain("max-md:size-11");
   });
 });

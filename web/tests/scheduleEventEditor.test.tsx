@@ -35,10 +35,11 @@ import { createBumpableSync } from "./helpers";
  *
  * `useTranslation` is stubbed to echo its key — these assertions are about
  * wiring, and an echo makes each query read as the key that produced it.
- * <TagPicker> and <TagColorControls> are stubbed because they talk to
- * WikiTagsUnifiedContext, which this component neither owns nor needs to
- * exercise; both echo the id and role they were pointed at, which is the whole
- * fact under test.
+ * <TagPicker> is stubbed because it talks to WikiTagsUnifiedContext, which
+ * this component neither owns nor needs to exercise; it echoes the id and role
+ * it was pointed at, which is the whole fact under test. With no Provider the
+ * tag draft is empty, so 「タグの色を変える」 is not drawn here —
+ * eventEditorTagDraft.test.tsx covers it under the real Provider.
  *
  * No jest-dom in web/: presence comes from getBy* throwing, absence from
  * queryBy* being null (same convention as scheduleSidebar.test.tsx).
@@ -53,28 +54,16 @@ vi.mock("@life-editor/shared", async (importOriginal) => ({
 }));
 
 vi.mock("../src/wikitag/TagPicker", () => ({
-  TagPicker: ({ itemId, itemRole }: { itemId: string; itemRole: string }) => (
-    <span>{`picker:${itemRole}:${itemId}`}</span>
-  ),
-}));
-
-vi.mock("../src/wikitag/TagColorControls", () => ({
-  TagColorControls: ({
+  TagPicker: ({
     itemId,
-    onOpenTag,
+    itemRole,
+    colorChoice,
   }: {
     itemId: string;
-    onOpenTag?: (tagId: string) => void;
+    itemRole: string;
+    colorChoice?: boolean;
   }) => (
-    <>
-      <span>{`colors:${itemId}`}</span>
-      {/* #2407: the link is drawn only when the host hands one down. */}
-      {onOpenTag && (
-        <button type="button" onClick={() => onOpenTag("tag-health")}>
-          {`open-tag:${itemId}`}
-        </button>
-      )}
-    </>
+    <span>{`picker:${itemRole}:${itemId}${colorChoice ? ":colors" : ""}`}</span>
   ),
 }));
 
@@ -149,7 +138,6 @@ describe("ScheduleEventEditor — nothing selected", () => {
     // The slot resolves its target from the item, so mounting it here would
     // point the picker at whatever was selected last.
     expect(screen.queryByText(/^picker:/)).toBeNull();
-    expect(screen.queryByText(/^colors:/)).toBeNull();
   });
 });
 
@@ -205,11 +193,10 @@ describe("ScheduleEventEditor — the save footer sticks on both widths (#1728)"
 });
 
 /*
- * #2407 — the prototype's Cancel and 「タグの色を変える →」. Both are the host's
- * presses handed through; this file only sees that the copy and the handler
- * arrive at the pane and at the colour row.
+ * #2407 — the prototype's Cancel. The host's press handed through; this file
+ * only sees that the copy and the handler arrive at the pane.
  */
-describe("ScheduleEventEditor — Cancel and the tag link (#2407)", () => {
+describe("ScheduleEventEditor — Cancel (#2407)", () => {
   it("puts 「キャンセル」 just before Save and hands the press up", () => {
     const onCancel = vi.fn();
     renderEditor({ onCancel });
@@ -226,17 +213,6 @@ describe("ScheduleEventEditor — Cancel and the tag link (#2407)", () => {
     expect(screen.queryByRole("button", { name: "common.cancel" })).toBeNull();
   });
 
-  it("hands the colour row the tag link, against the row tags are written to", () => {
-    const onOpenTag = vi.fn();
-    renderEditor({ routineId: "routine-1", onOpenTag });
-    fireEvent.click(screen.getByText("open-tag:routine-1"));
-    expect(onOpenTag).toHaveBeenCalledWith("tag-health");
-  });
-
-  it("gives the colour row no link without onOpenTag", () => {
-    renderEditor();
-    expect(screen.queryByText(/^open-tag:/)).toBeNull();
-  });
 });
 
 describe("ScheduleEventEditor — what the tag slot writes against (#468)", () => {
@@ -244,57 +220,44 @@ describe("ScheduleEventEditor — what the tag slot writes against (#468)", () =
     renderEditor({ routineId: "routine-1" });
     // Role follows the id: the row being written is a routine, whatever the
     // UI calls the thing on screen (#185 presents it as an Event).
-    expect(screen.getByText("picker:routine:routine-1")).toBeTruthy();
-    expect(screen.getByText("colors:routine-1")).toBeTruthy();
+    // #3013: the chips also pick the colour, against the same row.
+    expect(screen.getByText("picker:routine:routine-1:colors")).toBeTruthy();
   });
 
   it("tags a manual item through its own row", () => {
     renderEditor({ routineId: null });
-    expect(screen.getByText("picker:event:event-1")).toBeTruthy();
-    expect(screen.getByText("colors:event-1")).toBeTruthy();
+    expect(screen.getByText("picker:event:event-1:colors")).toBeTruthy();
   });
 });
 
 /*
- * #1663 — the scope a tag on a REPEAT applies to.
- *
- * The series is still the default (#1632's reasoning is unchanged), but the
- * user can point the write at this one occurrence instead, and the colour
- * resolution prefers the occurrence's own tag over the series' — which is what
- * makes "この回のみ" mean anything.
- *
- * Both the id AND the role have to follow the choice: the role names
- * `items_meta.role` of the row actually written.
+ * #3013 — a repeat's panel has neither 「この日はスキップ」 nor the
+ * 「すべての回 / この回のみ」 switch (#1663). One day off is the delete
+ * dialog's 「この予定のみ」, and a tag always goes on the series.
  */
-describe("ScheduleEventEditor — the tag scope on a repeat (#1663)", () => {
-  const chooseThisOne = () =>
-    fireEvent.click(screen.getByText("scheduleScreen.tagScopeThis"));
+describe("ScheduleEventEditor — no skip and no tag scope on a repeat (#3013)", () => {
+  const ROUTINE_ITEM: EventEditorItem = { ...ITEM, isRoutine: true };
 
-  it("offers the choice only for a repeat", () => {
-    renderEditor({ routineId: null });
+  it.each([
+    ["Desktop", true],
+    ["Mobile", false],
+  ])("offers neither on %s", (_name, isWide) => {
+    renderEditor({ item: ROUTINE_ITEM, routineId: "routine-1", isWide });
+    expect(screen.queryByText("scheduleScreen.skipThisDay")).toBeNull();
+    expect(screen.queryByText("scheduleScreen.tagScopeAll")).toBeNull();
     expect(screen.queryByText("scheduleScreen.tagScopeThis")).toBeNull();
-
-    renderEditor({ routineId: "routine-1" });
-    screen.getByText("scheduleScreen.tagScopeThis");
-    screen.getByText("scheduleScreen.tagScopeAll");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
-  it("points the write at this occurrence once it is chosen", () => {
-    renderEditor({ routineId: "routine-1" });
-    chooseThisOne();
-    expect(screen.getByText("picker:event:event-1")).toBeTruthy();
-    expect(screen.getByText("colors:event-1")).toBeTruthy();
-  });
-
-  it("starts on the series again when the panel moves to another row", () => {
-    const { rerender, props } = renderEditor({ routineId: "routine-1" });
-    chooseThisOne();
-    expect(screen.getByText("picker:event:event-1")).toBeTruthy();
-
-    rerender({ ...props, item: { ...ITEM, id: "event-2" } });
-    // A scope chosen for one occurrence must not decide where the NEXT one's
-    // tag lands.
-    expect(screen.getByText("picker:routine:routine-1")).toBeTruthy();
+  it("keeps writing tags against the series when the panel moves to another occurrence", () => {
+    const { rerender, props } = renderEditor({
+      item: ROUTINE_ITEM,
+      routineId: "routine-1",
+    });
+    expect(screen.getByText("picker:routine:routine-1:colors")).toBeTruthy();
+    rerender({ ...props, item: { ...ROUTINE_ITEM, id: "event-2" } });
+    expect(screen.getByText("picker:routine:routine-1:colors")).toBeTruthy();
+    expect(screen.queryByText(/^picker:event:/)).toBeNull();
   });
 });
 

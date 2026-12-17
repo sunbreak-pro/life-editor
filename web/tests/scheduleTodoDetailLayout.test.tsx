@@ -40,10 +40,10 @@ vi.mock("../src/wikitag/TagPicker", () => ({
     </div>
   ),
 }));
+// #3013: 「タグの色を変える」 in the event editor; the colour choice itself is
+// on the (stubbed) tag chips.
 vi.mock("../src/wikitag/TagColorControls", () => ({
-  TagColorControls: ({ itemId }: { itemId: string }) => (
-    <span data-testid="tag-colors">{itemId}</span>
-  ),
+  TagColorEditButton: () => null,
 }));
 
 const TODO: TodoNode = {

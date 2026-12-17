@@ -595,10 +595,6 @@
   "itemActions": {
     "displayColorLegend": "カレンダーで使う色",
     "displayColorPick": "「{{name}}」の色をこのアイテムに使う",
-    "displayColorDefaultHint": "既定は最初に付けたタグです",
-    "displayColorFrom": "「{{name}}」タグの色で表示",
-    "displayColorNone": "タグが無いので、標準の色で表示します",
-    "displayColorByTag": "色はタグが決まります",
     "displayColorEditTag": "タグの色を変える"
   },
   "itemConvert": {
@@ -688,7 +684,6 @@
     "memo": "メモ",
     "save": "保存",
     "originRoutine": "ルーチンから生成",
-    "skipThisDay": "この日はスキップ",
     "seriesEditHint": "タイトルと時刻を変えると「この予定のみ / この予定と今後の予定 / すべての予定」を選ぶ画面が出ます。日付・終日・メモはこの日の予定だけに適用されます。タグは繰り返し本体に付くので、ここで付け外しすると確認なしで過去・未来のすべての回に反映されます。",
     "skippedTitle": "スキップ済み（{{count}}件）",
     "restoreSkipped": "戻す",
@@ -785,9 +780,6 @@
     "bubbleDuplicateWithTags": "複製（タグごと）",
     "bubbleDuplicateWithoutTags": "複製（タグなし）",
     "copySuffix": "（コピー）",
-    "tagScopeLabel": "タグを付ける範囲",
-    "tagScopeAll": "すべての回",
-    "tagScopeThis": "この回のみ",
     "editScopeTitle": "繰り返しの予定を変更",
     "deleteScopeTitle": "繰り返しの予定を削除",
     "scopeDescription": "どの範囲に反映しますか？",
