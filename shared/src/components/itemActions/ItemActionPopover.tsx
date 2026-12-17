@@ -138,6 +138,8 @@ export interface ItemActionPopoverProps {
    * keyboard: one that opens without it leaves focus on whatever opened it,
    * which may already be gone (the month cell's "他 N 件" panel closes as it
    * hands over). Off by default, so a mouse-opened bubble behaves as before.
+   * On close, focus goes back to the element that had it at open (#3063),
+   * unless the close came from a press outside.
    */
   autoFocus?: boolean;
   /** #2222: makes the summary editable in place. See the file comment. */
@@ -249,13 +251,49 @@ export function ItemActionPopover({
   // on them would pull focus back to the top mid-navigation. The action rows
   // are looked for first: the summary can hold buttons of its own (#2395's
   // icon picker), and landing on one of those would skip the whole list.
+  //
+  // #3063: the panel portals to the end of <body>, so when it unmounts the
+  // focus it took falls to <body> and a keyboard user has to tab back to the
+  // row they opened it from. Hand focus back to that element on close — but
+  // not after a press outside, where the press decides where focus goes, and
+  // not when the element has left the document in the meantime.
   useLayoutEffect(() => {
     if (!autoFocus) return;
     const panel = panelRef.current;
+    const opener =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : null;
+    let pressedOutside = false;
+    // Capture phase: the outside press closes the panel from a document
+    // listener, and the flag has to be set before that close commits.
+    const notePress = (e: MouseEvent) => {
+      pressedOutside = !panel?.contains(e.target as Node);
+    };
+    // A press that did not close the panel (one inside a Modal the summary
+    // opened, #2395) must not stop a later Escape from handing focus back.
+    const noteKey = () => {
+      pressedOutside = false;
+    };
+    document.addEventListener("mousedown", notePress, true);
+    document.addEventListener("keydown", noteKey, true);
     (
       panel?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])') ??
       panel?.querySelector<HTMLElement>("button:not([disabled])")
     )?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("mousedown", notePress, true);
+      document.removeEventListener("keydown", noteKey, true);
+      if (!opener || pressedOutside || !opener.isConnected) return;
+      // Something outside the panel already took focus (a dialog the close
+      // opened): leave it there.
+      const active = document.activeElement;
+      if (active && active !== document.body && !panel?.contains(active)) {
+        return;
+      }
+      opener.focus({ preventScroll: true });
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- open-time only
   }, []);
 
