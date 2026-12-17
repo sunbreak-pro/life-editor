@@ -402,3 +402,82 @@ describe("ScheduleToolbar wide-pane labels", () => {
     }
   });
 });
+
+/*
+ * #3065 — while a toggle is on, its frame and words turn accent like the
+ * repeat button's. jsdom computes no Tailwind colours, so what these pin is
+ * the class list: `cn` is a plain join, and with both a grey and an accent
+ * class for one property on the button, the CSS emit order picked the grey
+ * one. Each state must carry exactly one colour class per property.
+ */
+describe("ScheduleToolbar toggle colours", () => {
+  const labels = {
+    ...base.labels,
+    hideHolidays: "Hide holidays",
+    showHolidays: "Show holidays",
+    holidaysHidden: "2 holidays hidden. Press to show",
+  };
+
+  /** The un-prefixed lumen colour classes, so hover: variants stay out. */
+  const colours = (el: HTMLElement): string[] =>
+    el.className
+      .split(/\s+/)
+      .filter((c) => /^(border|bg|text)-lumen-/.test(c))
+      .sort();
+
+  const ON = [
+    "bg-lumen-accent-subtle",
+    "border-lumen-accent",
+    "text-lumen-accent",
+  ];
+  const OFF = ["border-lumen-border-strong", "text-lumen-text-secondary"];
+
+  const toolbar = (on: boolean) => (
+    <ScheduleToolbar
+      {...base}
+      labels={{ ...labels, filterActive: "Filtered by 2 tags" }}
+      onToggleHolidays={() => {}}
+      holidaysHidden={on}
+      hiddenHolidayCount={2}
+      onToggleRepeats={() => {}}
+      repeatsHidden={on}
+      hiddenRepeatCount={3}
+      onOpenFilter={() => {}}
+      filterActive={on}
+      filterCount={on ? 2 : 0}
+    />
+  );
+
+  it("turns the holiday, repeat and filter buttons accent, and only accent, while on", () => {
+    render(toolbar(true));
+    const buttons = [
+      screen.getByRole("button", { name: "2 holidays hidden. Press to show" }),
+      screen.getByRole("button", { name: "3 hidden. Press to show" }),
+      screen.getByRole("button", { name: "Filtered by 2 tags" }),
+    ];
+    for (const btn of buttons) {
+      expect(colours(btn)).toEqual(ON);
+    }
+  });
+
+  it("keeps the grey frame and words while off", () => {
+    render(toolbar(false));
+    const buttons = [
+      screen.getByRole("button", { name: "Hide holidays" }),
+      screen.getByRole("button", { name: "Hide repeats" }),
+      screen.getByRole("button", { name: "Filter by tag" }),
+      // The arrows share the icon shape and never turn on.
+      screen.getByRole("button", { name: "Previous" }),
+      screen.getByRole("button", { name: "Next" }),
+    ];
+    for (const btn of buttons) {
+      expect(colours(btn)).toEqual(OFF);
+      expect(btn.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          "hover:bg-lumen-hover",
+          "hover:text-lumen-text",
+        ]),
+      );
+    }
+  });
+});

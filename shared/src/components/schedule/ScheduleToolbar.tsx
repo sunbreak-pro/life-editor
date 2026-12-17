@@ -8,7 +8,12 @@ import {
 } from "lucide-react";
 import { cn } from "../cn";
 import { SegmentedControl, type SegmentedOption } from "../SegmentedControl";
-import { COUNT_BADGE, FOCUS_RING_ON_ACCENT } from "../styleTokens";
+import {
+  COUNT_BADGE,
+  FOCUS_RING_ON_ACCENT,
+  TOOLBAR_TOGGLE_OFF,
+  TOOLBAR_TOGGLE_ON,
+} from "../styleTokens";
 
 /*
  * ScheduleToolbar (W8 target-IA) — the Calendar-tab toolbar: Today / ◀▶ /
@@ -129,9 +134,14 @@ export interface ScheduleToolbarProps {
  * #2562: every box on the row is the same 2.0833rem (37.5px at the default
  * 18px root), the height the prototype gives them, so icon and text buttons
  * line up.
+ *
+ * The shape carries no colour, so the toggles can take the ON or OFF colours
+ * whole instead of stacking ON over a grey one (#3065).
  */
-const ICON_BTN =
-  "flex size-[2.0833rem] items-center justify-center rounded-lumen-sm border border-lumen-border-strong text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+const ICON_BTN_SHAPE =
+  "flex size-[2.0833rem] items-center justify-center rounded-lumen-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+
+const ICON_BTN = `${ICON_BTN_SHAPE} ${TOOLBAR_TOGGLE_OFF}`;
 
 export function ScheduleToolbar({
   periodLabel,
@@ -236,11 +246,10 @@ export function ScheduleToolbar({
           title={holidaysHidden ? labels.holidaysHidden : labels.hideHolidays}
           data-holiday-filter={holidaysHidden ? "hidden" : "shown"}
           className={cn(
-            ICON_BTN,
+            ICON_BTN_SHAPE,
             // `relative` so the badge hangs off this button's corner.
             "relative gap-1.5 text-sm font-medium @min-[55.5rem]:w-auto @min-[55.5rem]:px-2.5",
-            holidaysHidden &&
-              "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent hover:text-lumen-accent",
+            holidaysHidden ? TOOLBAR_TOGGLE_ON : TOOLBAR_TOGGLE_OFF,
           )}
         >
           <Flag aria-hidden className="size-4" />
@@ -273,9 +282,7 @@ export function ScheduleToolbar({
           className={cn(
             // `relative` so the badge hangs off this button's corner.
             "relative flex h-[2.0833rem] items-center gap-1.5 rounded-lumen-md border px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-            repeatsHidden
-              ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
-              : "border-lumen-border-strong text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
+            repeatsHidden ? TOOLBAR_TOGGLE_ON : TOOLBAR_TOGGLE_OFF,
           )}
         >
           <Repeat aria-hidden className="size-4" />
@@ -319,12 +326,11 @@ export function ScheduleToolbar({
           aria-pressed={filterActive}
           onClick={onOpenFilter}
           className={cn(
-            ICON_BTN,
+            ICON_BTN_SHAPE,
             // `relative` so the badge can hang off the corner; the button is
             // the only positioned ancestor it should read.
             "relative",
-            filterActive &&
-              "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent hover:text-lumen-accent",
+            filterActive ? TOOLBAR_TOGGLE_ON : TOOLBAR_TOGGLE_OFF,
           )}
         >
           <ListFilter aria-hidden className="size-4" />

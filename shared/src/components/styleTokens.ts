@@ -94,6 +94,23 @@ export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm max-md:min-h-1
 export const COUNT_BADGE =
   "pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-lumen-accent px-1 text-[0.625rem] font-semibold leading-none text-lumen-on-accent tabular-nums";
 
+/**
+ * The two colour states of an outlined toolbar toggle (#466, #1626, #1173,
+ * #3065): the schedule toolbar's repeat, holiday and tag-filter buttons.
+ *
+ * Pass exactly one of the pair, chosen by the state, and keep colour out of
+ * the button's shape class. `cn` is a plain join, so adding the ON classes on
+ * top of a shape that already names a border and text colour leaves the
+ * winner to Tailwind's emit order, and the grey one won: the holiday and
+ * filter buttons kept a grey frame and grey words while on (#3065).
+ */
+export const TOOLBAR_TOGGLE_OFF =
+  "border-lumen-border-strong text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text";
+
+/** See TOOLBAR_TOGGLE_OFF. */
+export const TOOLBAR_TOGGLE_ON =
+  "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent";
+
 /** Caption label above a FIELD input. */
 export const FIELD_LABEL = "text-xs text-lumen-text-secondary";
 
