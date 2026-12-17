@@ -121,7 +121,7 @@ describe("Notes drawer pinned create box (#2966)", () => {
     expect(box.classList.contains("-mb-3")).toBe(true);
   });
 
-  it("draws no pinned create box on Desktop, where create lives in the main column", () => {
+  it("draws no pinned create box on Desktop, where create sits beside the sidebar search", () => {
     state.isWide = true;
     const { container } = render(<NotesView />);
     expect(container.querySelector(".sticky.bottom-0.-mb-3")).toBeNull();

@@ -52,7 +52,10 @@ import { logServiceError } from "../utils/logError";
  * So instead the hook remembers WHICH load settled (`settled`) and compares it
  * against the one the current render asks for. Different → still loading, with
  * no effect writing anything. Same three observable states as before, one
- * render fewer, and the rule stays on. `useTaggedItemIndex` (#586) is the
+ * render fewer, and the rule stays on — except for the single, annotated
+ * `setSkipApplied(true)` below (#3051), the one deliberate exception: it must
+ * land in the same batch as the caller's `apply`, which nothing in render can
+ * express. `useTaggedItemIndex` (#586) is the
  * in-repo precedent.
  *
  * The comparison is field-by-field rather than an object identity from
