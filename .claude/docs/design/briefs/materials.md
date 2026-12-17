@@ -50,7 +50,7 @@ Branch: claude/design-materials-v2
 - **表示するデータ**: WikiTag（十数個想定、色付き）、タググループ + メンバー割当（`web/src/wikitag/WikiTagsManagementView.tsx:10-28`）
 - **主要操作**: タグ作成 / リネーム / 削除（`WikiTagsManagementView.tsx:71-134`）、色変更（要件 `tier-2-supporting.md:194`。現実装は色編集 UI 未搭載 → デザインで先行）、グループ作成 / リネーム / 削除 / メンバー追加・除外（`WikiTagsManagementView.tsx:136-285`）
 - **Desktop / Mobile の責務分割**: Desktop = 2 カラム（タグ / グループ）フル管理。Mobile = **閲覧 + 最短タグ追加**。落とすもの: リネーム / 削除 / 色変更 / グループ編集 / マージ
-- **注記（要件ドリフト）**: `tier-2-supporting.md:168` は「Platform: Desktop only（Mobile では WikiTagProvider 省略）」だが、これは旧 Tauri 期の記述。現行 CLAUDE.md §2 では WikiTag は Mobile でも有効（省略 5 Provider に含まれない）。本 brief は CLAUDE.md に従い Mobile ペアを作る
+- **注記（要件ドリフト・解消済み）**: brief を書いた当時、`tier-2-supporting.md` の WikiTags の Platform 行は旧 Tauri 期の「Desktop only」のままだった。今は「Desktop + Mobile」に直してある。ホストごとに省く Provider は無く（CLAUDE.md §2。iOS / Android の殻で省いていた分岐は #2760 で消した）、WikiTag はスマホのブラウザでも有効。本 brief は Mobile ペアを作る
 
 ## 2. 現状 UI インベントリ
 
