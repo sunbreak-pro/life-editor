@@ -34,9 +34,10 @@ vi.mock("../src/schedule/useTodoLinking", () => load("todoLinking"));
 vi.mock("../src/schedule/useCreatePanelNotes", () => load("panelNotes"));
 vi.mock("../src/schedule/ScheduleOverlayHost", () => load("overlays"));
 vi.mock("../src/wikitag/TagPicker", () => ({ TagPicker: () => null }));
-// #2219: the todo detail draws the colour row too; it needs the tag Provider.
+// #3013: 「タグの色を変える」 in the event editor; the colour choice itself is
+// on the (stubbed) tag chips.
 vi.mock("../src/wikitag/TagColorControls", () => ({
-  TagColorControls: () => null,
+  TagColorEditButton: () => null,
 }));
 
 beforeEach(() => {

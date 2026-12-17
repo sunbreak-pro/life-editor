@@ -998,7 +998,6 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
         goalsSlot={<span>goal chips</span>}
         tagsLabel="Tags"
         tagsSlot={<span>tag chips</span>}
-        colorSlot={<span>colour row</span>}
         contentEditor={<div>memo</div>}
         statusControl={<span>status choices</span>}
         actions={<button type="button">Open in schedule</button>}
@@ -1019,7 +1018,6 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
     expect(left!.contains(screen.getByText("Date"))).toBe(true);
     const rightOrder = [
       screen.getByText("tag chips"),
-      screen.getByText("colour row"),
       screen.getByText("memo"),
       screen.getByText("Connected goals"),
       screen.getByText("status choices"),
@@ -1049,7 +1047,6 @@ describe("TodoDetailPanel — two columns (#2553)", () => {
       screen.getByLabelText("Todo title"),
       screen.getByText("Date"),
       screen.getByText("tag chips"),
-      screen.getByText("colour row"),
       screen.getByText("memo"),
       screen.getByText("Connected goals"),
       screen.getByText("status choices"),
@@ -1238,7 +1235,6 @@ describe("the event editor and the todo panel share their parts (#2936)", () => 
           memo: "Memo",
           save: "Save",
           originRoutine: "Generated from routine",
-          skipThisDay: "Skip this day",
           delete: "Delete",
         }}
         handlers={{ onSave: () => {}, onDelete: () => {} }}

@@ -33,7 +33,6 @@ const LABELS: EventEditorLabels = {
   memo: "Memo",
   save: "Save",
   originRoutine: "Generated from routine",
-  skipThisDay: "Skip this day",
   delete: "Delete",
 };
 

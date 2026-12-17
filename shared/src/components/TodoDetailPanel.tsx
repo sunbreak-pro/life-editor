@@ -220,12 +220,6 @@ export interface TodoDetailPanelProps {
    */
   tagsTrailing?: ReactNode;
   /**
-   * #2219: the row under the tags that says, and picks, which tag colours the
-   * todo (TagColorControls). Separate from `tagsSlot` because the chips wrap
-   * on one line and this is a block of its own.
-   */
-  colorSlot?: ReactNode;
-  /**
    * The goal field (#2109, plan Step 10): host-injected, because the goals,
    * their links and the write live with the host (the field itself is the
    * shared <GoalPickerField>). Paired like the tag row — omitted unless both
@@ -347,7 +341,6 @@ function TodoDetailFields({
   tagsLabel,
   tagsSlot,
   tagsTrailing,
-  colorSlot,
   goalsLabel,
   goalsSlot,
   goalsDirty = false,
@@ -561,21 +554,15 @@ function TodoDetailFields({
       )}
     </>
   );
-  const tagRows = (
-    <>
-      {tagsSlot != null && (
-        <div className="flex items-start gap-2">
-          {tagsLabel && (
-            <span className={cn("pt-1", FIELD_LABEL)}>{tagsLabel}</span>
-          )}
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            {tagsSlot}
-          </div>
-          {tagsTrailing}
-        </div>
-      )}
-      {tagsSlot != null && colorSlot}
-    </>
+  // #3013: the tag chips also pick the todo's colour, so no row follows them.
+  const tagRows = tagsSlot != null && (
+    <div className="flex items-start gap-2">
+      {tagsLabel && <span className={cn("pt-1", FIELD_LABEL)}>{tagsLabel}</span>}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        {tagsSlot}
+      </div>
+      {tagsTrailing}
+    </div>
   );
   const memoRow = (
     <>

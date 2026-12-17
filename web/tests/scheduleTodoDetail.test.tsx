@@ -89,25 +89,27 @@ vi.mock("../src/wikitag/TagPicker", () => ({
     itemId,
     itemRole,
     addLabel,
+    colorChoice,
   }: {
     itemId: string;
     itemRole?: string;
     addLabel?: string;
+    colorChoice?: boolean;
   }) => (
     <div
       data-testid="tag-picker"
       data-item-role={itemRole ?? "none"}
       data-add-label={addLabel}
+      data-color-choice={colorChoice ? "true" : "false"}
     >
       {itemId}
     </div>
   ),
 }));
-// #2219: the todo detail draws the colour row too; it needs the tag Provider.
+// #3013: 「タグの色を変える」 in the event editor; the colour choice itself is
+// on the (stubbed) tag chips.
 vi.mock("../src/wikitag/TagColorControls", () => ({
-  TagColorControls: ({ itemId }: { itemId: string }) => (
-    <span data-testid="tag-colors">{itemId}</span>
-  ),
+  TagColorEditButton: () => null,
 }));
 
 const TODO: TodoNode = {
@@ -519,9 +521,16 @@ describe("ScheduleTodoDetail — the open-in-Schedule button (#2218)", () => {
 });
 
 describe("ScheduleTodoDetail — the prototype's tag rows (#2219)", () => {
-  it("draws the colour row against this todo", () => {
+  // #3013: the chips pick the colour themselves; there is no row for it, and
+  // no 「タグの色を変える」 (the todo detail passes no onOpenTag).
+  it("lets this todo's tag chips pick its colour", () => {
     renderDetail();
-    expect(screen.getByTestId("tag-colors").textContent).toBe(TODO.id);
+    const picker = screen.getByTestId("tag-picker");
+    expect(picker.textContent).toBe(TODO.id);
+    expect(picker.getAttribute("data-color-choice")).toBe("true");
+    expect(
+      screen.queryByRole("button", { name: "itemActions.displayColorEditTag" }),
+    ).toBeNull();
   });
 
   it("attaches a note to this todo from the tag row", () => {

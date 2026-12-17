@@ -16,7 +16,8 @@ import {
  * The two panels open from the same day list, so the rules are pinned on both
  * side by side: no 「保存済み / 未保存」 line (the Save button's own state says
  * it), Delete at the LEFT end of the save row, and — on the todo — a tag row
- * that carries 「ノートを添付」 at its right end and the colour row under it.
+ * that carries 「ノートを添付」 at its right end. Since #3013 the chips pick the
+ * colour themselves, so nothing follows the row.
  * The frame's corner close is covered in detailKindGlyph.test.tsx.
  */
 
@@ -45,7 +46,6 @@ describe("EventEditorPane (#2219 / #2407)", () => {
           memo: "Memo",
           save: "Save",
           originRoutine: "Generated from routine",
-          skipThisDay: "Skip this day",
           delete: "Delete",
         }}
         handlers={{ onSave: vi.fn(), onDelete: vi.fn() }}
@@ -96,7 +96,6 @@ describe("TodoDetailPanel (#2219)", () => {
         tagsLabel="Tags"
         tagsSlot={<span>chip</span>}
         tagsTrailing={<button type="button">Attach note</button>}
-        colorSlot={<p>colour row</p>}
       />,
     );
     return { onDelete };
@@ -118,14 +117,14 @@ describe("TodoDetailPanel (#2219)", () => {
     expect(screen.queryByText(/Saved|Unsaved/)).toBeNull();
   });
 
-  it("ends the tag row with the trailing control and puts the colour row under it", () => {
+  it("ends the tag row with the trailing control, and nothing follows it (#3013)", () => {
     renderPanel();
     const chip = screen.getByText("chip");
     const row = chip.parentElement!.parentElement as HTMLElement;
     expect(row.lastElementChild).toBe(
       screen.getByRole("button", { name: "Attach note" }),
     );
-    expect(row.nextElementSibling).toBe(screen.getByText("colour row"));
+    expect(row.nextElementSibling?.textContent ?? "").not.toMatch(/colou?r/i);
   });
 });
 

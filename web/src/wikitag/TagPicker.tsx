@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -13,6 +14,7 @@ import {
   ICON_TAP_NARROW,
   isImeComposing,
   ItemRoleBadge,
+  pickDisplayAssignment,
   TagHeadingIcon,
   TagPill,
   TAP_TARGET,
@@ -109,7 +111,21 @@ interface TagPickerProps {
   staged?: {
     tagIds: readonly string[];
     onChange: (tagIds: string[]) => void;
+    /**
+     * With `colorChoice` (#3013): the tag the draft says colours the item, and
+     * where a press on a chip reports. Absent, a press writes on the spot.
+     */
+    colorTagId?: string | null;
+    onColorChange?: (tagId: string) => void;
   };
+  /**
+   * #3013: the chips also choose which tag colours the item on the calendar.
+   * Two tags or more, each chip is a radio in one group; one tag, its chip
+   * shows the colour square instead of the glyph; none, nothing about colour.
+   * Only the event and todo editors pass it, so the note heading and the other
+   * hosts keep their chips as they were.
+   */
+  colorChoice?: boolean;
 }
 
 /**
@@ -168,6 +184,37 @@ function ChipFrame({
   );
 }
 
+/*
+ * One colour write per item at a time, and only the newest choice waits
+ * (#3013). The write is two statements (clear the old mark, set the new one),
+ * and a held arrow key chooses faster than one lands: two overlapping writes
+ * can interleave, the later one is then refused by the one-mark-per-item
+ * constraint, and an earlier chip would stay chosen with nothing said.
+ * Keyed by item rather than held in a ref: the constraint is per item, so two
+ * pickers on one item share the line too. An item is in the map only while
+ * one of its writes is under way.
+ */
+const waitingColorWrites = new Map<string, (() => Promise<void>) | null>();
+
+function enqueueColorWrite(itemId: string, write: () => Promise<void>): void {
+  const running = waitingColorWrites.has(itemId);
+  waitingColorWrites.set(itemId, write);
+  if (running) return;
+  void (async () => {
+    for (;;) {
+      const next = waitingColorWrites.get(itemId);
+      if (!next) break;
+      waitingColorWrites.set(itemId, null);
+      try {
+        await next();
+      } catch (err) {
+        console.error("setDisplayColorTag failed", err);
+      }
+    }
+    waitingColorWrites.delete(itemId);
+  })();
+}
+
 export function TagPicker({
   itemId,
   showLabel = false,
@@ -178,6 +225,7 @@ export function TagPicker({
   singleRow = false,
   addLabel,
   staged,
+  colorChoice = false,
 }: TagPickerProps) {
   const wiki = useWikiTagsUnifiedContext();
   const { t } = useTranslation();
@@ -351,6 +399,69 @@ export function TagPicker({
     }
   };
 
+  /*
+   * #3013: the tag that colours the item. A staged host keeps its own answer
+   * in the draft; otherwise it is the live pick, or the earliest-assigned tag
+   * the calendar falls back to — what the calendar is already drawing.
+   */
+  const colorMode: "choose" | "swatch" | null = !colorChoice
+    ? null
+    : assignments.length >= 2
+      ? "choose"
+      : assignments.length === 1
+        ? "swatch"
+        : null;
+  const colorTagId =
+    colorMode !== "choose"
+      ? null
+      : staged?.colorTagId !== undefined
+        ? staged.colorTagId
+        : (pickDisplayAssignment(liveAssignments, itemId)?.tagId ?? null);
+  const chooseColor = (tagId: string) => {
+    if (staged?.onColorChange) {
+      staged.onColorChange(tagId);
+      return;
+    }
+    enqueueColorWrite(itemId, () => wiki.setDisplayColorTag(itemId, tagId));
+  };
+
+  /*
+   * The radios in the order they are drawn, which is the arrows' order. The
+   * native radios this replaced moved by arrow key, so the group keeps the
+   * radio-group keys: one tab stop, and the arrows choose a neighbour. Space
+   * and Enter are the button's own click.
+   */
+  const choiceTagIds =
+    colorMode === "choose"
+      ? assignments.map((a) => a.tagId).filter((id) => tagsById.has(id))
+      : [];
+  const tabStopTagId =
+    colorTagId !== null && choiceTagIds.includes(colorTagId)
+      ? colorTagId
+      : (choiceTagIds[0] ?? null);
+  const moveChoice = (
+    tagId: string,
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const n = choiceTagIds.length;
+    const to = (choiceTagIds.indexOf(tagId) + step + n) % n;
+    // Found in the DOM rather than by ref: the radios belong to TagPill.
+    const radios = event.currentTarget
+      .closest('[role="radiogroup"]')
+      ?.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios?.[to]?.focus();
+    chooseColor(choiceTagIds[to]);
+  };
+
   const pills = loading
     ? null
     : assignments.map((a) => {
@@ -368,6 +479,20 @@ export function TagPicker({
             // #2291: the X was 32px and 14px from the "+", and it removes
             // without asking. A touch-floor square below the breakpoint.
             touch="narrow"
+            swatch={colorMode === "swatch"}
+            choice={
+              colorMode === "choose"
+                ? {
+                    checked: tag.id === colorTagId,
+                    label: t("itemActions.displayColorPick", {
+                      name: tag.name,
+                    }),
+                    onChoose: () => chooseColor(tag.id),
+                    tabIndex: tag.id === tabStopTagId ? 0 : -1,
+                    onKeyDown: (event) => moveChoice(tag.id, event),
+                  }
+                : undefined
+            }
           />
         );
         if (!onTagContextMenu && !onTagLongPress) return pill;
@@ -385,6 +510,15 @@ export function TagPicker({
 
   // On a phone the add button is a "+" with no name beside it.
   const bareAdd = !addLabel && (assignments.length > 0 || loading);
+  // #3013: the chips that choose a colour are one radio group. The name is
+  // spoken only; the screen shows no caption for it.
+  const group =
+    colorMode === "choose"
+      ? {
+          role: "radiogroup",
+          "aria-label": t("itemActions.displayColorLegend"),
+        }
+      : undefined;
 
   return (
     <div
@@ -412,7 +546,17 @@ export function TagPicker({
         ))}
       {loading && <span className="text-xs text-lumen-text-secondary">…</span>}
       {singleRow ? (
-        <span className="contents max-md:flex max-md:min-h-11 max-md:min-w-0 max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:whitespace-nowrap max-md:[&>*]:shrink-0">
+        <span
+          {...group}
+          className="contents max-md:flex max-md:min-h-11 max-md:min-w-0 max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:whitespace-nowrap max-md:[&>*]:shrink-0"
+        >
+          {pills}
+        </span>
+      ) : group ? (
+        <span
+          {...group}
+          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 max-md:gap-y-3"
+        >
           {pills}
         </span>
       ) : (

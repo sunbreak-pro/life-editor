@@ -309,7 +309,6 @@ function ItemPanelSurface({
     handleScopeChoose,
     handleUpdate,
     handleCreate,
-    handleDismiss,
     handleDelete,
     handleDuplicate,
     handleChangeRepeat,
@@ -502,7 +501,6 @@ function ItemPanelSurface({
         routineId: selected?.routineId,
         handlers: {
           onSave: handleUpdate,
-          onDismiss: handleDismiss,
           onDelete: handleDelete,
         },
         options: {

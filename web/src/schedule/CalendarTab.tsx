@@ -624,7 +624,6 @@ export function CalendarTab({
     handleMoveItem,
     handleResizeItem,
     handleDropAllDay,
-    handleDismiss,
     handleDelete,
     handleDuplicate,
     handleDuplicateOnto,
@@ -1134,7 +1133,6 @@ export function CalendarTab({
         // button.
         handlers: {
           onSave: handleUpdate,
-          onDismiss: handleDismiss,
           onDelete: handleDelete,
         },
         options: {

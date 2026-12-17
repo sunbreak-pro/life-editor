@@ -37,7 +37,6 @@ import {
   type UpdateNodeOptions,
 } from "@life-editor/shared";
 import { TagPicker } from "../wikitag/TagPicker";
-import { TagColorControls } from "../wikitag/TagColorControls";
 import { LazyRichTextEditor } from "../notes/LazyRichTextEditor";
 import { decideUnsavedClose } from "./unsavedCloseGuard";
 import { useFormatDuration } from "./scheduleCopy";
@@ -430,10 +429,13 @@ export function ScheduleTodoDetail({
                     showLabel
                     size="sm"
                     addLabel={t("todoDetail.addTag")}
+                    // #3013: the chips pick the todo's colour too. Unlike the
+                    // event editor this panel writes tags on the spot, so the
+                    // pick does as well.
+                    colorChoice
                   />
                 }
-                // #2219: the same two rows the event editor has — a note
-                // attached from here, and which tag colours the todo.
+                // #2219: a note attached from here, as in the event editor.
                 tagsTrailing={
                   noteAttach && (
                     <ItemNoteAttach
@@ -444,7 +446,6 @@ export function ScheduleTodoDetail({
                     />
                   )
                 }
-                colorSlot={<TagColorControls itemId={todo.id} />}
                 // #625: the panel is the surface a user reaches for when the
                 // todo turns out to be an appointment, so the action has to be
                 // here too — and this one closes the frame itself, since the

@@ -3,7 +3,6 @@ import { Tag as TagIcon } from "lucide-react";
 import {
   EventEditorPane,
   ItemNoteAttach,
-  SegmentedControl,
   REMINDER_LEAD_CHOICES,
   useToastOptional,
   useTranslation,
@@ -15,7 +14,7 @@ import {
 } from "@life-editor/shared";
 import { TagPicker } from "../wikitag/TagPicker";
 import { useNoteAttachLabels, type ScheduleNoteAttach } from "./noteAttach";
-import { TagColorControls } from "../wikitag/TagColorControls";
+import { TagColorEditButton } from "../wikitag/TagColorControls";
 import { useEventTagDraft } from "./useEventTagDraft";
 import type { DuplicateOptions } from "./useScheduleMutations";
 
@@ -33,7 +32,7 @@ import type { DuplicateOptions } from "./useScheduleMutations";
  *
  * A HOST component, not a shared one: it composes <EventEditorPane>, which
  * already lives in `shared/src/components/schedule/`, with two web-side pieces
- * (<TagPicker> / <TagColorControls>) and resolves its own copy with
+ * (<TagPicker> / <TagColorEditButton>) and resolves its own copy with
  * `useTranslation()`. Pushing it into `shared/` would mean drilling the
  * fourteen label strings below through a layer that adds nothing but the
  * composition — the very shape #893 took out of the pane underneath it.
@@ -85,9 +84,9 @@ export interface ScheduleEventEditorProps {
    */
   onCancel?: () => void;
   /**
-   * #2407: 「タグの色を変える →」 on the colour row — opens that tag on
-   * Connect's tag screen. Already guarded by the host. Omit and the colour row
-   * draws no link.
+   * 「タグの色を変える」 (#2407, an icon button since #3013) — opens the tag
+   * that colours the event on Connect's tag screen. Already guarded by the
+   * host. Omit and no button is drawn.
    */
   onOpenTag?: (tagId: string) => void;
 }
@@ -108,39 +107,41 @@ export function ScheduleEventEditor({
 }: ScheduleEventEditorProps) {
   const { t } = useTranslation();
   const noteAttachLabels = useNoteAttachLabels(noteAttach?.notesError);
+  const toast = useToastOptional();
+  // #2447: the tag picks wait for 「保存」 like every other field, so a
+  // cancelled edit throws them away too. #3013: the colour pick as well.
+  const tagDraft = useEventTagDraft(() =>
+    toast?.showToast("danger", t("materials.tags.assignFailed")),
+  );
   /*
-   * #1663: the tag scope, per occurrence. Reset whenever the panel moves to
-   * another row — a scope chosen for yesterday's occurrence must not decide
-   * where tomorrow's tag lands.
-   *
    * Adjusted WHILE RENDERING rather than from an effect (React's own pattern
    * for state derived from a prop, and the shape CalendarTab's pendingNewTodo
    * already uses): a synchronous setState inside an effect costs an extra
    * render pass, which is what react-hooks/set-state-in-effect objects to.
    */
-  const [tagScope, setTagScope] = useState<"all" | "this">("all");
-  const toast = useToastOptional();
-  // #2447: the tag picks wait for 「保存」 like every other field, so a
-  // cancelled edit throws them away too.
-  const tagDraft = useEventTagDraft(() =>
-    toast?.showToast("danger", t("materials.tags.assignFailed")),
-  );
   const selectedId = item?.id ?? null;
   const [prevSelectedId, setPrevSelectedId] = useState(selectedId);
   if (selectedId !== prevSelectedId) {
     setPrevSelectedId(selectedId);
-    setTagScope("all");
     // Staged against the row the panel just left, so it goes with it — the
     // pane drops its own draft on the same change (it is keyed by the id).
     tagDraft.reset();
   }
   if (!item) return null;
 
-  // The row the tags are written to. "この回のみ" is the occurrence itself,
-  // and the role has to follow the id (it names `items_meta.role` of that row).
-  const seriesTarget = routineId != null && tagScope === "all";
-  const tagTargetId = seriesTarget ? routineId : item.id;
-  const tagTargetRole = seriesTarget ? "routine" : "event";
+  /*
+   * The row the tags are written to: a repeat's SERIES, always (#3013 took
+   * out #1663's 「この回のみ」). Tags it already put on single occurrences
+   * stay in the data and still colour those days (eventTagColor), but no new
+   * one is made. The role follows the id — it names `items_meta.role` of the
+   * row actually written.
+   */
+  const tagTargetId = routineId ?? item.id;
+  const tagTargetRole = routineId != null ? "routine" : "event";
+  const stagedTags = tagDraft.stagedFor(tagTargetId);
+  // 「タグの色を変える」 opens the tag that colours the event, as the draft
+  // has it; with no tag there is nothing to open.
+  const colorTagId = stagedTags ? tagDraft.colorTagFor(tagTargetId) : null;
 
   const editorLabels = {
     title: t("scheduleScreen.title"),
@@ -154,7 +155,6 @@ export function ScheduleEventEditor({
     save: t("scheduleScreen.save"),
     seriesHint: t("scheduleScreen.seriesEditHint"),
     originRoutine: t("scheduleScreen.originRoutine"),
-    skipThisDay: t("scheduleScreen.skipThisDay"),
     delete: t("scheduleScreen.delete"),
   };
 
@@ -250,86 +250,59 @@ export function ScheduleEventEditor({
         // matches `items_meta.role` of that row rather than what the UI calls
         // it.
         //
-        // #2219: the colour row only says, and picks, WHICH tag colours the
-        // event. Changing the tag's own colour moved to the Connect screen's
-        // tag editor — from here it repainted every item wearing the tag.
-        <div className="flex flex-col gap-1.5">
-          {/*
-           * #1663: which occurrences a tag (and therefore the colour it
-           * paints) applies to. Only a repeat has the question at all, so a
-           * single event never sees the control.
-           *
-           * "すべての回" writes against the SERIES — what #1632 settled, and
-           * still the default, because a tag usually describes the thing that
-           * repeats. "この回のみ" writes against this occurrence's own row,
-           * which the colour resolution prefers over the series (see
-           * eventTagColor in scheduleViewModels).
-           *
-           * "この回以降" is NOT here: nothing in the schema can bound a tag to
-           * a date range, so it would have to mean "every occurrence already
-           * on the calendar", and the days generated later would quietly miss
-           * it. Filed as a decision rather than guessed at.
-           */}
-          {routineId != null && (
-            <SegmentedControl
-              options={[
-                { id: "all", label: t("scheduleScreen.tagScopeAll") },
-                { id: "this", label: t("scheduleScreen.tagScopeThis") },
-              ]}
-              value={tagScope}
-              onChange={(id) => setTagScope(id as "all" | "this")}
-              label={t("scheduleScreen.tagScopeLabel")}
-              singleLineLabels
-            />
-          )}
-          {/* #2219: 「ノートを添付」 at the right end of the tag row. The note
-              links to this occurrence's own row, as the create panel's does —
-              a note is about the day, not the series.
-              #2479: below the breakpoint the picker takes the whole first
-              line and 「ノートを添付」 drops to the next one, kept at the
-              right end (its panel opens leftward from there). Sharing a
-              390px line, a one-tag picker was left ~165px and its 「＋」
-              wrapped onto a line of its own. */}
+        // #2219: only WHICH tag colours the event is picked here. Changing the
+        // tag's own colour is the Connect screen's tag editor — from here it
+        // repainted every item wearing the tag. #3013: the pick is the chips
+        // themselves (TagPicker's `colorChoice`), not a block of its own.
+        //
+        // #2219: 「ノートを添付」 at the right end of the tag row. The note
+        // links to this occurrence's own row, as the create panel's does — a
+        // note is about the day, not the series.
+        // #2479: below the breakpoint the picker takes the whole first line and
+        // 「ノートを添付」 drops to the next one, kept at the right end (its
+        // panel opens leftward from there). Sharing a 390px line, a one-tag
+        // picker was left ~165px and its 「＋」 wrapped onto a line of its own.
+        <div
+          data-event-tag-row=""
+          className="flex items-start gap-2 max-md:flex-wrap"
+        >
+          {/* #2936: 「タグ ＋ タグを付ける」, the todo panel's row. The
+              caption is drawn here rather than by the picker's `showLabel`,
+              which turns into the kind badge whenever `itemRole` is set —
+              and the role has to stay, see the note above. */}
           <div
-            data-event-tag-row=""
-            className="flex items-start gap-2 max-md:flex-wrap"
+            data-event-tag-picker=""
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-1 max-md:basis-full"
           >
-            {/* #2936: 「タグ ＋ タグを付ける」, the todo panel's row. The
-                caption is drawn here rather than by the picker's `showLabel`,
-                which turns into the kind badge whenever `itemRole` is set —
-                and the role has to stay, see the note above. */}
-            <div
-              data-event-tag-picker=""
-              className="flex min-w-0 flex-1 flex-wrap items-center gap-1 max-md:basis-full"
-            >
-              <span className="inline-flex items-center gap-1 text-xs text-lumen-text-secondary">
-                <TagIcon size={14} aria-hidden />
-                {t("materials.tags.pickerLabel")}
-              </span>
-              <TagPicker
-                itemId={tagTargetId}
-                itemRole={tagTargetRole}
-                addLabel={t("todoDetail.addTag")}
-                staged={tagDraft.stagedFor(tagTargetId)}
+            <span className="inline-flex items-center gap-1 text-xs text-lumen-text-secondary">
+              <TagIcon size={14} aria-hidden />
+              {t("materials.tags.pickerLabel")}
+            </span>
+            <TagPicker
+              itemId={tagTargetId}
+              itemRole={tagTargetRole}
+              addLabel={t("todoDetail.addTag")}
+              staged={stagedTags}
+              colorChoice
+            />
+          </div>
+          {/* #3013: 「タグの色を変える」 as an icon, its name spoken and in
+              the tooltip. Wide, it sits at the right of the tags; below the
+              breakpoint the picker takes the first line, so it starts the
+              next one, left of 「ノートを添付」, at the 44px touch floor. */}
+          {onOpenTag && colorTagId !== null && (
+            <TagColorEditButton tagId={colorTagId} onOpenTag={onOpenTag} />
+          )}
+          {noteAttach && (
+            <div data-event-note-attach="" className="shrink-0 max-md:ml-auto">
+              <ItemNoteAttach
+                notes={noteAttach.notes}
+                onAttach={(draft) => noteAttach.onAttach(item.id, draft)}
+                onOpenChange={noteAttach.onOpenChange}
+                labels={noteAttachLabels}
               />
             </div>
-            {noteAttach && (
-              <div
-                data-event-note-attach=""
-                className="shrink-0 max-md:ml-auto"
-              >
-                <ItemNoteAttach
-                  notes={noteAttach.notes}
-                  onAttach={(draft) => noteAttach.onAttach(item.id, draft)}
-                  onOpenChange={noteAttach.onOpenChange}
-                  labels={noteAttachLabels}
-                />
-              </div>
-            )}
-          </div>
-          {/* #2407: the link to the tag's own colour, which #2219 moved to
-              Connect's tag editor. */}
-          <TagColorControls itemId={tagTargetId} onOpenTag={onOpenTag} />
+          )}
         </div>
       }
     />

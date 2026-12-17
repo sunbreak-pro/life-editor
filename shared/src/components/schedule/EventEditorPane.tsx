@@ -62,7 +62,7 @@ import {
  * still the shared <TimeRangeField>, which owns the start<end invariant; it now
  * writes into the draft instead of straight through to the host.
  *
- * NOT drafted, and deliberately so: the completion toggle, Dismiss and Delete.
+ * NOT drafted, and deliberately so: the completion toggle and Delete.
  * They are discrete acts rather than field edits — nothing about them is "half
  * typed" — and each already answers for itself.
  *
@@ -79,8 +79,9 @@ import {
  * hard/soft-deleted as a single row — deleting it lets the generator revive
  * it. Since #279 the delete button renders for routine items too, but the
  * host routes it into the this/future/all scope dialog whose "this only"
- * choice performs a Dismiss (revival-safe). Dismiss ("skip this day") stays
- * routine-only; a manual item keeps the plain delete.
+ * choice performs a Dismiss (revival-safe) — the one way left in this pane to
+ * take a single day off since #3013 removed 「この日はスキップ」. A manual item
+ * keeps the plain delete.
  *
  * Repeat section (#185 Step 3): when the host wires the `repeat` prop, every
  * event gains a "繰り返し" section backed by the shared <FrequencyEditor>. For a
@@ -159,8 +160,6 @@ export interface EventEditorLabels {
   seriesHint?: string;
   /** Origin chip copy for a routine-generated item. */
   originRoutine: string;
-  /** "この日はスキップ" (routine only). */
-  skipThisDay: string;
   /** "削除" — manual: plain delete / routine: opens the scope dialog (#279). */
   delete: string;
 }
@@ -182,8 +181,6 @@ export interface EventEditorHandlers {
    * left believing a torn-down editor is still dirty.
    */
   onDirtyChange?: (dirty: boolean) => void;
-  /** Skip this occurrence (routine-generated items only). */
-  onDismiss?: (id: string) => void;
   /**
    * Delete. Manual items: plain single-item delete. Routine items (#279):
    * the host MUST route this into the this/future/all scope dialog — a
@@ -530,8 +527,8 @@ function sameRepeat(
 }
 
 /**
- * Secondary full-width action inside the pane (skip-this-day, duplicate).
- * Outline rather than accent: neither is the pane's primary act — the save
+ * Secondary full-width action inside the pane (duplicate).
+ * Outline rather than accent: it is not the pane's primary act — the save
  * button is (#628). The convert left this style for the footer in #2936.
  */
 const SECONDARY_BTN = cn(
@@ -564,7 +561,7 @@ function EventEditorFields({
 }) {
   // Unpacked back into the flat names the body has always used, so the #893
   // bundles stay a wire-format change and nothing below has to know about them.
-  const { onSave, onDirtyChange, onDismiss, onDelete } = handlers;
+  const { onSave, onDirtyChange, onDelete } = handlers;
   const { originDetail, canEditDate, canEditAllDay, formatDuration } =
     options ?? {};
   const [edits, setEdits] = useState<EventEditorEdits>({});
@@ -847,15 +844,6 @@ function EventEditorFields({
                 {originDetail ? ` — ${originDetail}` : ""}
               </span>
             </div>
-          )}
-          {onDismiss && (
-            <button
-              type="button"
-              onClick={() => onDismiss(item.id)}
-              className={SECONDARY_BTN}
-            >
-              {labels.skipThisDay}
-            </button>
           )}
         </>
       ) : (

@@ -11,10 +11,10 @@ import {
 /*
  * EventEditorPane — the selected-event editor.
  *
- * Issue 017 / #279 action gating: a routine item offers Dismiss AND Delete (the
- * host routes Delete into the this/future/all scope dialog, whose "this only"
- * performs a revival-safe Dismiss); a manual item offers plain Delete only, no
- * Dismiss.
+ * Issue 017 / #279 action gating: both kinds offer Delete. For a routine item
+ * the host routes it into the this/future/all scope dialog, whose "this only"
+ * performs a revival-safe Dismiss — the only way to skip one day since #3013
+ * took 「この日はスキップ」 out of the pane.
  *
  * #628 (ユーザー裁定 D-20260810-sched-1 = A): every field is a draft and the
  * save button is the ONLY commit. Blur writes nothing, the date's old unmount
@@ -32,7 +32,6 @@ const LABELS: EventEditorLabels = {
   memo: "Memo",
   save: "Save",
   originRoutine: "Generated from routine",
-  skipThisDay: "Skip this day",
   delete: "Delete",
 };
 
@@ -79,7 +78,6 @@ function renderPane(
 ) {
   const fns = {
     onSave: vi.fn(),
-    onDismiss: vi.fn(),
     onDelete: vi.fn(),
   };
   const onConvert = vi.fn();
@@ -108,19 +106,29 @@ const convertButton = () => screen.getByRole("button", { name: CONVERT_LABEL });
 const saveButton = () => screen.getByRole("button", { name: "Save" });
 
 describe("EventEditorPane — Issue 017 / #279 action gating", () => {
-  it("shows Dismiss and Delete for a routine item (#279 scope dialog entry)", () => {
+  it("shows Delete for a routine item (#279 scope dialog entry)", () => {
     const { onDelete } = renderPane(routineItem);
-    expect(screen.getByText("Skip this day")).toBeInTheDocument();
     const del = screen.getByText("Delete");
     expect(del).toBeInTheDocument();
     fireEvent.click(del);
     expect(onDelete).toHaveBeenCalledWith("r1");
   });
 
-  it("shows Delete and hides Dismiss for a manual item", () => {
+  it("shows Delete for a manual item", () => {
     renderPane(manualItem);
     expect(screen.getByText("Delete")).toBeInTheDocument();
-    expect(screen.queryByText("Skip this day")).toBeNull();
+  });
+
+  // #3013: one day off is the delete dialog's 「この予定のみ」 now.
+  it.each([
+    ["routine", routineItem],
+    ["manual", manualItem],
+  ])("offers no 「この日はスキップ」 on a %s item", (_kind, item) => {
+    renderPane(item);
+    expect(screen.queryByText(/skip/i)).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).not.toContain(
+      "Skip this day",
+    );
   });
 });
 

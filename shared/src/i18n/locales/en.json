@@ -597,10 +597,6 @@
   "itemActions": {
     "displayColorLegend": "Colour the calendar by",
     "displayColorPick": "Use \"{{name}}\" for this item's calendar colour",
-    "displayColorDefaultHint": "Default: the tag added first",
-    "displayColorFrom": "Shown in the colour of the \"{{name}}\" tag",
-    "displayColorNone": "No tags, so it is shown in the standard colour",
-    "displayColorByTag": "The colour comes from the tag",
     "displayColorEditTag": "Change the tag's colour"
   },
   "itemConvert": {
@@ -691,7 +687,6 @@
     "memo": "Memo",
     "save": "Save",
     "originRoutine": "Generated from routine",
-    "skipThisDay": "Skip this day",
     "seriesEditHint": "Changing the title or times asks you to choose \"This event only\", \"This and following events\" or \"All events\". The date, the all-day switch and the memo only ever affect this one. Tags belong to the repeat itself: adding or removing one here changes every occurrence, past and future, without asking first.",
     "skippedTitle": "Skipped ({{count}})",
     "restoreSkipped": "Restore",
@@ -790,9 +785,6 @@
     "bubbleDuplicateWithTags": "Duplicate (with tags)",
     "bubbleDuplicateWithoutTags": "Duplicate (without tags)",
     "copySuffix": " (copy)",
-    "tagScopeLabel": "Tags apply to",
-    "tagScopeAll": "Every occurrence",
-    "tagScopeThis": "This one only",
     "editScopeTitle": "Edit recurring event",
     "deleteScopeTitle": "Delete recurring event",
     "scopeDescription": "Which events should this apply to?",

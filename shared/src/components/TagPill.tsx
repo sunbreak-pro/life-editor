@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "./cn";
 import { ICON_TAP_NARROW } from "./styleTokens";
@@ -48,6 +49,30 @@ export interface TagPillProps {
    * square below the app's breakpoint only, for a host drawn at both widths.
    */
   touch?: boolean | "narrow";
+  /**
+   * #3013: draw the colour this tag paints an item with, as a small square in
+   * place of the glyph. The event and todo editors pass it for an item's only
+   * tag, where the chip is the one place left that says which colour it gets.
+   */
+  swatch?: boolean;
+  /**
+   * #3013: the chip is one choice of "which tag colours this item". The square
+   * and the name become one `role="radio"` button, and the remove X stays a
+   * button of its own beside it. Implies `swatch`.
+   */
+  choice?: {
+    checked: boolean;
+    /** Already-translated name of the radio. */
+    label: string;
+    onChoose: () => void;
+    /**
+     * The radio's place in the Tab order and its arrow keys. The host that
+     * knows the whole row of chips decides both, as a radio group does: one
+     * radio in the Tab order, arrows to its neighbours.
+     */
+    tabIndex?: number;
+    onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  };
 }
 
 export function TagPill({
@@ -58,6 +83,8 @@ export function TagPill({
   removeLabel,
   size = "sm",
   touch = false,
+  swatch = false,
+  choice,
 }: TagPillProps) {
   // Horizontal padding only — the pill's HEIGHT now comes from the remove
   // button's hit-area floor (styles/tokens.css), so a py-* here would just
@@ -68,18 +95,59 @@ export function TagPill({
   // One step under the remove X so the glyph reads as part of the label rather
   // than as a second control.
   const glyphSize = size === "sm" ? 12 : 14;
+  const checked = choice?.checked === true;
+
+  const lead =
+    swatch || choice ? (
+      <span
+        aria-hidden
+        data-tag-swatch=""
+        style={color ? { backgroundColor: color } : undefined}
+        // A tag with no colour leaves the item in the standard event colour,
+        // so its square shows that colour rather than nothing.
+        className={cn(
+          "size-2.5 shrink-0 rounded-[2px]",
+          !color &&
+            "border border-lumen-schedule-event-border bg-lumen-schedule-event-bg",
+        )}
+      />
+    ) : (
+      <TagHeadingIcon icon={icon} color={color} size={glyphSize} />
+    );
 
   return (
     <span
+      data-tag-choice={choice ? (checked ? "checked" : "") : undefined}
+      // The chosen chip wears its tag's colour as the border.
+      style={checked && color ? { borderColor: color } : undefined}
       className={cn(
-        "inline-flex items-center gap-1 rounded-lumen-full border border-lumen-border bg-lumen-bg-secondary",
+        "inline-flex items-center gap-1 rounded-lumen-full border bg-lumen-bg-secondary",
+        checked && !color ? "border-lumen-border-strong" : "border-lumen-border",
         padding,
         fontSize,
         "text-lumen-text",
       )}
     >
-      <TagHeadingIcon icon={icon} color={color} size={glyphSize} />
-      <span>{name}</span>
+      {choice ? (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={checked}
+          aria-label={choice.label}
+          tabIndex={choice.tabIndex}
+          onClick={choice.onChoose}
+          onKeyDown={choice.onKeyDown}
+          className="inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11"
+        >
+          {lead}
+          <span className={cn(checked && "font-semibold")}>{name}</span>
+        </button>
+      ) : (
+        <>
+          {lead}
+          <span>{name}</span>
+        </>
+      )}
       {onRemove && (
         <button
           type="button"
@@ -96,9 +164,16 @@ export function TagPill({
             touch === "narrow" &&
               cn(
                 "max-md:-my-2 max-md:inline-flex max-md:items-center max-md:justify-center",
-                ICON_TAP_NARROW,
+                // #3013: beside a 44px choice button, the X takes the same
+                // height so neither of the two presses is the smaller target.
+                // Its own height class only: next to the icon floor's, the
+                // floor came later in the CSS and won at 40px.
+                choice
+                  ? "max-md:min-h-11 max-md:min-w-lumen-tap-touch"
+                  : ICON_TAP_NARROW,
                 size === "sm" ? "max-md:-mr-2" : "max-md:-mr-2.5",
               ),
+            choice && touch !== "narrow" && "max-md:min-h-11",
           )}
         >
           <X size={iconSize} aria-hidden />
