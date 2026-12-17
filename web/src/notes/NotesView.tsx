@@ -18,7 +18,6 @@ import {
   EmptyState,
   SkeletonList,
   LoadErrorCard,
-  AddPill,
   TemplateSavedPanel,
   TemplateListPanel,
   TemplateApplyPanel,
@@ -88,8 +87,8 @@ import { formatNoteUpdated } from "./formatNoteUpdated";
  * Narrow keeps ONE thing of its own: the compact detail `variant` (the sheet's
  * title sizing, not the page-level one). Creating is now identical at both
  * widths — the narrow title-first QuickAddSheet is deleted (#1147), so "+" makes
- * an Untitled note and opens the editor on a phone exactly as the Desktop pill
- * always has.
+ * an Untitled note and opens the editor on a phone exactly as it does on
+ * Desktop.
  *
  * Both halves render the SAME derived list off the same state, so the two
  * breakpoints never disagree (#369): the default list (search → pinned-first
@@ -844,14 +843,11 @@ export function NotesView({
   // The selected note's detail (meta row + tags + links + TipTap body) as the
   // tab's MAIN content. Nothing selected → the select-or-create empty state.
   //
-  // Main-content toolbar (#302): "+ Add Note" at the main-content top-right —
-  // same accent pill + position sense as the Todos board toolbar. Always
-  // present so a new note can be made with nothing selected.
-  //
-  // Narrow (#2933): the pill's band took 62px above every note on a phone, so
-  // the entry is a full-width button pinned under the drawer's list instead
-  // (#2795 had it in the top bar). Still there with nothing selected. What
-  // stays in the column is the #2291 top gap alone.
+  // No create entry of its own at either width: the list holds it. Wide puts
+  // a "+" beside the sidebar's search box (#2926; #302 had a pill at this
+  // column's top right). Narrow pins a full-width button under the drawer's
+  // list (#2933; #2795 had it in the top bar). What stays in the column is
+  // the top gap alone.
   //
   // #2582: while the notes load, and when the first read failed, the column
   // holds only the skeleton or the failed-load card. The narrow column has the
@@ -876,36 +872,14 @@ export function NotesView({
   ) : (
     <>
       <div
-        className={cn(
-          "flex items-center justify-end px-1",
-          // #2291: the narrow column's top gap lives here, not as the
-          // scroller's padding. A sticky box stops at the scroller's padding
-          // edge, so a `pt-2` there left 9px of scrolled body showing above
-          // the stuck note header. On narrow this box is empty (the create
-          // button sits under the drawer's list, #2933), and its two paddings
-          // are the whole gap.
-          isWide ? "pb-3" : "pt-2 pb-2",
-        )}
-      >
-        {isWide && (
-          <span className="inline-flex">
-            <AddPill
-              onClick={handleAddNote}
-              label={t("materials.notes.addCta")}
-              // #2793: the visible "+ ノート" reads the same as the tab; the
-              // spoken name says what the button does.
-              ariaLabel={t("materials.notes.addAria")}
-              // #1560: the pill measured 33 tall at 390px. The floor rides on
-              // THIS call site rather than on AddPill's own recipe because the
-              // part has two other hosts in the Schedule lane, and growing
-              // their pills is that lane's call to make (#1512 splits by
-              // section). It still matters on the wide layout: `max-md:` is
-              // rem-based, so a window between 768px and 48rem draws this pill.
-              className="max-md:min-h-11"
-            />
-          </span>
-        )}
-      </div>
+        // #2291: the narrow column's top gap lives here, not as the
+        // scroller's padding. A sticky box stops at the scroller's padding
+        // edge, so a `pt-2` there left 9px of scrolled body showing above the
+        // stuck note header. The box is empty at both widths since the create
+        // entry moved into the list (#2926), and its paddings are the whole
+        // gap; wide keeps the 12px it had under the old pill.
+        className={isWide ? "pb-3" : "pt-2 pb-2"}
+      />
       {selected ? (
         // #2583: the open note is one centred 46rem column on the page, a
         // reading line length. It is capped here, not in the section
@@ -1031,9 +1005,10 @@ export function NotesView({
               history (first run, everything deleted) the list is absent and
               this is the centred icon + line on its own.
 
-              #1372: no CTA of its own. The toolbar pill above (the top bar's
-              "+" on narrow, #2795) is the add entry at both widths, so a
-              second button saying the same thing only doubled the target. */}
+              #1372: no CTA of its own. The list's create button (beside the
+              search box on wide, #2926; under the drawer's list on narrow,
+              #2933) is the add entry, so a second button saying the same
+              thing only doubled the target. */}
           <div className="flex w-full max-w-sm flex-col items-center">
             <EmptyState
               icon={<FileText aria-hidden />}
