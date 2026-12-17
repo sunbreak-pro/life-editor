@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import type { Mock } from "vitest";
 import {
   WikiTagsUnifiedProvider,
@@ -51,7 +52,14 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
 
 const ITEM = "task-1";
 
-const TAGS = [
+interface TestTag {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: null;
+}
+
+const TAGS: TestTag[] = [
   { id: "tag-work", name: "Work", color: "#1e3a8a", icon: null },
   { id: "tag-home", name: "Home", color: "#fde68a", icon: null },
 ];
@@ -82,9 +90,10 @@ const { wrapper: SyncWrapper } = createBumpableSync();
 
 function makeHarness(
   assignments: Partial<WikiTagAssignmentUnified>[] = ASSIGNMENTS,
+  tags: readonly TestTag[] = TAGS,
 ) {
   const fns: Record<string, Mock> = {
-    listAllWikiTagsUnified: vi.fn(async () => TAGS.map((t) => ({ ...t }))),
+    listAllWikiTagsUnified: vi.fn(async () => tags.map((t) => ({ ...t }))),
     listAllTagAssignments: vi.fn(async () =>
       assignments.map((a) => ({ ...a })),
     ),
@@ -245,6 +254,154 @@ describe("#3013 — the chips are the colour choice", () => {
     ]) {
       expect(container.textContent ?? "").not.toContain(key);
     }
+  });
+});
+
+/*
+ * #3013 — the colour chips keep the keys of the native radios they replaced:
+ * one tab stop for the group, the arrows move to a neighbour and choose it,
+ * wrapping at the ends. Each X stays a tab stop of its own. A staged host
+ * drives most of these, so a choice shows at once; the last one runs on the
+ * spot-writing path the todo detail uses.
+ */
+describe("#3013 — the colour chips' arrow keys", () => {
+  const GYM: TestTag = { id: "tag-gym", name: "Gym", color: null, icon: null };
+  const THREE = ["tag-work", "tag-home", "tag-gym"];
+
+  function StagedChips({
+    initial,
+    onColorChange,
+  }: {
+    initial: string | null;
+    onColorChange: (tagId: string) => void;
+  }) {
+    const [color, setColor] = useState<string | null>(initial);
+    return (
+      <TagPicker
+        itemId={ITEM}
+        colorChoice
+        staged={{
+          tagIds: THREE,
+          onChange: vi.fn(),
+          colorTagId: color,
+          onColorChange: (tagId) => {
+            onColorChange(tagId);
+            setColor(tagId);
+          },
+        }}
+      />
+    );
+  }
+
+  async function renderStaged(initial: string | null) {
+    const h = makeHarness([], [...TAGS, GYM]);
+    const onColorChange = vi.fn();
+    render(
+      <SyncWrapper>
+        <WikiTagsUnifiedProvider dataService={h.ds}>
+          <StagedChips initial={initial} onColorChange={onColorChange} />
+        </WikiTagsUnifiedProvider>
+      </SyncWrapper>,
+    );
+    await screen.findByRole("radiogroup");
+    await screen.findByText("Gym");
+    return { ...h, onColorChange };
+  }
+
+  const radios = () => screen.getAllByRole("radio");
+  const names = () => radios().map((r) => r.textContent ?? "");
+  const tabIndexes = () => radios().map((r) => r.getAttribute("tabindex"));
+
+  it("puts only the chosen radio in the Tab order, and every X", async () => {
+    await renderStaged("tag-home");
+    expect(names()).toEqual(["Work", "Home", "Gym"]);
+    expect(tabIndexes()).toEqual(["-1", "0", "-1"]);
+    for (const name of ["Work", "Home", "Gym"]) {
+      const remove = screen.getByRole("button", {
+        name: `materials.tags.pickerRemove|${name}`,
+      });
+      expect(remove.getAttribute("tabindex")).toBeNull();
+    }
+  });
+
+  it("puts the first radio in the Tab order while none is chosen", async () => {
+    await renderStaged(null);
+    expect(tabIndexes()).toEqual(["0", "-1", "-1"]);
+  });
+
+  it("moves and chooses with → and ↓, and back with ← and ↑", async () => {
+    const { onColorChange, fns } = await renderStaged("tag-work");
+    act(() => {
+      fireEvent.keyDown(radios()[0], { key: "ArrowRight" });
+    });
+    expect(onColorChange).toHaveBeenLastCalledWith("tag-home");
+    expect(document.activeElement).toBe(radios()[1]);
+    expect(isChecked(radios()[1])).toBe(true);
+    expect(tabIndexes()).toEqual(["-1", "0", "-1"]);
+
+    act(() => {
+      fireEvent.keyDown(radios()[1], { key: "ArrowDown" });
+    });
+    expect(onColorChange).toHaveBeenLastCalledWith("tag-gym");
+    expect(document.activeElement).toBe(radios()[2]);
+
+    act(() => {
+      fireEvent.keyDown(radios()[2], { key: "ArrowLeft" });
+    });
+    expect(onColorChange).toHaveBeenLastCalledWith("tag-home");
+    expect(document.activeElement).toBe(radios()[1]);
+
+    act(() => {
+      fireEvent.keyDown(radios()[1], { key: "ArrowUp" });
+    });
+    expect(onColorChange).toHaveBeenLastCalledWith("tag-work");
+    expect(document.activeElement).toBe(radios()[0]);
+    // Staged: the arrows choose into the draft, nothing is written.
+    expect(fns.setDisplayColorTag).not.toHaveBeenCalled();
+  });
+
+  it("wraps around at both ends", async () => {
+    const { onColorChange } = await renderStaged("tag-work");
+    act(() => {
+      fireEvent.keyDown(radios()[0], { key: "ArrowLeft" });
+    });
+    expect(onColorChange).toHaveBeenLastCalledWith("tag-gym");
+    expect(document.activeElement).toBe(radios()[2]);
+
+    act(() => {
+      fireEvent.keyDown(radios()[2], { key: "ArrowRight" });
+    });
+    expect(onColorChange).toHaveBeenLastCalledWith("tag-work");
+    expect(document.activeElement).toBe(radios()[0]);
+  });
+
+  it("leaves other keys, and arrows with a modifier, alone", async () => {
+    const { onColorChange } = await renderStaged("tag-work");
+    act(() => {
+      fireEvent.keyDown(radios()[0], { key: "Tab" });
+      fireEvent.keyDown(radios()[0], { key: "ArrowRight", altKey: true });
+    });
+    expect(onColorChange).not.toHaveBeenCalled();
+  });
+
+  it("writes on the spot in a host that does not stage (the todo detail)", async () => {
+    const { fns } = await renderChips();
+    const work = radioFor("Work");
+    expect(work.getAttribute("tabindex")).toBe("0");
+    // Two radios: the neighbour either way is Home.
+    fireEvent.keyDown(work, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(radioFor("Home"));
+    await waitFor(() => {
+      expect(fns.setDisplayColorTag).toHaveBeenCalledExactlyOnceWith(
+        ITEM,
+        "assign-home",
+      );
+    });
+    await waitFor(() => {
+      expect(isChecked(radioFor("Home"))).toBe(true);
+    });
+    expect(radioFor("Home").getAttribute("tabindex")).toBe("0");
+    expect(radioFor("Work").getAttribute("tabindex")).toBe("-1");
   });
 });
 

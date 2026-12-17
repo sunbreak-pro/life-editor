@@ -10,8 +10,10 @@ import {
 import type { ReactNode } from "react";
 import {
   ToastProvider,
+  WikiTagsUnifiedContext,
   WikiTagsUnifiedProvider,
   type DataService,
+  type WikiTagsUnifiedContextValue,
   type WikiTagAssignmentUnified as WikiTagAssignment,
 } from "@life-editor/shared";
 import { stubDataService, createBumpableSync } from "./helpers";
@@ -521,5 +523,99 @@ describe("the colour of a just-added tag waits for its render (#3013)", () => {
     expect(onWriteFailed).not.toHaveBeenCalled();
     const home = assigned.find((a) => a.tagId === "tag-home");
     expect(setDisplayColorTag).toHaveBeenCalledExactlyOnceWith("event-1", home?.id);
+  });
+
+  /*
+   * A context whose value never changes stands in for a render that never
+   * comes: without the time cap, save() would wait on it forever and the Save
+   * button with it.
+   */
+  it("stops waiting after its time cap, and the save still resolves", async () => {
+    vi.useFakeTimers();
+    try {
+      const assignTagToItem = vi.fn(async () => assignment("a-new", "tag-home"));
+      const setDisplayColorTag = vi.fn(async () => {
+        // What the real context does when its cache lacks the assignment.
+        throw new Error("tag-home is not assigned to event-1");
+      });
+      const value = {
+        getTagsForItem: () => [],
+        assignTagToItem,
+        unassignTagFromItem: vi.fn(async () => undefined),
+        setDisplayColorTag,
+      } as unknown as WikiTagsUnifiedContextValue;
+      const onWriteFailed = vi.fn();
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <WikiTagsUnifiedContext.Provider value={value}>
+          {children}
+        </WikiTagsUnifiedContext.Provider>
+      );
+      const hook = renderHook(() => useEventTagDraft(onWriteFailed), { wrapper });
+      act(() => hook.result.current.stagedFor("event-1")?.onChange(["tag-home"]));
+      act(() => hook.result.current.stagedFor("event-1")?.onColorChange("tag-home"));
+
+      let settled = false;
+      act(() => {
+        void hook.result.current.save().then(() => {
+          settled = true;
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(999);
+      });
+      expect(assignTagToItem).toHaveBeenCalledTimes(1);
+      expect(setDisplayColorTag).not.toHaveBeenCalled();
+      expect(settled).toBe(false);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(settled).toBe(true);
+      // Written from what was known, and the missing tag reported.
+      expect(setDisplayColorTag).toHaveBeenCalledExactlyOnceWith(
+        "event-1",
+        "tag-home",
+      );
+      expect(onWriteFailed).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops the cap's timer when the editor unmounts mid-wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const value = {
+        getTagsForItem: () => [],
+        assignTagToItem: vi.fn(async () => assignment("a-new", "tag-home")),
+        unassignTagFromItem: vi.fn(async () => undefined),
+        setDisplayColorTag: vi.fn(async () => undefined),
+      } as unknown as WikiTagsUnifiedContextValue;
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <WikiTagsUnifiedContext.Provider value={value}>
+          {children}
+        </WikiTagsUnifiedContext.Provider>
+      );
+      const hook = renderHook(() => useEventTagDraft(vi.fn()), { wrapper });
+      act(() => hook.result.current.stagedFor("event-1")?.onChange(["tag-home"]));
+      act(() => hook.result.current.stagedFor("event-1")?.onColorChange("tag-home"));
+      let saving: Promise<void> = Promise.resolve();
+      act(() => {
+        saving = hook.result.current.save();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(vi.getTimerCount()).toBe(1);
+
+      hook.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => {
+        await saving;
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

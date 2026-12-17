@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "./cn";
 import { ICON_TAP_NARROW } from "./styleTokens";
@@ -64,6 +65,13 @@ export interface TagPillProps {
     /** Already-translated name of the radio. */
     label: string;
     onChoose: () => void;
+    /**
+     * The radio's place in the Tab order and its arrow keys. The host that
+     * knows the whole row of chips decides both, as a radio group does: one
+     * radio in the Tab order, arrows to its neighbours.
+     */
+    tabIndex?: number;
+    onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
   };
 }
 
@@ -126,7 +134,9 @@ export function TagPill({
           role="radio"
           aria-checked={checked}
           aria-label={choice.label}
+          tabIndex={choice.tabIndex}
           onClick={choice.onChoose}
+          onKeyDown={choice.onKeyDown}
           className="inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11"
         >
           {lead}
@@ -154,12 +164,16 @@ export function TagPill({
             touch === "narrow" &&
               cn(
                 "max-md:-my-2 max-md:inline-flex max-md:items-center max-md:justify-center",
-                ICON_TAP_NARROW,
+                // #3013: beside a 44px choice button, the X takes the same
+                // height so neither of the two presses is the smaller target.
+                // Its own height class only: next to the icon floor's, the
+                // floor came later in the CSS and won at 40px.
+                choice
+                  ? "max-md:min-h-11 max-md:min-w-lumen-tap-touch"
+                  : ICON_TAP_NARROW,
                 size === "sm" ? "max-md:-mr-2" : "max-md:-mr-2.5",
               ),
-            // #3013: beside a 44px choice button, the X takes the same height
-            // so neither of the two presses is the smaller target.
-            choice && "max-md:min-h-11",
+            choice && touch !== "narrow" && "max-md:min-h-11",
           )}
         >
           <X size={iconSize} aria-hidden />

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -395,6 +396,43 @@ export function TagPicker({
     });
   };
 
+  /*
+   * The radios in the order they are drawn, which is the arrows' order. The
+   * native radios this replaced moved by arrow key, so the group keeps the
+   * radio-group keys: one tab stop, and the arrows choose a neighbour. Space
+   * and Enter are the button's own click.
+   */
+  const choiceTagIds =
+    colorMode === "choose"
+      ? assignments.map((a) => a.tagId).filter((id) => tagsById.has(id))
+      : [];
+  const tabStopTagId =
+    colorTagId !== null && choiceTagIds.includes(colorTagId)
+      ? colorTagId
+      : (choiceTagIds[0] ?? null);
+  const moveChoice = (
+    tagId: string,
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const n = choiceTagIds.length;
+    const to = (choiceTagIds.indexOf(tagId) + step + n) % n;
+    // Found in the DOM rather than by ref: the radios belong to TagPill.
+    const radios = event.currentTarget
+      .closest('[role="radiogroup"]')
+      ?.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios?.[to]?.focus();
+    chooseColor(choiceTagIds[to]);
+  };
+
   const pills = loading
     ? null
     : assignments.map((a) => {
@@ -421,6 +459,8 @@ export function TagPicker({
                       name: tag.name,
                     }),
                     onChoose: () => chooseColor(tag.id),
+                    tabIndex: tag.id === tabStopTagId ? 0 : -1,
+                    onKeyDown: (event) => moveChoice(tag.id, event),
                   }
                 : undefined
             }

@@ -133,4 +133,99 @@ describe("TagPill — a choice among two or more tags (#3013)", () => {
       expect(cls).not.toContain("min-h-11");
     }
   });
+
+  // On a 390px screen the X measured 40px: with both height classes on it,
+  // the icon floor's (max(40px, …)) came later in the CSS and won.
+  it("gives the X one height class, so the 44px one is the one that holds", () => {
+    renderChoice();
+    const cls = screen
+      .getByRole("button", { name: "Remove work" })
+      .className.split(" ");
+    expect(cls).toContain("max-md:min-h-11");
+    expect(cls).not.toContain("max-md:min-h-lumen-tap-touch");
+    expect(cls).toContain("max-md:min-w-lumen-tap-touch");
+  });
+
+  it("hands the radio the host's tab stop and arrow keys", () => {
+    const onKeyDown = vi.fn();
+    render(
+      <TagPill
+        name="work"
+        color="#336699"
+        onRemove={vi.fn()}
+        removeLabel="Remove work"
+        touch="narrow"
+        choice={{
+          checked: false,
+          label: "Use work for the colour",
+          onChoose: vi.fn(),
+          tabIndex: -1,
+          onKeyDown,
+        }}
+      />,
+    );
+    const radio = screen.getByRole("radio");
+    expect(radio.getAttribute("tabindex")).toBe("-1");
+    fireEvent.keyDown(radio, { key: "ArrowRight" });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    // The X stays a stop of its own.
+    expect(
+      screen.getByRole("button", { name: "Remove work" }).hasAttribute("tabindex"),
+    ).toBe(false);
+  });
+});
+
+/*
+ * Every other host's X, as it was before the colour choice: the narrow touch
+ * square for the schedule and notes rows, the full square for the Work row,
+ * the bare icon floor elsewhere. Written out in full so that any change to
+ * these strings shows up here.
+ */
+describe("TagPill — the X without a colour choice keeps its classes (#3013)", () => {
+  const BASE =
+    "rounded-lumen-sm text-lumen-text-secondary hover:text-lumen-danger focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent";
+  const NARROW =
+    "max-md:-my-2 max-md:inline-flex max-md:items-center max-md:justify-center max-md:min-h-lumen-tap-touch max-md:min-w-lumen-tap-touch";
+
+  it.each([
+    ["narrow, sm", "narrow" as const, "sm" as const, `${BASE} ${NARROW} max-md:-mr-2`],
+    ["narrow, md", "narrow" as const, "md" as const, `${BASE} ${NARROW} max-md:-mr-2.5`],
+    [
+      "touch",
+      true,
+      "sm" as const,
+      `${BASE} -my-2 -mr-2.5 inline-flex min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center`,
+    ],
+    ["plain", false, "sm" as const, BASE],
+  ])("%s", (_name, touch, size, expected) => {
+    render(
+      <TagPill
+        name="work"
+        color="#336699"
+        onRemove={vi.fn()}
+        removeLabel="Remove work"
+        touch={touch}
+        size={size}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove work" }).className).toBe(
+      expected,
+    );
+  });
+
+  it("is the same with the one-tag colour square", () => {
+    render(
+      <TagPill
+        name="work"
+        color="#336699"
+        onRemove={vi.fn()}
+        removeLabel="Remove work"
+        touch="narrow"
+        swatch
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove work" }).className).toBe(
+      `${BASE} ${NARROW} max-md:-mr-2`,
+    );
+  });
 });

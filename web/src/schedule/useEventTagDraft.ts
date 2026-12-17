@@ -11,6 +11,14 @@ import {
   WikiTagsUnifiedContext,
 } from "@life-editor/shared";
 
+/**
+ * How long a save waits for the render that holds a tag it just put on, before
+ * writing the colour anyway. The render normally follows the write within a
+ * frame or two; a second is far past that and still short enough that a Save
+ * press does not look frozen.
+ */
+const COMMIT_WAIT_MS = 1000;
+
 /*
  * The event editor's staged tags (#2447).
  *
@@ -138,11 +146,26 @@ export function useEventTagDraft(onWriteFailed: () => void) {
     setColors({});
   }, []);
 
-  /** Resolves after the next commit of this component, or at once unmounted. */
-  const nextCommit = () =>
+  /**
+   * Resolves after the next commit of this component, at `deadline`, or at
+   * once unmounted. The waiter clears its own timer however it is woken, so
+   * the unmount cleanup above stops the timer along with the wait.
+   */
+  const nextCommit = (deadline: number) =>
     new Promise<void>((resolve) => {
-      if (!mountedRef.current) resolve();
-      else commitWaitersRef.current.push(resolve);
+      if (!mountedRef.current) {
+        resolve();
+        return;
+      }
+      const wake = () => {
+        clearTimeout(timer);
+        commitWaitersRef.current = commitWaitersRef.current.filter(
+          (w) => w !== wake,
+        );
+        resolve();
+      };
+      const timer = setTimeout(wake, Math.max(0, deadline - Date.now()));
+      commitWaitersRef.current.push(wake);
     });
 
   /**
@@ -183,10 +206,20 @@ export function useEventTagDraft(onWriteFailed: () => void) {
         if (added) {
           // A few commits at most: an unrelated render can land first, and a
           // write that never shows up is reported rather than waited on.
-          for (let i = 0; i < 5 && mountedRef.current; i += 1) {
+          // The time cap covers the other way to never show up: no render at
+          // all, which would leave the save, and the Save button, hanging.
+          // Past it the colour is written from what is known, like the commit
+          // cap, so a still-missing tag ends in the same reported failure. The
+          // tags themselves are already written by then.
+          const deadline = Date.now() + COMMIT_WAIT_MS;
+          for (
+            let i = 0;
+            i < 5 && mountedRef.current && Date.now() < deadline;
+            i += 1
+          ) {
             if (current.getTagsForItem(targetId).some((a) => a.tagId === color))
               break;
-            await nextCommit();
+            await nextCommit(deadline);
             current = wikiRef.current ?? wiki;
           }
         }
