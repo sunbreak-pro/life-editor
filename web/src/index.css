@@ -1000,3 +1000,60 @@ body {
   flex: 1;
   min-height: 0;
 }
+
+/*
+ * The tag cards a held note row is dropped on (#2882, TagDropTargets). The
+ * classes are put on only while motion is allowed (useTagDropLanding reads
+ * the app setting), because the global reduce rule shortens durations but
+ * keeps delays: a staggered card would sit invisible through its delay.
+ *
+ * The cards fade in one after another. Opacity only, no movement: @dnd-kit
+ * measures a card as it mounts, and a card still sliding in would be
+ * measured off its resting place.
+ */
+@keyframes note-tag-drop-card-in {
+  from {
+    opacity: 0;
+  }
+}
+.note-tag-drop-card-in {
+  animation: note-tag-drop-card-in 160ms var(--ease-lumen-out) backwards;
+}
+/* The held row going into the card it was let go over: 0-180ms of the
+   400ms landing. The offset to the card's centre comes inline. */
+@keyframes note-tag-drop-fly {
+  to {
+    transform: translate(var(--tag-drop-dx, 0), var(--tag-drop-dy, 0))
+      scale(0.2);
+    opacity: 0;
+  }
+}
+.note-tag-drop-fly {
+  animation: note-tag-drop-fly 180ms var(--ease-lumen-in) forwards;
+}
+/* The card taking the note in: one bounce, 180-300ms. `scale` rather than
+   `transform`, the property the card's hover growth (Tailwind's scale-*)
+   sets, so the two do not stack. */
+@keyframes note-tag-drop-settle {
+  0% {
+    scale: 1.04;
+  }
+  50% {
+    scale: 1.08;
+  }
+  100% {
+    scale: 1;
+  }
+}
+.note-tag-drop-settle {
+  animation: note-tag-drop-settle 120ms var(--ease-lumen-out);
+}
+/* The whole surface leaving, 300-400ms. */
+@keyframes note-tag-drop-fade {
+  to {
+    opacity: 0;
+  }
+}
+.note-tag-drop-fade {
+  animation: note-tag-drop-fade 100ms var(--ease-lumen-in) forwards;
+}

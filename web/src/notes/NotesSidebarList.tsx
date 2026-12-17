@@ -35,6 +35,7 @@ import {
 import {
   flatNoteDraggableId,
   noteDraggableId,
+  tagCardsAutoScroll,
   type NoteTagDnd,
 } from "./useNoteTagDnd";
 import { NoteTagFilterPanel } from "./NoteTagFilterPanel";
@@ -86,10 +87,10 @@ import { formatNoteUpdated } from "./formatNoteUpdated";
  * is a target too, and dropping there removes only that one tag rather than
  * every tag the note has. No reorder / move-into: sort_order carries no meaning
  * across the many-to-many tag model. The default list has no headings, so its
- * rows drop onto a panel of every tag drawn over the list while one is held
- * (#2579): that drop only adds, since the row came from no tag. "Other items"
- * rows do not drag — the flyout lies outside the list's DndContext, and the
- * narrow view replaces the list the panel would sit on.
+ * rows drop onto a card per tag laid over the MAIN area while one is held
+ * (#2579, moved out of this sidebar in #2882): that drop only adds, since the
+ * row came from no tag. "Other items" rows do not drag — the flyout lies
+ * outside the list's DndContext, and the narrow view replaces the list.
  */
 
 /*
@@ -252,6 +253,11 @@ export interface NotesSidebarListProps {
   freshNoteId?: string | null;
   onCreateNote: () => void;
   dnd: NoteTagDnd;
+  /**
+   * The main area's container the tag cards are portaled into while a row
+   * of the default list is held (#2882). Without it no cards are drawn.
+   */
+  tagDropHost?: HTMLElement | null;
 
   /**
    * The saved-templates disclosure (#1180), built by the host because it owns
@@ -309,6 +315,7 @@ export function NotesSidebarList({
   freshNoteId = null,
   onCreateNote,
   dnd,
+  tagDropHost = null,
   templatesSlot,
   pinnedCreate = false,
 }: NotesSidebarListProps) {
@@ -392,6 +399,11 @@ export function NotesSidebarList({
         onTagContextMenu(id, event);
       }
     : undefined;
+
+  // The note the tag cards are for (#2882): the held row's, then the one
+  // landing in its card after the drop.
+  const tagDropNoteId = dnd.activeId ?? dnd.landing?.noteId ?? null;
+  const tagDropNoteTitle = dnd.activeNote?.title ?? dnd.landing?.noteTitle;
 
   const deleteLockOf = (node: NoteNode): string | undefined =>
     offlineReason ?? (node.createdOffline ? labels.unsentLocked : undefined);
@@ -711,24 +723,35 @@ export function NotesSidebarList({
         ) : listMode === "flat" ? (
           /* #2061 — the default list: pinned → current sort, 15 rows, in the
              two #2576 groups. Its own DndContext since #2579, for the drop
-             onto the every-tag panel. */
+             onto the tag cards (over the main area since #2882). */
           <DndContext
             sensors={dnd.sensors}
             collisionDetection={pointerWithin}
+            autoScroll={{ canScroll: tagCardsAutoScroll }}
             onDragStart={dnd.handleDragStart}
             onDragOver={dnd.handleDragOver}
             onDragEnd={dnd.handleDragEnd}
             onDragCancel={dnd.handleDragCancel}
           >
-            {/* Outside the column below: its gap would give even the panel's
-                zero-height box a slot, and the rows would move by it. */}
-            {dnd.activeId && (
+            {/* #2882: the cards go to the main area, through a portal from
+                inside this DndContext so their droppables stay in it. They
+                stay up past the drop while the note lands in its card. */}
+            {tagDropHost && tagDropNoteId !== null && (
               <TagDropTargets
-                noteId={dnd.activeId}
+                host={tagDropHost}
+                noteId={tagDropNoteId}
                 overTagId={dnd.overTagId}
+                landing={dnd.landing}
                 labels={{
-                  title: labels.assignTagHint,
+                  title: t("materials.notes.tagDropTitle"),
+                  lead: t("materials.notes.tagDropLead", {
+                    title: tagDropNoteTitle || t("materials.notes.untitled"),
+                  }),
                   release: t("materials.notes.tagDropRelease"),
+                  added: (tag) => t("materials.notes.tagDropAdded", { tag }),
+                  cardRelease: t("materials.notes.tagDropCardRelease"),
+                  carried: t("materials.notes.tagDropCarried"),
+                  landed: t("materials.notes.tagDropLanded"),
                   noTags: t("materials.notes.tagDropNoTags"),
                 }}
               />
@@ -834,7 +857,15 @@ export function NotesSidebarList({
                 </button>
               )}
             </div>
-            <DragOverlay>
+            {/* #2882: over a card the drop is the landing's to draw, so the
+                ghost does not fly back to the row first. Decided while the
+                card is under the pointer: @dnd-kit reads the setting a render
+                late, at the drop. Pointer-transparent, so the wheel under
+                the held row scrolls the cards rather than this list. */}
+            <DragOverlay
+              className="pointer-events-none"
+              dropAnimation={dnd.overTagId !== null ? null : undefined}
+            >
               {dnd.activeNote ? (
                 // #2579: the held row tilts a little, as the prototype draws
                 // it; the ghost itself already carries the shadow.

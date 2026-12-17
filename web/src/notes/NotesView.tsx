@@ -349,6 +349,12 @@ export function NotesView({
   );
 
   const dnd = useNoteTagDnd({ notes: notes.notes, onMove: handleTagMove });
+  /*
+   * #2882: where the side list's tag cards are portaled while a row is held.
+   * State through a callback ref, not a ref object: the list reads it while
+   * rendering, and refs are not read during render.
+   */
+  const [tagDropHost, setTagDropHost] = useState<HTMLDivElement | null>(null);
 
   // Saved templates: the sidebar disclosure + the draft the centre panel edits
   // (#1180). Reads and writes go straight out through the DataService — see the
@@ -802,6 +808,7 @@ export function NotesView({
       onCreateNote={handleAddNote}
       pinnedCreate={!isWide}
       dnd={dnd}
+      tagDropHost={tagDropHost}
       // #1180 — only with a DataService, which is what templates are read and
       // written through (the same condition the "[[" pool has).
       templatesSlot={
@@ -1082,6 +1089,11 @@ export function NotesView({
       >
         {mainContent}
       </div>
+
+      {/* The main area's container for the tag cards a held list row drops
+          on (#2882). Empty and sizeless: the cards are fixed over the main
+          area's visible part, so nothing here moves when they come up. */}
+      <div ref={setTagDropHost} data-testid="note-tag-drop-host" />
 
       {/* The note list — the detail panel's content at BOTH widths (#876).
           Wide: the push-in rightSidebar. Narrow: the hamburger's MobileDrawer,
