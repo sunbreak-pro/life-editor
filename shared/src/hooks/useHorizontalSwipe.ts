@@ -146,7 +146,8 @@ function releaseVelocity(
     }
   }
   // Every sample older than the window: the finger had stopped before it let
-  // go, so read the last stretch it did move over.
+  // go. The newest sample is where it stopped, so this reads as (near) zero
+  // and a drag held still before the release never counts as a flick.
   from ??= [...samples].reverse().find((s) => t - s.t > 0);
   return from ? (x - from.x) / (t - from.t) : 0;
 }
