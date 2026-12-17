@@ -52,7 +52,8 @@ export function timedPlacement(
 
 /**
  * A day with no time (#2406): the creation panel's all-day check on the todo
- * tab. The shape the tray's "add to today" and the all-day lane drop write —
+ * tab. The shape "move to today" gives a day-less row and the all-day lane drop
+ * writes —
  * the day at 00:00 plus the flag — so a todo made all-day here is the same row
  * as one staged there. `scheduledEndAt` is left out, as those two leave it.
  */
@@ -65,8 +66,8 @@ export function allDayPlacement(dateKey: string): Partial<TodoNode> {
 
 /**
  * What the detail panel's date and time row writes (#2401), in the shapes the
- * gestures above write: null is the tray's "take off today", all-day the day at
- * 00:00, timed a day and a window. No undo options here: the row rides the
+ * gestures above write: null is todoMoveOutWrite's day-less row, all-day the
+ * day at 00:00, timed a day and a window. No undo options here: the row rides the
  * panel's one save press, which carries its own label.
  *
  * An end at or before the start is an overnight todo: its date alone changed,
@@ -156,7 +157,7 @@ export function todoChipAllDayWrite(dateISO: string): TodoChipWrite {
 }
 
 /**
- * A todo dragged from the sidebar's "その他" list onto the calendar (#1627).
+ * A todo dragged from the side column's "その他" list onto the calendar (#1627).
  * A time slot places it exactly the way a grid drag does (same write, same
  * undo label logic); the all-day lane or a month cell gives it the day with no
  * time — the #562 all-day shape. Both are undoable: the row leaves the list it
@@ -172,9 +173,9 @@ export function todoCalendarDropWrite(
 }
 
 /**
- * Today's Todo tray, "add from todos" (A-3 / #298 — 案 c staging): the todo
- * gets today with the time still TBD, which surfaces it in the tray's unplaced
- * group and as an all-day chip on the grid.
+ * The #298 staging shape (A-3 — 案 c): the todo gets today with the time still
+ * TBD, which surfaces it in today's list and as an all-day chip on the grid.
+ * "Move to today" below writes it for a day-less or all-day row.
  */
 export function todoAddCandidateWrite(todayKey: string): TodoChipWrite {
   return {
@@ -187,7 +188,7 @@ export function todoAddCandidateWrite(todayKey: string): TodoChipWrite {
 }
 
 /**
- * Tray, "move to today" (#1406). Since the "other" list holds rows parked on
+ * "その他の Todo", "move to today" (#1406). Since the list holds rows parked on
  * OTHER days as well as day-less ones, this is a date change, not a fresh
  * placement: a row that already carries a time keeps it and only the day moves
  * (the Issue's 「日付だけを変え、hour 以下はそのまま引き継ぐ」). A day-less row,
@@ -212,7 +213,8 @@ export function todoMoveToTodayWrite(
 }
 
 /**
- * Tray, "take off today" (#1406) — the reverse of the move above. The row goes
+ * A row taken off its day (#1406) — the reverse of the move above, written
+ * today by the detail panel's cleared date (todoScheduleWrite). The row goes
  * back to having no day at all: a todo stores its time INSIDE `scheduledAt`,
  * so there is no way to keep "14:00" without also keeping a date, and sending
  * it to some other day would be inventing one (D-20260902-sched-1 queues the

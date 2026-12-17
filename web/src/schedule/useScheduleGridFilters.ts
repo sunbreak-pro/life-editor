@@ -1,4 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   applyCalendarLens,
   applyKindFilter,
@@ -423,14 +429,23 @@ export function useScheduleGridFilters({
    * and "Todo only" no event, so a bubble anchored on the grid closes on any
    * change (the prototype does the same), and an event selection goes when
    * events stop being drawn.
+   *
+   * `selected` is read through a ref so setKind keeps one identity across
+   * selections: useScheduleShellIntents and useScheduleLinkFocus list it in
+   * their effects' dependencies, and a new identity per click would re-run
+   * them (#3054).
    */
+  const selectedRef = useRef(selected);
+  useLayoutEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
   const setKind = useCallback(
     (next: ScheduleKindFilter) => {
       setKindState(next);
       setPopover(null);
-      if (next === "todos" && selected) setSelectedId(null);
+      if (next === "todos" && selectedRef.current) setSelectedId(null);
     },
-    [selected, setSelectedId, setPopover],
+    [setSelectedId, setPopover],
   );
 
   /*

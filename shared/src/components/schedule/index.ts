@@ -80,14 +80,6 @@ export {
   // #628: the one patch the save button hands the host.
   type EventEditorPatch,
 } from "./EventEditorPane";
-// #408: the rightSidebar "繰り返し" tab — reach every routine (incl. ones with
-// no occurrence on screen) now that the Routines header tab is retired.
-export {
-  RepeatListPanel,
-  type RepeatListPanelProps,
-  type RepeatListPanelLabels,
-  type RepeatListRow,
-} from "./RepeatListPanel";
 // #185 Step 2: the repeat-settings editor inside the Event editor's repeat
 // section (it was shared with the Routines tab's form until #408 retired it).
 export {

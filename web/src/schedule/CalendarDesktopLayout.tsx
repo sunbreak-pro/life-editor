@@ -254,7 +254,7 @@ export function CalendarDesktopLayout({
 
   /*
    * #2049: "他 N 件" opens a panel beside its cell listing what the cell
-   * folded away. It replaced #1973's answer (point the detail panel's flow tab
+   * folded away. It replaced #1973's answer (point the side column's day list
    * at the day), whose list appeared somewhere else on the screen and left
    * focus on the cell — the press read as doing nothing.
    *

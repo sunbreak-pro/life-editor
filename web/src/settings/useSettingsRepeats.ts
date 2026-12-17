@@ -84,8 +84,8 @@ export function useSettingsRepeats({
     });
   }, [routines, listDate, t, language]);
 
-  // The same question and the same write as the Schedule's repeat panel
-  // (useScheduleRepeats.handleDeleteRepeat).
+  // The same write as the calendar's own series delete (deleteRepeatSeries,
+  // which useRepeatMutations runs too), behind this card's own question.
   const deleteRepeat = useCallback(
     (id: string) => {
       void (async () => {

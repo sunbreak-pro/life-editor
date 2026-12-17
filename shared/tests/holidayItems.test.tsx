@@ -153,6 +153,7 @@ describe("ScheduleToolbar — the holiday filter (#1626)", () => {
           prev: "Prev",
           next: "Next",
           hideHolidays: "Hide holidays",
+          showHolidays: "Show holidays",
           holidaysHidden: "3 holidays hidden",
         }}
       />,
@@ -176,6 +177,10 @@ describe("ScheduleToolbar — the holiday filter (#1626)", () => {
     const button = screen.getByRole("button", { name: "3 holidays hidden" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveAttribute("data-holiday-filter", "hidden");
+    // The words drawn on it are the way back, without the count (#2980).
+    expect(button.querySelector("[data-holiday-label]")?.textContent).toBe(
+      "Show holidays",
+    );
   });
 
   it("draws no button at all when the host omits the handler", () => {

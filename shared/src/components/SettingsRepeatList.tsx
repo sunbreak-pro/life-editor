@@ -3,17 +3,15 @@ import { CalendarSearch, Repeat, Trash2 } from "lucide-react";
 import { Button } from "./Button";
 import { LoadErrorCard } from "./LoadErrorCard";
 import { SkeletonList } from "./SkeletonList";
-import type { RepeatListRow } from "./schedule/RepeatListPanel";
 
 /*
  * The Settings "繰り返し" card (#3040) — every repeat definition, with its two
  * series-level actions on the row itself.
  *
- * The Schedule's sidebar tab (RepeatListPanel) keeps those actions in the
- * row's panel, because there the row press is already taken by "open the
- * series". Here nothing else competes for the row, and the card is where the
- * definitions are managed once the sidebar tab goes (2026-12-13 decision), so
- * the actions sit in plain sight.
+ * This card is the one place the definitions are listed and managed since
+ * #2990 (2026-12-13 decision). Nothing else competes for the row here, so the
+ * actions sit in plain sight rather than behind a press that opens the
+ * series.
  *
  * `onDelete` is optional and the host leaves it out on narrow: deleting a
  * whole series is not put under a fingertip-sized target there (#2569).
@@ -23,6 +21,31 @@ import type { RepeatListRow } from "./schedule/RepeatListPanel";
  */
 
 export type SettingsRepeatListStatus = "loading" | "error" | "ready";
+
+/**
+ * One repeat as the host builds it (web's buildRepeatRows). It lives beside
+ * the card because the card is the only list that draws it (#3054).
+ */
+export interface RepeatListRow {
+  id: string;
+  title: string;
+  /** Already-formatted start time (e.g. "7:00"); "" when the routine has none. */
+  timeLabel: string;
+  /** The end of that span; "" when the routine has none. */
+  endTimeLabel: string;
+  /** Already-translated frequency summary (e.g. "毎日" / "月・水・金"). */
+  frequencyLabel: string;
+  /**
+   * The same frequency as a phrase of its own (e.g. "毎週日曜"): off a list,
+   * a bare "日" does not say it is a weekday.
+   */
+  cycleLabel: string;
+  /**
+   * Already-formatted date of the next occurrence, or null when the routine
+   * fires on no day.
+   */
+  nextLabel: string | null;
+}
 
 export type SettingsRepeatListRow = Pick<
   RepeatListRow,
@@ -150,8 +173,8 @@ export function SettingsRepeatList({
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  {/* Disabled rather than missing, as in the Schedule's
-                      repeat panel: the line beside it says why. */}
+                  {/* Disabled rather than missing: the line beside it says
+                      why. */}
                   <Button
                     variant="secondary"
                     size="sm"

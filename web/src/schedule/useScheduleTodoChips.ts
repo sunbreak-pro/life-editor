@@ -70,7 +70,7 @@ export interface UseScheduleTodoChipsArgs {
   ) => void;
   setTodoStatus: (id: string, status: TodoStatus) => void;
   softDeleteTodo: (id: string) => void;
-  /** Today's calendar key — the tray's day, independent of the grid's. */
+  /** Today's calendar key — the side column's day, independent of the grid's. */
   today: string;
   /** The grid's visible window (useCalendarNav). */
   rangeStart: string;
@@ -101,14 +101,14 @@ export interface ScheduleTodoChipsApi {
   /** A "その他" row dropped on the week / month grid (#1627). */
   handleTodoCalendarDrop: (drop: TodoCalendarDrop) => void;
   handleTodoToggleComplete: (todoId: string) => void;
-  /** Tray, "move to today" — a date change that keeps the row's time (#1406). */
+  /** "その他の Todo", "move to today" — a date change that keeps the row's time (#1406). */
   handleTodoAddCandidate: (todoId: string) => void;
   /**
    * Chip bubble rename (#1642 W8 / F-04). The only todo write that used to be
    * spelled inline in CalendarTab's JSX instead of here.
    */
   handleTodoRename: (id: string, title: string) => void;
-  /** Tray / bubble delete — asks only for a row with children (#573). */
+  /** Side-column row / bubble delete — asks only for a row with children (#573). */
   handleTodoDelete: (id: string) => void;
   /** Detail-panel delete — always asks, and closes the panel (#775). */
   handleTodoDetailDelete: (id: string) => void;
@@ -253,7 +253,7 @@ export function useScheduleTodoChips({
   );
 
   // #1627: a sidebar row dropped on the calendar. The id is a bare TodoNode id
-  // (the tray's), not a chip id, so there is nothing to unwrap. A row that is
+  // (the "その他" list's), not a chip id, so there is nothing to unwrap. A row that is
   // gone by the time it lands (deleted in another tab) writes nothing.
   const handleTodoCalendarDrop = useCallback(
     (drop: TodoCalendarDrop) => {
@@ -265,9 +265,9 @@ export function useScheduleTodoChips({
     [todoNodes, updateNode],
   );
 
-  // A-3 (#298) Today's Todo tray. Completion routes to the TodoTree status API
-  // (the tray owns no completion state of its own); a plain binary toggle, not
-  // the 3-state cycle (NOT_STARTED ↔ DONE).
+  // A-3 (#298): a todo row's check in the side column. Completion routes to the
+  // TodoTree status API (the column owns no completion state of its own); a
+  // plain binary toggle, not the 3-state cycle (NOT_STARTED ↔ DONE).
   const handleTodoToggleComplete = useCallback(
     (todoId: string) => {
       const todo = todoNodes.find((n) => n.id === todoId);
@@ -304,8 +304,8 @@ export function useScheduleTodoChips({
   // #573 (#555 follow-up): softDelete cascades through the subtree and both
   // recovery routes are weak (undo clears on section unmount; Trash restores
   // one row at a time), so a row with children confirms first. Leaves keep
-  // the one-click delete. Guards the tray AND the todo-chip bubble (same
-  // write); #707 moved the question in-app.
+  // the one-click delete. Guards the side column's rows AND the todo-chip
+  // bubble (same write); #707 moved the question in-app.
   const handleTodoDelete = useCallback(
     (id: string) => {
       const cascade = todoDeleteCascade(todoNodes, id);
@@ -332,7 +332,7 @@ export function useScheduleTodoChips({
    * event beside it in the same day list had a delete all along.
    *
    * A separate handler from handleTodoDelete because the QUESTION differs, not
-   * the write. The tray's trash icon is a one-tap row control and stays
+   * the write. The side column's trash icon is a one-tap row control and stays
    * frictionless for a leaf (#573); this one always asks, because a phone has
    * no hover to reveal what a control does, no keyboard undo, and the sheet is
    * where a mis-tap is most likely to be a fat finger rather than a decision.
@@ -341,7 +341,7 @@ export function useScheduleTodoChips({
    *
    * The panel is closed FIRST, without the unsaved-draft guard: a pending title
    * on a row that is being deleted is not something to rescue, and asking twice
-   * for one act reads as a bug. Undo is the same one the tray's delete raises
+   * for one act reads as a bug. Undo is the same one the row delete raises
    * (softDelete → persistWithHistory), so the header's undo still takes it back
    * while the section stays mounted; Trash is the route that survives longer.
    */
@@ -377,7 +377,7 @@ export function useScheduleTodoChips({
   };
 }
 
-/** "2026-09-05" → "9/5": the day a row is parked on, as the tray prints it. */
+/** "2026-09-05" → "9/5": the day a row is parked on, as the "その他" list prints it. */
 function shortDate(dateKey: string): string {
   const [, m, d] = dateKey.split("-");
   return `${Number(m)}/${Number(d)}`;
