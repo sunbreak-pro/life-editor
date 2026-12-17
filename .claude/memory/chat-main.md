@@ -25,9 +25,9 @@
 **対象**: `shared/src/components/timechart/`・`shared/src/components/goalTree/`・`web/src/schedule/`・`web/src/connect/`
 **計画書**: `.claude/docs/vision/plans/2026-12-15-timechart-list-and-free-period-goals.md`（IN PROGRESS。残りはこうだいさんの目視）。決定の記録は `decisions/2026-12-16-free-period-goals-on-top-and-timechart-list-entry.md`
 
-- 前回: 3 件を実装し、0047 を本番のデータベースへ反映した（2026-12-16）
-- 現在（2026-12-16）: 3 件とも main に入った（PR #3124・#3125・#3128、main は 93524535）。Desktop と 390px 幅の実ブラウザで確かめた。Issue は 3 件とも open のまま。公開 Web・デスクトップのアプリ・スマホ用の MCP の Worker には配っていない
-- 次: (1) 公開 Web に配るかと、3 件を閉じるかを、こうだいさんに聞く。(2) 区切りの無い目標を作ったら、スマホ用の MCP の Worker も配り直す（今の版は区切りの無い目標を知らない）。(3) 道具の食い違いが 2 つ残っている。`supabase/scripts/db-push.sh` と `check-rls.sh` が Supabase CLI 3 系で止まる件と、merge-round の `plan` がマイグレーションを含む PR を必ず見送るので、hook の確認（ask）まで届かない件（claude-dotfiles の側）。どちらも Issue は立てていない
+- 前回: 3 件を実装し、0047 を本番のデータベースへ反映して、main に入れた（2026-12-16。PR #3124・#3125・#3128）
+- 現在（2026-12-17）: こうだいさんが「今配る」「3 件とも閉じる」と決めた。公開 Web に配り（main a6eacd9d、Cloudflare の版 4d9d46e0）、本番で一覧・全体のチャート・「期間を決める」の欄・つながりがタグだけであることを確かめて、3 件を閉じた
+- 次: (1) こうだいさんが画面を見る（計画書の手順 9）。済んだら計画書を COMPLETED にして archive へ移す。(2) 区切りの無い目標を作り始めたら、スマホ用の MCP の Worker も配り直す（今の版は区切りの無い目標を知らない）。(3) 道具の食い違いが 2 つ残っている。`supabase/scripts/db-push.sh` と `check-rls.sh` が Supabase CLI 3 系で止まる件と、merge-round の `plan` がマイグレーションを含む PR を必ず見送るので、hook の確認（ask）まで届かない件（claude-dotfiles の側）。どちらも Issue は立てていない
 
 ### 🔧 予定の右の欄とタイムチャート（Claude Project から起票された 13 件の残り）（着手日: 2026-12-11）
 
