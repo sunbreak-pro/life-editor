@@ -792,3 +792,55 @@ describe("MonthGrid — compact room and date size (#1581)", () => {
     expect(screen.queryByText(/more$/)).toBeNull();
   });
 });
+
+/*
+ * #3002 — the slide strip is the phone's alone. Desktop's month (not
+ * `compact`) draws exactly as it did: the day cells are the grid's second
+ * child, straight under the weekday row, with nothing that moves.
+ */
+describe("MonthGrid — the slide strip is compact-only (#3002)", () => {
+  const slide = { strip: vi.fn(), neighbours: true };
+
+  it("ignores `slide` on Desktop: no strip, no neighbouring months", () => {
+    renderGrid({ slide });
+    const grid = screen.getByRole("grid");
+    expect(grid.querySelector("[data-month-strip]")).toBeNull();
+    expect(grid.querySelector("[data-month-neighbour]")).toBeNull();
+    expect(slide.strip).not.toHaveBeenCalled();
+    const days = grid.children[1] as HTMLElement;
+    expect(days.className).toBe("grid flex-1 auto-rows-fr grid-cols-7");
+    expect(days.querySelectorAll("[data-month-cell]")).toHaveLength(35);
+    expect(grid.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("draws Desktop's month the same with or without `slide`", () => {
+    renderGrid();
+    const before = screen.getByRole("grid").outerHTML;
+    cleanup();
+    renderGrid({ slide });
+    expect(screen.getByRole("grid").outerHTML).toBe(before);
+  });
+
+  it("draws no strip on a compact grid the host does not slide", () => {
+    renderGrid({ compact: true });
+    const grid = screen.getByRole("grid");
+    expect(grid.querySelector("[data-month-strip]")).toBeNull();
+    expect(grid.children[1]?.className).toBe(
+      "grid flex-1 auto-rows-fr grid-cols-7",
+    );
+  });
+
+  it("puts the compact day cells on the strip, and the neighbours only when asked", () => {
+    renderGrid({ compact: true, slide: { ...slide, neighbours: false } });
+    const strip = screen
+      .getByRole("grid")
+      .querySelector<HTMLElement>("[data-month-strip]");
+    expect(strip).not.toBeNull();
+    expect(slide.strip).toHaveBeenCalledWith(strip);
+    expect(strip!.querySelectorAll("[data-month-cell]")).toHaveLength(35);
+    expect(strip!.querySelector("[data-month-neighbour]")).toBeNull();
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(strip!.contains(header)).toBe(false);
+    }
+  });
+});

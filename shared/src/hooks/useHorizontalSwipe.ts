@@ -45,8 +45,11 @@ import type {
  *   does not start at all, in either direction, so the drawer keeps working
  *   exactly as before. The default matches that hook's zone (44px).
  *
- * The gesture commits on RELEASE rather than following the finger; the page
- * changes in one step, the way the ‹ › buttons change it.
+ * The gesture commits on RELEASE; the page changes in one step, the way the
+ * ‹ › buttons change it. A surface that wants to follow the finger (#3002 —
+ * the month slides under it) passes `onDrag` / `onDragAbort` and its own
+ * `decide`, and keeps every rule above: the hook still owns the axis, the edge
+ * and the click, and only tells the surface where the finger is.
  */
 
 /** Travel in px past which a release pages. Same as the edge swipe's. */
@@ -60,6 +63,12 @@ const AXIS_LOCK_DISTANCE = 8;
  * touch-target floor). Kept equal by hand; the reasoning lives there.
  */
 const DEFAULT_EDGE_ZONE = 44;
+
+/**
+ * How far back the release speed is read (#3002). A fling is how the finger
+ * LEFT, not its average over a press that may have paused first.
+ */
+const VELOCITY_WINDOW_MS = 100;
 
 /**
  * Horizontal travel past which we start holding the browser off. Under
@@ -84,7 +93,23 @@ export interface HorizontalSwipeOptions {
   edgeZone?: number;
   /** False leaves the surface inert. */
   enabled?: boolean;
+  /**
+   * A claimed press moved: `dx` is the travel since the press began (#3002).
+   * Called once when the press is claimed and on every move after it.
+   */
+  onDrag?: (dx: number) => void;
+  /** A claimed press ended without paging — released short, or cancelled. */
+  onDragAbort?: () => void;
+  /**
+   * Decides a claimed press's release in place of the fixed threshold: -1 =
+   * the next page (`onSwipeLeft`), 1 = the previous one, 0 = neither.
+   * `velocity` is px/ms over the last moments of the press, signed like `dx`.
+   */
+  decide?: (dx: number, velocity: number) => SwipeDecision;
 }
+
+/** -1 = the next page (finger left), 1 = the previous one, 0 = stay. */
+export type SwipeDecision = -1 | 0 | 1;
 
 export interface HorizontalSwipeHandlers {
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -104,6 +129,31 @@ function capturePointer(target: Element, pointerId: number | undefined): void {
   } catch {
     /* no capture available */
   }
+}
+
+/** Signed px/ms between the release and the oldest sample in the window. */
+function releaseVelocity(
+  samples: readonly { t: number; x: number }[],
+  t: number,
+  x: number,
+): number {
+  let from: { t: number; x: number } | undefined;
+  for (const s of samples) {
+    const dt = t - s.t;
+    if (dt > 0 && dt <= VELOCITY_WINDOW_MS) {
+      from = s;
+      break;
+    }
+  }
+  // Every sample older than the window: the finger had stopped before it let
+  // go. The newest sample is where it stopped, so this reads as (near) zero
+  // and a drag held still before the release never counts as a flick.
+  from ??= [...samples].reverse().find((s) => t - s.t > 0);
+  return from ? (x - from.x) / (t - from.t) : 0;
+}
+
+function now(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 
 function releasePointer(target: Element, pointerId: number | undefined): void {
@@ -126,11 +176,28 @@ export function useHorizontalSwipe({
   threshold = DEFAULT_THRESHOLD,
   edgeZone = DEFAULT_EDGE_ZONE,
   enabled = true,
+  onDrag,
+  onDragAbort,
+  decide,
 }: HorizontalSwipeOptions): HorizontalSwipeHandlers {
   // Latest callbacks without re-creating the handlers mid-gesture.
-  const latest = useRef({ onSwipeLeft, onSwipeRight, threshold });
+  const latest = useRef({
+    onSwipeLeft,
+    onSwipeRight,
+    threshold,
+    onDrag,
+    onDragAbort,
+    decide,
+  });
   useEffect(() => {
-    latest.current = { onSwipeLeft, onSwipeRight, threshold };
+    latest.current = {
+      onSwipeLeft,
+      onSwipeRight,
+      threshold,
+      onDrag,
+      onDragAbort,
+      decide,
+    };
   });
 
   const startRef = useRef<{ x: number; y: number; id: number | undefined }>(
@@ -140,10 +207,13 @@ export function useHorizontalSwipe({
   const claimedRef = useRef<boolean | null>(null);
   /** The click the browser sends after a claimed press — dropped once. */
   const swallowClickRef = useRef(false);
+  /** Where the finger was, and when — the release speed is read off these. */
+  const samplesRef = useRef<{ t: number; x: number }[]>([]);
 
   const reset = useCallback(() => {
     startRef.current = null;
     claimedRef.current = null;
+    samplesRef.current = [];
   }, []);
 
   const onPointerDown = useCallback(
@@ -154,32 +224,41 @@ export function useHorizontalSwipe({
       if (!enabled || e.button !== 0) return;
       if (e.clientX <= edgeZone) return;
       startRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      samplesRef.current = [{ t: now(), x: e.clientX }];
     },
     [enabled, edgeZone, reset],
   );
 
   const onPointerMove = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const start = startRef.current;
-    if (!start || start.id !== e.pointerId || claimedRef.current !== null)
+    if (!start || start.id !== e.pointerId || claimedRef.current === false)
       return;
     const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_LOCK_DISTANCE) return;
-    // `>=` rather than `>`: a 45° diagonal arrives with the two equal, and on
-    // a surface that only scrolls vertically a diagonal is a page turn.
-    const ours = Math.abs(dx) >= Math.abs(dy);
-    claimedRef.current = ours;
-    if (!ours) {
-      startRef.current = null;
-      return;
+    const samples = samplesRef.current;
+    samples.push({ t: now(), x: e.clientX });
+    // Only the recent past is ever read; a long drag must not grow this.
+    if (samples.length > 32) samples.splice(0, samples.length - 32);
+    if (claimedRef.current === null) {
+      const dy = e.clientY - start.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_LOCK_DISTANCE) return;
+      // `>=` rather than `>`: a 45° diagonal arrives with the two equal, and
+      // on a surface that only scrolls vertically a diagonal is a page turn.
+      const ours = Math.abs(dx) >= Math.abs(dy);
+      claimedRef.current = ours;
+      if (!ours) {
+        startRef.current = null;
+        return;
+      }
+      capturePointer(e.currentTarget, e.pointerId);
     }
-    capturePointer(e.currentTarget, e.pointerId);
+    latest.current.onDrag?.(dx);
   }, []);
 
   const onPointerUp = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
       const start = startRef.current;
       const claimed = claimedRef.current;
+      const samples = samplesRef.current;
       releasePointer(e.currentTarget, e.pointerId);
       reset();
       if (!start || !claimed || start.id !== e.pointerId) return;
@@ -187,16 +266,28 @@ export function useHorizontalSwipe({
       // enough to page — the click it ends in is not the user's.
       swallowClickRef.current = true;
       const dx = e.clientX - start.x;
-      if (dx <= -latest.current.threshold) latest.current.onSwipeLeft();
-      else if (dx >= latest.current.threshold) latest.current.onSwipeRight();
+      const { threshold: th, decide: decideFn } = latest.current;
+      const decision: SwipeDecision = decideFn
+        ? decideFn(dx, releaseVelocity(samples, now(), e.clientX))
+        : dx <= -th
+          ? -1
+          : dx >= th
+            ? 1
+            : 0;
+      if (decision === -1) latest.current.onSwipeLeft();
+      else if (decision === 1) latest.current.onSwipeRight();
+      else latest.current.onDragAbort?.();
     },
     [reset],
   );
 
   const onPointerCancel = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
+      const claimed = claimedRef.current;
       releasePointer(e.currentTarget, e.pointerId);
       reset();
+      // A surface that moved with the finger has to be put back.
+      if (claimed) latest.current.onDragAbort?.();
     },
     [reset],
   );
