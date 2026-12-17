@@ -522,43 +522,47 @@ describe("NotesView — desktop (wide)", () => {
     ).toBe("Sealed");
   });
 
-  it("creates a note from the main toolbar", () => {
+  it("creates a note from the + beside the search box", () => {
     render(<NotesView />);
 
     fireEvent.click(
-      screen.getAllByRole("button", { name: "materials.notes.addAria" })[0],
+      screen.getByRole("button", { name: "materials.notes.addAria" }),
     );
-    expect(state.createNote).toHaveBeenCalled();
+    expect(state.createNote).toHaveBeenCalledExactlyOnceWith();
   });
 
-  // #2793: the spoken name is the action, the visible text stays the short
-  // label, and neither the pill nor anything else is named like the tab.
-  it("speaks the pill as the create action and keeps its visible text", () => {
+  // #2793: the spoken name is the action, and nothing is named like the tab.
+  // #2926 made the entry an icon-only "+", so the name is all it says; the
+  // tooltip says the same for a mouse.
+  it("speaks the + as the create action", () => {
     render(<NotesView />);
 
-    const pill = screen.getAllByRole("button", {
+    const add = screen.getByRole("button", {
       name: "materials.notes.addAria",
-    })[0];
-    expect(pill.textContent).toBe("materials.notes.addCta");
-    expect(pill.getAttribute("aria-label")).toBe("materials.notes.addAria");
+    });
+    expect(add.textContent).toBe("");
+    expect(add.getAttribute("title")).toBe("materials.notes.addAria");
+    expect(
+      screen.queryAllByRole("button", { name: "materials.notes.addCta" }),
+    ).toHaveLength(0);
   });
 
   /*
-   * #1560 — the pill measured 33 tall at 390px. It is asserted HERE rather
-   * than in materialsTapTargets.test.tsx because the floor rides on the CALL
-   * SITE: `AddPill` is shared with two Schedule hosts, so the class has to be
-   * pinned where this view passes it, not where the part defines itself.
-   * The `max-md:` is a media query, so it is on the element at both widths.
+   * #1560's floor, carried over from the old pill: `max-md:` is rem-based, so
+   * a window between 768px and 48rem draws the wide sidebar with the search
+   * field at its 44px, and the "+" has to match it there. A media query, so
+   * the class is on the element whatever jsdom's width.
    */
-  it("floors the add pill at 44px on narrow (#1560)", () => {
+  it("grows the + with the search field under md (#1560)", () => {
     render(<NotesView />);
 
-    const pill = screen.getAllByRole("button", {
+    const add = screen.getByRole("button", {
       name: "materials.notes.addAria",
-    })[0];
-    expect(pill.classList.contains("max-md:min-h-11")).toBe(true);
-    // Unprefixed would grow the Desktop toolbar's pill too.
-    expect(pill.classList.contains("min-h-11")).toBe(false);
+    });
+    expect(add.classList.contains("size-8")).toBe(true);
+    expect(add.classList.contains("max-md:size-11")).toBe(true);
+    // Unprefixed would grow the Desktop sidebar's square too.
+    expect(add.classList.contains("size-11")).toBe(false);
   });
 
   it("does not offer a trash list of its own (#1286)", () => {
@@ -657,16 +661,16 @@ describe("NotesView — desktop (wide)", () => {
     screen.getByText("Beta");
   });
 
-  it("offers create from the toolbar, not from the centre, with no notes", () => {
+  it("offers create from the list, not from the centre, with no notes", () => {
     state.notes = [];
     render(<NotesView />);
 
     // Both surfaces say it: the side list and the main content each hold their
     // own empty state.
     expect(screen.getAllByText("materials.notes.empty").length).toBe(2);
-    // #1372: TWO add entries, not three. The main content's is the toolbar
-    // pill alone; the third used to sit in the centred empty state, saying the
-    // same thing a few centimetres under the pill. The side list keeps its own.
+    // #1372: TWO add entries, not three: the "+" beside the search box (#2926)
+    // and the list's empty-state CTA. The centred empty state used to carry a
+    // third, saying the same thing again.
     // #2793 / #2806: both entries are spoken as the action; neither answers to
     // the bare visible label, which is the tab's name.
     expect(
@@ -845,7 +849,7 @@ describe("NotesView — desktop (wide)", () => {
       }),
     ).toBeNull();
     // Still the line it always was. The CTA that used to sit under it went
-    // with #1372, leaving the toolbar pill as the one add entry on screen.
+    // with #1372, leaving the list's "+" as the one add entry on screen.
     screen.getByText("materials.notes.mainEmpty");
     expect(
       screen.getAllByRole("button", { name: "materials.notes.addAria" }).length,
@@ -915,31 +919,31 @@ describe("NotesView — what goes in the right sidebar (#2390)", () => {
   });
 
   /*
-   * The spec behind #2390 lists "create a note" among the things in the panel,
-   * and the Issue's build list does not ask to move it. So the pill stays where
-   * #302 and #1372 put it, and this pins that as the current state: when the
-   * panel is closed, on a phone above all, it is the way to make a note. If the
-   * pill is ever moved, this is the test to change.
+   * The spec behind #2390 lists "create a note" among the things in the panel.
+   * #2926 put it there, on the search box's line; #302 and #1372 had kept it
+   * as a pill in the body column.
    */
-  it("keeps the create pill in the body column, not in the panel", () => {
+  it("holds the create button in the panel, not in the body column", () => {
     render(<NotesView />);
 
-    const pill = screen.getByRole("button", {
+    const add = screen.getByRole("button", {
       name: "materials.notes.addAria",
     });
-    expect(screen.getByTestId("right-sidebar-portal").contains(pill)).toBe(
-      false,
+    expect(screen.getByTestId("right-sidebar-portal").contains(add)).toBe(
+      true,
     );
   });
 
-  it("offers create inside the panel only while there are no notes", () => {
+  it("adds the empty-state CTA to the panel while there are no notes", () => {
     state.notes = [];
     render(<NotesView />);
 
     const panel = within(screen.getByTestId("right-sidebar-portal"));
     // #2806: the list's CTA keeps the visible label but is spoken as the action.
-    const cta = panel.getByRole("button", { name: "materials.notes.addAria" });
-    expect(cta.textContent).toBe("materials.notes.addCta");
+    const cta = panel
+      .getAllByRole("button", { name: "materials.notes.addAria" })
+      .find((b) => b.textContent === "materials.notes.addCta");
+    if (!cta) throw new Error("no empty-state CTA in the panel");
     expect(
       screen.getAllByRole("button", { name: "materials.notes.addAria" }).length,
     ).toBe(2);
@@ -1325,22 +1329,95 @@ describe("NotesView — the create button under the drawer's list (#2933)", () =
     );
   });
 
-  // Desktop keeps the pill at the column's top right (#302) and draws no
-  // button under the list.
-  it("leaves the Desktop pill where it was and draws no bar under the list", () => {
+  // Desktop puts its "+" beside the search box (#2926) and draws no button
+  // under the list.
+  it("draws no bar under the list on Desktop", () => {
     state.isWide = true;
     renderWithTopBar();
 
-    const pill = createButton();
-    expect(pill.textContent).toBe("materials.notes.addCta");
+    const add = createButton();
+    expect(add.textContent).toBe("");
+    expect(add.classList.contains("w-full")).toBe(false);
+    expect(document.querySelector(".sticky.bottom-0")).toBeNull();
+    // The column keeps its 12px top gap, empty now that the pill is gone.
+    // Wide has no scroller of its own, so the gap is read off the empty state
+    // it sits above.
+    const gap = screen
+      .getByText("materials.notes.mainEmpty")
+      .closest(".min-h-\\[50vh\\]")?.previousElementSibling as HTMLElement;
+    expect(gap.childElementCount).toBe(0);
+    expect(gap.className.split(" ")).toEqual(["pb-3"]);
+  });
+});
+
+/*
+ * #2926 (decided 2026-12-17) — wide moves its create button from the main
+ * column's top right (the #302 pill) to the sidebar, on the search box's own
+ * line. Narrow keeps #2933's bar under the drawer's list and puts nothing
+ * beside its search box.
+ */
+describe("NotesView — the create button beside the search box (#2926)", () => {
+  const searchInput = (): HTMLElement =>
+    screen.getByRole("textbox", { name: "materials.notes.searchPlaceholder" });
+  const addButtons = (): HTMLElement[] =>
+    screen.queryAllByRole("button", { name: "materials.notes.addAria" });
+
+  it("puts the + on the search box's line on wide, and it creates once", () => {
+    render(<NotesView />);
+
+    const [add] = addButtons();
+    const row = add.parentElement as HTMLElement;
+    expect(row.contains(searchInput())).toBe(true);
+    // A row, not a column: the field and the "+" sit side by side.
+    expect(row.className.split(" ")).toContain("flex");
+    expect(row.className.split(" ")).not.toContain("flex-col");
+    // The sort button is not on that line; it stays under the search box.
     expect(
-      screen.getAllByRole("button", { name: "materials.notes.addAria" }),
-    ).toHaveLength(1);
-    const band = pill.closest(".justify-end") as HTMLElement;
-    expect(band.className.split(" ")).toEqual(
-      expect.arrayContaining(["px-1", "pb-3"]),
-    );
-    expect(band.className.split(" ")).not.toContain("pt-2");
+      within(row).queryByRole("button", { name: "materials.sidebar.sort" }),
+    ).toBeNull();
+
+    fireEvent.click(add);
+    expect(state.createNote).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("takes the pill out of the main column on wide", () => {
+    state.selectedId = "note-a";
+    render(<NotesView />);
+
+    const [add] = addButtons();
+    expect(screen.getByTestId("right-sidebar-portal").contains(add)).toBe(true);
+    expect(
+      screen.queryAllByRole("button", { name: "materials.notes.addCta" }),
+    ).toHaveLength(0);
+  });
+
+  it.each([
+    ["wide", true],
+    ["narrow", false],
+  ])("draws exactly one create button with notes on %s", (_, isWide) => {
+    state.isWide = isWide;
+    render(<NotesView />);
+
+    expect(addButtons()).toHaveLength(1);
+  });
+
+  it("keeps the bar under the list on narrow and nothing beside the search box", () => {
+    state.isWide = false;
+    render(<NotesView />);
+
+    const [add] = addButtons();
+    expect(add.classList.contains("w-full")).toBe(true);
+    expect(add.closest(".sticky.bottom-0")).not.toBeNull();
+    // The search box's slot holds the field alone.
+    const field = searchInput().parentElement as HTMLElement;
+    const slot = field.parentElement as HTMLElement;
+    expect(slot.childElementCount).toBe(1);
+    expect(slot.contains(add)).toBe(false);
+    expect(
+      within(slot.parentElement as HTMLElement).queryAllByRole("button", {
+        name: "materials.notes.addAria",
+      }),
+    ).toHaveLength(0);
   });
 });
 
@@ -1912,7 +1989,7 @@ describe("NotesView — a search that matches nothing (#1470)", () => {
     expect(screen.queryByText("materials.notes.empty")).toBeNull();
   });
 
-  it("leaves the create offer to the toolbar pill", () => {
+  it("leaves the create offer to the + beside the search box", () => {
     render(<NotesView />);
 
     // One entry, not two: the side list's accent CTA belonged to "no notes

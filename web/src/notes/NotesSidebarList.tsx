@@ -29,6 +29,7 @@ import {
   type NoteNode,
   type NoteTagGroup,
   FOCUS_RING,
+  FOCUS_RING_ON_ACCENT,
   useTranslation,
 } from "@life-editor/shared";
 import {
@@ -261,7 +262,8 @@ export interface NotesSidebarListProps {
 
   /**
    * Pins a full-width create button under the list (#2933). The narrow drawer
-   * turns it on; the wide sidebar keeps its create button in the main column.
+   * turns it on. Off, the create button is a "+" beside the search box (#2926),
+   * so the list always has exactly one of the two.
    */
   pinnedCreate?: boolean;
 }
@@ -511,30 +513,58 @@ export function NotesSidebarList({
           ),
   }));
 
+  // Floored to the sort button's 44px square on narrow so the two sit on one
+  // line at one height.
+  const searchField = (
+    <div className="flex h-8 items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-surface-sunken px-2.5 max-md:h-11">
+      <Search
+        size={13}
+        aria-hidden
+        className="shrink-0 text-lumen-text-tertiary"
+      />
+      <input
+        value={searchQuery}
+        onChange={(e) => handleSearchChange(e.target.value)}
+        placeholder={labels.searchPlaceholder}
+        aria-label={labels.searchPlaceholder}
+        className="min-w-0 flex-1 bg-transparent text-[12.5px] max-md:text-sm text-lumen-text placeholder:text-lumen-text-tertiary focus:outline-none"
+      />
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-2">
       {/* Search + sort (#283; one button + chip panel since #2577). The search
           box rides in the controls' slot so narrow can put the sort button to
-          its right. Create moved to the main-content top-right (#302); folder-
-          create is gone — organization is tags now. */}
+          its right. Folder-create is gone — organization is tags now.
+
+          #2926: without the narrow drawer's pinned bar, create is a "+" on the
+          search box's own line. It used to be a pill at the main column's top
+          right (#302), apart from the list it adds to. The square takes the
+          field's height at both of its sizes: `max-md:` is rem-based, so a
+          window between 768px and 48rem draws the wide sidebar at the field's
+          44px. Filled, so it reads as the list's one primary action. */}
       <SidebarListControls
         search={
-          // Floored to the sort button's 44px square on narrow so the two
-          // sit on one line at one height.
-          <div className="flex h-8 items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-surface-sunken px-2.5 max-md:h-11">
-            <Search
-              size={13}
-              aria-hidden
-              className="shrink-0 text-lumen-text-tertiary"
-            />
-            <input
-              value={searchQuery}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder={labels.searchPlaceholder}
-              aria-label={labels.searchPlaceholder}
-              className="min-w-0 flex-1 bg-transparent text-[12.5px] max-md:text-sm text-lumen-text placeholder:text-lumen-text-tertiary focus:outline-none"
-            />
-          </div>
+          pinnedCreate ? (
+            searchField
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">{searchField}</div>
+              <button
+                type="button"
+                onClick={onCreateNote}
+                aria-label={labels.addAria}
+                title={labels.addAria}
+                className={cn(
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-lumen-md bg-lumen-accent text-lumen-on-accent transition-opacity hover:opacity-90 max-md:size-11",
+                  FOCUS_RING_ON_ACCENT,
+                )}
+              >
+                <Plus size={14} aria-hidden />
+              </button>
+            </div>
+          )
         }
         modes={sortModes}
         activeModeId={sortMode}
@@ -649,8 +679,8 @@ export function NotesSidebarList({
            * with "No notes yet" and an accent CREATE button — an offer to make a
            * note out of the search term while the term was still in the box, and
            * the wrong statement about a vault that is full. No CTA of its own:
-           * the answer to "nothing matched" is another word, and the toolbar
-           * pill above is still there for anyone who did mean to create.
+           * the answer to "nothing matched" is another word, and the list's
+           * own create button is still there for anyone who did mean to create.
            */
           <EmptyState
             icon={<Search aria-hidden />}
