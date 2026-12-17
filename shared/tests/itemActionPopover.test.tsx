@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { ItemActionPopover } from "../src/components";
+import { ItemActionPopover, Modal } from "../src/components";
 import type { ItemAction } from "../src/components";
 
 /*
@@ -256,6 +256,178 @@ describe("ItemActionPopover autoFocus (#2049)", () => {
   it("leaves focus alone by default", () => {
     renderPopover();
     expect(document.body).toHaveFocus();
+  });
+});
+
+/*
+ * #3063 — the panel portals to the end of <body>, so closing it used to drop
+ * focus on <body>. A host that mounts the panel while open and drops it on
+ * close, the way the schedule does; `onPick` runs before the close.
+ */
+function FocusHost({
+  autoFocus = true,
+  showOpener = true,
+  onPick,
+}: {
+  autoFocus?: boolean;
+  showOpener?: boolean;
+  onPick?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {showOpener && (
+        <button type="button" onClick={() => setOpen(true)}>
+          Agenda row
+        </button>
+      )}
+      <input aria-label="Elsewhere" />
+      {open && (
+        <ItemActionPopover
+          position={{ x: 100, y: 100 }}
+          summary={<p>Gym</p>}
+          actions={[
+            {
+              id: "pick",
+              label: "Pick",
+              onSelect: () => onPick?.(),
+            },
+          ]}
+          label="Item actions"
+          autoFocus={autoFocus}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+describe("ItemActionPopover hands focus back on close (#3063)", () => {
+  const opener = () => screen.getByRole("button", { name: "Agenda row" });
+  const elsewhere = () => screen.getByRole("textbox", { name: "Elsewhere" });
+  const panel = () => screen.queryByRole("dialog", { name: "Item actions" });
+
+  function openFromKeyboard(props?: Parameters<typeof FocusHost>[0]) {
+    const view = render(<FocusHost {...props} />);
+    opener().focus();
+    fireEvent.click(opener());
+    return view;
+  }
+
+  it("returns focus to the opener when Escape closes a focused panel", () => {
+    openFromKeyboard();
+    expect(screen.getByRole("menuitem", { name: "Pick" })).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+    expect(panel()).toBeNull();
+    expect(opener()).toHaveFocus();
+  });
+
+  it("returns focus to the opener after an action closes the panel", () => {
+    openFromKeyboard();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pick" }));
+    expect(panel()).toBeNull();
+    expect(opener()).toHaveFocus();
+  });
+
+  it("does not pull focus back after a press outside", () => {
+    openFromKeyboard();
+    fireEvent.mouseDown(elsewhere());
+    expect(panel()).toBeNull();
+    expect(opener()).not.toHaveFocus();
+  });
+
+  it("hands focus back on Escape after a press inside the panel", () => {
+    openFromKeyboard();
+    const pick = screen.getByRole("menuitem", { name: "Pick" });
+    fireEvent.mouseDown(pick);
+    fireEvent.keyDown(pick, { key: "Escape" });
+    expect(panel()).toBeNull();
+    expect(opener()).toHaveFocus();
+  });
+
+  it("hands focus back after a press in a Modal the summary opened (#2395)", () => {
+    // That press is outside the panel but does not close it, so it must not
+    // cost the opener its focus when Escape closes the panel later.
+    function IconPicker() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Pick icon
+          </button>
+          <Modal open={open} onClose={() => setOpen(false)} title="Icons">
+            <button type="button">Icon A</button>
+          </Modal>
+        </>
+      );
+    }
+    function DialogHost() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Agenda row
+          </button>
+          {open && (
+            <ItemActionPopover
+              position={{ x: 100, y: 100 }}
+              summary={<IconPicker />}
+              actions={[{ id: "pick", label: "Pick" }]}
+              label="Item actions"
+              autoFocus
+              hostsDialogs
+              onClose={() => setOpen(false)}
+            />
+          )}
+        </>
+      );
+    }
+    render(<DialogHost />);
+    opener().focus();
+    fireEvent.click(opener());
+    fireEvent.click(screen.getByRole("button", { name: "Pick icon" }));
+    const icon = screen.getByRole("button", { name: "Icon A" });
+    fireEvent.mouseDown(icon);
+    fireEvent.keyDown(icon, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Icons" })).toBeNull();
+    expect(panel()).not.toBeNull();
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+    expect(panel()).toBeNull();
+    expect(opener()).toHaveFocus();
+  });
+
+  it("leaves focus where the action put it", () => {
+    openFromKeyboard({ onPick: () => elsewhere().focus() });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pick" }));
+    expect(panel()).toBeNull();
+    expect(elsewhere()).toHaveFocus();
+  });
+
+  it("does not throw when the opener is gone by the time it closes", () => {
+    const { rerender } = openFromKeyboard();
+    rerender(<FocusHost showOpener={false} />);
+    expect(screen.queryByRole("button", { name: "Agenda row" })).toBeNull();
+
+    expect(() =>
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" }),
+    ).not.toThrow();
+    expect(panel()).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("changes nothing for a panel opened without autoFocus", () => {
+    render(<FocusHost autoFocus={false} />);
+    opener().focus();
+    fireEvent.click(opener());
+    // A mouse-opened panel never took focus, so whatever has it on close keeps it.
+    elsewhere().focus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(panel()).toBeNull();
+    expect(elsewhere()).toHaveFocus();
   });
 });
 
