@@ -40,9 +40,9 @@
 
 ## 直近の完了
 
+- [chat-main] **CLAUDE.md を「ファイルを読む前の判断に要る行」だけにする（7,654 tok → 2,161 tok）** ✅（2026-12-19）— 移し先の rules = PR #3173、CLAUDE.md の置き換えと検査 = PR #3174。どちらも main に入った。計画書は `archive/2026-12-17-claude-md-slim-second-pass.md`。詳細 = history 2026-12-19 (2)
 - [chat-main] **月のカレンダーの横に滑る動き・タグの大きな札・タグの行にまとめた色の 3 件** ✅（2026-12-17）— #2882 = PR #3152、#3002 = PR #3153、#3013 = PR #3154。配布済み。#2882 と #3013 は close、#3002 は iPhone の確認待ち。詳細 = history 2026-12-17 (4)・(5)
 - [chat-main] **ボタンと欄の色・タイムチャートへ移ったときの依頼・古いコメントの 3 件** ✅（2026-12-17）— #3140 = PR #3145、#3139 = PR #3149、#3141 = PR #3150。配って close 済み。詳細 = history 2026-12-17 (3)
-- [chat-main] **open の Issue の仕分けと、後追いの 8 件** ✅（2026-12-17）— #3116 = PR #3132、#3063 = PR #3133、#3048 = PR #3134、#3051 = PR #3135、#2926 = PR #3136、#3065 = PR #3137、#3100 = PR #3138、#3054 = PR #3142。#3116 のほかは配って close 済み（#3116 はスマホ用の Worker の配布待ち）。詳細 = history 2026-12-17 (2)
 
 ## 予定
 
@@ -59,5 +59,5 @@
 ### Claude Code の作業
 
 - 期日までにやる分は、計画書 `docs/vision/plans/2026-11-16-completion-scope-and-schedule.md`（#2714）の週ごとの予定で進める。12/21〜12/30 は目視の週（#2361 の一覧）
-- CLAUDE.md を軽くする計画（`docs/vision/plans/2026-12-12-claude-md-offload.md`）。手順 1 の PR #3090 は 2026-12-14 に main に入った。残りは 8 手順。別の目での確認が残した範囲の外の指摘（CLAUDE.md の 25・26・28・97・149 行の「移行 SSOT」の語、手順 1 の完了条件の文）は #3089 のコメントにある
+- CLAUDE.md を軽くする作業は 2026-12-19 に終えた（前の計画書 `archive/2026-12-12-claude-md-offload.md` は、2 回目の計画書に置き換えて COMPLETED）。範囲の外に残した点は 4 つある。(1) `rules/human-in-the-loop.md` に付けた `paths` を残すかは、こうだいさんの回答待ち。(2) コードのコメントが「CLAUDE.md §4」「§3.3」で ID の決まりと同期の決まりを指している（`shared/src/utils/generateId.ts` など 7 か所。中身は `rules/data-model.md` に移った）。(3) 親の計画書 `docs/vision/plans/2026-08-04-context-cost-reduction-harness.md` の Status 行と、決定の記録の `refs`・`comm/decisions/ANSWERS.md` に、前の計画書の古いパスが残る。(4) claude-dotfiles の `harness-map/pinned-ids.json`（全体像のボードが指す id の写し）に、ボードへ足した 5 個の id が入っていない
 - 2026-12-14 より前の進行中の節の原文は、history 2026-12-14 (2) の付録にある

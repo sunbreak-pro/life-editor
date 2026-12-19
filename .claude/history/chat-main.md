@@ -1,5 +1,21 @@
 # HISTORY (chat-main)
 
+### 2026-12-19 (2) - CLAUDE.md を「ファイルを読む前の判断に要る行」だけにする（PR #3173 #3174）
+
+#### 概要
+
+計画書 `2026-12-17-claude-md-slim-second-pass.md` を実装した。`.claude/CLAUDE.md` は 7,654 tok から 2,161 tok になり、外した行は `paths` つきの rules に移した。PR 2 本を main に入れた（計画書: archive/2026-12-17-claude-md-slim-second-pass.md）。
+
+#### 変更点
+
+- **移し先の rules（PR #3173、main a1623866）**: `rules/data-model.md`・`verification.md`・`harness.md` を新しく作り、`mcp-server.md`・`design-first-planning.md`・`frontend.md` に行を足した。`human-in-the-loop.md` には `paths` を付けた。MCP の起動の説明の「再設計中」は、今の 2 つの入口（サイドバーの下の行と、設定の AI 連携のカード）に直した。決定の記録は `decisions/2026-12-17-keep-only-pre-read-lines-in-claude-md.md`
+- **CLAUDE.md の置き換え（PR #3174、main 5446d26f）**: 計画書の付録の下書きに置き換えた（90 行）。節の番号（§0〜§9、§7.0〜§7.4）は変えていない。`scripts/docs-lint.sh` の上限を 2,300 tok にし、行頭から始まる HTML コメントを数えないようにした。`context-cost-measure.mjs` も同じ数え方にそろえた
+- **参照の直し**: CLAUDE.md の節を指していたスキル 4 本・`docs/requirements/README.md`・`claude-md-layering.md` を、今の置き場に向けた。常に読まれる量の報告書に節を足した（場面ごとの量は、何も触らないとき 9,007 → 2,750 tok）
+- **確認**: `node scripts/local-ci.mjs` は 1 本目が 19 / 19、2 本目が 15 / 15。別の目での確認は 2 本とも直さないと通せない指摘が 0 件。決まりが届くかを 8 問で前後に聞き、答えは変わらなかった
+- **計画書**: 前の計画書 `2026-12-12-claude-md-offload.md` と今回の計画書を COMPLETED にして archive へ移した
+- **Artifact**: ハーネス索引を作り直し、全体像のボードに rules 3 本の札を足した
+- **残り**: 範囲の外の 4 点は進捗メモの「Claude Code の作業」に書いた
+
 ### 2026-12-19 - タグの大きな札のあとに残った写しと古い説明を起票（#3160）
 
 #### 概要
