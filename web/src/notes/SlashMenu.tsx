@@ -47,6 +47,12 @@ interface SlashMenuProps {
   maxHeight?: number;
 }
 
+/**
+ * How far a finger may drift and still count as a tap rather than a drag to
+ * scroll the list. Around the distance browsers themselves allow for a tap.
+ */
+const TAP_SLOP_PX = 10;
+
 export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
   function SlashMenu(
     { items, command, emptyLabel, maxHeight },
@@ -56,6 +62,8 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
     const listRef = useRef<HTMLDivElement>(null);
     /** Set by ↑/↓ only — see the scroll effect below. */
     const movedByKey = useRef(false);
+    /** Where the finger went down on a row; null once it drifts (a scroll). */
+    const touchStart = useRef<{ x: number; y: number } | null>(null);
 
     // Reset the highlight whenever the filtered set changes (typing narrows it).
     useEffect(() => setSelected(0), [items]);
@@ -146,8 +154,55 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
               onMouseEnter={() => setSelected(index)}
               onMouseDown={(e) => {
                 // Keep editor selection — commit on mousedown before blur.
+                // A tap reaches here only when onTouchEnd below let its
+                // touchend through uncancelled.
                 e.preventDefault();
                 command(item);
+              }}
+              /*
+               * #3180: a tap commits on touchend, not on the mousedown the
+               * browser makes up after it. Cancelling touchend drops that whole
+               * made-up mouse sequence (mousedown, mouseup, click), so nothing
+               * after the tap can move focus out of the body or land a click
+               * on the text the closed menu uncovers. The block's focus() also
+               * runs inside the touch handler, which iOS needs before it keeps
+               * or reopens the keyboard for a programmatic focus.
+               *
+               * Not touchstart: React registers it as a passive listener, so it
+               * cannot be cancelled, and committing there would pick the row a
+               * drag to scroll the list started on (same reason ItemLinkMenu
+               * uses mousedown, not pointerdown).
+               */
+              onTouchStart={(e) => {
+                const touch = e.touches[0];
+                touchStart.current = touch
+                  ? { x: touch.clientX, y: touch.clientY }
+                  : null;
+              }}
+              onTouchMove={(e) => {
+                const start = touchStart.current;
+                const touch = e.touches[0];
+                if (
+                  start &&
+                  touch &&
+                  (Math.abs(touch.clientX - start.x) > TAP_SLOP_PX ||
+                    Math.abs(touch.clientY - start.y) > TAP_SLOP_PX)
+                ) {
+                  touchStart.current = null;
+                }
+              }}
+              onTouchEnd={(e) => {
+                const start = touchStart.current;
+                touchStart.current = null;
+                // An uncancellable touchend leaves the browser's mousedown in
+                // place, and onMouseDown above commits instead; committing
+                // here too would run the block twice.
+                if (!start || !e.cancelable) return;
+                e.preventDefault();
+                command(item);
+              }}
+              onTouchCancel={() => {
+                touchStart.current = null;
               }}
               className={[
                 "flex w-full items-center gap-2.5 whitespace-nowrap rounded-lumen-sm px-2.5 py-1.5 text-left text-sm",
