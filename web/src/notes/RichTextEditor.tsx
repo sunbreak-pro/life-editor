@@ -37,6 +37,7 @@ import { createToggleNodes } from "./toggleNodes";
 import type { LoadItemLinkTargets } from "./useItemLinkTargets";
 import type { AttachmentWiring } from "./useAttachmentUpload";
 import { replaceDocument } from "./replaceDocument";
+import { clipboardTextSerializer } from "./clipboardText";
 
 /*
  * Lean web Notes rich-text editor (S3). A deliberately reduced
@@ -582,6 +583,8 @@ export function RichTextEditor({
       },
       editorProps: {
         attributes: { class: "note-editor-content outline-none" },
+        // Text-only targets get the list markers too (#3147).
+        clipboardTextSerializer,
       },
     },
     [noteId],
