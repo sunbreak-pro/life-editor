@@ -185,6 +185,16 @@ interface RichTextEditorBaseProps {
   editable?: boolean;
   /** Empty-doc hint. Omitted → the translated note-body wording. */
   placeholder?: string;
+  /**
+   * A hint drawn on the empty top-level paragraph that holds the caret, in
+   * place of `placeholder` (#3169). Only the Notes body passes it: Daily, the
+   * template editor, Briefing and the todo body keep their empty-doc
+   * placeholder. Never inside a list, a table or any other container, and
+   * never on a read-only body (the Placeholder extension's
+   * `showOnlyWhenEditable`). Read once per Editor instance, like
+   * `placeholder`.
+   */
+  currentLineHint?: string;
   /** Container chrome override (the Daily card supplies its own fill/scroll). */
   className?: string;
   /** Enable the "/" slash-command block menu (default: true). */
@@ -297,6 +307,7 @@ export function RichTextEditor({
   onDraftChange,
   editable = true,
   placeholder,
+  currentLineHint,
   className = "rounded-md border border-lumen-border bg-lumen-bg p-3",
   slashMenu = true,
   autoFocus = false,
@@ -419,8 +430,19 @@ export function RichTextEditor({
         // The fallback is translated, not a hardcoded English string: a call
         // site that passes nothing (the Kanban todo body) used to print
         // "Write your note…" on a Japanese screen (#680).
+        // #3169: the line hint relies on the extension's defaults, spelled out
+        // here so a change of default cannot move it — `showOnlyCurrent` puts
+        // it on the caret's block only, and `includeChildren: false` keeps it
+        // out of lists, tables, callouts and toggles. Headings and code blocks
+        // are top-level textblocks too, so the paragraph test is ours.
         Placeholder.configure({
-          placeholder: placeholder ?? t("materials.notes.bodyPlaceholder"),
+          placeholder:
+            currentLineHint !== undefined
+              ? ({ node }) =>
+                  node.type.name === "paragraph" ? currentLineHint : ""
+              : (placeholder ?? t("materials.notes.bodyPlaceholder")),
+          showOnlyCurrent: true,
+          includeChildren: false,
         }),
         // Checkbox lists — the built-in input rule turns a leading "[] " (or
         // "[x] ") into a todo item; nested items allow indented sub-todos.
@@ -787,7 +809,9 @@ export function RichTextEditor({
   }, [editor]);
 
   return (
-    <div className={`note-editor ${className}`}>
+    <div
+      className={`note-editor ${currentLineHint !== undefined ? "note-editor--line-hint " : ""}${className}`}
+    >
       {/* #1903 — draws itself only while the caret is inside a table, and
           never on a read-only surface. */}
       <TableControls
