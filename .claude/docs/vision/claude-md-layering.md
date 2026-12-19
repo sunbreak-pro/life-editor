@@ -3,7 +3,7 @@
 > **これは何か**: `.claude/CLAUDE.md` を **航法（Navigation）/ 目的（Why）** の 2 層に再編するための振り分け表と、各記述の移送先。
 > **親計画**: [`plans/2026-08-04-context-cost-reduction-harness.md`](./plans/2026-08-04-context-cost-reduction-harness.md) Phase 2（枠づくり）。
 > **計測の裏づけ**: [`../reports/2026-08-06-context-fixed-cost-baseline.md`](../reports/2026-08-06-context-fixed-cost-baseline.md)。
-> **本書は枠であって、移送そのものではない。** 実際の移送は Phase 3（移行完了後・1 PR = 1 項目）。本書が先に決めるのは「どこへ移すか」と「移送先が実在するか」だけ。移送は 2026-12-15 に計画書 `plans/2026-12-12-claude-md-offload.md` の 2 本の PR で済ませた（⬜ の行は文章のまま残した）。
+> **本書は枠であって、移送そのものではない。** 実際の移送は Phase 3（移行完了後・1 PR = 1 項目）。本書が先に決めるのは「どこへ移すか」と「移送先が実在するか」だけ。移送は 2026-12-15 に計画書 `archive/2026-12-12-claude-md-offload.md` の 2 本の PR で済ませた（⬜ の行は文章のまま残した）。
 
 ---
 
@@ -106,4 +106,4 @@ CLAUDE.md は今、事実・手順・禁止・経緯が混ざっている。**�
 2. **消失ゼロの検証**: 削除した記述が移送先ファイルに存在することを、PR 本文に grep 結果で示す
 3. **再測定**: [`scripts/context-cost-measure.mjs`](../../scripts/context-cost-measure.mjs) を移送の前後で回し、計測結果ファイルに 1 行追記する
 4. **ゲート**: `LC_ALL=C bash scripts/docs-lint.sh` + CLAUDE.md §7.1 の lint / build / test
-5. **着手条件**: 2026-12-12 に外した（[移行の完了を待たずに CLAUDE.md の組み直しを始める決定](../../decisions/2026-12-12-start-claude-md-offload-before-migration-end.md)）。進め方は [`plans/2026-12-12-claude-md-offload.md`](./plans/2026-12-12-claude-md-offload.md)
+5. **着手条件**: 2026-12-12 に外した（[移行の完了を待たずに CLAUDE.md の組み直しを始める決定](../../decisions/2026-12-12-start-claude-md-offload-before-migration-end.md)）。進め方は [`archive/2026-12-12-claude-md-offload.md`](../../archive/2026-12-12-claude-md-offload.md)（2026-12-19 に COMPLETED）

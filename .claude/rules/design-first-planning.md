@@ -44,3 +44,4 @@ paths:
 
 - 実装した画面は、merge のあとに chat-main が実ブラウザで撮り、採った案と比べます（`design-critique` スキル）。dev server と実ブラウザは chat-main だけが使います（CLAUDE.md §7.4）。試作の描画の確認も Chrome を使うので、chat-main が行います。
 - 値をコードへ戻すときの読み替え（px と Tailwind・`lumen-*` の対応）は [`docs/design/README.md`](../docs/design/README.md) の「調整した案を実装へ戻す手順」に従います。
+- Web / Mobile の UI デザインの追跡の元は、Epic #321 と [`docs/requirements/mobile-scope.md`](../docs/requirements/mobile-scope.md) と Issue 群です（[追跡の元を付け替える決定](../decisions/D-20260730-tags-1.md)）。ClaudeDesign の brief の作り方だけは [`archive/2026-07-04-claudedesign-screen-design-fanout.md`](../archive/2026-07-04-claudedesign-screen-design-fanout.md) を見ます。

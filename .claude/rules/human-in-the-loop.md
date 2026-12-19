@@ -1,3 +1,14 @@
+---
+paths:
+  - "shared/**"
+  - "web/**"
+  - "desktop/**"
+  - "mcp-server/**"
+  - "supabase/**"
+  - "scripts/**"
+  - ".claude/docs/vision/plans/**"
+---
+
 # 人が差分を説明できる状態を保つ（Human-in-the-Loop）
 
 > 根拠と経緯 = [`docs/reports/2026-11-09-agent-governance-and-harness-map.md`](../docs/reports/2026-11-09-agent-governance-and-harness-map.md)・[仮説を書いたあと確認を待つかの決定](../decisions/D-20261109-harness-1.md)。止まって待つのではなく、決まった場所に書いて残すことで、こうだいさんがあとから差分を読んで人に説明できる状態を保ちます。待つのは既存の 👀 / 🛑 Gate だけです。

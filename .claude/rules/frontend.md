@@ -85,9 +85,9 @@ Realtime の変更通知は**ドメインごとのカウンタ**（一覧は `sh
 
 ## テスト環境の制約（座標に依存する入力経路を作らない）
 
-jsdom にレイアウトが無い（座標がすべて 0）という環境の事実の元になる文書は **CLAUDE.md §7.1**。`shared/tests/` も同じで、`elementFromPoint` は null・画面座標を文書位置へ戻す経路（ProseMirror の `posAtCoords` と、その上に載る `handleClickOn` / `handleClick`）は検証できない。
+`web/tests/` と `shared/tests/` の jsdom には**レイアウトが無い**（要素の座標がすべて 0）。この事実の元になる文書はこの節で、CLAUDE.md §7.1 は 1 文の要約だけを持つ。`elementFromPoint` は null・画面座標を文書位置へ戻す経路（ProseMirror の `posAtCoords` と、その上に載る `handleClickOn` / `handleClick`）は検証できない。
 
-- 規約: UI の入力経路は座標に依存しない形で組む — DOM イベント + `closest("[data-…]")` で対象を引く（実例 = `web/src/notes/itemLinkNode.ts` の `handleDOMEvents.click`）
+- 規約: UI の入力経路は座標に依存しない形で組む — DOM イベント + `closest("[data-…]")` で対象を引く（実例 = `web/src/notes/itemLinkNode.ts` の `handleDOMEvents.click`）。座標依存のままにするとテストが書けず、#475 のように壊れても気付けない
 - **規約（ボタンの処理をどう固定するか。[ボタンの処理を叩く経路の決定](../decisions/D-20260812-refactor-2.md)）: 既定は Testing Library で画面ごと render してハンドラを叩き、引数と呼び先を assert する**（実例 = `web/tests/trashScreenActions.test.tsx`）。**純関数を切り出して直接呼ぶ形は、その画面が jsdom に載らないときの逃げ道**（Provider 一式 + 実レイアウトが要る `CalendarTab` 等。実例 = `web/src/schedule/todoChipUndoWiring.ts`）— 載る画面で使うとテスト専用の間接層が 1 枚増えるだけになる
 
 ## Gotchas
