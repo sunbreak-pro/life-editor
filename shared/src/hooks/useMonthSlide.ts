@@ -44,8 +44,14 @@ import {
  * host passes one, else the strip's box, else `window.innerWidth`.
  */
 
-/** The settle after a release, and a stepper's slide. */
-export const MONTH_SLIDE_MS = 240;
+/**
+ * The settle after a release (paging or springing back), and a stepper's
+ * slide. #3002 picked 240ms; on a phone that read as a flash that hurt the
+ * eyes, so it is half a second (#3178) — past the slow motion tier (400ms)
+ * on purpose. One value for all three, so a slide caught by the other input
+ * keeps the same pace.
+ */
+export const MONTH_SLIDE_MS = 500;
 
 /** Released past this share of the width, the press pages. */
 const COMMIT_FRACTION = 0.3;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { MonthGrid, type MonthGridItem } from "../src/components";
-import { useMonthSlide } from "../src/hooks/useMonthSlide";
+import { MONTH_SLIDE_MS, useMonthSlide } from "../src/hooks/useMonthSlide";
 import { addMonthsKey } from "../src/utils/scheduleGridLayout";
 
 /*
@@ -19,6 +19,13 @@ import { addMonthsKey } from "../src/utils/scheduleGridLayout";
 
 const WIDTH = 300;
 const ANCHOR = "2026-08-20";
+
+/*
+ * #3178 — half a second for every slide: the release, the spring back and the
+ * steppers. The strip is cleared once the transition is over, 60ms after it.
+ */
+const SLIDE = "transform 500ms var(--ease-lumen-out)";
+const CLEARED_AFTER = 560;
 
 const ITEMS: MonthGridItem[] = [
   { id: "a", date: "2026-08-20", title: "Dentist" },
@@ -130,6 +137,11 @@ function setup() {
   };
 }
 
+/** How many of the grid's live cells (not the neighbours') fall in `month` ("YYYY-MM"). */
+function cellsIn(month: string): number {
+  return document.querySelectorAll(`[data-month-cell^="${month}-"]`).length;
+}
+
 function pointer(type: string, clientX: number, clientY = 300): Event {
   return new MouseEvent(type, {
     bubbles: true,
@@ -198,7 +210,11 @@ describe("the month follows the finger (#3002)", () => {
     expect(h.strip().style.transform).toBe(`translateX(-${WIDTH}px)`);
   });
 
-  it("pages once when released past 30% of the width, then slides home in 240ms", () => {
+  it("slides in 500ms (#3178)", () => {
+    expect(MONTH_SLIDE_MS).toBe(500);
+  });
+
+  it("pages once when released past 30% of the width, then slides home in 500ms", () => {
     const h = setup();
     const day = h.day(ANCHOR);
     press(day, [
@@ -218,11 +234,13 @@ describe("the month follows the finger (#3002)", () => {
     flushFrame();
     flushFrame();
     expect(h.strip().style.transform).toBe("translateX(0px)");
-    expect(h.strip().style.transition).toBe(
-      "transform 240ms var(--ease-lumen-out)",
-    );
+    expect(h.strip().style.transition).toBe(SLIDE);
 
-    act(() => vi.advanceTimersByTime(400));
+    // Still sliding where 240ms would long have ended.
+    act(() => vi.advanceTimersByTime(CLEARED_AFTER - 1));
+    expect(h.strip().style.transform).toBe("translateX(0px)");
+    expect(h.neighbour("prev")).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     expect(h.strip().style.transform).toBe("");
     expect(h.neighbour("next")).toBeNull();
   });
@@ -252,8 +270,10 @@ describe("the month follows the finger (#3002)", () => {
     expect(h.onNext).not.toHaveBeenCalled();
     expect(h.month()).toBe(ANCHOR);
     expect(h.strip().style.transform).toBe("translateX(0px)");
-    expect(h.strip().style.transition).toContain("240ms");
-    act(() => vi.advanceTimersByTime(400));
+    expect(h.strip().style.transition).toBe(SLIDE);
+    act(() => vi.advanceTimersByTime(CLEARED_AFTER - 1));
+    expect(h.strip().style.transform).toBe("translateX(0px)");
+    act(() => vi.advanceTimersByTime(1));
     expect(h.strip().style.transform).toBe("");
   });
 
@@ -335,7 +355,7 @@ describe("the month follows the finger (#3002)", () => {
 /* ── the steppers ─────────────────────────────────────────────────────── */
 
 describe("the steppers slide the month (#3002)", () => {
-  it("› brings the next month in from the right in 240ms", () => {
+  it("› brings the next month in from the right in 500ms", () => {
     const h = setup();
     fireEvent.click(screen.getByRole("button", { name: "next" }));
     expect(h.month()).toBe("2026-09-01");
@@ -346,16 +366,21 @@ describe("the steppers slide the month (#3002)", () => {
     flushFrame();
     flushFrame();
     expect(h.strip().style.transform).toBe("translateX(0px)");
-    expect(h.strip().style.transition).toBe(
-      "transform 240ms var(--ease-lumen-out)",
-    );
+    expect(h.strip().style.transition).toBe(SLIDE);
+    act(() => vi.advanceTimersByTime(CLEARED_AFTER - 1));
+    expect(h.strip().style.transform).toBe("translateX(0px)");
+    act(() => vi.advanceTimersByTime(1));
+    expect(h.strip().style.transform).toBe("");
   });
 
-  it("‹ brings the previous month in from the left", () => {
+  it("‹ brings the previous month in from the left, in 500ms", () => {
     const h = setup();
     fireEvent.click(screen.getByRole("button", { name: "prev" }));
     expect(h.month()).toBe("2026-07-01");
     expect(h.strip().style.transform).toBe(`translateX(-${WIDTH}px)`);
+    flushFrame();
+    flushFrame();
+    expect(h.strip().style.transition).toBe(SLIDE);
   });
 
   it("counts every press from the new month, however fast they come", () => {
@@ -396,6 +421,71 @@ describe("the steppers slide the month (#3002)", () => {
     press(day, [[100, X - 10]]);
     expect(h.strip().style.transform).toBe("translateX(140px)");
     expect(h.strip().style.transition).toBe("none");
+  });
+
+  it("keeps the heading and the day cells on one month through presses mid-slide (#3178)", () => {
+    const h = setup();
+    const next = screen.getByRole("button", { name: "next" });
+    fireEvent.click(next);
+    flushFrame();
+    flushFrame();
+    // 300ms in: a 240ms slide would be over, a 500ms one is not.
+    act(() => vi.advanceTimersByTime(300));
+    expect(h.strip().style.transform).toBe("translateX(0px)");
+    fireEvent.click(next);
+    flushFrame();
+    flushFrame();
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.click(next);
+
+    expect(h.onNext).toHaveBeenCalledTimes(3);
+    expect(h.month()).toBe("2026-11-01");
+    expect(cellsIn("2026-11")).toBe(30);
+    flushFrame();
+    flushFrame();
+    expect(h.strip().style.transform).toBe("translateX(0px)");
+    expect(h.strip().style.transition).toBe(SLIDE);
+    act(() => vi.advanceTimersByTime(CLEARED_AFTER));
+    expect(h.strip().style.transform).toBe("");
+    expect(h.month()).toBe("2026-11-01");
+    expect(cellsIn("2026-11")).toBe(30);
+  });
+
+  it("lets a swipe page mid-slide, and the first slide's end does not cut the second (#3178)", () => {
+    const h = setup();
+    fireEvent.click(screen.getByRole("button", { name: "next" }));
+    flushFrame();
+    flushFrame();
+    act(() => vi.advanceTimersByTime(300));
+    const day = h.day("2026-09-15");
+    const drawn = vi.spyOn(window, "getComputedStyle").mockReturnValue({
+      transform: "matrix(1, 0, 0, 1, 80, 0)",
+    } as CSSStyleDeclaration);
+    press(day, [
+      [100, X - 10],
+      [200, X - 200],
+    ]);
+    // Caught at 80px and taken 200px left: −120px is past 30% of the width.
+    release(day, 1000, X - 200);
+    drawn.mockRestore();
+
+    expect(h.onNext).toHaveBeenCalledTimes(2);
+    expect(h.month()).toBe("2026-10-01");
+    expect(cellsIn("2026-10")).toBe(31);
+    // September stays where the finger left it, one width over.
+    expect(h.strip().style.transform).toBe(`translateX(${80 - 200 + WIDTH}px)`);
+    // Past the moment the first slide would have been cleared.
+    act(() => vi.advanceTimersByTime(CLEARED_AFTER));
+    expect(h.strip().style.transform).toBe(`translateX(${80 - 200 + WIDTH}px)`);
+
+    flushFrame();
+    flushFrame();
+    expect(h.strip().style.transform).toBe("translateX(0px)");
+    expect(h.strip().style.transition).toBe(SLIDE);
+    act(() => vi.advanceTimersByTime(CLEARED_AFTER));
+    expect(h.strip().style.transform).toBe("");
+    expect(h.month()).toBe("2026-10-01");
+    expect(cellsIn("2026-10")).toBe(31);
   });
 
   it("cuts straight to a month the anchor jumps to on its own (今日, a grey day)", () => {
