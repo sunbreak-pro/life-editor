@@ -164,6 +164,8 @@ function renderPanel(props?: {
   onCreateMemoNote?: ItemCreatePanelHandlers["onCreateMemoNote"];
   /** #2573: labels other than the fixture's. */
   labels?: ItemCreatePanelLabels;
+  /** #3144: offer the event tab's 既存の予定から (#2406). Off by default. */
+  withExistingEvents?: boolean;
 }) {
   const onSubmitEvent = vi.fn();
   const onSubmitEventAndOpen = vi.fn();
@@ -183,6 +185,20 @@ function renderPanel(props?: {
       pools={{
         todos: props?.existingTodos ?? TODOS,
         notes: props?.existingNotes ?? NOTES,
+        ...(props?.withExistingEvents
+          ? {
+              events: {
+                options: [{ id: "evt-1", title: "Team sync" }],
+                tagsOf: () => [],
+                onOpen: vi.fn(),
+                labels: {
+                  search: "Search events",
+                  empty: "No events",
+                  noMatch: "No matching events",
+                },
+              },
+            }
+          : {}),
       }}
       handlers={{
         onSubmitEvent,
@@ -191,6 +207,7 @@ function renderPanel(props?: {
         onPlaceTodo,
         ...(props?.bare ? {} : { onCreateTodoAndOpen, onPlaceTodoAndOpen }),
         onCreateMemoNote: props?.onCreateMemoNote,
+        ...(props?.withExistingEvents ? { onCopyEvent: vi.fn() } : {}),
       }}
       labels={props?.labels ?? LABELS}
       onCancel={props?.bare ? undefined : onCancel}
@@ -1655,6 +1672,74 @@ describe("ItemCreatePanel — the note row's open colours (#3139)", () => {
     );
     expect(colours(rowButton("Choose existing"))).toEqual(ON);
     expect(colours(rowButton("New note"))).toEqual(OFF);
+  });
+
+  /*
+   * #3144 — with the host's handler, 新規作成 opens its title field only while
+   * an existing event is being copied; elsewhere it acts at once. Leaving the
+   * copy used to keep the field open, so the now act-at-once button kept the
+   * open colour above a field it could no longer close.
+   */
+  describe("after leaving 既存の予定から (#3144)", () => {
+    function openFieldWhileCopying(onCreateMemoNote = vi.fn()) {
+      renderPanel({ onCreateMemoNote, withExistingEvents: true });
+      fireEvent.click(screen.getByRole("radio", { name: "From existing" }));
+      fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
+      fireEvent.click(rowButton("New note"));
+      expect(rowButton("New note")).toHaveAttribute("aria-expanded", "true");
+      expect(colours(rowButton("New note"))).toEqual(ON);
+      return onCreateMemoNote;
+    }
+
+    it("goes back to grey, and the title field closes, on 新規", () => {
+      openFieldWhileCopying();
+      fireEvent.click(screen.getByRole("radio", { name: "New" }));
+      expect(colours(rowButton("New note"))).toEqual(OFF);
+      expect(rowButton("New note").hasAttribute("aria-expanded")).toBe(false);
+      expect(screen.queryByLabelText("Note title")).toBeNull();
+    });
+
+    it("does the same on a switch to the todo tab", () => {
+      openFieldWhileCopying();
+      fireEvent.click(screen.getByRole("tab", { name: "Todo" }));
+      expect(colours(rowButton("New note"))).toEqual(OFF);
+      expect(screen.queryByLabelText("Note title")).toBeNull();
+    });
+
+    it("keeps a typed title as a chip, as folding the row does", () => {
+      const onCreateMemoNote = openFieldWhileCopying();
+      fireEvent.change(screen.getByLabelText("Note title"), {
+        target: { value: "  Questions  " },
+      });
+      fireEvent.click(screen.getByRole("radio", { name: "New" }));
+      expect(screen.getByText("Questions")).toBeInTheDocument();
+      fireEvent.click(rowButton("New note"));
+      expect(onCreateMemoNote.mock.calls[0][1]).toEqual([
+        { kind: "new", title: "Questions" },
+      ]);
+    });
+
+    it("still opens and closes the field inside 既存の予定から", () => {
+      openFieldWhileCopying();
+      fireEvent.click(rowButton("New note"));
+      expect(rowButton("New note")).toHaveAttribute("aria-expanded", "false");
+      expect(colours(rowButton("New note"))).toEqual(OFF);
+      expect(screen.queryByLabelText("Note title")).toBeNull();
+      fireEvent.click(rowButton("New note"));
+      expect(rowButton("New note")).toHaveAttribute("aria-expanded", "true");
+      screen.getByLabelText("Note title");
+    });
+
+    it("leaves the field open on a host without the handler", () => {
+      renderPanel({ withExistingEvents: true });
+      fireEvent.click(screen.getByRole("radio", { name: "From existing" }));
+      fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
+      fireEvent.click(rowButton("New note"));
+      fireEvent.click(screen.getByRole("radio", { name: "New" }));
+      // There the button opens the field on every tab, so open is still true.
+      expect(rowButton("New note")).toHaveAttribute("aria-expanded", "true");
+      screen.getByLabelText("Note title");
+    });
   });
 });
 
