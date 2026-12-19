@@ -1130,3 +1130,24 @@ body {
 .note-tag-drop-fade {
   animation: note-tag-drop-fade 100ms var(--ease-lumen-in) forwards;
 }
+
+/*
+ * The "/" menu's scrollbar (#3172): thin, and coloured only while the pointer
+ * is over the menu. An always-visible bar took a slice of the narrow panel and
+ * drew the eye for a list of a few rows. Only the colour is cleared, so the
+ * list still scrolls by wheel and keys with the bar unseen. The thumb on hover
+ * is the app-wide one from tokens.css. The hiding is limited to devices that
+ * can hover: a touch screen never hovers, and a cleared colour would take away
+ * the indicator the browser shows while a finger scrolls the list.
+ */
+.slash-menu-scroll {
+  scrollbar-width: thin;
+}
+@media (hover: hover) {
+  .slash-menu-scroll {
+    scrollbar-color: transparent transparent;
+  }
+  .slash-menu-scroll:hover {
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+}
