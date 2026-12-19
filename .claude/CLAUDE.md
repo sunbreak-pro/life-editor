@@ -1,148 +1,90 @@
-# CLAUDE.md — Life Editor 統合定義書
+# CLAUDE.md — Life Editor
 
-> 設計判断・実装規約の SSOT。**「変わらない事実」だけを持ち、手順はスキル / エージェント、frontend 詳細規約は [`.claude/rules/`](./rules/) へ委譲**。各行は「消したら Claude が間違うか」基準で維持する。大きさの上限は `scripts/docs-lint.sh` の (h) が tok で見る。経緯は書かず、決定の記録へのリンクで指す。
->
-> **スタック**: Electron + Web + Supabase。Tauri とその時代のバックエンドは削除済みで、iOS / Android のアプリの殻は作らない（#2760）。完成の条件と Phase の状況の元は [`2026-05-04-cross-platform-migration.md`](./2026-05-04-cross-platform-migration.md)。方針: 学習ログ廃止 / 完成までコスト $0 厳守（現金の支出。Claude API は付与クレジットの範囲 → §1）。
+<!--
+保守する人向けの注記です。ブロックの HTML コメントは、読み込み時に取り除かれます（公式ドキュメント memory の「How CLAUDE.md files load」）。
+- 置くのは「ファイルを読む前の判断に要る行」だけです。特定のパスでだけ要る行は rules/、手順はスキル、経緯は decisions/ に置きます。基準 = docs/vision/claude-md-layering.md
+- 大きさの上限は scripts/docs-lint.sh の (h) が見ます。実装の変更と同じ PR で更新します。
+- 節の番号は、コードのコメント・スキル・エージェントから参照されています。番号を振り直しません。
+-->
 
----
+Electron + Web + Supabase の個人用ツール。本体は `shared/`、画面は `web/`、殻は `desktop/`、MCP は `mcp-server/`。完成の条件と段階の元は [`2026-05-04-cross-platform-migration.md`](./2026-05-04-cross-platform-migration.md)（以下「移行の計画書」）。
 
-## 0. Meta
+## 0. 記録の場所
 
-- **更新規則**: 実装の変更と同じ PR で更新する。新機能は §8 と `docs/requirements/` に書く
-- **数値の非複製原則**: 個数・列挙は元になる文書 1 か所だけに書き、ほかは参照にする（本文と、改名・退役のときの手順 → [`rules/docs-consistency.md`](./rules/docs-consistency.md)）
-- **行の置き場**: 各行を本ファイルに残すか、rules・スキルへ移すかの基準は [`docs/vision/claude-md-layering.md`](./docs/vision/claude-md-layering.md)
-- **関連**: 記録の入口 = [`INDEX.md`](./INDEX.md)（`records.mjs` が作る git 非追跡の派生ビュー）・設計 = `docs/vision/`・要件 = `docs/requirements/`・障害知見 = [`docs/known-issues/INDEX.md`](./docs/known-issues/INDEX.md)・完了プラン = `archive/`・進捗と履歴 → §9
+- 個数と一覧は、元になる文書 1 か所だけに書き、ほかは参照にする。
+- 設計 = `docs/vision/`・要件 = `docs/requirements/`・決定の理由 = [`decisions/`](./decisions/README.md)・障害の知見 = [`docs/known-issues/INDEX.md`](./docs/known-issues/INDEX.md)・終えた計画 = `archive/`
 
 ## 1. Vision（詳細 → [`docs/vision/core.md`](./docs/vision/core.md)）
 
-- AI と会話しながら生活を設計・記録・運用するパーソナル OS です。**作者本人（macOS + iOS）だけが使う個人の道具**で、他人への配布とサインアップの開放はしません（[個人の道具にする決定](./decisions/D-20261022-main-1.md)）。リポジトリは参考のために公開したままで、ライセンスは All rights reserved（ルートの `LICENSE`）です。配布向けに作った機能（ツアー・ヘルプ・利用規約・サインアップ・アカウント削除）はコードから消しました（[配布向けの機能を消す決定](./decisions/2026-11-16-remove-distribution-features.md)）。git の履歴から戻せます
-- **Non-Goals**: 他人への配布 / マルチテナント（組織・共有・権限管理 — 各ユーザーは RLS で分離された個人ワークスペースのみ）/ 特化専用アプリ / Claude API への現金の支払い（プランに付く毎月の API クレジットの範囲では使う = [付与クレジットの範囲で Claude API を使う決定](./decisions/2026-12-02-use-granted-api-credits-in-app.md)）/ モバイル単独起動
+- AI と会話しながら生活を設計・記録・運用するパーソナル OS。**作者本人（macOS + iOS）だけが使う**。リポジトリは公開だが All rights reserved で、配布向けの機能（ツアー・規約・サインアップなど）は消した（[決定](./decisions/2026-11-16-remove-distribution-features.md)）。
+- **やらないこと**: 他人への配布 / 組織・共有・権限管理 / 特化専用アプリ / モバイル単独起動 / 現金の支出（Claude API はプランに付くクレジットの範囲だけ = [決定](./decisions/2026-12-02-use-granted-api-credits-in-app.md)）
 
 ## 2. Platform
 
-- Desktop（macOS / Windows / Linux）= 全機能。Mobile（iOS / Android）= Consumption + Quick capture。**MCP の入口は 2 本で、stdio は Desktop 専用のまま**（入口ごとの役割 → §5）。アプリ内 Terminal は退役し、MCP Server は存続（→ §8）
-- **画面別 Mobile スコープの元になる文書 = [`docs/requirements/mobile-scope.md`](./docs/requirements/mobile-scope.md)**（[置き場の決定](./decisions/D-20260723-main-1.md)）: 各セクション内機能の Full / Consumption / Quick capture / 省略 と Phase 1/2 の段取り。§2 は大方針のみを持ち、画面別の取捨は同文書が正（数値の非複製原則）
-- **スマホからは公開 Web URL をブラウザで開く**（[主導線の決定](./decisions/D-20260807-main-1.md)）: モバイル UI は画面幅（`useMediaQuery`）で出る。iOS / Android のアプリの殻（Capacitor の `mobile/`）は #2760 で消し、今後も作らない。Provider の鎖はブラウザと Desktop で同じで、ホストごとに省く Provider は無い（ネストの元 = `web/src/AppProviders.tsx`）。PWA の採用範囲 → 移行 SSOT §8 / §9
-- Cloud Sync はログインしたアカウントごとに動きます（RLS owner-only でアカウント単位に分離）。使う人は §1 のとおり。ビルドの配布・署名の手順 → 移行 SSOT
+- Desktop = 全機能。スマホ = 閲覧と素早い記録で、公開 Web URL をブラウザで開く（アプリの殻は作らない。画面幅 `useMediaQuery` で出し分ける）。画面別の取捨の元は [`mobile-scope.md`](./docs/requirements/mobile-scope.md)。
 
-## 3. Architecture（恒久原則のみ。構成図 → 移行 SSOT）
+## 3. Architecture
 
-- **3.1 DataService 境界（不変式）**: フロントは `getDataService()` 経由でのみデータアクセス。**コンポーネントから直接バックエンド呼び出し（`invoke()` 等）禁止**。実装 = `shared/src/services/`（旧 `frontend/` は 2026-07-11 削除 #197・復元 = git tag `pre-tauri-removal`）。バックエンドが替わってもこの境界は不変
-- **3.2 Section Routing**: React Router なし。`web/src/MainScreen.tsx` の section state で切替（旧 frontend は `App.tsx::activeSection`）。セクション定義（`SectionId`・nav 順・グループ・アイコン・mobile 順）は **`shared/src/sections.ts` の registry が SSOT**（`types/todoTree.ts::SectionId` は registry 派生の再 export・一覧はコードが正）。旧 `terminal` セクションは SectionId / nav / i18n から除去済み（#146・退役の経緯 → §8）
-- **3.3 Sync**: `items_meta.updated_at` を LWW cursor とする 2 行分割モデル。`<role>_payload` は `updated_at` を持たない（詳細 → [`docs/vision/db-conventions.md`](./docs/vision/db-conventions.md) §10）。「全テーブルに version カラム」は旧 Tauri 時代の遺物で未使用。差分の読み出しの基準は `items_meta.changed_at`（トリガーでサーバーの時計を書く）と物理削除の記録 `items_meta_tombstones`（0045・#2333）で、`updated_at` は使わない
+- **3.1 DataService 境界（不変式）**: フロントは `getDataService()` 経由でだけデータに触る。コンポーネントからバックエンドを直接呼ばない。
+- **3.2 Section**: React Router は使わない。セクションの定義の元は `shared/src/sections.ts`。
+- **3.3 Sync**: LWW の基準は `items_meta.updated_at`。詳細は [`rules/data-model.md`](./rules/data-model.md)。
 
-## 4. Data Model（規約詳細 → `docs/vision/db-conventions.md` / 変更手順 → §7.3（ローカルファイル先行 → ユーザー db push）+ `supabase/migrations/`）
+## 4. Data Model
 
-- `items_meta` + `<role>_payload` モデル（テーブル一覧は `supabase/migrations/` + db-conventions が正）
-- **特化 vs 汎用 DB の判断**: 特化 UI（DnD / カレンダー / ルーチン生成 / リマインダー）が必要 → 特化テーブル。型付きフィールド + フィルタ + 集計で済む → 汎用 Database
-- **ID 不変式**: TodoNode `<type>-<timestamp+counter>`（`<type>` は `items_meta.role` の値。Todo は `task` のまま据え置き = #831） / DailyNode `daily-<YYYY-MM-DD>` / 他 `generateId(prefix)`。全 String。`id` は role を跨いで一意
-- **items_meta + composite FK**: 各 role（task / event / routine / note / daily / goal / table。一覧の正 = `items_meta_role_check` = 最新は `supabase/migrations/0040_note_table_items.sql`）は `items_meta(id, role)` が SSOT、payload テーブルは `(id, role)` 複合 FK で参照。WikiTag / Link 系は role 区別なしで `items_meta.id` を参照。**目標 ↔ Todo は専用の `goal_todo_links`**（`(goal_id, 'goal')` / `(todo_id, 'task')` の複合 FK で種類の取り違えを DB が拒否）で、アイテム間リンクの表には入れない（#2101・規約 → db-conventions §15）
-- **機能を消しても DDL を打たずに残した表がある**: role `table` と `tables_payload`、拡張アプリの `app_records` など。読むコードも書くコードも無いが、消さない（範囲 → db-conventions §16・§17）
-- **Routine**: Event の生成テンプレート。Routine 専用 Tag/Link UI は持たない（必要なら生成された Event 側に付与）。UI 上は「単一アイテム型（Event）+ 繰り返し設定」として提示し、Routine は実装詳細（[Routine を実装詳細に隠す決定](./decisions/D-20260711-main-1.md)）
-- **ソフトデリート**: `is_deleted` + `deleted_at` → TrashView 復元。対象の正 = `shared/src/components/TrashView.tsx::TrashCategory`（5 カテゴリ・Events 含む）
-- 汎用 Database は凍結（[凍結の決定](./decisions/D-20260704-main-1.md)）・現行スタックに実装なし。旧 PropertyType 5 種は退役スタック側の記録（requirements 参照）
+`items_meta` + `<role>_payload` の 2 行分割。規約の元は [`docs/vision/db-conventions.md`](./docs/vision/db-conventions.md)、要点は [`rules/data-model.md`](./rules/data-model.md)（`supabase/`・`shared/src/services/`・`mcp-server/` を触ると読まれる）。Routine は Event の生成テンプレートで、画面には「Event + 繰り返し設定」として見せる。汎用 Database は凍結中。
 
 ## 5. AI Integration
 
-- MCP Server = 独立 Node.js プロセス。Claude Code が stdio 接続し同一 DB を直接操作（ツール一覧はコードが正）
-- **入口は 2 本・ハンドラは 1 本**（[スマホから MCP を使う決定](./decisions/D-20260909-mcp-mobile-1.md)）: `mcp-server/src/index.ts` = stdio（Desktop）、`mcp-server/src/worker.ts` = Cloudflare Workers 上の Remote MCP（スマホの Claude アプリのカスタムコネクタ）。拡張アプリ用の 3 本目の Worker は #2720 で消した。**ツール集合の元は `src/remoteTools.ts`**（どこでも動くドメイン）で、`src/tools.ts` はそれ + verification harness（`node:fs` の台帳を持つため local 専用）。新ドメインは remoteTools 側に足す — 逆にすると Worker 側だけ無言で欠ける
-- **Worker の前提**: スマホ用の Worker（`worker.ts`）の認証は URL パスの共有シークレット 1 本（不一致は 404。per-user OAuth は配布ユーザーに開く時の課題）／`vars.LIFE_EDITOR_TZ` 必須（Workers の isolate は UTC 固定で、未設定なら日付ツールが前日を返すため、`worker.ts` が例外にする）
-- 道具の失敗の code と、ツールを足したあとの catalog の再生成は [`rules/mcp-server.md`](./rules/mcp-server.md)（`mcp-server/**` を触ると読まれる）
-- `claude`（Claude Code）起動で MCP 自動接続（起動導線だったアプリ内ターミナルは退役 → §8）。**常設の起動導線は Desktop 殻にある**: サイドバー下部の常設行と Settings の AI 連携カードのどちらからでも、Settings のパス欄で指定したフォルダを起動ディレクトリにして素の `claude` を立てる（プロンプトは渡さない。根拠 = [起動導線の置き場・起動形態・起動フォルダの決定](./decisions/D-20260831-settings-1.md)）
+MCP の入口は stdio（Desktop）と Cloudflare Worker（スマホ）の 2 本で、ツールの元は `mcp-server/src/remoteTools.ts`。決まりは [`rules/mcp-server.md`](./rules/mcp-server.md)。
 
 ## 6. Coding Standards
 
-- **詳細規約 = [`.claude/rules/frontend.md`](./rules/frontend.md)**（path-scoped: `shared/src/**` / `web/src/**` を扱う時のみ自動ロード）: Provider 順序 / Pattern A / 配置表 / デザイン規約 / IME 等の gotcha
-- 不変式の要約: `lumen-*` トークン必須（色ハードコード禁止）/ i18n は props 経由・en / ja 両 catalog / DataService はコールバック注入 / 主要 UI 背景に透明度禁止
-- TypeScript は、export する関数とコンポーネントの戻り値の型を明示する（公開 API の型を推論に任せない。strict は各パッケージの tsconfig が守る）
-- **新規 UI は `shared/src/components/` に集約**（[UI 部品を shared/ に集める決定](./decisions/D-20260607-main-1.md) → `docs/vision/coding-principles.md §6`）
-- **画面が変わる新機能と改修は、計画書を確定する前に試作の Artifact で UI / UX を確かめてもらう**。手順は [`rules/design-first-planning.md`](./rules/design-first-planning.md)（計画書か `shared/src`・`web/src` を触ると読み込まれる）
-- **Web/Mobile UI デザインの追跡の元 = Epic #321 + [`docs/requirements/mobile-scope.md`](./docs/requirements/mobile-scope.md) + Issue 群**（[追跡の元を付け替える決定](./decisions/D-20260730-tags-1.md)）。ClaudeDesign の brief の作り方だけは [`archive/2026-07-04-claudedesign-screen-design-fanout.md`](./archive/2026-07-04-claudedesign-screen-design-fanout.md) を見る
+- `shared/`・`web/` の規約は [`rules/frontend.md`](./rules/frontend.md)。
+- 画面が変わる新機能と改修は、計画書を確定する前に試作の Artifact で UI / UX を確かめてもらう（[`rules/design-first-planning.md`](./rules/design-first-planning.md)）。
 
 ## 7. Development Workflows
 
-### 7.0 ワークフロー = スキル / エージェント（手順の元）
+### 7.0 進め方
 
-手順は本ファイルに書かず委譲する。**実装タスクの起点は `lead-pipeline` スキル**（軽 = 直接 / 中 = verifier → tracker / 重 = フルチェーン）。各スキルの説明文は自動で読まれるため、ここには説明文から読み取れない規律だけを置く。
+- 実装の起点は `lead-pipeline` スキル。commit の前に `session-verifier`、作業の区切りで `task-tracker` を通す。
+- **作業場所は 2 つ**（[決定](./decisions/2026-12-09-split-roles-between-orca-and-claude-project.md)）: Orca（手元の PC）は Issue の並列処理・DB の操作・merge・配布。Claude Project（クラウドのスレッド）は UI/UX の評価と微調整だけで、PR を開くところで止まり、merge・起票・DB の変更・tracker の更新をしない。スレッドには hook も `permissions` も効かないので、本ファイルの禁止を文面のとおり守る。
+- 過去の記録は `life-editor-record-scout` に探させ、メインで全文を読まない。
 
-- **役割分担 = `role-pm` → `role-engineer` → `role-qa`**: メインが Agent ツールで順に起動する
-- **commit 前は `session-verifier`、作業の区切りで `task-tracker`** を必ず通す
-- **worktree / ブランチ運用 = 共通の `worktree-policy` スキル**（§7.4 は life-editor だけの決まり）／ **Issue 起票 = 共通の `issue-dispatch` スキル**、**docs 運用 = `docs-workflow` スキル**（§9 は要約のみ）／ **PR の merge = 共通の `merge-round` スキル**（§7.2）
-- **整合監査 = `life-editor-migration-validator` / `life-editor-sync-auditor`**
-- **作業場所は 2 つ**（[Orca と Claude Project の役割を分ける決定](./decisions/2026-12-09-split-roles-between-orca-and-claude-project.md)）: Orca（手元の PC）は並列の Issue 処理・DB の操作・merge・配布を受け持つ。Claude Project（クラウドのスレッド）は UI/UX の評価と微調整を受け持ち、PR を開くところで止まる（merge・起票・DB の変更・tracker の更新をしない）
-- **共通の道具の元は claude-dotfiles**。リポジトリに置く写しは報告書のスキル（`html-report`・`report-answers`・`visual-inspect`）だけで、直すときは claude-dotfiles を直してから写し直す（[報告書の分だけを残す決定](./decisions/2026-12-09-keep-only-report-skill-copies.md)）。写しの中の `~/.claude/skills/` は、クラウドでは `.claude/skills/` に読み替える。Claude Project のスレッドは hook も `permissions` も読まないので、止めるものは本ファイルの文面だけになる。claude-dotfiles の無い PC と clone では、先に claude-dotfiles の `install.mjs` を流す
-- **プロジェクト固有のスキル / エージェントの実体は repo 内に置く**（[known-issues 031](./docs/known-issues/031-mac-only-symlinked-skills-agents.md)）: `.claude/skills/` と `.claude/agents/` に **repo 外を指す symlink を作らない**（旧 `skill-lib` / `agents-lib` 参照は Windows で解決できず空振りしていた）
-- **ツール実行のハング対策**（原因はグローバルの CLAUDE.md）: 状態を変える Bash と複数行のコマンド（git・build・test・install）はサブエージェントか background で回し、単発の読み取りは直接打つ
-- **open bug の確認** = `gh issue list -R sunbreak-pro/life-editor --label type:bug`（過去知見は `--state closed --search` と `docs/known-issues/` grep）
+### 7.1 検証
 
-### 7.1 開発コマンド
+PR の前に **`node scripts/local-ci.mjs`** を回す（`ci.yml` を読み、触っていないパッケージも含めて全部回す）。個別に回すときの罠は [`rules/verification.md`](./rules/verification.md)。画面の起動は `cd web && npm run dev`。
 
-> 生きている本流は `shared/`（コード本体）+ `web/`（renderer）。旧 `frontend/` は削除済み。
+jsdom にはレイアウトが無い（座標はすべて 0）ので、座標に依存する入力経路を作らない。
 
-**PR 前に回すゲートの元は [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)** — `verify` ジョブのステップ列（shared → web → desktop → mcp-server の順）と `docs-lint` ジョブがすべて。**ここにコマンドを列挙しない**（[列挙をやめる決定](./decisions/D-20260816-main-2.md)）: 手で写した表は必ず CI から遅れ、「ローカル全緑・CI だけ赤」を生むため。
+### 7.2 コミットと PR
 
-回し方 = **`node scripts/local-ci.mjs`**（#2349）。`ci.yml` を実行時に読み、`docs-lint` と `verify` の全ステップを各 `working-directory` で回してステップごとの終了コード表を出す（コマンドを持たないので CI と食い違わない。`--list` で読み取り結果だけ確認 / `--skip-install` で `npm ci` を飛ばせる）。手で回すなら `verify` ジョブを上から読み、各ステップの `working-directory` へ `cd` して同じ `npm run <script>` を打つ。**触ったパッケージだけでなく全部回す** — 依存が shared → web → desktop / mcp-server と一方向に繋がっており、`shared/` の変更だけで下流 3 つが落ちる。CI に無いローカル起動だけ別記: `cd web && npm run dev`（vite）。
+- `<type>: <subject>`。本文の行を `#` で始めない（git が無警告で捨てる）。`git commit -F` には `--cleanup=verbatim` を付ける。
+- **PR 本文は `Refs #N`。`Closes` / `Fixes` / `Resolves` を使わない**（グローバルの決まりよりこちらが優先）。close は実ブラウザの確認と db push のあとに人が行う。
+- **1 Issue = 1 ブランチ = 1 PR**。ブランチは `claude/<slug>-<issue>`。
+- merge は [`POLICY.md`](./comm/decisions/POLICY.md) と `merge-round` スキルに従う。担当の worktree と無人の実行は merge しない。
 
-コマンド名からは読み取れない罠:
+### 7.3 計画と DB の変更
 
-- **`build` はテストファイルを見ず、`vitest` は型を見ない**。両方緑でも `typecheck:tests`（shared / web の独立ゲート）だけが赤くなる — 実装を触っていなくてもテストの型は壊れる
-- **`web` の lint は `web/` 配下しか歩かない**ので、`shared/` に入れた lint error は `cd shared && npm run lint` でしか出ない（2026-07-30 PR #488 で CI だけが落ちた）
-- `web/tsconfig.json` が `../shared` を参照するため、`cd web && npm run build` は shared も **web 側の tsc** で検査する。片方だけ緑でも安心しない
-- `scripts/docs-lint.sh` をローカルで回すときは `LC_ALL=C` を付ける（Git Bash の grep 3.0 + UTF-8 locale では日本語を含む Status 行が偽陽性になる）
-- **ゲートをまとめて回すラッパーで `( npm run X | tail )` の終了コードを見ない**: 返るのは `tail` の 0 で、PR #1424 / #1433 が「ローカル全緑」のまま CI で落ちた。出力を変数へ取って `code=$?` を見るか、`set -o pipefail` を使う
+- 計画書は [`_TEMPLATE.md`](./docs/vision/plans/_TEMPLATE.md) で書く（Scope・Gate・機械で判定できる完了条件が必須）。
+- **DDL はローカルのファイルを先に書き、`supabase db push` はユーザーが打つ。MCP の `apply_migration` は使わない。**
+- **反映済みのマイグレーションは、空白やコメントも含めて編集しない。** 直すときは次の番号で足す。
 
-`web/tests/` は jsdom に**レイアウトが無い**（要素の座標がすべて 0）。ProseMirror の `posAtCoords` のように画面座標を文書位置へ戻す経路はここでは検証できないので、UI の入力経路は座標に依存しない形（DOM イベント + `closest()` 等）で組む — 座標依存のままにするとテストが書けず、#475 のように壊れても気付けない。
+### 7.4 Multi-chat Worktree Policy（worktree に触る前に `worktree-policy` スキルを開く）
 
-起動・配布コマンドの詳細は移行 SSOT を参照（Tauri 時代の `cargo tauri dev` 等は廃止）。
+1 チャット = 1 worktree で、ブランチは課題ごとに切り替える。
 
-### 7.2 コミット規約
+- リポジトリ直下は chat-main 専有で `main` のみ。`git checkout <feature>` 禁止。
+- worktree は `../workspaces/life-editor/<slug>/` に絶対パスで作る。ブランチを切り替えるたびに `.claude/comm/.session-branch` と `.session-name` を書き換える。
+- 着手前と PR 前に `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs` を打ち、BLOCK なら直列にする。
+- tracker（`memory/`・`history/`）と `comm/outbox/` は実装ブランチに載せず、`chore/tracker-<chat>-YYYYMMDD` に分ける。
+- playwright MCP と dev server は chat-main だけが起動する（例外は `work-finishers` の動作確認）。
 
-`<type>: <subject>` — type: `feat` / `fix` / `docs` / `style` / `refactor` / `test` / `chore`（詳細・破壊的操作の境界は `git-workflow` スキル）
+## 8. 機能の一覧（元 = `docs/requirements/`）
 
-- **本文の行頭 `#` は git に無警告で捨てられる**（`core.commentChar` 既定 = `#`）。Issue 番号で行を始めず、`git commit -F` には `--cleanup=verbatim` を付ける（[known-issues 032](./docs/known-issues/032-git-commit-message-hash-line-dropped.md)）
+[Tier 1 コア](./docs/requirements/tier-1-core.md) / [Tier 2 補助](./docs/requirements/tier-2-supporting.md) / [Tier 3 実験・凍結](./docs/requirements/tier-3-experimental.md)。機能を足す・消すときは同じ PR で直す。**退役した機能は提案も復活もさせない**: Terminal / File Explorer / Audio・Playlist・Pomodoro / 拡張アプリ / Analytics / Connect の力学グラフ。
 
-- **merge は [`POLICY.md`](./comm/decisions/POLICY.md) の方針「merge と main への取り込み」と、共通の `merge-round` スキルに従う**。担当の worktree と無人の実行は merge しない
+## 9. 文書と課題（元 = [`docs-workflow`](./skills/docs-workflow/SKILL.md) スキル。文書を書く・起票する前に開く）
 
-- **PR 本文は `Refs #N`。`Closes` / `Fixes` / `Resolves` を使わない**（#2349）: merge で Issue が勝手に close されると、実ブラウザ確認や db push が残っていても完了に見える。close は確認が済んだあとにユーザーか chat-main が手で行う
-- **1 Issue = 1 ブランチ = 1 PR**（#2349）: 複数 Issue を 1 本にまとめず、1 本の PR に別 Issue の変更を混ぜない。ブランチ名に Issue 番号を入れる（`claude/<slug>-<issue>`）
-
-### 7.3 Plan Gate Convention
-
-新規・大改訂の計画書は [`docs/vision/plans/_TEMPLATE.md`](./docs/vision/plans/_TEMPLATE.md) ベースで以下を必須とする:
-
-- **Scope 宣言**（触ってよいパス）・**Gate 列**（🤖 自律 / 👀 目視 / 🛑 人手 = DDL push・シークレット投入・PR merge・本番デプロイ）・**機械検証可能な Acceptance Criteria**
-- DDL は「ローカルファイル先行 → ユーザー `supabase db push`」（**`apply_migration` MCP 単独使用禁止**）。`Bash(supabase db push*)` は `permissions.ask` に入れて機械側でも担保済み（#2349）
-- **反映済み（db push 済み）のマイグレーションは中身も編集しない。直すときは次の番号で新しいファイルを足す**（#2349）: 反映済みの履歴を書き換えると、本番の実態とファイルが静かに食い違う。空白やコメントの整形も対象。反映済みかどうかは `supabase migration list` で見る。番号の衝突は PR 巡回で `origin/main` と突き合わせる
-- **hook はこのリポジトリに置かない**: claude-dotfiles の共通の `project-session-start.mjs`（SessionStart）と `bash-guards.mjs`（PreToolUse の Bash）を使う。`bash-guards.mjs` は、`.mcp.json` のトークンの平文・生成物 `INDEX.md` の commit・tracker と実装の同梱（逃がし道は `[tracker-ok]`）・main 以外の起票・条件の欠けた merge を止める。どちらも `.claude/issue-workflow.md` の設定値を main の checkout から読む。`.claude/settings.json` に残す hook は、決定の索引を作る `records.mjs index` の 1 本だけ
-
-### 7.4 Multi-chat Worktree Policy（要約 — 手順は共通の `worktree-policy` スキル）
-
-**"1 chat = 1 worktree、ブランチは課題ごとに切替"**。手順と merge 済みの判定は共通の `worktree-policy` スキルに従う — **worktree に触る前に必ず開く**。life-editor だけの決まり（臨時の worktree を並べない、Orca のターミナルが掴んだ worktree の消し方）は [`2026-05-24-multi-chat-worktree-policy.md`](./docs/vision/plans/2026-05-24-multi-chat-worktree-policy.md)。
-
-知らないと事故る禁止事項だけここに残す:
-
-- **メイン（リポジトリ直下）は chat-main 専有・`main` のみ。`git checkout <feature>` 禁止** — feature 作業は worktree から
-- **着手前と PR 前に `node ~/.claude/skills/worktree-policy/scripts/scope-overlap.mjs` を打つ** — 同じファイルを別の PR・worktree が触っていると、並列の PR は必ず衝突する。BLOCK なら直列にする（担当表 = [`.claude/scripts/lane-ownership.json`](./scripts/lane-ownership.json)）
-- **worktree はリポジトリの外**（設定の `worktreeRoot` = `../workspaces/life-editor` の下の `<slug>/`）に**絶対パスで**作る — 相対パスは cwd 基準で解決され、リポジトリ内にネストした worktree ができる
-- **`.claude/comm/.session-branch` と `.session-name` はブランチを切り替えるたびに書き換える** — Orca の画面で作った worktree には無いので、Claude Code を起動する前に手で書く
-- **tracker（`memory/` + `history/`）と `.claude/comm/outbox/` の更新を実装ブランチに載せない**（[tracker を分ける決定](./decisions/D-20260801-main-1.md)）— 並行ブランチが必ず衝突するため。専用ブランチ `chore/tracker-<chat>-YYYYMMDD` に分け、`session-verifier` が緑になった直後に回す（実装 PR の merge を待たない）
-- **playwright MCP（実ブラウザ検証）と dev server は chat-main のみ**で起動する（ポート重複で確認が壊れるため）。例外は `work-finishers` の動作確認（手順 = `.claude/issue-workflow.md` の「動作確認」）
-
-## 8. Feature Tier Map（詳細 → `docs/requirements/`）
-
-- **Tier 1 コア**: [`tier-1-core.md`](./docs/requirements/tier-1-core.md) — Briefing / Todos / Schedule / Notes / Daily / MCP Server / Cloud Sync。Briefing は目標と Todo をつなぐ朝刊・夕刊。退役した Terminal と凍結した汎用 Database は、本文を履歴として残す
-- **Tier 2 補助**: [`tier-2-supporting.md`](./docs/requirements/tier-2-supporting.md) — WikiTags / Templates / UndoRedo / Theme / i18n / Shortcuts / Toast / Connect（Tag hub）/ Trash。Trash の入口は Settings の中で、nav の独立セクションではない。タグの編集所は Connect で、Connect の力学グラフは復活させない（検索・タグ・リンク一覧と役割が重なったため）。File Explorer と、Work 画面とともに外した Audio / Playlist / Pomodoro と、#2720 で外した拡張アプリの Apps は退役し、本文を履歴として残す
-- **Tier 3 実験 / 凍結**: [`tier-3-experimental.md`](./docs/requirements/tier-3-experimental.md) — Paper Boards / NotebookLM / Google Calendar / Google Drive / Cognitive Architecture。Analytics は #2754 でセクションごと消し、朝刊の右パネルの Todo 完了の推移だけを残した（本文は履歴として残す）
-- 退役・移設・凍結の経緯と決定の記録のパスは、各 tier のファイルの機能の節にある
-- 次の段階の計画は移行の計画書が元になる文書（残す知見の置き場 = [`archive/SUMMARY.md`](./archive/SUMMARY.md)）
-
-## 9. Document System（要約 — 元は `docs-workflow` スキル）
-
-Issue のラベル・plans のライフサイクル・comm / decisions の運用の元は [`skills/docs-workflow/SKILL.md`](./skills/docs-workflow/SKILL.md)。**docs を書く / Issue を起票する前に開く**。どこに書くかの判定は `rules/records.md`。
-
-- **進捗 / 履歴は per-chat**: `.claude/memory/chat-<self>.md` + `.claude/history/chat-<self>.md`（task-tracker が書く・単一書込者）。チャット名の宣言 = `.claude/comm/.session-name`
-- **課題追跡の正 = GitHub Issues**（`gh -R sunbreak-pro/life-editor`）。**起票は chat-main に一元化**する — worktree のチャットは自分で起票せず、outbox に依頼を書く
-- **過去の記録を探して読むのは `life-editor-record-scout` に任せる**（着手・Issue の整理・前回の続き）: メインで読むと、読んだ全文が圧縮まで会話に残るため
-- **Issue はプロダクト課題専用**。判定 = 「life-editor のコードを直せば直るか？」— No（Claude Code の環境・hook・ツールの挙動）なら Issue にせず `docs/known-issues/` と `rules/` に書く
-- **実装プラン**は共通の `code-plan-editor` スキルで書き、完了で `archive/` へ移す。**決定の Why・却下案 = [`decisions/`](./decisions/README.md) 台帳**
-- **鉄則**: 機能追加 / 削除時は §8 更新 ／ バイナリは repo に置かない（ノートの添付は**非公開**バケット `attachments` で、URL は毎回署名する — `shared/src/constants/attachments.ts`）／ API キーをフロントエンドに直書きしない ／ **`.mcp.json` のトークンは `${SUPABASE_ACCESS_TOKEN}` 等の参照のまま維持・平文展開禁止**（共通の hook `bash-guards.mjs` が commit 時に止める）
+- 課題は GitHub Issues（`gh -R sunbreak-pro/life-editor`）。**起票は chat-main だけ**で、ほかのチャットは outbox に依頼を書く。life-editor のコードを直しても直らないものは Issue にしない。
+- 進捗と履歴は `memory/chat-<self>.md` と `history/chat-<self>.md`（`task-tracker` が書く）。
+- **バイナリをリポジトリに置かない。API キーをフロントエンドに書かない。`.mcp.json` のトークンは `${SUPABASE_ACCESS_TOKEN}` などの参照のままにし、平文にしない。**

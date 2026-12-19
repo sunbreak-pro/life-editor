@@ -5,7 +5,7 @@ Branch: claude/claude-md-offload-plan # 計画書の PR。移す作業は 1 項�
 Owner-chat: main
 Parent: .claude/docs/vision/plans/2026-08-04-context-cost-reduction-harness.md
 Previous: .claude/docs/vision/claude-md-layering.md
-Next: .claude/docs/vision/plans/2026-12-17-claude-md-slim-second-pass.md
+Next: .claude/archive/2026-12-17-claude-md-slim-second-pass.md
 ---
 
 # Plan: CLAUDE.md の手順と規約を、読み込まれる場所へ移して 7,600 tok 以下にする

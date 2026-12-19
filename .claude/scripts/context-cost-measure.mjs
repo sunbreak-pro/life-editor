@@ -90,6 +90,40 @@ function listingCost(text) {
   return lines.join('\n')
 }
 
+// CLAUDE.md のブロックの HTML コメント（行頭から始まる <!-- ... -->）は、会話に入る前に
+// 取り除かれるので数えない。コードフェンスの中のコメントは残る。保守の注記を CLAUDE.md の
+// 冒頭に置いても、毎回読む量が増えないことを測定に反映するための関数。
+// 取り除き方は scripts/docs-lint.sh の (h) と揃える。
+function stripBlockHtmlComments(text) {
+  if (text === null) return null
+  const kept = []
+  let fence = false
+  let comment = false
+  for (const line of text.split('\n')) {
+    if (comment) {
+      const end = line.indexOf('-->')
+      if (end === -1) continue
+      comment = false
+      const rest = line.slice(end + 3)
+      if (rest.trim()) kept.push(rest)
+      continue
+    }
+    if (/^\s*```/.test(line)) fence = !fence
+    if (!fence && /^\s*<!--/.test(line)) {
+      const end = line.indexOf('-->')
+      if (end === -1) {
+        comment = true
+        continue
+      }
+      const rest = line.slice(end + 3)
+      if (rest.trim()) kept.push(rest)
+      continue
+    }
+    kept.push(line)
+  }
+  return kept.join('\n')
+}
+
 const rows = []
 function add(category, group, label, text, note = '') {
   if (text === null) return
@@ -105,8 +139,13 @@ function add(category, group, label, text, note = '') {
 }
 
 // ---- 1. CLAUDE.md（プロジェクト / グローバル）----
-add('always', 'CLAUDE.md', 'project .claude/CLAUDE.md', readIfFile(path.join(PROJECT_DIR, '.claude/CLAUDE.md')))
-add('always', 'CLAUDE.md', 'global ~/.claude/CLAUDE.md', readIfFile(path.join(GLOBAL_DIR, 'CLAUDE.md')))
+add(
+  'always',
+  'CLAUDE.md',
+  'project .claude/CLAUDE.md',
+  stripBlockHtmlComments(readIfFile(path.join(PROJECT_DIR, '.claude/CLAUDE.md'))),
+)
+add('always', 'CLAUDE.md', 'global ~/.claude/CLAUDE.md', stripBlockHtmlComments(readIfFile(path.join(GLOBAL_DIR, 'CLAUDE.md'))))
 
 // ---- 2. output style（settings.json の outputStyle が指すもの）----
 try {
@@ -236,8 +275,9 @@ if (args.includes('--sections')) {
     path.join(GLOBAL_DIR, 'output-styles/tone-persona.md'),
   ]
   for (const t of targets) {
-    const text = readIfFile(t)
-    if (text === null) continue
+    const raw = readIfFile(t)
+    if (raw === null) continue
+    const text = path.basename(t) === 'CLAUDE.md' ? stripBlockHtmlComments(raw) : raw
     console.log(`\n## ${path.relative(os.homedir(), t).replace(/\\/g, '/')}`)
     const lines = text.split('\n')
     let head = '(preamble)'

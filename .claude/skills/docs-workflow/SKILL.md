@@ -5,7 +5,7 @@ description: life-editor のドキュメント体系と課題管理運用の元�
 
 # Document System — ドキュメント体系と課題管理
 
-> CLAUDE.md §9 の本体。CLAUDE.md 側には「進捗は per-chat / 追跡は GitHub Issues / 起票は chat-main 一元 / 鉄則」の要約だけを残し、運用の詳細はここが元になる文書です。
+> CLAUDE.md §9 の本体。CLAUDE.md 側には「課題は GitHub Issues / 起票は chat-main だけ / 進捗と履歴は per-chat / 鉄則（バイナリ・API キー・`.mcp.json` のトークン）」の 3 行だけを残し、運用の詳細はここが元になる文書です。過去の記録を `life-editor-record-scout` に探させる決まりは CLAUDE.md §7.0 にあります。
 
 ## 進捗 / 履歴は per-chat
 

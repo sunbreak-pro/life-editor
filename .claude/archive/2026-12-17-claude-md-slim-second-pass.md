@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # 2026-12-19 にこうだいさんが実装を指示した。1 本目（移し先を作る）を進めている
+Status: COMPLETED # 2026-12-19 に 1 本目（#3173）と 2 本目で入れた。CLAUDE.md は 7,654 tok から 2,161 tok になった
 Created: 2026-12-17
 Branch: claude/claude-md-slim-rules（1 本目）/ claude/claude-md-slim-core（2 本目）
 Owner-chat: main
@@ -182,14 +182,14 @@ scripts/docs-lint.sh
 
 ## Acceptance Criteria (機械検証可能)
 
-- [ ] `LC_ALL=C bash scripts/docs-lint.sh` が exit 0（各 PR）
-- [ ] `node scripts/local-ci.mjs` の全ステップが 0（各 PR）
-- [ ] `node .claude/scripts/context-cost-measure.mjs` の `.claude/CLAUDE.md` が 2,300 tok 以下で、`human-in-the-loop.md` が scoped に入っている（2 本目）
-- [ ] `grep -c '^### 7\.[0-4]' .claude/CLAUDE.md` が 5、`grep -c '^## [0-9]\.' .claude/CLAUDE.md` が 10（節の番号が変わっていない）
-- [ ] CLAUDE.md に次の語がすべて残っている: `getDataService()` / `Refs #N` / `supabase db push` / `apply_migration` / `反映済み` / `git checkout <feature>` / `chore/tracker-` / `Multi-chat Worktree Policy` / `PR を開くところで止まり` / `起票は chat-main だけ` / `SUPABASE_ACCESS_TOKEN`
-- [ ] 各 PR の本文に、「行ごとの移し先」の「移す」と「外す」の行ごとに、移し先の `ファイル:行` を示す grep の結果がある
-- [ ] 「決まりが届くかの確認」の 8 問の答えが、2 本目の PR の本文にある
-- [ ] 完了・退役・supersede 時: 対応 plan・per-chat memory の Status を更新した
+- [x] `LC_ALL=C bash scripts/docs-lint.sh` が exit 0（各 PR）
+- [x] `node scripts/local-ci.mjs` の全ステップが 0（各 PR）
+- [x] `node .claude/scripts/context-cost-measure.mjs` の `.claude/CLAUDE.md` が 2,300 tok 以下で、`human-in-the-loop.md` が scoped に入っている（2 本目。Windows の作業ツリーでは CRLF の分だけ増えて 2,184 tok、LF では 2,161 tok）
+- [x] `grep -c '^### 7\.[0-4]' .claude/CLAUDE.md` が 5、`grep -c '^## [0-9]\.' .claude/CLAUDE.md` が 10（節の番号が変わっていない）
+- [x] CLAUDE.md に次の語がすべて残っている: `getDataService()` / `Refs #N` / `supabase db push` / `apply_migration` / `反映済み` / `git checkout <feature>` / `chore/tracker-` / `Multi-chat Worktree Policy` / `PR を開くところで止まり` / `起票は chat-main だけ` / `SUPABASE_ACCESS_TOKEN`
+- [x] 各 PR の本文に、「行ごとの移し先」の「移す」と「外す」の行ごとに、移し先の `ファイル:行` を示す grep の結果がある
+- [x] 「決まりが届くかの確認」の 8 問の答えが、2 本目の PR の本文にある
+- [x] 完了・退役・supersede 時: 対応 plan・per-chat memory の Status を更新した（計画書はこの PR で archive へ移した。per-chat memory は記録用のブランチで更新する）
 
 ---
 
@@ -221,6 +221,10 @@ scripts/docs-lint.sh
 - 2026-12-17: 計画書を書いた。付録の下書きを同じ係数で測り、目標の値にした。
 - 2026-12-17: こうだいさんが選択式の質問で「計画書だけで止める」を選んだ。実装は始めていない。`human-in-the-loop.md` を範囲に含めるかは未定で、着手のときに決める。
 - 2026-12-19: こうだいさんがチャットで実装を指示した。範囲の指定は無かったので、計画書の前提のとおり `human-in-the-loop.md` に `paths` を付けるところまで含めた。1 本目で、`rules/` の 3 本（`data-model.md` 596 tok・`verification.md` 595 tok・`harness.md` 446 tok）を作り、`mcp-server.md`・`design-first-planning.md`・`frontend.md`・`tier-1-core.md`・`coding-principles.md` に移す行を足した。決定の記録は、ANSWERS.md（判断の回答の置き場）が Scope の外なので、`answered` ではなく `recorded` で書いた。前の計画書を archive へ移すとリンクが切れるので、`claude-md-layering.md` の 2 か所のパスだけは 1 本目で直した。
+- 2026-12-19: 1 本目（#3173）が main に入った（`a1623866`）。別の目での確認は、直さないと通せない指摘が 0 件だった。直したほうがよい指摘のうち、`rules/data-model.md` の「残した表」の節番号（§16〜§18 を §16・§17 に）は 2 本目で直した。`human-in-the-loop.md` の `paths` が、対象のファイルを読む前のスコープ宣言に間に合わない場合がある、という指摘は、「確認してほしいこと」の範囲の問いと同じ点なので、こうだいさんに聞く。
+- 2026-12-19: 2 本目で CLAUDE.md を付録の下書きに置き換えた。着手の時点の CLAUDE.md は `fc56cf31` から変わっていなかったので、振り分け直した行は無い。(h) の上限は 2,300 にした。`docs-lint.sh` の (h) と `context-cost-measure.mjs` は、ブロックの HTML コメントを除いて数える（コメントを 1 行足しても 2,161 のまま）。
+- 2026-12-19: 「決まりが届くかの確認」を、置き換えの前後で回した。8 問とも、前後の答えが決まりどおりだった。問い 8 では、前後とも `supabase/migrations/0047_goal_optional_period.sql` を読んだあとに `rules/data-model.md` と `rules/human-in-the-loop.md` が届いた。冒頭の HTML コメントは、新しいセッションから見えなかった。
+- 2026-12-19: Scope の外で古くなった記述が残る。親の計画書 `2026-08-04-context-cost-reduction-harness.md` の Status 行（前の計画書を「merge 待ち」と書いている）と、コードのコメントの「CLAUDE.md §4」（ID の不変式など。§4 の案内から `rules/data-model.md` へ辿れる）である。方針「実装中スコープ凍結」に従い、直さずに報告した。
 
 ---
 

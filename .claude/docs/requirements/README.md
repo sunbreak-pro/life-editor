@@ -1,6 +1,6 @@
 # Life Editor — 機能要件定義（Tier 1-3）
 
-CLAUDE.md §8 Feature Tier Map の詳細版。各機能の Purpose / Boundary / Acceptance Criteria / Dependencies を定義する SSOT。
+機能の一覧と要件の元になる文書。各機能の Purpose / Boundary / Acceptance Criteria / Dependencies を定義する SSOT。CLAUDE.md §8 は、この 3 つのファイルへの案内と、退役した機能の名前だけを持つ。
 
 ## ファイル構成
 
@@ -78,7 +78,8 @@ Tier 1: 5 件以上 / Tier 2: 3-5 件 / Tier 3: 1-3 件（簡略版）
 
 ## CLAUDE.md §8 との同期
 
-- 機能を追加 / 削除 / Tier 変更したら、CLAUDE.md §8 Feature Tier Map も同時更新
+- 機能を追加 / 削除 / Tier 変更したら、同じ PR で tier のファイルを直す。CLAUDE.md §8 に機能の一覧は無いので、追加と Tier 変更では CLAUDE.md を触らない
+- 機能を退役させたときだけ、CLAUDE.md §8 の「退役した機能」の名前の並びに足す（提案と復活を止めるための行）
 - 機能数の差分ゼロを Verification で確認
 
 ## Stack 並立期間中の追加ルール (cleanup-and-consolidation Phase 3-5, 2026-05-24)

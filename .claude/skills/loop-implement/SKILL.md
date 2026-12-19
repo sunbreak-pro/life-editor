@@ -44,7 +44,7 @@ disable-model-invocation: true
 - **無人実行では `git push*` と `gh pr create*` が拒否される**（実体 = `run-routine.ps1` が `--settings` で渡す `.claude/automation/settings-unattended-implement.json` の deny。対話セッションの `permissions.ask` からは 2026-08-10 に外れている = #618）。だから本ループの完了条件は commit までで、無人実行では commit が残っていれば launcher が push して draft PR を作る（2026-09-26〜）。対話セッションで回すときの push / PR 作成は人間の判断
 - **メインリポジトリ直下は `main` 専有**。feature 作業は worktree から。ブランチを切り替えたら `.claude/comm/.session-branch` を必ず書き換える
 - **tracker（`memory/` + `history/`）を実装ブランチに載せない**（進捗の記録の衝突を避ける決定 `.claude/decisions/D-20260801-main-1.md`）。並行ブランチが必ず衝突する。記録は merge 後に 1 commit でまとめ、PR 本文側に要約を書く
-- 検証コマンドは `shared` / `web` / `desktop` で別々に回す必要がある（`web` の lint は `web/` 配下しか歩かない）。一覧の元になる文書は CLAUDE.md §7.1
+- 検証は `node scripts/local-ci.mjs` で全パッケージを回す（CLAUDE.md §7.1）。個別に回すときの罠（`web` の lint は `web/` 配下しか歩かない、など）の元になる文書は `.claude/rules/verification.md`
 - **スキル / エージェントは全マシンで同じものが見える**（2026-08-10 に repo 内 vendor 化・`docs/known-issues/031-mac-only-symlinked-skills-agents.md`）。repo 外を指す symlink を新規追加しないこと
 
 ---

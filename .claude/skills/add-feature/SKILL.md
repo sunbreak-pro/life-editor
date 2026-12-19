@@ -11,7 +11,7 @@ description: life-editor で機能を DB から UI まで貫いて足すとき�
 
 ## 0. 着手前に
 
-- **本当に新しいテーブルが要るか**を先に判定する。特化 UI（DnD / カレンダー / ルーチン生成 / リマインダー）が要る → 特化テーブル。型付きフィールド + フィルタ + 集計で済む → 汎用 Database（ただし現在凍結中）。判定基準の元になる文書は CLAUDE.md §4
+- **本当に新しいテーブルが要るか**を先に判定する。特化 UI（DnD / カレンダー / ルーチン生成 / リマインダー）が要る → 特化テーブル。型付きフィールド + フィルタ + 集計で済む → 汎用 Database（ただし現在凍結中）。判定基準の元になる文書は `.claude/rules/data-model.md`（CLAUDE.md §4 から案内）
 - 既存の 5 role（task / event / routine / note / daily）に**寄せられないか**を疑う。`notes_payload.note_type` に `'template'` を足したテンプレート機能（#1047）のように、**列 1 つで済むなら 2 行分割モデルと ID 不変式に手を入れない**のが最良の着地
 - 計画書が要る規模なら `docs/vision/plans/_TEMPLATE.md` ベースで先に書く（Scope 宣言 / Gate 列 / 機械検証可能な AC。CLAUDE.md §7.3）
 
@@ -71,7 +71,7 @@ Claude Code から触れるようにするなら `mcp-server/src/tools/` にツ�
 ## Phase 7: 仕上げ
 
 1. `session-verifier`（CI の `verify` ジョブを上から再現。触っていないパッケージも回す — 依存が shared → web → desktop / mcp-server と繋がっている）
-2. 機能の追加 / 削除なら **CLAUDE.md §8 の Tier 表**と `docs/requirements/` を更新
+2. 機能の追加 / 削除なら `docs/requirements/` の tier のファイルを更新（機能の一覧の元。CLAUDE.md §8 に表は無い）。機能を退役させたときだけ、**CLAUDE.md §8 の「退役した機能」の名前**にも足す
 3. `task-tracker`（**実装ブランチには載せない** — 専用ブランチ `chore/tracker-<chat>-YYYYMMDD` へ。CLAUDE.md §7.4）
 4. `git-workflow` に従って commit / PR。**merge は [`POLICY.md`](../../comm/decisions/POLICY.md) の方針「merge と main への取り込み」に従い、chat-main が共通の `merge-round` で入れる**。worktree からは merge しない
 
