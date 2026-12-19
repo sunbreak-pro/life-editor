@@ -225,6 +225,7 @@ scripts/docs-lint.sh
 - 2026-12-19: 2 本目で CLAUDE.md を付録の下書きに置き換えた。着手の時点の CLAUDE.md は `fc56cf31` から変わっていなかったので、振り分け直した行は無い。(h) の上限は 2,300 にした。`docs-lint.sh` の (h) と `context-cost-measure.mjs` は、ブロックの HTML コメントを除いて数える（コメントを 1 行足しても 2,161 のまま）。
 - 2026-12-19: 「決まりが届くかの確認」を、置き換えの前後で回した。8 問とも、前後の答えが決まりどおりだった。問い 8 では、前後とも `supabase/migrations/0047_goal_optional_period.sql` を読んだあとに `rules/data-model.md` と `rules/human-in-the-loop.md` が届いた。冒頭の HTML コメントは、新しいセッションから見えなかった。
 - 2026-12-19: Scope の外で古くなった記述が残る。親の計画書 `2026-08-04-context-cost-reduction-harness.md` の Status 行（前の計画書を「merge 待ち」と書いている）と、コードのコメントの「CLAUDE.md §4」（ID の不変式など。§4 の案内から `rules/data-model.md` へ辿れる）である。方針「実装中スコープ凍結」に従い、直さずに報告した。
+- 2026-12-19: 「確認してほしいこと」の範囲の問いに、こうだいさんが完了報告のページ（https://claude.ai/artifact/VKaYsA5QmvqrhjEGXnvgKa）で答えた。選択肢は「残して案内を 1 行足す」「今のまま残す」「外して毎回読む」の 3 つで、選ばれたのは「残して案内を 1 行足す」。`human-in-the-loop.md` の `paths` は残し、CLAUDE.md §7.0 に、着手の前にこのルールを開く案内を 1 行足した。着手の宣言の時点では対象のファイルを触っておらず、「仕組みの仮説を先に書く」が届かない場合がある、という別の目での確認の指摘への対応である。
 
 ---
 
