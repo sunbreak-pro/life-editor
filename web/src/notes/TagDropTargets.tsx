@@ -13,11 +13,12 @@ import { Check } from "lucide-react";
 import {
   TagHeadingIcon,
   cn,
+  motionAllowed,
   useWikiTagsUnifiedContext,
   type WikiTagUnified,
 } from "@life-editor/shared";
 import { TAG_CARDS_SCROLLER_ATTR, tagDroppableId } from "./useNoteTagDnd";
-import { motionAllowed, type TagDropLanding } from "./useTagDropLanding";
+import type { TagDropLanding } from "./useTagDropLanding";
 import { TreeDragGhost } from "../components/TreeDragGhost";
 
 /*

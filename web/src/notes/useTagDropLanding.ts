@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motionAllowed } from "@life-editor/shared";
 
 /*
  * The "note goes into the tag" landing after a drop on a tag card (#2882).
@@ -47,20 +48,6 @@ export const TAG_DROP_LANDING_MS = 400;
 export const TAG_DROP_WRITE_MS = 180;
 /** When the card's bounce ends and the surface starts to fade (75%). */
 export const TAG_DROP_FADE_MS = 300;
-
-/*
- * The rule of shared/src/utils/motion.ts `motionAllowed`, which the shared
- * package does not export: the app's data-reduce-motion on <html> first, the
- * OS setting with no attribute. Without matchMedia (jsdom) nothing moves.
- */
-export function motionAllowed(): boolean {
-  if (typeof document === "undefined") return false;
-  const setting = document.documentElement.getAttribute("data-reduce-motion");
-  if (setting === "reduce") return false;
-  if (setting === "off") return true;
-  if (typeof window.matchMedia !== "function") return false;
-  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 export function useTagDropLanding(
   commit: (noteId: string, tagId: string) => void,

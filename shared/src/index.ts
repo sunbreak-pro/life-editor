@@ -37,6 +37,7 @@ export {
   isRoutineSplitPartial,
 } from "./services/routineSplitPartial";
 export { logServiceError } from "./utils/logError";
+export { motionAllowed } from "./utils/motion";
 // Build-time MCP tool catalog (#1210) — generated from mcp-server's registry
 // by `cd mcp-server && npm run catalog`, never hand-edited. shared/ cannot
 // import the registry itself without pulling the Supabase-backed handlers
