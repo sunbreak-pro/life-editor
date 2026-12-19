@@ -848,6 +848,25 @@ body {
   height: 0;
   pointer-events: none;
 }
+/*
+ * The Notes body's input hint (#3169): on the empty top-level paragraph the
+ * caret is on, only while the body has focus, since a blurred body has no
+ * caret to point at. An empty body shows it on its first line focused or not,
+ * standing in for the placeholder above, which it outranks so the colour
+ * stays the hint's paler one either way.
+ */
+.note-editor.note-editor--line-hint
+  .ProseMirror
+  > p.is-editor-empty:first-child::before,
+.note-editor.note-editor--line-hint
+  .ProseMirror.ProseMirror-focused
+  > p.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-text-tertiary);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
 /* Checkbox (task) lists — slash-command "checkbox list" + "[] " shortcut. */
 .note-editor .ProseMirror ul[data-type="taskList"] {
   list-style: none;

@@ -12,13 +12,13 @@ import { NotesView } from "../src/notes/NotesView";
  * singleton, switches it to ja, and reads the rendered Japanese back.
  *
  * What is left under test is the note body's PLACEHOLDER, which no call site
- * was passing. The trash row's restore / permanently-delete labels used to be
+ * was passing — since #3169 the empty-line hint that replaced it. The trash row's restore / permanently-delete labels used to be
  * here too — #1286 removed that list from the sidebar (Trash owns recovery for
  * the whole app), so the strings it was reading are gone with it.
  *
  * Only the context hooks are faked — the same set notesView.test.tsx fakes, and
  * for the same reason (the real ones need Providers, a DataService and a
- * network). RichTextEditor is replaced by a stub that prints its placeholder:
+ * network). RichTextEditor is replaced by a stub that prints its hint:
  * TipTap needs no exercising here, the prop reaching it does.
  */
 
@@ -82,8 +82,8 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
 });
 
 vi.mock("../src/notes/RichTextEditor", () => ({
-  RichTextEditor: ({ placeholder }: { placeholder?: string }) => (
-    <div data-testid="editor">{placeholder}</div>
+  RichTextEditor: ({ currentLineHint }: { currentLineHint?: string }) => (
+    <div data-testid="editor">{currentLineHint}</div>
   ),
 }));
 
@@ -122,12 +122,16 @@ afterAll(async () => {
   await i18n.changeLanguage("en");
 });
 
-describe("Notes i18n — body placeholder (#680)", () => {
-  it("hands the editor a translated placeholder", () => {
+// #3169: the body's empty-line hint took over from the placeholder, so the
+// hint is what has to arrive translated now.
+describe("Notes i18n — body hint (#680, #3169)", () => {
+  it("hands the editor a translated hint", () => {
     state.selectedId = "note-a";
     render(<NotesView />);
 
-    expect(screen.getByTestId("editor").textContent).toBe("ノートを書く…");
+    expect(screen.getByTestId("editor").textContent).toBe(
+      "/ でブロックを挿入、[[ でリンク、文字を選ぶと書式",
+    );
   });
 
   it("hands it the English copy under en", async () => {
@@ -135,7 +139,9 @@ describe("Notes i18n — body placeholder (#680)", () => {
     state.selectedId = "note-a";
     render(<NotesView />);
 
-    expect(screen.getByTestId("editor").textContent).toBe("Write your note…");
+    expect(screen.getByTestId("editor").textContent).toBe(
+      "/ to insert a block, [[ to link, select text to format",
+    );
   });
 });
 
