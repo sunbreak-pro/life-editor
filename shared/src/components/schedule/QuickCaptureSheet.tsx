@@ -67,8 +67,10 @@ export interface QuickCaptureSheetProps extends ItemCreatePanelProps {
    */
   sheetTitle: string;
   /**
-   * Already-translated header of the SHORT sheet only (「クイック追加」,
-   * #2849). The full-screen page it leads to keeps `sheetTitle`.
+   * Already-translated name of the SHORT sheet only (「クイック追加」,
+   * #2849). Since #3179 it is the dialog's accessible name and is not drawn:
+   * the sheet's first row already says what it adds. The full-screen page it
+   * leads to keeps `sheetTitle` as a visible heading.
    */
   quickTitle: string;
   /**
@@ -78,7 +80,10 @@ export interface QuickCaptureSheetProps extends ItemCreatePanelProps {
    * one wording made the result of a tap unpredictable.
    */
   detailLabel: string;
-  /** Already-translated name for the sheet's close button (§6.4, #525). */
+  /**
+   * Already-translated name for the full page's close button (§6.4, #525).
+   * The short sheet draws none since #3179 (see below).
+   */
   closeLabel: string;
 }
 
@@ -254,6 +259,15 @@ export function QuickCaptureSheet({
         onClose={onClose}
         title={quickTitle}
         closeLabel={closeLabel}
+        /*
+         * #3179: no heading and no ×, so the type row sits right under the
+         * handle (owner's request, 2026-12-19). A partial sheet keeps three
+         * exits without the button: a swipe down on the handle, a tap on the
+         * backdrop above it, and Escape. The full page below keeps its own
+         * exit, since at full height there is no handle and no backdrop.
+         */
+        hideTitle
+        hideClose
       >
         <QuickCaptureFields
           initial={panel.initial}
