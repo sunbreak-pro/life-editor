@@ -10,6 +10,8 @@ import {
 import { Editor } from "@tiptap/core";
 import { NOTE_STICKY_HEADER_HEIGHT_VAR } from "@life-editor/shared";
 import StarterKit from "@tiptap/starter-kit";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
 import { FormatBubbleMenu, FormatToolbar } from "../src/notes/FormatToolbar";
 import { FORMAT_BUBBLE_OPTIONS } from "../src/notes/formatBubbleOptions";
 import { RichTextEditor } from "../src/notes/RichTextEditor";
@@ -32,6 +34,9 @@ const LABELS = {
   bold: "Bold",
   italic: "Italic",
   strike: "Strikethrough",
+  bulletList: "Bulleted list",
+  orderedList: "Numbered list",
+  taskList: "Todo list",
   horizontalRule: "Insert divider",
   itemLink: "Link to an item",
 };
@@ -90,7 +95,8 @@ function firstBlock(editor: Editor) {
 
 describe("FormatToolbar (#2060)", () => {
   // Without the "[[" extension there is no picker, so no link button (#2288).
-  it("offers exactly the six format buttons, toggles marked as such", () => {
+  // StarterKit has the bullet and numbered lists but no task list (#3170).
+  it("offers exactly the format buttons the editor has, toggles marked as such", () => {
     const editor = makeEditor();
     render(<FormatToolbar editor={editor} labels={LABELS} />);
 
@@ -102,9 +108,11 @@ describe("FormatToolbar (#2060)", () => {
       "Bold",
       "Italic",
       "Strikethrough",
+      "Bulleted list",
+      "Numbered list",
       "Insert divider",
     ]);
-    for (const b of buttons.slice(0, 5)) {
+    for (const b of buttons.slice(0, 7)) {
       expect(b.getAttribute("aria-pressed")).toBe("false");
     }
     // The divider inserts; it has no on / off state to report.
@@ -356,6 +364,8 @@ describe("FormatBubbleMenu (#2227)", () => {
       "Bold",
       "Italic",
       "Strikethrough",
+      "Bulleted list",
+      "Numbered list",
       "Insert divider",
     ]);
 
@@ -671,7 +681,7 @@ describe("FormatToolbar groups (#2586)", () => {
     );
   }
 
-  it("splits the six buttons into three groups with two vertical rules", () => {
+  it("splits the buttons into four groups with three vertical rules", () => {
     render(<FormatToolbar editor={makeEditor()} labels={LABELS} />);
     expect(layout()).toEqual([
       "Heading 1",
@@ -680,6 +690,9 @@ describe("FormatToolbar groups (#2586)", () => {
       "Bold",
       "Italic",
       "Strikethrough",
+      "|",
+      "Bulleted list",
+      "Numbered list",
       "|",
       "Insert divider",
     ]);
@@ -713,8 +726,234 @@ describe("FormatToolbar groups (#2586)", () => {
       "Italic",
       "Strikethrough",
       "|",
+      "Bulleted list",
+      "Numbered list",
+      "Todo list",
+      "|",
       "Insert divider",
       LABELS.itemLink,
     ]);
+  });
+});
+
+/*
+ * #3170 — bullet, numbered and Todo lists from the bar. The body's own editor
+ * carries the task list next to StarterKit (RichTextEditor), so the editor
+ * here does too.
+ */
+describe("FormatToolbar lists (#3170)", () => {
+  const LISTS = [
+    ["Bulleted list", "bulletList", "listItem"],
+    ["Numbered list", "orderedList", "listItem"],
+    ["Todo list", "taskList", "taskItem"],
+  ] as const;
+  const LIST_NAMES = LISTS.map(([name]) => name);
+
+  function makeListEditor(
+    content: Record<string, unknown> = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "hello world" }],
+        },
+        { type: "paragraph", content: [{ type: "text", text: "second" }] },
+      ],
+    },
+  ): Editor {
+    const element = document.createElement("div");
+    document.body.appendChild(element);
+    const editor = new Editor({
+      element,
+      extensions: [StarterKit, TaskList, TaskItem],
+      content,
+    });
+    editors.push(editor);
+    return editor;
+  }
+
+  /**
+   * The top-level blocks, less an empty paragraph: StarterKit's trailing node
+   * appends one whenever the document ends in a list.
+   */
+  function topLevel(editor: Editor): string[] {
+    const names: string[] = [];
+    editor.state.doc.forEach((node) => {
+      if (node.type.name === "paragraph" && node.childCount === 0) return;
+      names.push(node.type.name);
+    });
+    return names;
+  }
+
+  function pressedLists(): string[] {
+    return LIST_NAMES.filter(
+      (name) => button(name).getAttribute("aria-pressed") === "true",
+    );
+  }
+
+  it.each(LISTS)(
+    "turns the caret's line into a %s and back into a paragraph",
+    (name, list, item) => {
+      const editor = makeListEditor();
+      render(<FormatToolbar editor={editor} labels={LABELS} />);
+      select(editor, 3);
+      expect(pressedLists()).toEqual([]);
+
+      press(button(name));
+      const block = firstBlock(editor);
+      expect(block.type.name).toBe(list);
+      expect(block.childCount).toBe(1);
+      expect(block.firstChild!.type.name).toBe(item);
+      expect(block.textContent).toBe("hello world");
+      // Only the line the caret is on.
+      expect(topLevel(editor)).toEqual([list, "paragraph"]);
+      expect(pressedLists()).toEqual([name]);
+
+      press(button(name));
+      expect(topLevel(editor)).toEqual(["paragraph", "paragraph"]);
+      expect(firstBlock(editor).textContent).toBe("hello world");
+      expect(pressedLists()).toEqual([]);
+    },
+  );
+
+  it.each(LISTS)(
+    "turns every selected line into one %s and all of them back",
+    (name, list, item) => {
+      const editor = makeListEditor();
+      render(<FormatToolbar editor={editor} labels={LABELS} />);
+      // From "llo world" into "sec".
+      select(editor, 3, 17);
+
+      press(button(name));
+      expect(topLevel(editor)).toEqual([list]);
+      const block = firstBlock(editor);
+      expect(block.childCount).toBe(2);
+      block.forEach((child) => expect(child.type.name).toBe(item));
+      expect(block.child(0).textContent).toBe("hello world");
+      expect(block.child(1).textContent).toBe("second");
+      expect(pressedLists()).toEqual([name]);
+
+      press(button(name));
+      expect(topLevel(editor)).toEqual(["paragraph", "paragraph"]);
+      expect(pressedLists()).toEqual([]);
+    },
+  );
+
+  it("switches a list to another kind instead of stacking them", () => {
+    const editor = makeListEditor();
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    select(editor, 3);
+
+    press(button("Bulleted list"));
+    press(button("Numbered list"));
+    expect(topLevel(editor)).toEqual(["orderedList", "paragraph"]);
+    expect(pressedLists()).toEqual(["Numbered list"]);
+
+    press(button("Todo list"));
+    expect(topLevel(editor)).toEqual(["taskList", "paragraph"]);
+    expect(firstBlock(editor).textContent).toBe("hello world");
+    expect(pressedLists()).toEqual(["Todo list"]);
+  });
+
+  it("presses only the list the caret's line is in, not the one around it", () => {
+    const editor = makeListEditor({
+      type: "doc",
+      content: [
+        {
+          type: "bulletList",
+          content: [
+            {
+              type: "listItem",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "outer" }] },
+                {
+                  type: "orderedList",
+                  content: [
+                    {
+                      type: "listItem",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "inner" }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    let inner = -1;
+    let outer = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === "inner") inner = pos;
+      if (node.isText && node.text === "outer") outer = pos;
+    });
+
+    select(editor, inner + 2);
+    expect(pressedLists()).toEqual(["Numbered list"]);
+    select(editor, outer + 2);
+    expect(pressedLists()).toEqual(["Bulleted list"]);
+    select(editor, inner + 2);
+
+    // Undoing the inner list leaves the outer one in place.
+    press(button("Numbered list"));
+    expect(topLevel(editor)).toEqual(["bulletList"]);
+    let ordered = 0;
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === "orderedList") ordered += 1;
+    });
+    expect(ordered).toBe(0);
+    expect(firstBlock(editor).textContent).toBe("outerinner");
+  });
+
+  it("draws no list button the caller has not named, and no doubled rule", () => {
+    const unnamed = {
+      ...LABELS,
+      bulletList: undefined,
+      orderedList: undefined,
+      taskList: undefined,
+    };
+    render(<FormatToolbar editor={makeListEditor()} labels={unnamed} />);
+    for (const name of LIST_NAMES) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    const bar = screen.getByRole("toolbar", { name: "Formatting" });
+    expect(
+      Array.from(bar.children).map((el) =>
+        el.getAttribute("role") === "separator"
+          ? "|"
+          : (el.getAttribute("aria-label") ?? "?"),
+      ),
+    ).toEqual([
+      "Heading 1",
+      "Heading 2",
+      "|",
+      "Bold",
+      "Italic",
+      "Strikethrough",
+      "|",
+      "Insert divider",
+    ]);
+  });
+
+  it("does nothing while an IME conversion is open", () => {
+    const editor = makeListEditor();
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    select(editor, 3);
+    const before = editor.getJSON();
+    const composing = vi
+      .spyOn(editor.view, "composing", "get")
+      .mockReturnValue(true);
+
+    for (const name of LIST_NAMES) {
+      expect(fireEvent.mouseDown(button(name))).toBe(false);
+    }
+    expect(editor.getJSON()).toEqual(before);
+    composing.mockRestore();
   });
 });
