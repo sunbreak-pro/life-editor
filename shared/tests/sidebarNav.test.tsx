@@ -335,6 +335,74 @@ describe("SidebarNav account button as the Settings entry (#2278)", () => {
   });
 });
 
+/*
+ * #3162 — on the open sidebar the account row and sign-out take the section
+ * rows' measure: 36px tall (h-9), 0.875rem text, 18px icons, and the rows'
+ * px-2.5 / gap-2.5. The collapsed rail keeps its 32px squares. jsdom has no
+ * layout, so the size is pinned through the classes and the icons' size
+ * attributes; the side-by-side look is checked in a browser.
+ */
+describe("SidebarNav footer rows match the section rows (#3162)", () => {
+  const WITH_PROFILE = { ...LABELS, profile: "Edit profile" };
+
+  function classes(el: Element): string[] {
+    return (el.getAttribute("class") ?? "").split(/\s+/);
+  }
+
+  it("sizes the open account row like a section row", () => {
+    renderSidebar({
+      userName: "Kodai",
+      onOpenProfile: vi.fn(),
+      labels: WITH_PROFILE,
+    });
+    const account = screen.getByRole("button", { name: /Kodai.*Edit profile/ });
+    const section = screen.getByRole("button", { name: "Schedule" });
+    for (const token of ["h-9", "text-sm", "px-2.5", "gap-2.5"]) {
+      expect(classes(section)).toContain(token);
+      expect(classes(account)).toContain(token);
+    }
+    expect(classes(account)).not.toContain("text-xs");
+    expect(classes(account)).not.toContain("py-0.5");
+    const gear = account.querySelector("svg") as SVGElement;
+    expect(gear.getAttribute("width")).toBe("18");
+    expect(gear.getAttribute("height")).toBe("18");
+  });
+
+  it("gives the open sign-out the row height and an 18px icon", () => {
+    renderSidebar({ onOpenProfile: vi.fn(), labels: WITH_PROFILE });
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    expect(classes(signOut)).toEqual(expect.arrayContaining(["h-9", "w-9"]));
+    expect(classes(signOut)).not.toContain("h-6");
+    expect(classes(signOut)).not.toContain("h-8");
+    const icon = signOut.querySelector("svg") as SVGElement;
+    expect(icon.getAttribute("width")).toBe("18");
+  });
+
+  it("sets the address in row text when there is no profile entry", () => {
+    renderSidebar();
+    const address = screen.getByText("user@example.com");
+    expect(classes(address)).toEqual(
+      expect.arrayContaining(["text-sm", "px-2.5"]),
+    );
+    expect(classes(address)).not.toContain("text-xs");
+  });
+
+  it("keeps the collapsed rail's 32px gear and sign-out", () => {
+    renderSidebar({
+      collapsed: true,
+      onOpenProfile: vi.fn(),
+      labels: WITH_PROFILE,
+    });
+    const gear = screen.getByRole("button", { name: "Edit profile" });
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    for (const button of [gear, signOut]) {
+      expect(classes(button)).toEqual(expect.arrayContaining(["h-8", "w-8"]));
+      expect(classes(button)).not.toContain("h-9");
+      expect(button.querySelector("svg")?.getAttribute("width")).toBe("18");
+    }
+  });
+});
+
 describe("SidebarNav sign-out confirm (#2278)", () => {
   const WITH_CONFIRM = {
     ...LABELS,

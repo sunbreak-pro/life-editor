@@ -491,12 +491,12 @@ export function SidebarNav({
             <SignOutControl
               labels={labels}
               onSignOut={onSignOut}
-              size="md"
+              size="rail"
               className="mx-auto w-fit"
             />
           </>
         ) : (
-          <div className="flex items-center gap-1.5 px-1">
+          <div className="flex items-center gap-1.5">
             {profileLabel ? (
               /*
                * #1624 — the account row is the way into the profile. The
@@ -508,6 +508,10 @@ export function SidebarNav({
                * #2278 — the gear at the right end is part of the same button,
                * which replaced the Settings row: one press target, lit while
                * Settings is open.
+               *
+               * #3162 — the row takes the section rows' measure (h-9, text-sm,
+               * px-2.5 / gap-2.5, 18px icon) so the footer no longer reads as
+               * a step smaller than the nav above it.
                */
               <button
                 type="button"
@@ -515,7 +519,7 @@ export function SidebarNav({
                 title={userEmail}
                 aria-current={accountActive ? "page" : undefined}
                 className={cn(
-                  "-mx-1 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-xs",
+                  "flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-left text-sm",
                   "transition-colors focus-visible:outline-none focus-visible:ring-2",
                   "focus-visible:ring-lumen-accent",
                   accountActive
@@ -528,20 +532,20 @@ export function SidebarNav({
                   <span className="sr-only"> {profileLabel}</span>
                 </span>
                 <SettingsIcon
-                  size={14}
+                  size={18}
                   aria-hidden="true"
                   className="shrink-0"
                 />
               </button>
             ) : (
               <span
-                className="min-w-0 flex-1 truncate text-xs text-lumen-text-secondary"
+                className="min-w-0 flex-1 truncate px-2.5 text-sm text-lumen-text-secondary"
                 title={userEmail}
               >
                 {accountText}
               </span>
             )}
-            <SignOutControl labels={labels} onSignOut={onSignOut} size="sm" />
+            <SignOutControl labels={labels} onSignOut={onSignOut} size="row" />
           </div>
         )}
       </div>
@@ -689,10 +693,23 @@ function useResizeHandle(
   };
 }
 
+/*
+ * `row` sits beside the open sidebar's account row and takes the section
+ * rows' 36px height (#3162); `rail` is the collapsed rail's 32px square.
+ * IconButton stops at h-8 / h-10 and `cn` does not merge Tailwind classes,
+ * so an h-9 override on it would leave both heights on the element.
+ */
+type SignOutSize = "row" | "rail";
+
+const SIGN_OUT_SIZE_CLASSES: Record<SignOutSize, string> = {
+  row: "h-9 w-9",
+  rail: "h-8 w-8",
+};
+
 interface SignOutControlProps {
   labels: SidebarNavLabels;
   onSignOut: () => void;
-  size: "sm" | "md";
+  size: SignOutSize;
   className?: string;
 }
 
@@ -754,15 +771,24 @@ function SignOutControl({
 
   return (
     <div ref={wrapperRef} className={cn("relative", className)}>
-      <IconButton
+      <button
         ref={triggerRef}
-        icon={<LogOut size={size === "sm" ? 16 : 18} />}
-        label={labels.signOut}
-        size={size}
+        type="button"
+        aria-label={labels.signOut}
+        title={labels.signOut}
         aria-haspopup={asks ? "dialog" : undefined}
         aria-expanded={asks ? open : undefined}
         onClick={() => (asks ? setOpen((v) => !v) : onSignOut())}
-      />
+        className={cn(
+          "inline-flex items-center justify-center rounded-md",
+          "transition-colors focus-visible:outline-none focus-visible:ring-2",
+          "focus-visible:ring-lumen-accent",
+          "bg-transparent text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
+          SIGN_OUT_SIZE_CLASSES[size],
+        )}
+      >
+        <LogOut size={18} />
+      </button>
       {asks && open && (
         <div
           role="dialog"
