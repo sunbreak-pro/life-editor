@@ -193,13 +193,12 @@ describe("TodoDetailPanel (W7)", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("sinks the disabled Save into the surface fill (#1803)", () => {
+  it("keeps the disabled Save in its accent, faded (#3167)", () => {
     /*
-     * jsdom loads no stylesheet, so "does this look pressable" is not
-     * observable here — the assertion is on the lever, exactly as
-     * buttonDisabledFill.test.tsx puts it (#1474). Fading an accent fill keeps
-     * the hue that reads as "press me", and in dark theme the faded accent
-     * lands next to the live one.
+     * jsdom loads no stylesheet, so the look itself is not observable here —
+     * the assertion is on the lever. #1803's grey recess made the idle Save
+     * look like the outlined Cancel beside it; #3167 keeps the hue and fades
+     * it, and a hover must not repaint the dead button in the hover shade.
      */
     render(
       <TodoDetailPanel
@@ -213,9 +212,11 @@ describe("TodoDetailPanel (W7)", () => {
     );
     const classes = saveButton().className;
 
-    expect(classes).not.toMatch(/disabled:opacity-\d/);
-    expect(classes).toContain("disabled:bg-lumen-surface-sunken");
-    expect(classes).toContain("disabled:hover:bg-lumen-surface-sunken");
+    expect(saveButton()).toBeDisabled();
+    expect(classes).toMatch(/(^|\s)bg-lumen-accent(\s|$)/);
+    expect(classes).toContain("disabled:opacity-40");
+    expect(classes).toContain("disabled:hover:bg-lumen-accent");
+    expect(classes).not.toContain("disabled:bg-lumen-surface-sunken");
   });
 
   it("renders the tag row when a tagsSlot is provided", () => {
@@ -1152,6 +1153,13 @@ describe("TodoDetailPanel — the kind band and the footer (#2936)", () => {
       Array.from(footer().children).map((el) => el.textContent),
     ).toEqual(["Delete", "Convert to event", "Cancel", "Save"]);
     expect(convert.className).not.toContain("w-full");
+    // #3167: Save is the only accent in the row — the convert is grey text and
+    // Cancel has no outline, so neither reads as a second commit.
+    expect(convert.className).toContain("text-lumen-text-secondary");
+    expect(convert.className).not.toContain("text-lumen-accent");
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.className).toContain("text-lumen-text-secondary");
+    expect(cancel.className).not.toMatch(/(^|\s)border(\s|-)/);
     // Band, the two columns, the footer — nothing full width in between.
     expect(Array.from(root.children)).toEqual([
       screen.getByRole("heading", { name: "Edit todo" }),
