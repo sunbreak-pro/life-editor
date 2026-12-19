@@ -13,7 +13,6 @@ import { BottomSheet } from "./BottomSheet";
 import { cn } from "./cn";
 import { ITEM_ROLE_ICON } from "./items/itemRole";
 import {
-  DISABLED_FILLED_BTN,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
   TITLE_LINE_FIELD,
@@ -183,19 +182,31 @@ export const DETAIL_FOOTER_DELETE_BTN = `flex min-h-lumen-tap-min items-center g
 
 /**
  * The convert action: text, not the full-width outlined row it was, beside
- * Delete. Accent and underlined so it reads as an action without competing
- * with the filled Save.
+ * Delete. Grey since #3167 — in accent it read as a second commit next to
+ * Save; the underline is what still marks it as an action.
  */
-export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-accent underline underline-offset-2 transition-colors hover:text-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
-
-/** Outlined beside the filled Save, so the commit stays the one accent. */
-export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md border border-lumen-border-strong px-4 py-2 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-text-secondary underline underline-offset-2 transition-colors hover:text-lumen-text max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
 
 /**
- * Disabled whenever there is nothing to save, which is most of the time the
- * panel is open — so the filled recess (#1803), not a faded accent.
+ * No outline since #3167: the outlined Cancel and the recessed disabled Save
+ * (a grey fill inside a ring) read as the same kind of button. Grey text with a
+ * hover fill keeps Save the only boxed control in the row.
  */
-export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
+export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md px-4 py-2 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+
+/**
+ * Always the accent fill, faded while there is nothing to save (#3167). The
+ * panel spends most of its time with Save disabled, and #1803's grey recess
+ * made it look like the outlined Cancel beside it, so the row lost its one
+ * coloured button. Here the fade is the point: the hue says "this is where you
+ * commit" even before anything changed. DISABLED_FILLED_BTN stays on the other
+ * filled buttons, which do not sit next to a Cancel.
+ *
+ * `disabled:hover:bg-lumen-accent` is load-bearing: `:hover` still matches a
+ * disabled button and ties with `:disabled` on specificity, so without it a
+ * hover would repaint the dead Save in the hover shade.
+ */
+export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-lumen-accent`;
 
 export interface ResponsiveDetailFrameProps {
   /** True on Desktop widths: the overlay. False: the sheet. */

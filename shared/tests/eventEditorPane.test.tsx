@@ -450,20 +450,20 @@ describe("EventEditorPane — save button is the only commit (#628)", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("sinks that disabled Save into the surface fill (#1803)", () => {
+  it("keeps the disabled Save in its accent, faded (#3167)", () => {
     /*
-     * jsdom loads no stylesheet, so "does this look pressable" is not
-     * observable here — the assertion is on the lever, exactly as
-     * buttonDisabledFill.test.tsx puts it (#1474). Fading an accent fill keeps
-     * the hue that reads as "press me", and in dark theme the faded accent
-     * lands next to the live one.
+     * jsdom loads no stylesheet, so the look itself is not observable here —
+     * the assertion is on the lever. #1803's grey recess made the idle Save
+     * look like the outlined Cancel beside it; #3167 keeps the hue and fades
+     * it, and a hover must not repaint the dead button in the hover shade.
      */
     renderPane(manualItem);
     const classes = saveButton().className;
 
-    expect(classes).not.toMatch(/disabled:opacity-\d/);
-    expect(classes).toContain("disabled:bg-lumen-surface-sunken");
-    expect(classes).toContain("disabled:hover:bg-lumen-surface-sunken");
+    expect(classes).toMatch(/(^|\s)bg-lumen-accent(\s|$)/);
+    expect(classes).toContain("disabled:opacity-40");
+    expect(classes).toContain("disabled:hover:bg-lumen-accent");
+    expect(classes).not.toContain("disabled:bg-lumen-surface-sunken");
   });
 
   it("writes nothing on blur — the draft just waits", () => {
