@@ -57,16 +57,20 @@ export interface BottomSheetProps {
    * #2219: keep `title` as the dialog's name but draw no heading, and put the
    * exit back on the right as an × even at full height. For a body whose
    * first field is the item's own title — a heading over it only repeated
-   * what kind of panel this is. The detail editors are the one user.
+   * what kind of panel this is. The detail editors are the first user; the
+   * Schedule quick add (#3179) is the second.
    */
   hideTitle?: boolean;
   /**
-   * #2660: draw no close button. ONLY for a body that carries its own visible
-   * exit — the item editors' footer 「キャンセル」. #525's rule still stands
-   * for every other sheet: on a phone there is no Escape, and a full-height
-   * sheet leaves no backdrop to tap, so the body's button is the only way out.
+   * #2660: draw no close button. Only for a sheet that keeps a visible exit
+   * without it: a body with its own footer 「キャンセル」 (the item editors),
+   * or a PARTIAL sheet whose handle and backdrop stay on screen (the Schedule
+   * quick add, #3179: swipe down, a tap above it, or Escape). #525's rule
+   * still stands for every other sheet: on a phone there is no Escape, and a
+   * full-height sheet leaves no backdrop to tap or handle to drag, so a
+   * full-height body without its own button would have no way out.
    * With `hideTitle` too the header row goes away, and the body's first row
-   * starts at the top of the panel.
+   * starts right under the handle (or at the top, at full height).
    */
   hideClose?: boolean;
   /**
