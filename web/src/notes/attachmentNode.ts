@@ -1,4 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
   ATTACHMENT_NODE_TYPE,
   isEmbeddableImage,
@@ -13,6 +14,8 @@ import {
  *   attrs.name  the file's original name (the chip's label, the img's alt)
  *   attrs.mime  MIME type — decides image embed vs download chip
  *   attrs.size  bytes, for the chip's caption
+ *   attrs.width the image's drawn width in CSS px, or null for "as large as
+ *               the picture and the column allow" (#3171)
  *
  * THE DOCUMENT STORES A PATH, NEVER A URL. The bucket is private, so a URL
  * for one of these objects is signed and expires within the hour
@@ -44,6 +47,87 @@ export interface AttachmentLabels {
   download: string;
   /** Accessible name for the file chip's delete button (#1606). */
   remove: string;
+  /**
+   * Accessible name for the image's keyboard resize handle (#3171). Optional
+   * so a host that passes no translation still gets a named control.
+   */
+  resize?: string;
+}
+
+/*
+ * Image width (#3171). Pure, so the arithmetic is testable where there is no
+ * layout: jsdom reports 0 for every box, which is why the drag itself is
+ * checked in a real browser and only these numbers are pinned in tests.
+ */
+
+/** Narrowest an image can be dragged or stepped to, in CSS px. */
+export const ATTACHMENT_MIN_WIDTH = 64;
+/** One arrow-key press on the resize handle; Shift takes the big step. */
+export const ATTACHMENT_WIDTH_STEP = 16;
+export const ATTACHMENT_WIDTH_BIG_STEP = 64;
+
+export type AttachmentHandleSide = "left" | "right";
+
+/**
+ * The stored width, read defensively: the attribute arrives from JSON the MCP
+ * server or an old client may have written, so anything that is not a
+ * positive finite number means "no width" rather than a broken image.
+ */
+export function normalizeAttachmentWidth(value: unknown): number | null {
+  const n = typeof value === "string" ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n);
+}
+
+/**
+ * Clamp a candidate width between the floor and the column. `maxWidth` is the
+ * body column as measured at the time; a non-positive one means nothing was
+ * measured (no layout yet), and CSS `max-width: 100%` stays the ceiling.
+ */
+export function clampAttachmentWidth(width: number, maxWidth: number): number {
+  const ceiling = maxWidth > 0 ? maxWidth : Number.POSITIVE_INFINITY;
+  // A column narrower than the floor wins over the floor: the image must
+  // never be wider than the body it sits in.
+  return Math.round(Math.min(ceiling, Math.max(ATTACHMENT_MIN_WIDTH, width)));
+}
+
+/**
+ * The width a drag ends at. The image is left-aligned, so the right handle
+ * moves with the pointer and the left one mirrors it — pulling the left edge
+ * outward (a negative deltaX) is still "wider".
+ */
+export function dragAttachmentWidth(input: {
+  startWidth: number;
+  deltaX: number;
+  side: AttachmentHandleSide;
+  maxWidth: number;
+}): number {
+  const delta = input.side === "right" ? input.deltaX : -input.deltaX;
+  return clampAttachmentWidth(input.startWidth + delta, input.maxWidth);
+}
+
+/**
+ * The width one key press on the resize handle asks for, or null when the key
+ * is not one the handle answers. ArrowRight widens and ArrowLeft narrows: the
+ * handle in the Tab order is the right one, so the keys move it the way a drag
+ * would.
+ */
+export function keyboardAttachmentWidth(input: {
+  currentWidth: number;
+  key: string;
+  shiftKey: boolean;
+  maxWidth: number;
+}): number | null {
+  const step = input.shiftKey
+    ? ATTACHMENT_WIDTH_BIG_STEP
+    : ATTACHMENT_WIDTH_STEP;
+  if (input.key === "ArrowRight") {
+    return clampAttachmentWidth(input.currentWidth + step, input.maxWidth);
+  }
+  if (input.key === "ArrowLeft") {
+    return clampAttachmentWidth(input.currentWidth - step, input.maxWidth);
+  }
+  return null;
 }
 
 export interface AttachmentNodeOptions {
@@ -76,6 +160,7 @@ const Attachment = Node.create<AttachmentNodeOptions>({
         unavailable: "Attachment unavailable",
         download: "Download",
         remove: "Remove attachment",
+        resize: "Resize image",
       },
     };
   },
@@ -104,6 +189,17 @@ const Attachment = Node.create<AttachmentNodeOptions>({
         // and an unparseable one land in the same place: no caption.
         parseHTML: (el) => Number(el.getAttribute("data-size")) || 0,
         renderHTML: (attrs) => ({ "data-size": String(attrs.size ?? 0) }),
+      },
+      // null by default and left off the HTML when null, so an image stored
+      // before #3171 keeps the width it always had.
+      width: {
+        default: null,
+        parseHTML: (el) =>
+          normalizeAttachmentWidth(el.getAttribute("data-width")),
+        renderHTML: (attrs) => {
+          const width = normalizeAttachmentWidth(attrs.width);
+          return width === null ? {} : { "data-width": String(width) };
+        },
       },
     };
   },
@@ -141,6 +237,9 @@ const Attachment = Node.create<AttachmentNodeOptions>({
       const name = String(node.attrs.name ?? "");
       const mime = String(node.attrs.mime ?? "");
       const size = Number(node.attrs.size ?? 0);
+      // The node this view currently draws. A width change arrives through
+      // `update` below rather than a redraw, so this moves on with it.
+      let current = node;
 
       const dom = document.createElement("figure");
       dom.className = "note-attachment";
@@ -165,6 +264,10 @@ const Attachment = Node.create<AttachmentNodeOptions>({
         media.alt = name;
         media.className = "note-attachment__image";
         media.draggable = false;
+        // max-width: 100% in index.css still caps it, so a width saved on a
+        // wide screen never widens a narrower column.
+        const width = normalizeAttachmentWidth(node.attrs.width);
+        if (width !== null) media.style.width = `${width}px`;
       } else {
         media.className = "note-attachment__file";
         media.setAttribute("data-attachment-download", "");
@@ -187,7 +290,161 @@ const Attachment = Node.create<AttachmentNodeOptions>({
           media.appendChild(meta);
         }
       }
-      dom.appendChild(media);
+
+      /*
+       * The resize handles (#3171) — images only, and only where the note can
+       * be edited: a handle on a read-only surface would promise a change the
+       * surface cannot make. `editor.options.editable` for the same reason as
+       * the delete button below.
+       *
+       * The image sits in a frame that is exactly as wide as the picture, so
+       * the handles, positioned against the frame, ride its edges at every
+       * width. The figure itself stays the full-width block it always was.
+       */
+      const resizable = isImage && editor.options.editable !== false;
+      const frame = resizable ? document.createElement("div") : null;
+      const handles: HTMLElement[] = [];
+      if (frame) {
+        dom.classList.add("note-attachment--resizable");
+        frame.className = "note-attachment__frame";
+        frame.appendChild(media);
+        for (const side of ["left", "right"] as const) {
+          const handle = document.createElement("div");
+          handle.className = `note-attachment__handle note-attachment__handle--${side}`;
+          handle.setAttribute("data-attachment-resize", side);
+          handle.draggable = false;
+          if (side === "right") {
+            // One handle in the Tab order per image, not two: the pair are
+            // the same control, and the right one's arrow keys move the way
+            // its drag does. A separator is the ARIA shape for a control
+            // that sets a size and reports it as a value.
+            handle.tabIndex = 0;
+            handle.setAttribute("role", "separator");
+            handle.setAttribute("aria-orientation", "vertical");
+            handle.setAttribute("aria-valuemin", String(ATTACHMENT_MIN_WIDTH));
+            const label = labels.resize ?? "Resize image";
+            handle.setAttribute(
+              "aria-label",
+              name ? `${label}: ${name}` : label,
+            );
+          } else {
+            handle.setAttribute("aria-hidden", "true");
+          }
+          handles.push(handle);
+          frame.appendChild(handle);
+        }
+      }
+      dom.appendChild(frame ?? media);
+
+      /** The body column, the widest the image may be; 0 when unmeasured. */
+      const columnWidth = (): number => dom.clientWidth;
+      /*
+       * The width the image is drawn at now. The measured box comes first —
+       * it is what the reader sees, including a stored width the column has
+       * capped — and the stored attribute stands in where there is no layout.
+       */
+      const drawnWidth = (): number => {
+        const measured = media.getBoundingClientRect().width;
+        if (measured > 0) return Math.round(measured);
+        return normalizeAttachmentWidth(current.attrs.width) ?? 0;
+      };
+      const reportWidth = (): void => {
+        const right = handles[1];
+        if (!right) return;
+        const width = normalizeAttachmentWidth(current.attrs.width);
+        if (width === null) right.removeAttribute("aria-valuenow");
+        else right.setAttribute("aria-valuenow", String(width));
+        const column = columnWidth();
+        if (column > 0) right.setAttribute("aria-valuemax", String(column));
+      };
+      reportWidth();
+
+      /** Write the width into the document — one transaction, one undo step. */
+      const commitWidth = (width: number): void => {
+        const pos = typeof getPos === "function" ? getPos() : undefined;
+        if (typeof pos !== "number") return;
+        if (normalizeAttachmentWidth(current.attrs.width) === width) return;
+        editor.view.dispatch(
+          editor.state.tr.setNodeAttribute(pos, "width", width),
+        );
+      };
+
+      // Set while a drag is live, so a view destroyed mid-drag (a note
+      // switch) can drop its window listeners instead of leaking them.
+      let endDrag: (() => void) | null = null;
+      for (const handle of handles) {
+        const side = handle.getAttribute(
+          "data-attachment-resize",
+        ) as AttachmentHandleSide;
+        // A press on a handle is not the start of dragging the whole node.
+        handle.addEventListener("mousedown", (event) => event.preventDefault());
+        handle.addEventListener("dragstart", (event) => event.preventDefault());
+        handle.addEventListener("pointerdown", (event: PointerEvent) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          const startX = event.clientX;
+          const startWidth = drawnWidth();
+          const maxWidth = columnWidth();
+          let width = startWidth;
+          dom.classList.add("note-attachment--resizing");
+          /*
+           * The move follows the pointer by writing the style only; the
+           * document gets the result once, on release. A transaction per
+           * pointermove would flood the undo history and the autosave with
+           * every intermediate width.
+           */
+          const onMove = (move: PointerEvent): void => {
+            width = dragAttachmentWidth({
+              startWidth,
+              deltaX: move.clientX - startX,
+              side,
+              maxWidth,
+            });
+            media.style.width = `${width}px`;
+          };
+          const view = handle.ownerDocument.defaultView ?? window;
+          const finish = (commit: boolean): void => {
+            endDrag = null;
+            view.removeEventListener("pointermove", onMove);
+            view.removeEventListener("pointerup", onUp);
+            view.removeEventListener("pointercancel", onCancel);
+            dom.classList.remove("note-attachment--resizing");
+            if (commit && width !== startWidth) {
+              commitWidth(width);
+            } else {
+              // Put back what the document says, not what the drag left.
+              const stored = normalizeAttachmentWidth(current.attrs.width);
+              media.style.width = stored === null ? "" : `${stored}px`;
+            }
+          };
+          const onUp = (): void => finish(true);
+          const onCancel = (): void => finish(false);
+          endDrag = () => {
+            endDrag = null;
+            finish(false);
+          };
+          // On the window rather than the handle: a fast drag leaves the 6px
+          // handle behind within a frame, and pointer capture is not
+          // available on every surface this runs on.
+          view.addEventListener("pointermove", onMove);
+          view.addEventListener("pointerup", onUp);
+          view.addEventListener("pointercancel", onCancel);
+        });
+        if (side === "right") {
+          handle.addEventListener("keydown", (event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const next = keyboardAttachmentWidth({
+              currentWidth: drawnWidth(),
+              key: event.key,
+              shiftKey: event.shiftKey,
+              maxWidth: columnWidth(),
+            });
+            if (next === null) return;
+            event.preventDefault();
+            commitWidth(next);
+          });
+        }
+      }
 
       /*
        * The delete button (#1606) — the chip's own way out.
@@ -257,7 +514,9 @@ const Attachment = Node.create<AttachmentNodeOptions>({
       const fail = () => {
         if (cancelled) return;
         dom.classList.add("note-attachment--unavailable");
-        media.remove();
+        // The frame goes with the image: handles that resize nothing would be
+        // a control with no effect.
+        (frame ?? media).remove();
         const note = document.createElement("figcaption");
         note.className = "note-attachment__fallback";
         note.textContent = name
@@ -283,6 +542,27 @@ const Attachment = Node.create<AttachmentNodeOptions>({
         dom,
         destroy() {
           cancelled = true;
+          endDrag?.();
+        },
+        /*
+         * A width change (#3171) is applied in place. Without this ProseMirror
+         * would redraw the node, and a redraw re-signs the URL — the picture
+         * would blank out for a round trip on every resize, and the keyboard
+         * handle would lose focus between two arrow presses. Any other change
+         * (a different object, name or type) still redraws.
+         */
+        update: (next: ProseMirrorNode) => {
+          if (next.type !== current.type) return false;
+          for (const key of ["path", "name", "mime", "size"] as const) {
+            if (next.attrs[key] !== current.attrs[key]) return false;
+          }
+          current = next;
+          if (media instanceof HTMLImageElement) {
+            const width = normalizeAttachmentWidth(next.attrs.width);
+            media.style.width = width === null ? "" : `${width}px`;
+          }
+          reportWidth();
+          return true;
         },
         /*
          * Everything inside this view is written by the code above, never by
@@ -296,12 +576,15 @@ const Attachment = Node.create<AttachmentNodeOptions>({
          * The rest of the node stays ProseMirror's (click selects the atom,
          * drag moves it) — without the delete half a press on the button would
          * be read as "select this atom" and the button would never fire.
+         * The resize handles (#3171) likewise: a press there would otherwise
+         * start dragging the whole node, and their arrow keys would move the
+         * editor's selection instead of the width.
          */
         stopEvent: (event: Event) => {
           const target = event.target as Element | null;
           return typeof target?.closest === "function"
             ? target.closest(
-                "[data-attachment-download], [data-attachment-remove]",
+                "[data-attachment-download], [data-attachment-remove], [data-attachment-resize]",
               ) !== null
             : false;
         },
