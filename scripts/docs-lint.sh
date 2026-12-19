@@ -176,13 +176,38 @@ fi
 #     いたのに、1 行の括弧に経緯が足されて 3 か月で 1.84 倍になった（計測 =
 #     .claude/docs/reports/2026-08-06-context-fixed-cost-baseline.md §10）。係数は
 #     .claude/scripts/context-cost-measure.mjs と同じ。Windows の作業ツリー（CRLF）と CI（LF）で
-#     値が揃うよう、改行を LF にしてから数える。上限は、2026-12-15 に手順と規約を rules・スキルへ
-#     移したあとの大きさ（7,592 tok）に約 100 tok の余白を足した値（同じ報告書の §12）。
+#     値が揃うよう、改行を LF にしてから数える。ブロックの HTML コメント（行頭から始まる
+#     <!-- ... -->）は、Claude Code が読み込み時に取り除くので数えない。コードフェンスの中の
+#     コメントは残るので数える。取り除き方は context-cost-measure.mjs の stripBlockHtmlComments と
+#     揃える。上限は、2026-12-19 に「ファイルを読む前の判断に要る行」だけにしたあとの大きさ
+#     （2,161 tok）に約 150 tok の余白を足した値（同じ報告書の §13）。
 # ---------------------------------------------------------------------------
-CLAUDE_MD_TOK_LIMIT=7700
+CLAUDE_MD_TOK_LIMIT=2300
 if command -v node >/dev/null 2>&1; then
   CLAUDE_MD_TOK=$(node -e '
-    const s = require("fs").readFileSync(".claude/CLAUDE.md", "utf8").replace(/\r\n/g, "\n");
+    const raw = require("fs").readFileSync(".claude/CLAUDE.md", "utf8").replace(/\r\n/g, "\n");
+    const kept = [];
+    let fence = false, comment = false;
+    for (const line of raw.split("\n")) {
+      if (comment) {
+        const end = line.indexOf("-->");
+        if (end === -1) continue;
+        comment = false;
+        const rest = line.slice(end + 3);
+        if (rest.trim()) kept.push(rest);
+        continue;
+      }
+      if (/^\s*```/.test(line)) fence = !fence;
+      if (!fence && /^\s*<!--/.test(line)) {
+        const end = line.indexOf("-->");
+        if (end === -1) { comment = true; continue; }
+        const rest = line.slice(end + 3);
+        if (rest.trim()) kept.push(rest);
+        continue;
+      }
+      kept.push(line);
+    }
+    const s = kept.join("\n");
     let ascii = 0, wide = 0;
     for (const ch of s) (ch.codePointAt(0) < 128 ? ascii++ : wide++);
     console.log(Math.round(ascii / 3.6 + wide * 0.9));
@@ -190,7 +215,7 @@ if command -v node >/dev/null 2>&1; then
   if ! [[ "${CLAUDE_MD_TOK}" =~ ^[0-9]+$ ]]; then
     report "docs-lint(h) .claude/CLAUDE.md の大きさを測れませんでした: ${CLAUDE_MD_TOK}"
   elif [ "${CLAUDE_MD_TOK}" -gt "${CLAUDE_MD_TOK_LIMIT}" ]; then
-    report "docs-lint(h) .claude/CLAUDE.md is ${CLAUDE_MD_TOK} tok (limit ${CLAUDE_MD_TOK_LIMIT}). 経緯（日付・決定の番号・閉じた Issue）は決定の記録か docs/requirements/ へ移し、CLAUDE.md には今の状態と、決定の名前とリンクだけを残してください"
+    report "docs-lint(h) .claude/CLAUDE.md is ${CLAUDE_MD_TOK} tok (limit ${CLAUDE_MD_TOK_LIMIT}). 残す行は「ファイルを読む前の判断に要るか」で決め、要らなければ rules へ移してください（特定のパスでだけ要る行は .claude/rules/、手順はスキル、経緯は decisions/。基準 = .claude/docs/vision/claude-md-layering.md）"
   fi
 else
   echo "docs-lint: warn — node が無いため (h) の入口の文書の大きさの検査をスキップ" >&2

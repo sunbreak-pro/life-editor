@@ -25,4 +25,4 @@ paths:
 | 親子を縛る複合 FK | §10.4 |
 | 差分の読み出し（`changed_at` と `items_meta_tombstones`。`updated_at` は使わない） | §10.9 |
 | `goal_todo_links` と、role の一覧の元 `items_meta_role_check` | §15 |
-| 機能を消しても残した表（`tables_payload`・`app_records` など） | §16〜§18 |
+| 機能を消しても残した表（`tables_payload`・`app_records` など） | §16・§17 |

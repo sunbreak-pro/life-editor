@@ -318,6 +318,27 @@ D-20260806-main-2 = A を受けて 2 ラウンド実施。**merge 前の数値**
 
 ## 12. 2026-12-15 の組み直しと、測定スクリプトに入らない分
 
-計画書 `docs/vision/plans/2026-12-12-claude-md-offload.md` の手順 2〜9 を 2 本の PR で入れ、`.claude/CLAUDE.md` は 9,154 tok から 7,592 tok になりました（LF・§1 と同じ係数）。docs-lint の (h) の上限は 7,700 にしました。
+計画書 `archive/2026-12-12-claude-md-offload.md` の手順 2〜9 を 2 本の PR で入れ、`.claude/CLAUDE.md` は 9,154 tok から 7,592 tok になりました（LF・§1 と同じ係数）。docs-lint の (h) の上限は 7,700 にしました。
 
 同じ日に、直近 20 セッションの会話記録の usage で、起動直後の実際の量を測りました。7.5〜9.2 万 tok で、このスクリプトの always と listing の合計（約 2.4 万）の 3 倍あります。スクリプトはディスク上のファイルしか数えず、ツールの定義（約 1.7 万）・プラグインを含むスキルの一覧（約 1 万）・MCP の説明（約 3,000）が入らないためです。圧縮のたびに、そのセッションで呼んだスキルの本文が入り直すことも分かりました（1 回 1.4〜3.8 万）。報告書は https://claude.ai/artifact/4XCCfdcBjUhgQmopvvQSBh です。
+
+## 13. 2026-12-19 の置き換え（CLAUDE.md を「ファイルを読む前の判断に要る行」だけにした）
+
+計画書 `archive/2026-12-17-claude-md-slim-second-pass.md` の 2 本の PR で、`.claude/CLAUDE.md` は 7,654 tok から 2,161 tok になりました（LF・§1 と同じ係数）。残す基準は、[CLAUDE.md に残すのは「ファイルを読む前の判断に要る行」だけにする決定](../../decisions/2026-12-17-keep-only-pre-read-lines-in-claude-md.md)にあります。docs-lint の (h) の上限は 2,300 にしました。
+
+測り方を 1 つ変えました。CLAUDE.md のブロックの HTML コメント（行頭から始まる `<!-- ... -->`）は、会話に入る前に取り除かれるので、`context-cost-measure.mjs` と docs-lint の (h) は数えなくなりました。コードフェンスの中のコメントは数えます。新しいセッション（`claude -p --permission-mode plan`）に、冒頭のコメントが見えるかを聞いて、見えないことを確かめました。コメントを含めて数えると 2,365 tok です。
+
+場面ごとの量は次のとおりです。どれも LF で数えた値で、対象のファイルを触ると届く rules を足しています。`rules/frontend.md` のように前から `paths` が付いていた rules は、前後で同じなので足していません。
+
+| 場面 | 前 | 後 | 差 |
+| --- | ---: | ---: | ---: |
+| CLAUDE.md だけ | 7,654 | 2,161 | -5,493 |
+| 質問・調査・文書だけの会話（CLAUDE.md + `paths` の無い rules） | 9,007 | 2,750 | -6,257 |
+| 画面のコードを触る会話（`verification.md` と `human-in-the-loop.md` が届く） | 9,007 | 4,151 | -4,856 |
+| データ層も触る会話（さらに `data-model.md` が届く） | 9,007 | 4,747 | -4,260 |
+
+「前」の 9,007 は、CLAUDE.md（7,654）と、`paths` の無かった `decision-queue.md`（589）と `human-in-the-loop.md`（764）の合計です。「後」は、`human-in-the-loop.md` に `paths` を付けたので、文書だけの会話では CLAUDE.md（2,161）と `decision-queue.md`（589）だけになります。
+
+rules の側は次のように増えました。`data-model.md` 596、`verification.md` 595、`harness.md` 446 を新しく作りました。`mcp-server.md` は 351 から 739、`design-first-planning.md` は 1,953 から 2,075、`frontend.md` は 4,190 から 4,238、`human-in-the-loop.md` は frontmatter の分で 764 から 806 になりました。`mcp-server/` を触る会話は、入口と Worker の前提の分だけ 388 増えます。
+
+決まりが届くかは、同じ 9 問を置き換えの前後で新しいセッションに聞いて確かめました。問いと答えは 2 本目の PR の本文にあります。対象のファイルを読まずに答える相談（「この機能はどの表に置くか」など）には、データの規約が届きません。そのときは CLAUDE.md §4 の案内から `rules/data-model.md` を読みに行きます。

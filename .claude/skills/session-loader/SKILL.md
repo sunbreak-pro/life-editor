@@ -31,8 +31,8 @@ life-editor セッション開始時に、標準的な `.claude/` 構造 + life-
 進行中タスクの性質に応じて:
 
 - **アーキテクチャ / 設計判断に関わるタスク** → Read `.claude/docs/vision/coding-principles.md`
-- **AI / MCP 系タスク** → CLAUDE.md §5（AI Integration）と MCP Server コードを参照（独立した `ai-integration.md` は現存しない）
-- **DB / Sync 系タスク** → Read `.claude/docs/vision/db-conventions.md`
+- **AI / MCP 系タスク** → Read `.claude/rules/mcp-server.md`（入口 2 本・Worker の前提・道具を足すときの決まり）と MCP Server のコード。CLAUDE.md §5 は入口の案内だけを持つ（独立した `ai-integration.md` は現存しない）
+- **DB / Sync 系タスク** → Read `.claude/rules/data-model.md`（要点と節への案内）と `.claude/docs/vision/db-conventions.md`
 - **Core Identity / Value Prop に関わる議論** → Read `.claude/docs/vision/core.md`
 
 ### Code Explanation（該当機能のタスク時のみ）
