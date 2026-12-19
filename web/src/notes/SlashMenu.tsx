@@ -165,7 +165,11 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
                 aria-hidden
                 className="h-[0.9rem] w-[0.9rem] shrink-0 text-lumen-text-secondary"
               />
-              {item.title}
+              {/* #3146: the label must be an element. CSS `:only-child` skips
+                  bare text, so a bare label left the icon as the row's only
+                  child and the icon-only rule in tokens.css centred the row.
+                  Same wrapper as ItemLinkMenu. */}
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
             </button>
           );
         })}

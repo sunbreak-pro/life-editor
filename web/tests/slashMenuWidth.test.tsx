@@ -61,6 +61,45 @@ describe("SlashMenu — narrow width (#2669)", () => {
     }
   });
 
+  it("wraps every label in a span so the icon is never the row's only child (#3146)", () => {
+    // tokens.css centres `button:has(> svg.lucide:only-child)` as an icon-only
+    // control. `:only-child` ignores bare text, so a bare label made every row
+    // match and pushed icon and label to the middle of the row.
+    render(
+      <SlashMenu
+        items={[
+          item("h1", "Heading 1"),
+          item("todo", "To-do list", ListChecks),
+        ]}
+        command={vi.fn()}
+        emptyLabel="No match"
+      />,
+    );
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      // Guard against a vacuous pass: the icon is still a direct lucide svg.
+      expect(row.querySelector(":scope > svg.lucide")).not.toBeNull();
+      expect(row.querySelector(":scope > svg.lucide:only-child")).toBeNull();
+      const label = row.querySelector(":scope > span");
+      expect(label).not.toBeNull();
+      expect(label?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["min-w-0", "flex-1", "truncate"]),
+      );
+      // No bare text node sits beside the icon.
+      const bareText = Array.from(row.childNodes).filter(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+      );
+      expect(bareText).toHaveLength(0);
+    }
+    expect(rows[0].querySelector(":scope > span")?.textContent).toBe(
+      "Heading 1",
+    );
+    expect(rows[1].querySelector(":scope > span")?.textContent).toBe(
+      "To-do list",
+    );
+  });
+
   it("narrows the no-match panel the same way", () => {
     render(<SlashMenu items={[]} command={vi.fn()} emptyLabel="No match" />);
     const panel = screen.getByText("No match");
