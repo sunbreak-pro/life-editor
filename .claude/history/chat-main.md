@@ -1,5 +1,17 @@
 # HISTORY (chat-main)
 
+### 2026-12-19 - タグの大きな札のあとに残った写しと古い説明を起票（#3160）
+
+#### 概要
+
+3 件の実装で気づいた範囲の外の点について、こうだいさんが「画面が変わらない分だけ起票」と決めた。場所を確かめて、3 点を 1 件の Issue にした。
+
+#### 変更点
+
+- **起票**: #3160（`type:task`・`sev:minor`・`section:materials`）。中身は、`web/src/notes/useTagDropLanding.ts` の `motionAllowed` の写しを shared の export に替えることと、`web/src/notes/NoteListRows.tsx` の 92 行目のコメントと `.claude/docs/design/prototype/01-screens.md` の 228 行目の説明を今の落とし先に合わせること。open の Issue との重複は無く、`scope-overlap.mjs --paths` は「重なりなし」
+- **外した 1 点**: `shared/src/utils/scheduleTagColor.ts` のコメントは、指している `web/src/wikitag/TagColorControls.tsx` の冒頭のコメントが今も「色はタグのもの」を説明しているので、古くないと確かめて起票から外した
+- **起票していない点**: 画面の動きの 3 点（指 2 本のときのスワイプの記録、色の札の「×」の幅 40px、タグだけの保存でパネルが閉じない動き）と、#3002・#2882 の新しい動きが `docs/requirements` に無いことは、進捗メモに残した
+
 ### 2026-12-17 (5) - 試作で決まった 3 件を公開 Web に配って本番で確認し、#2882 と #3013 を close
 
 #### 概要
