@@ -15,6 +15,7 @@
 - **計画書**: 前の計画書 `2026-12-12-claude-md-offload.md` と今回の計画書を COMPLETED にして archive へ移した
 - **Artifact**: ハーネス索引を作り直し、全体像のボードに rules 3 本の札を足した
 - **残り**: 範囲の外の 4 点は進捗メモの「Claude Code の作業」に書いた
+- **追記（同じ日）**: こうだいさんが完了報告のページ（https://claude.ai/artifact/VKaYsA5QmvqrhjEGXnvgKa）で、`rules/human-in-the-loop.md` の `paths` を「残して案内を 1 行足す」と決めた。CLAUDE.md §7.0 に「中くらいと重い作業は、着手の前に `rules/human-in-the-loop.md` を開く。」を足した（PR #3177、main 51abe4f5。足した行は 36 tok）。記録の PR は #3175（main 2cfb1aed）
 
 ### 2026-12-19 - タグの大きな札のあとに残った写しと古い説明を起票（#3160）
 
