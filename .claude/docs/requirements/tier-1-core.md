@@ -452,7 +452,7 @@ TodoTree を SSOT として、日次実行対象（Schedule）と長期構造（
 
 ### Purpose
 
-Claude Code に対し life-editor データを CRUD させるための MCP インターフェース（入口は stdio と Remote MCP の 2 本 — 下記 Boundary / CLAUDE.md §5。拡張アプリ用の窓口は 2026-11-16 #2720 で削除）。Claude Code Max サブスクのラッピングにより追加コスト $0 で「自然言語で全生活データを操作できる」を成立させる（§1 V1）。アプリの中から Claude を呼ぶ経路は、付与クレジットの範囲の Claude API を使い、MCP の道具の処理を再利用する（2026-12-02 = [付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)。実装は #2955 から）。⚠️ 起動導線だったアプリ内ターミナルは 2026-07-05 に退役決定（→ §Terminal / CLAUDE.md §5）で、退役後の常設起動導線は生成デザイン確定後に再設計中。MCP Server 自体は存続。
+Claude Code に対し life-editor データを CRUD させるための MCP インターフェース（入口は stdio と Remote MCP の 2 本 — 下記 Boundary / CLAUDE.md §5。拡張アプリ用の窓口は 2026-11-16 #2720 で削除）。Claude Code Max サブスクのラッピングにより追加コスト $0 で「自然言語で全生活データを操作できる」を成立させる（§1 V1）。アプリの中から Claude を呼ぶ経路は、付与クレジットの範囲の Claude API を使い、MCP の道具の処理を再利用する（2026-12-02 = [付与クレジットの範囲で Claude API を使う決定](../../decisions/2026-12-02-use-granted-api-credits-in-app.md)。実装は #2955 から）。起動導線だったアプリ内ターミナルは 2026-07-05 に退役した（→ §Terminal）。常設の起動導線は Desktop の殻にある（→ 下記 Boundary）。MCP Server 自体は存続。
 
 ### Boundary
 
@@ -463,6 +463,7 @@ Claude Code に対し life-editor データを CRUD させるための MCP イ�
   - Supabase Postgres へ owner 資格（env のメール + パスワード）でサインインし、統合スキーマ（`items_meta` + `<role>_payload`）に RLS 越しでアクセス（web クライアントと同じ権限モデル）
   - stdio JSON-RPC 通信（Claude Code の `claude` コマンドが自動接続）。同じハンドラを Remote MCP（Cloudflare Workers 上の Streamable HTTP・スマホの Claude アプリのカスタムコネクタ用・D-20260909-mcp-mobile-1）でも出す。ツール集合の正本は `mcp-server/src/remoteTools.ts`、`tools.ts` はそれに verification harness（`node:fs` の台帳）を足したもの
   - 引数スキーマの型安全性（各 handler で zod / JSON Schema 検証）
+  - **Claude Code の常設の起動導線（Desktop の殻）**: サイドバー下部の常設行と、Settings の AI 連携カードの 2 つ。どちらからでも、Settings のパス欄で指定したフォルダを起動ディレクトリにして、素の `claude` を立てる（プロンプトは渡さない）。`claude` が起動すると MCP Server に自動で接続する。根拠 = [起動導線の置き場・起動形態・起動フォルダの決定](../../decisions/D-20260831-settings-1.md)
 - やらない:
   - 認知系 / 分析系ツール（`reflect_on_day` / `analyze_patterns` 等）— 別 Server `mcp-server-cognitive/` として ADR-0005 Phase 1 で分離実装
   - Database (Notion 風 DB) 系ツール — 現状未対応、Phase 1 で追加予定
@@ -476,7 +477,7 @@ Claude Code に対し life-editor データを CRUD させるための MCP イ�
 
 ### Acceptance Criteria
 
-- [ ] AC1: Life Editor 起動中に `claude` コマンドを実行すると、MCP Server `life-editor` が自動接続され、`/mcp` コマンドで全ツールが列挙される（起動導線だったアプリ内ターミナルは 2026-07-05 退役・常設起動導線は再設計中 → §Terminal）
+- [ ] AC1: Life Editor 起動中に `claude` コマンドを実行すると、MCP Server `life-editor` が自動接続され、`/mcp` コマンドで全ツールが列挙される（起動導線だったアプリ内ターミナルは 2026-07-05 退役 → §Terminal。常設の起動導線は Desktop の殻にある → Boundary）
 - [ ] AC2: Claude に「今日の Todo 一覧を見せて」と指示すると MCP `list_todos` が呼ばれ、UI で表示されている内容と同じ Todo が返る
 - [ ] AC3: Claude が `create_todo` でタスクを作成すると、Life Editor UI の TodoTree に新規タスクが表示される（リロード後に即時反映）
 - [ ] AC4: `search_all` で複数ドメイン（todos / notes / memos / schedule）を横断検索でき、マッチ結果が正しいドメイン情報付きで返る
@@ -491,7 +492,7 @@ Claude Code に対し life-editor データを CRUD させるための MCP イ�
 - DB: Supabase Postgres（統合スキーマ `items_meta` + `<role>_payload`。web クライアントと同一プロジェクト / 同一 RLS）
 - 資格情報: `LIFE_EDITOR_SUPABASE_URL` / `_ANON_KEY`（`VITE_*` でも可）/ `_EMAIL` / `_PASSWORD` を env 供給（平文コミット禁止 — CLAUDE.md §9 鉄則）
 - 通信: stdio JSON-RPC（Claude Code から呼び出し）/ Remote MCP（Streamable HTTP・スマホの Claude アプリから呼び出し）
-- 他機能: Terminal（起動経路 — 2026-07-05 退役 → §Terminal。MCP Server 自体は存続・起動導線は再設計）/ 全 Tier 1 / Tier 2 機能（対象データ）
+- 他機能: Terminal（起動経路 — 2026-07-05 退役 → §Terminal。MCP Server 自体は存続・常設の起動導線は Desktop の殻にある → Boundary）/ 全 Tier 1 / Tier 2 機能（対象データ）
 - ライブラリ: `@modelcontextprotocol/sdk` / `@supabase/supabase-js`
 
 ### Known Issues / Tech Debt

@@ -1,10 +1,11 @@
 ---
-Status: IN PROGRESS # 手順 2〜9 を 2 本の PR にまとめて出した。merge と手順 1 の残りを待つ
+Status: COMPLETED # 手順 1〜9 を #3090・#3109・#3110 で入れた（2026-12-15）。手順 1 の完成の条件の 1 行だけは、移行の計画書に任せた
 Created: 2026-12-12
 Branch: claude/claude-md-offload-plan # 計画書の PR。移す作業は 1 項目ごとに別のブランチ
 Owner-chat: main
 Parent: .claude/docs/vision/plans/2026-08-04-context-cost-reduction-harness.md
 Previous: .claude/docs/vision/claude-md-layering.md
+Next: .claude/docs/vision/plans/2026-12-17-claude-md-slim-second-pass.md
 ---
 
 # Plan: CLAUDE.md の手順と規約を、読み込まれる場所へ移して 7,600 tok 以下にする
@@ -12,7 +13,7 @@ Previous: .claude/docs/vision/claude-md-layering.md
 ## Context
 
 - **動機**: `.claude/CLAUDE.md` は、セッションの開始と圧縮のたびに読み込まれる分で最も大きい（2026-12-12 に 9,351 tok）。中身の多くは、特定の作業のときだけ要る手順と規約で、移す先がすでにある。サブエージェントにも届くので、Workflow で何体も起こすと、削った分がその体数ぶん効く。棚卸しの報告書は https://claude.ai/artifact/2YWrrWwYEjyixn5e5yy2i8 。
-- **待つ決定を外した**: 2026-08-06 の「移行が終わるまで移さない」決定（`decisions/D-20260806-main-3.md`）は、2026-12-12 に外した（[移行の完了を待たずに CLAUDE.md の組み直しを始める決定](../../../decisions/2026-12-12-start-claude-md-offload-before-migration-end.md)）。
+- **待つ決定を外した**: 2026-08-06 の「移行が終わるまで移さない」決定（`decisions/D-20260806-main-3.md`）は、2026-12-12 に外した（[移行の完了を待たずに CLAUDE.md の組み直しを始める決定](../decisions/2026-12-12-start-claude-md-offload-before-migration-end.md)）。
 - **仕組みの仮説**: CLAUDE.md は毎回読まれ、path-scoped の rules は対象のファイルを触ったときに、スキルは呼んだときに読まれる。そこで「消したら間違う、かつ毎回要る」行だけを CLAUDE.md に残し、残りは触るファイルか作業の種類で読まれる場所へ移す。振り分けの基準は `docs/vision/claude-md-layering.md` の 2 層の表に従う。
 - **制約**:
   - Claude Project のスレッド（クラウドで動く作業場所）には、リポジトリの CLAUDE.md・rules・skills・agents だけが届き、hook と `~/.claude` は届かない。スレッドで止めたいことは、CLAUDE.md か rules に残す。
@@ -77,11 +78,12 @@ scripts/docs-lint.sh
 
 ## Acceptance Criteria (機械検証可能)
 
-- [ ] `LC_ALL=C bash scripts/docs-lint.sh` が exit 0（各 PR）
-- [ ] `node .claude/scripts/records.mjs check` が exit 0（各 PR）
-- [ ] `node .claude/scripts/context-cost-measure.mjs` の `.claude/CLAUDE.md` が 7,600 tok 以下（Step 9 のあと）
-- [ ] 各 PR の本文に、消した文の要点が移した先にあることを示す grep の結果と、前後の tok がある
-- [ ] 完了・退役・supersede 時: 対応 plan・per-chat memory の Status を更新した
+- [x] `LC_ALL=C bash scripts/docs-lint.sh` が exit 0（各 PR）
+- [x] `node .claude/scripts/records.mjs check` が exit 0（各 PR）
+- [x] `node .claude/scripts/context-cost-measure.mjs` の `.claude/CLAUDE.md` が 7,600 tok 以下（Step 9 のあと。2026-12-15 に 7,592 tok）
+- [x] 各 PR の本文に、消した文の要点が移した先にあることを示す grep の結果と、前後の tok がある
+- [x] 完了・退役・supersede 時: 対応 plan・per-chat memory の Status を更新した
+- [-] 手順 1 の Acceptance のうち、移行の元になる文書の完成の条件「CLAUDE.md / vision / requirements が新スタック前提」を `[x]` にすること。`core.md` と `db-conventions.md` の書き換えが残っていて、その行は移行の計画書（`.claude/2026-05-04-cross-platform-migration.md`）の完成の条件が追っているので、この計画では閉じない
 
 ---
 
@@ -105,3 +107,4 @@ scripts/docs-lint.sh
 - 2026-12-12: 計画書を書いた。#3028 で、rules の 3 本とエージェントの説明は先に軽くした。
 - 2026-12-14: 手順 1 を #3089 で進めた。移行の元になる文書の 5-C の「CLAUDE.md 全面改訂」は `[x]` にした。完成の条件の「CLAUDE.md / vision / requirements が新スタック前提」の行は、core.md と db-conventions.md の書き換えが残るので `[ ]` のまま残した（手順 1 の Acceptance の「その行が `[x]`」は、この 2 つが済むまで満たせない）。
 - 2026-12-15: 1 手順 1 PR では merge 待ちが 8 回挟まるので、こうだいさんがチャットの選択式の質問で「残りを 2 本の PR にまとめる」を選んだ。手順 2・3 を 1 本目（データと AI 連携の節）、手順 4〜9 を 2 本目（開発の流れと文書の節、1 本目に積む）にした。CLAUDE.md は 9,154 から 8,806（1 本目）、7,592 tok（2 本目）になり、docs-lint の (h) の上限を 7,700 にした。2 本目には、こうだいさんが main で消した「サブエージェントからの再帰起動は禁止」の 1 行と、Tauri の時代に退役した監査役の経緯も入れた。調査の報告書 = https://claude.ai/artifact/4XCCfdcBjUhgQmopvvQSBh
+- 2026-12-19: #3090・#3109・#3110 が main に入っているのを確かめ、COMPLETED にして archive へ移した。続きは `docs/vision/plans/2026-12-17-claude-md-slim-second-pass.md`（CLAUDE.md を「ファイルを読む前の判断に要る行」だけにする）が受け持つ。
