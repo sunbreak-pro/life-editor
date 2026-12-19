@@ -47,6 +47,7 @@ MCP の入口は stdio（Desktop）と Cloudflare Worker（スマホ）の 2 本
 ### 7.0 進め方
 
 - 実装の起点は `lead-pipeline` スキル。commit の前に `session-verifier`、作業の区切りで `task-tracker` を通す。
+- 中くらいと重い作業は、着手の前に [`rules/human-in-the-loop.md`](./rules/human-in-the-loop.md) を開く。
 - **作業場所は 2 つ**（[決定](./decisions/2026-12-09-split-roles-between-orca-and-claude-project.md)）: Orca（手元の PC）は Issue の並列処理・DB の操作・merge・配布。Claude Project（クラウドのスレッド）は UI/UX の評価と微調整だけで、PR を開くところで止まり、merge・起票・DB の変更・tracker の更新をしない。スレッドには hook も `permissions` も効かないので、本ファイルの禁止を文面のとおり守る。
 - 過去の記録は `life-editor-record-scout` に探させ、メインで全文を読まない。
 
