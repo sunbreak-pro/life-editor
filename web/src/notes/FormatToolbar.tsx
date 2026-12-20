@@ -36,8 +36,7 @@ import { hasItemLinkPicker } from "./itemLinkSuggestion";
  * #3170 added the three lists after strikethrough, in their own group: bullet,
  * numbered and Todo. Each turns every line the selection touches into that
  * list, and the same button on that list turns the lines back into
- * paragraphs. A list button is drawn only when the editor has the list and the
- * caller names the button.
+ * paragraphs. A list button is drawn only when the editor has the list.
  *
  * #2227: they no longer sit in the note header. `FormatBubbleMenu` below
  * floats them over the text the user has selected, and hides them again when
@@ -73,13 +72,10 @@ export interface FormatToolbarLabels {
   bold: string;
   italic: string;
   strike: string;
-  /**
-   * The list buttons (#3170). A list without a name gets no button, rather
-   * than an icon that a screen reader cannot announce.
-   */
-  bulletList?: string;
-  orderedList?: string;
-  taskList?: string;
+  /** The list buttons (#3170). */
+  bulletList: string;
+  orderedList: string;
+  taskList: string;
   horizontalRule: string;
   /** Turn the selected text into a link to an item (#2288). */
   itemLink: string;
@@ -100,8 +96,7 @@ type Chain = ReturnType<Editor["chain"]>;
 
 interface FormatAction {
   key: string;
-  /** Undefined → the button is not drawn. */
-  label: (labels: FormatToolbarLabels) => string | undefined;
+  label: (labels: FormatToolbarLabels) => string;
   icon: ReactNode;
   apply: (chain: Chain) => Chain;
   /** Whether the format is on at the selection. Absent → not a toggle. */
@@ -294,11 +289,11 @@ export function FormatToolbar({
   };
 
   // `i` stays the index into ACTIONS: the state bits are packed by it.
-  const drawn = ACTIONS.flatMap((action, i) => {
-    if (editor && action.isOffered && !action.isOffered(editor)) return [];
-    const name = action.label(labels);
-    return name === undefined ? [] : [{ action, i, name }];
-  });
+  const drawn = ACTIONS.flatMap((action, i) =>
+    editor && action.isOffered && !action.isOffered(editor)
+      ? []
+      : [{ action, i, name: action.label(labels) }],
+  );
 
   return (
     <div

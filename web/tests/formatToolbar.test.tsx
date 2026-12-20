@@ -911,14 +911,18 @@ describe("FormatToolbar lists (#3170)", () => {
     expect(firstBlock(editor).textContent).toBe("outerinner");
   });
 
-  it("draws no list button the caller has not named, and no doubled rule", () => {
-    const unnamed = {
-      ...LABELS,
-      bulletList: undefined,
-      orderedList: undefined,
-      taskList: undefined,
-    };
-    render(<FormatToolbar editor={makeListEditor()} labels={unnamed} />);
+  it("draws no list button the editor lacks, and no doubled rule", () => {
+    const element = document.createElement("div");
+    document.body.appendChild(element);
+    const listless = new Editor({
+      element,
+      extensions: [
+        StarterKit.configure({ bulletList: false, orderedList: false }),
+      ],
+      content: "<p>hello</p>",
+    });
+    editors.push(listless);
+    render(<FormatToolbar editor={listless} labels={LABELS} />);
     for (const name of LIST_NAMES) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
