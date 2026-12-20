@@ -235,8 +235,17 @@ export function ScheduleEventEditor({
             }
           : undefined
       }
-      // #2407: Delete / Cancel / Save, as in the prototype.
-      cancel={onCancel ? { label: t("common.cancel"), onCancel } : undefined}
+      // #2407: Delete / Cancel / Save, as in the prototype. #3166: the phone
+      // sheet's back button runs the same guarded close as Cancel.
+      cancel={
+        onCancel
+          ? {
+              label: t("common.cancel"),
+              onCancel,
+              backLabel: t("common.back"),
+            }
+          : undefined
+      }
       // #2447: staged picks ride the save press and the discard question.
       tagDraft={{ dirty: tagDraft.dirty, onSave: tagDraft.save }}
       tagSlot={

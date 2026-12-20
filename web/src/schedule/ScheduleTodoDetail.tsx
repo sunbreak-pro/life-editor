@@ -403,6 +403,8 @@ export function ScheduleTodoDetail({
                   void requestClose(onClose);
                 }}
                 cancelLabel={t("common.cancel")}
+                // #3166: the phone sheet's back button, the same press as Cancel.
+                backLabel={t("common.back")}
                 // #877: which day the todo is set for, read from the same helper
                 // the chips are built from (todoScheduleSlot), so the row and the
                 // chip cannot disagree. #2401 made it editable.

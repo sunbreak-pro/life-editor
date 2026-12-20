@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import type { EventEditorItem } from "@life-editor/shared";
+import {
+  ResponsiveDetailFrame,
+  type EventEditorItem,
+} from "@life-editor/shared";
 import { ScheduleEventEditor } from "../src/schedule/ScheduleEventEditor";
 import type { ScheduleEventEditorProps } from "../src/schedule/ScheduleEventEditor";
 import { createBumpableSync } from "./helpers";
@@ -80,19 +83,18 @@ const ITEM: EventEditorItem = {
 
 const { wrapper: SyncWrapper } = createBumpableSync();
 
-function renderEditor(
-  over: {
-    item?: EventEditorItem | null;
-    isWide?: boolean;
-    routineId?: string | null;
-    onConvertToTodo?: ScheduleEventEditorProps["onConvertToTodo"];
-    noteAttach?: ScheduleEventEditorProps["noteAttach"];
-    onCancel?: ScheduleEventEditorProps["onCancel"];
-    onOpenTag?: ScheduleEventEditorProps["onOpenTag"];
-  } = {},
-) {
-  const onConvertToTodo = over.onConvertToTodo ?? vi.fn();
-  const props: ScheduleEventEditorProps = {
+interface EditorOverrides {
+  item?: EventEditorItem | null;
+  isWide?: boolean;
+  routineId?: string | null;
+  onConvertToTodo?: ScheduleEventEditorProps["onConvertToTodo"];
+  noteAttach?: ScheduleEventEditorProps["noteAttach"];
+  onCancel?: ScheduleEventEditorProps["onCancel"];
+  onOpenTag?: ScheduleEventEditorProps["onOpenTag"];
+}
+
+function editorProps(over: EditorOverrides = {}): ScheduleEventEditorProps {
+  return {
     item: over.item === undefined ? ITEM : over.item,
     isWide: over.isWide ?? true,
     routineId: over.routineId,
@@ -112,11 +114,16 @@ function renderEditor(
       },
       onChange: vi.fn(),
     },
-    onConvertToTodo,
+    onConvertToTodo: over.onConvertToTodo ?? vi.fn(),
     noteAttach: over.noteAttach,
     onCancel: over.onCancel,
     onOpenTag: over.onOpenTag,
   };
+}
+
+function renderEditor(over: EditorOverrides = {}) {
+  const props = editorProps(over);
+  const onConvertToTodo = props.onConvertToTodo;
   const utils = render(<ScheduleEventEditor {...props} />, {
     wrapper: SyncWrapper,
   });
@@ -183,8 +190,11 @@ describe("ScheduleEventEditor — the save footer sticks on both widths (#1728)"
    * and the width gate is what has to go with it: at 1440x900 a Weekdays
    * repeat grew the panel to 1179px and put Save at y=957, off screen.
    */
+  // #3166: Save's parent is the Cancel + Save cluster; the row is the footer.
   const footer = () =>
-    screen.getByText("scheduleScreen.save").parentElement as HTMLElement;
+    screen
+      .getByText("scheduleScreen.save")
+      .closest("[data-editor-footer]") as HTMLElement;
 
   it.each([true, false])("pins it at isWide=%s", (isWide) => {
     renderEditor({ isWide });
@@ -213,6 +223,57 @@ describe("ScheduleEventEditor — Cancel (#2407)", () => {
     expect(screen.queryByRole("button", { name: "common.cancel" })).toBeNull();
   });
 
+  it("keeps Cancel and Save together in one cluster (#3166)", () => {
+    renderEditor({ onCancel: vi.fn() });
+    const commit = screen.getByRole("button", { name: "common.cancel" })
+      .parentElement as HTMLElement;
+    expect(commit.hasAttribute("data-detail-footer-commit")).toBe(true);
+    expect(commit.lastElementChild).toBe(
+      screen.getByRole("button", { name: "scheduleScreen.save" }),
+    );
+  });
+});
+
+/*
+ * #3166 — the phone sheet's back button. The frame belongs to
+ * ScheduleOverlayHost, so it is drawn around the editor here; what this file
+ * checks is that the label arrives and the press is the host's Cancel.
+ */
+describe("ScheduleEventEditor — the back button (#3166)", () => {
+  function renderFramed(wide: boolean, onCancel = vi.fn()) {
+    const props = editorProps({ isWide: wide, onCancel });
+    render(
+      <ResponsiveDetailFrame
+        wide={wide}
+        open
+        title="details"
+        closeLabel="common.close"
+        onClose={() => {}}
+      >
+        <ScheduleEventEditor {...props} />
+      </ResponsiveDetailFrame>,
+      { wrapper: SyncWrapper },
+    );
+    return { onCancel };
+  }
+  const backButton = () =>
+    screen.queryByRole("button", { name: "common.back" });
+
+  it("sits left of the band on the phone sheet and runs Cancel", () => {
+    const { onCancel } = renderFramed(false);
+    const back = backButton()!;
+    expect(back.nextElementSibling).toBe(
+      screen.getByRole("heading", { name: "scheduleScreen.editEventHeading" }),
+    );
+    fireEvent.click(back);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not drawn on the Desktop overlay", () => {
+    renderFramed(true);
+    screen.getByRole("heading", { name: "scheduleScreen.editEventHeading" });
+    expect(backButton()).toBeNull();
+  });
 });
 
 describe("ScheduleEventEditor — what the tag slot writes against (#468)", () => {
