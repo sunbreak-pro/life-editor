@@ -60,9 +60,12 @@ describe("EventEditorPane (#2219 / #2407)", () => {
   it("shows no saved / unsaved line, and Delete, Cancel, Save in the footer", () => {
     const { container } = renderPane();
     const save = screen.getByRole("button", { name: "Save" });
-    const footer = save.parentElement as HTMLElement;
+    // #3166: Cancel and Save sit in one cluster inside the row.
+    const footer = save.closest("[data-editor-footer]") as HTMLElement;
     expect(
-      Array.from(footer.children).map((el) => el.textContent?.trim()),
+      Array.from(footer.querySelectorAll("button")).map((el) =>
+        el.textContent?.trim(),
+      ),
     ).toEqual(["Delete", "Cancel", "Save"]);
     expect(within(footer).getByRole("button", { name: "Delete" })).toBe(
       footer.firstElementChild,
@@ -104,10 +107,12 @@ describe("TodoDetailPanel (#2219)", () => {
   it("puts Delete at the left end of the save row", () => {
     const { onDelete } = renderPanel();
     const save = screen.getByRole("button", { name: "Save" });
-    const footer = save.parentElement as HTMLElement;
+    // #3166: Save ends the row from inside the Cancel + Save cluster.
+    const footer = save.closest("[data-editor-footer]") as HTMLElement;
     const del = within(footer).getByRole("button", { name: "Delete" });
     expect(footer.firstElementChild).toBe(del);
-    expect(footer.lastElementChild).toBe(save);
+    expect(footer.lastElementChild).toBe(save.parentElement);
+    expect(save.parentElement!.lastElementChild).toBe(save);
     fireEvent.click(del);
     expect(onDelete).toHaveBeenCalledWith("task-a");
   });

@@ -14,6 +14,7 @@ import {
   DETAIL_FOOTER_SAVE_BTN,
   DETAIL_FOOTER_TEXT_BTN,
   DETAIL_TITLE_FIELD,
+  DetailFooterCommit,
   DetailKindBand,
   useDetailFrameBody,
 } from "../ResponsiveDetailFrame";
@@ -337,6 +338,13 @@ export interface EventEditorCancel {
   /** Already-translated — 「キャンセル」 (`common.cancel`). */
   label: string;
   onCancel: () => void;
+  /**
+   * Already-translated — 「戻る」 (`common.back`). Given, the phone's sheet
+   * puts a back button left of the kind band that runs `onCancel` (#3166). It
+   * rides this bundle because it is the same press: a back with a close of its
+   * own would skip the "discard?" question.
+   */
+  backLabel?: string;
 }
 
 /**
@@ -910,7 +918,17 @@ function EventEditorFields({
     <div className="flex flex-col gap-3.5">
       {/* #2936: the kind band, first on both widths and on the todo panel too,
           so the two editors can be laid out alike and still told apart. */}
-      {labels.heading && <DetailKindBand kind="event" label={labels.heading} />}
+      {labels.heading && (
+        <DetailKindBand
+          kind="event"
+          label={labels.heading}
+          back={
+            cancel?.backLabel
+              ? { label: cancel.backLabel, onBack: cancel.onCancel }
+              : undefined
+          }
+        />
+      )}
       {twoColumn ? (
         <div className="flex items-start gap-4">
           {/* Named in the DOM so a suite can ask which column a field landed
@@ -1023,25 +1041,27 @@ function EventEditorFields({
             {convert.label}
           </button>
         )}
-        {/* `ml-auto` on the first right-hand button rather than a spacer, so a
-            row that wraps on a phone still puts Cancel and Save at the right. */}
-        {cancel && (
+        {/* #3166: one cluster, so a row that wraps on a phone moves Cancel
+            and Save together instead of dropping Save alone. */}
+        <DetailFooterCommit>
+          {cancel && (
+            <button
+              type="button"
+              onClick={cancel.onCancel}
+              className={DETAIL_FOOTER_CANCEL_BTN}
+            >
+              {cancel.label}
+            </button>
+          )}
           <button
             type="button"
-            onClick={cancel.onCancel}
-            className={cn(DETAIL_FOOTER_CANCEL_BTN, "ml-auto")}
+            onClick={save}
+            disabled={!dirty}
+            className={DETAIL_FOOTER_SAVE_BTN}
           >
-            {cancel.label}
+            {labels.save}
           </button>
-        )}
-        <button
-          type="button"
-          onClick={save}
-          disabled={!dirty}
-          className={cn(DETAIL_FOOTER_SAVE_BTN, !cancel && "ml-auto")}
-        >
-          {labels.save}
-        </button>
+        </DetailFooterCommit>
       </div>
     </div>
   );
