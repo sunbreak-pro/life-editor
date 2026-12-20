@@ -5,7 +5,7 @@
 ### 🔧 残りの Issue の片付けと、配布のあとの確認（着手日: 2026-12-14）
 
 **対象**: GitHub Issues（2026-12-20 の夕方に open は 58 件）・公開 Web・`.claude/memory/`
-**計画書**: なし。報告書は `.claude/docs/reports/2026-12-20-issue-rounds-result.html`（https://claude.ai/artifact/77s4m9ypB4gKnWgViJ6ArR。判断 5 つは 2026-12-20 に回答済み）。決定の記録は `decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md`
+**計画書**: なし。報告書は `.claude/docs/reports/2026-12-20-issue-rounds-result.html`（https://claude.ai/artifact/77s4m9ypB4gKnWgViJ6ArR。判断 5 つは 2026-12-20 に回答済み）と、回答のあとの結果 `.claude/docs/reports/2026-12-20-issue-rounds-after-answers.html`（https://claude.ai/artifact/LjGQk2ft84kRYN8crgookm。判断 2 つと、起票するかを選ぶ気づき 12 個の回答欄つき）。決定の記録は `decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md`
 
 - 前回: 試作で決まった 3 件を公開 Web に配って本番で確かめ、#2882 と #3013 を閉じた（2026-12-17）。詳細 = history 2026-12-17 (5)
 - 現在（2026-12-20）: 実装の回を 8 回まわし、PR 19 本を main に入れた（main 42b383bc。回の前は 5850eb22）。1〜6 回目は #3146 #3167 #3147 #3160 #3144 #3162 #3178 #3179 #3180 #3171 #3172 #3169 と、確認で見つけて起票した #3195 #3196 #3197。こうだいさんの回答（2026-12-20。Scope を広げる・いまの main を配る・画像の幅の通しの確認は自分でする・押せない保存の文字は Issue にして濃くする・取り込み済みの worktree を片付ける）のあと、7 回目で #3166（PR #3204）と #3164（PR #3205）、8 回目で #3203（PR #3206。押せない保存の文字）と #3170（PR #3207）を入れた。公開 Web に配ったのは 705c7e28 までで（2026-12-20。Cloudflare の版 6936156d）、7・8 回目の 4 本はまだ配っていない。どの回も実ブラウザ（Chrome と main の dev server。本番のデータには書き込んでいない）で確かめ、結果を各 Issue のコメントに書いた。どの Issue も close していない。DDL は無い。詳細 = history 2026-12-20
