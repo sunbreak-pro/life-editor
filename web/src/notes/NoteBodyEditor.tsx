@@ -172,6 +172,9 @@ function NoteBodySession({
           t("materials.notes.bodyHint.separator") +
           t("materials.notes.bodyHint.format")
         }
+        // #3164: Tab indents a line here and nowhere else — Daily and the
+        // other bodies are outside that Issue.
+        indentLines
         onUpdate={session.commit}
         onDirty={session.markDirty}
         replaceContent={session.replacement}

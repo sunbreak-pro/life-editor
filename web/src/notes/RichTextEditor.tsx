@@ -34,6 +34,7 @@ import { createLinkCardNode } from "./linkCardNode";
 import { createCalloutNode } from "./calloutNode";
 import { createTableNodes } from "./tableNodes";
 import { createToggleNodes } from "./toggleNodes";
+import { createIndentExtension, withoutDefaultIndent } from "./indentExtension";
 import type { LoadItemLinkTargets } from "./useItemLinkTargets";
 import type { AttachmentWiring } from "./useAttachmentUpload";
 import { replaceDocument } from "./replaceDocument";
@@ -195,6 +196,14 @@ interface RichTextEditorBaseProps {
    * `placeholder`.
    */
   currentLineHint?: string;
+  /**
+   * Tab lowers the caret's paragraph or heading one step, Shift+Tab and
+   * Backspace at the line start raise it (#3164, indentExtension.ts). Only the
+   * Notes body passes it: Daily, the template editor, Briefing and the todo
+   * body keep the schema and the Tab they had. Read once per Editor instance,
+   * like `currentLineHint`.
+   */
+  indentLines?: boolean;
   /** Container chrome override (the Daily card supplies its own fill/scroll). */
   className?: string;
   /** Enable the "/" slash-command block menu (default: true). */
@@ -308,6 +317,7 @@ export function RichTextEditor({
   editable = true,
   placeholder,
   currentLineHint,
+  indentLines = false,
   className = "rounded-md border border-lumen-border bg-lumen-bg p-3",
   slashMenu = true,
   autoFocus = false,
@@ -529,6 +539,7 @@ export function RichTextEditor({
         ...createToggleNodes({
           labels: { untitled: t("materials.notes.toggle.untitled") },
         }),
+        ...(indentLines ? [createIndentExtension()] : []),
         // "[[" wiki-link autocomplete — gated on the loadLinkTargets prop. The
         // loader + callbacks are read through refs so they never go stale.
         ...(linkEnabled
@@ -562,7 +573,7 @@ export function RichTextEditor({
         );
       },
       onUpdate: ({ editor }) => {
-        const json = JSON.stringify(editor.getJSON());
+        const json = JSON.stringify(withoutDefaultIndent(editor.getJSON()));
         // #713: draft mode reports and stops. Read through the ref because the
         // editor is built once per [noteId] — a directly captured prop would
         // freeze at mount, which is the #475 shape.
@@ -708,7 +719,10 @@ export function RichTextEditor({
   useEffect(() => {
     if (!contentReaderRef) return;
     contentReaderRef.current = editor
-      ? () => (editor.isDestroyed ? null : JSON.stringify(editor.getJSON()))
+      ? () =>
+          editor.isDestroyed
+            ? null
+            : JSON.stringify(withoutDefaultIndent(editor.getJSON()))
       : null;
     return () => {
       contentReaderRef.current = null;

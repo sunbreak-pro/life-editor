@@ -62,6 +62,8 @@ body {
   color: var(--color-text-primary);
   font-size: 0.875rem;
   line-height: 1.6;
+  /* The list indent, and one step of a Tab-indented line (#3164). */
+  --note-indent-step: 1.5rem;
 }
 /*
  * The editor body needs its own copy of the mobile font floor (#1134).
@@ -102,8 +104,35 @@ body {
 }
 .note-editor .ProseMirror ul,
 .note-editor .ProseMirror ol {
-  padding-left: 1.5rem;
+  padding-left: var(--note-indent-step);
   margin: 0.4em 0;
+}
+/*
+ * A line indented with Tab in the Notes body (#3164). One step is the list
+ * indent above, read from the same property so the two cannot drift: a line
+ * lowered once starts where a list item's text does.
+ *
+ * A margin, not a padding: the caret-line hint below is laid over its
+ * paragraph with `inset-inline: 0`, which measures from the padding box, so
+ * a padding would leave the hint at the unindented edge.
+ */
+.note-editor .ProseMirror [data-indent="1"] {
+  margin-inline-start: calc(var(--note-indent-step) * 1);
+}
+.note-editor .ProseMirror [data-indent="2"] {
+  margin-inline-start: calc(var(--note-indent-step) * 2);
+}
+.note-editor .ProseMirror [data-indent="3"] {
+  margin-inline-start: calc(var(--note-indent-step) * 3);
+}
+.note-editor .ProseMirror [data-indent="4"] {
+  margin-inline-start: calc(var(--note-indent-step) * 4);
+}
+.note-editor .ProseMirror [data-indent="5"] {
+  margin-inline-start: calc(var(--note-indent-step) * 5);
+}
+.note-editor .ProseMirror [data-indent="6"] {
+  margin-inline-start: calc(var(--note-indent-step) * 6);
 }
 .note-editor .ProseMirror ul {
   list-style: disc;
