@@ -48,10 +48,10 @@ export interface AttachmentLabels {
   /** Accessible name for the file chip's delete button (#1606). */
   remove: string;
   /**
-   * Accessible name for the image's keyboard resize handle (#3171). Optional
-   * so a host that passes no translation still gets a named control.
+   * Accessible name for the image's keyboard resize handle (#3171). Required
+   * so a caller that forgets the translation fails to type-check (#3196).
    */
-  resize?: string;
+  resize: string;
 }
 
 /*
@@ -322,7 +322,7 @@ const Attachment = Node.create<AttachmentNodeOptions>({
             handle.setAttribute("role", "separator");
             handle.setAttribute("aria-orientation", "vertical");
             handle.setAttribute("aria-valuemin", String(ATTACHMENT_MIN_WIDTH));
-            const label = labels.resize ?? "Resize image";
+            const label = labels.resize;
             handle.setAttribute(
               "aria-label",
               name ? `${label}: ${name}` : label,

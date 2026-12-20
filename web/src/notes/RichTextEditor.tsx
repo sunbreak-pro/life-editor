@@ -492,6 +492,7 @@ export function RichTextEditor({
             unavailable: t("attachment.unavailable"),
             download: t("attachment.download"),
             remove: t("attachment.remove"),
+            resize: t("attachment.resize"),
           },
         }),
         // callout container — registered unconditionally for the same reason
