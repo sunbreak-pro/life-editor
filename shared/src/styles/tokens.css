@@ -350,6 +350,19 @@
   --color-lumen-accent-hover: var(--color-accent-hover);
   --color-lumen-on-accent: var(--color-on-accent);
   --color-lumen-accent-subtle: var(--color-accent-subtle);
+  /* Fill of the editor Save while there is nothing to save (#3203). It is the
+     pale accent #3167 got from `opacity-40` on the panel's bg-secondary, now
+     drawn opaque, because the fade took the label down with it: 1.92:1 Light
+     and 2.47:1 Dark. The label switches to text-primary on it instead.
+     A mix rather than a hex per theme so it moves with both operands, and so
+     the theme blocks (which the design kit's colour pages mirror) keep their
+     set. shared/tests/eventEditorPane.test.tsx computes the mix and pins the
+     label at 4.5:1 in both themes. */
+  --color-lumen-accent-disabled: color-mix(
+    in srgb,
+    var(--color-accent) 40%,
+    var(--color-bg-secondary)
+  );
   /* Mint secondary accent + its chip face (light-green "touch"). */
   --color-lumen-accent-secondary: var(--color-accent-secondary);
   --color-lumen-chip-mint-bg: var(--color-chip-mint-bg);

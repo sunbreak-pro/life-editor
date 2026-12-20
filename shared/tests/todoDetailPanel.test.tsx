@@ -193,12 +193,14 @@ describe("TodoDetailPanel (W7)", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("keeps the disabled Save in its accent, faded (#3167)", () => {
+  it("keeps the disabled Save in a paler accent with a readable label (#3167, #3203)", () => {
     /*
      * jsdom loads no stylesheet, so the look itself is not observable here —
      * the assertion is on the lever. #1803's grey recess made the idle Save
-     * look like the outlined Cancel beside it; #3167 keeps the hue and fades
-     * it, and a hover must not repaint the dead button in the hover shade.
+     * look like the outlined Cancel beside it; #3167 keeps the hue, and a
+     * hover must not repaint the dead button in the hover shade. #3203 pales
+     * the fill only: an opacity on the whole button fades the label with it.
+     * eventEditorPane.test.tsx measures the contrast these classes give.
      */
     render(
       <TodoDetailPanel
@@ -210,12 +212,14 @@ describe("TodoDetailPanel (W7)", () => {
         {...LABELS}
       />,
     );
-    const classes = saveButton().className;
+    const classes = saveButton().className.split(/\s+/);
 
     expect(saveButton()).toBeDisabled();
-    expect(classes).toMatch(/(^|\s)bg-lumen-accent(\s|$)/);
-    expect(classes).toContain("disabled:opacity-40");
-    expect(classes).toContain("disabled:hover:bg-lumen-accent");
+    expect(classes).toContain("bg-lumen-accent");
+    expect(classes).toContain("disabled:bg-lumen-accent-disabled");
+    expect(classes).toContain("disabled:text-lumen-text");
+    expect(classes).toContain("disabled:hover:bg-lumen-accent-disabled");
+    expect(classes.filter((c) => c.includes("opacity"))).toEqual([]);
     expect(classes).not.toContain("disabled:bg-lumen-surface-sunken");
   });
 

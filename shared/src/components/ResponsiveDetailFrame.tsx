@@ -280,18 +280,23 @@ export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen
 export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md px-4 py-2 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
 
 /**
- * Always the accent fill, faded while there is nothing to save (#3167). The
- * panel spends most of its time with Save disabled, and #1803's grey recess
- * made it look like the outlined Cancel beside it, so the row lost its one
- * coloured button. Here the fade is the point: the hue says "this is where you
- * commit" even before anything changed. DISABLED_FILLED_BTN stays on the other
- * filled buttons, which do not sit next to a Cancel.
+ * Always an accent fill, a paler one while there is nothing to save (#3167).
+ * The panel spends most of its time with Save disabled, and #1803's grey
+ * recess made it look like the outlined Cancel beside it, so the row lost its
+ * one coloured button. The hue says "this is where you commit" even before
+ * anything changed. DISABLED_FILLED_BTN stays on the other filled buttons,
+ * which do not sit next to a Cancel.
  *
- * `disabled:hover:bg-lumen-accent` is load-bearing: `:hover` still matches a
- * disabled button and ties with `:disabled` on specificity, so without it a
- * hover would repaint the dead Save in the hover shade.
+ * Only the fill pales, and the label turns to the body text colour (#3203).
+ * #3167 faded the whole button with `opacity-40`, which took the label down
+ * with the fill to 1.92:1 (Light) and 2.47:1 (Dark); on-accent is chosen for
+ * the full accent and has nothing to hold on to once the fill is pale.
+ *
+ * `disabled:hover:bg-lumen-accent-disabled` is load-bearing: `:hover` still
+ * matches a disabled button and ties with `:disabled` on specificity, so
+ * without it a hover would repaint the dead Save in the hover shade.
  */
-export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-lumen-accent`;
+export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} disabled:cursor-not-allowed disabled:bg-lumen-accent-disabled disabled:text-lumen-text disabled:hover:bg-lumen-accent-disabled`;
 
 export interface ResponsiveDetailFrameProps {
   /** True on Desktop widths: the overlay. False: the sheet. */
