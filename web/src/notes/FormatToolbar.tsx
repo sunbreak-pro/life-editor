@@ -14,6 +14,9 @@ import {
   Heading2,
   Italic,
   Link2,
+  List,
+  ListOrdered,
+  ListTodo,
   Minus,
   Strikethrough,
 } from "lucide-react";
@@ -24,11 +27,16 @@ import { hasItemLinkPicker } from "./itemLinkSuggestion";
 /*
  * The note body's formatting buttons (#2060): H1, H2, bold, italic,
  * strikethrough and a divider — the "など" in the Issue was settled as "these
- * six first"; lists, quotes and tables stay with the "/" menu. #2288 added a
+ * six first"; quotes and tables stay with the "/" menu. #2288 added a
  * seventh that is not a format: link the selected text to an item (a note, a
  * Daily, a Todo). It opens the "[[" extension's picker, so it is drawn only
  * over a body that has one, and it is off unless the selection is text inside
  * one paragraph.
+ *
+ * #3170 added the three lists after strikethrough, in their own group: bullet,
+ * numbered and Todo. Each turns every line the selection touches into that
+ * list, and the same button on that list turns the lines back into
+ * paragraphs. A list button is drawn only when the editor has the list.
  *
  * #2227: they no longer sit in the note header. `FormatBubbleMenu` below
  * floats them over the text the user has selected, and hides them again when
@@ -64,6 +72,10 @@ export interface FormatToolbarLabels {
   bold: string;
   italic: string;
   strike: string;
+  /** The list buttons (#3170). */
+  bulletList: string;
+  orderedList: string;
+  taskList: string;
   horizontalRule: string;
   /** Turn the selected text into a link to an item (#2288). */
   itemLink: string;
@@ -95,10 +107,51 @@ interface FormatAction {
   canRun?: (editor: Editor) => boolean;
   /**
    * Which cluster the button belongs to (#2586): block formats, inline marks,
-   * then inserts. A vertical rule is drawn where the cluster changes, so the
-   * bar reads as three groups rather than seven look-alike squares.
+   * lists (#3170), then inserts. A vertical rule is drawn where the cluster
+   * changes, so the bar reads as groups rather than a row of look-alike
+   * squares.
    */
-  group: 0 | 1 | 2;
+  group: 0 | 1 | 2 | 3;
+}
+
+type ListType = "bulletList" | "orderedList" | "taskList";
+const LIST_TYPES: readonly string[] = ["bulletList", "orderedList", "taskList"];
+
+/*
+ * The list the caret's line sits in, innermost first: that is the list
+ * TipTap's toggleList acts on, so it is the one whose button shows pressed.
+ * `isActive` would also report every list the line is nested inside, and
+ * pressing that outer type converts the inner list instead of undoing it.
+ */
+function innermostList(editor: Editor): string | null {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const name = $from.node(depth).type.name;
+    if (LIST_TYPES.includes(name)) return name;
+  }
+  return null;
+}
+
+function listAction(
+  type: ListType,
+  icon: ReactNode,
+  apply: (chain: Chain) => Chain,
+): FormatAction {
+  return {
+    key: type,
+    group: 2,
+    label: (l) => l[type],
+    icon,
+    apply,
+    // `isActive` first: off any list, the walk up the selection is skipped.
+    isActive: (editor) =>
+      editor.isActive(type) && innermostList(editor) === type,
+    // The task list is not in StarterKit; a body without it gets no button.
+    isOffered: (editor) =>
+      editor.extensionManager.extensions.some(
+        (extension) => extension.name === type,
+      ),
+  };
 }
 
 /*
@@ -149,16 +202,25 @@ const ACTIONS: readonly FormatAction[] = [
     apply: (chain) => chain.toggleStrike(),
     isActive: (editor) => editor.isActive("strike"),
   },
+  listAction("bulletList", <List size={ICON_SIZE} />, (chain) =>
+    chain.toggleBulletList(),
+  ),
+  listAction("orderedList", <ListOrdered size={ICON_SIZE} />, (chain) =>
+    chain.toggleOrderedList(),
+  ),
+  listAction("taskList", <ListTodo size={ICON_SIZE} />, (chain) =>
+    chain.toggleTaskList(),
+  ),
   {
     key: "horizontalRule",
-    group: 2,
+    group: 3,
     label: (l) => l.horizontalRule,
     icon: <Minus size={ICON_SIZE} />,
     apply: (chain) => chain.setHorizontalRule(),
   },
   {
     key: "itemLink",
-    group: 2,
+    group: 3,
     label: (l) => l.itemLink,
     icon: <Link2 size={ICON_SIZE} />,
     apply: (chain) => chain.openItemLinkPicker(),
@@ -226,6 +288,13 @@ export function FormatToolbar({
     action.apply(editor.chain().focus(null, { scrollIntoView: false })).run();
   };
 
+  // `i` stays the index into ACTIONS: the state bits are packed by it.
+  const drawn = ACTIONS.flatMap((action, i) =>
+    editor && action.isOffered && !action.isOffered(editor)
+      ? []
+      : [{ action, i, name: action.label(labels) }],
+  );
+
   return (
     <div
       role="toolbar"
@@ -236,15 +305,14 @@ export function FormatToolbar({
       // a larger Settings font step onto a second row instead of off the side.
       className="flex items-center gap-1 max-md:flex-wrap max-md:gap-0"
     >
-      {ACTIONS.map((action, i) => {
-        if (editor && action.isOffered && !action.isOffered(editor)) {
-          return null;
-        }
-        const name = action.label(labels);
+      {drawn.map(({ action, i, name }, at) => {
         const blocked = off || (state & blockedBit(i)) !== 0;
         const pressed =
           action.isActive !== undefined ? (state & (1 << i)) !== 0 : undefined;
-        const startsGroup = i > 0 && ACTIONS[i - 1].group !== action.group;
+        // Against the last button drawn, so a group with none drawn does not
+        // leave two rules side by side.
+        const startsGroup =
+          at > 0 && drawn[at - 1].action.group !== action.group;
         return (
           <Fragment key={action.key}>
             {startsGroup && (
@@ -295,7 +363,7 @@ export function FormatToolbar({
 }
 
 /*
- * #2227 — the six buttons floating over the selected text, in place of the
+ * #2227 — the format buttons floating over the selected text, in place of the
  * bar that used to sit in the note header.
  *
  * TipTap's BubbleMenu (Floating UI underneath) places it. It shows while the

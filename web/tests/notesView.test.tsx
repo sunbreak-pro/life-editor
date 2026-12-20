@@ -12,6 +12,10 @@ import { clearRecentNotes, recordNoteOpened } from "@life-editor/shared";
 import { NotesView } from "../src/notes/NotesView";
 import { NarrowHeaderRow } from "../src/NarrowHeaderRow";
 import { showAllTagGroups, stubDataService } from "./helpers";
+import type {
+  FormatBubbleMenuProps,
+  FormatToolbarLabels,
+} from "../src/notes/FormatToolbar";
 
 /*
  * #588 — the Notes screen's host behaviour, pinned BEFORE the file was split
@@ -43,6 +47,8 @@ const state = vi.hoisted(() => ({
   isWide: true,
   /** Plugins the floating format bar registered on the body's editor. */
   editorPlugins: [] as unknown[],
+  /** The names the host last handed the floating format bar (#3170). */
+  formatLabels: null as FormatToolbarLabels | null,
   isLoading: false,
   error: null as string | null,
   notes: [] as unknown[],
@@ -135,8 +141,8 @@ vi.mock("../src/notes/RichTextEditor", async () => {
   const { useEffect } = await import("react");
   // #2060: the body hands its editor up for the formatting bar. A stand-in
   // with just what FormatToolbar reads — editable, nothing active, no "[["
-  // extension (so no link button, #2288) — and the plugin hooks the floating
-  // bar (#2227) registers through.
+  // extension and no lists (so no link button, #2288, and no list buttons,
+  // #3170) — and the plugin hooks the floating bar (#2227) registers through.
   const fakeEditor = {
     isEditable: true,
     isDestroyed: false,
@@ -168,6 +174,21 @@ vi.mock("../src/notes/RichTextEditor", async () => {
           {noteId}
         </div>
       );
+    },
+  };
+});
+
+// #3170: the floating bar only opens over a real selection, so its buttons
+// never reach this DOM. The real bar still renders; this only records the
+// names the host hands it, which decide whether the list buttons are drawn.
+vi.mock("../src/notes/FormatToolbar", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/notes/FormatToolbar")>();
+  return {
+    ...actual,
+    FormatBubbleMenu: (props: FormatBubbleMenuProps) => {
+      state.formatLabels = props.labels;
+      return <actual.FormatBubbleMenu {...props} />;
     },
   };
 });
@@ -213,6 +234,7 @@ beforeEach(() => {
   clearRecentNotes();
   state.isWide = true;
   state.editorPlugins = [];
+  state.formatLabels = null;
   state.isLoading = false;
   state.error = null;
   state.notes = [ALPHA, BETA];
@@ -2291,6 +2313,21 @@ describe("NotesView — floating format bar (#2227)", () => {
     ).toBeNull();
     // The floating bar hooked itself onto the body's editor instead.
     expect(state.editorPlugins).toHaveLength(1);
+  });
+
+  it.each([
+    ["wide", true],
+    ["narrow", false],
+  ])("names the three list buttons of the floating bar on %s (#3170)", (_, isWide) => {
+    state.isWide = isWide;
+    state.selectedId = "note-a";
+    render(<NotesView />);
+
+    expect(state.formatLabels).toMatchObject({
+      bulletList: "materials.notes.formatToolbar.bulletList",
+      orderedList: "materials.notes.formatToolbar.orderedList",
+      taskList: "materials.notes.formatToolbar.taskList",
+    });
   });
 
   it("puts the title and the tag picker on one row", () => {

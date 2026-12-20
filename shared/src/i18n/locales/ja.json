@@ -403,6 +403,9 @@
         "bold": "太字",
         "italic": "斜体",
         "strike": "取り消し線",
+        "bulletList": "箇条書き",
+        "orderedList": "番号付きリスト",
+        "taskList": "Todo リスト",
         "horizontalRule": "区切り線を挿入",
         "itemLink": "アプリ内リンクにする"
       },
