@@ -8,12 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ChevronLeft } from "lucide-react";
+import { DIALOG_AUTOFOCUS_SKIP } from "../hooks/useDialogA11y";
 import { ItemDetailOverlay } from "./itemActions";
 import { BottomSheet } from "./BottomSheet";
 import { cn } from "./cn";
 import { ITEM_ROLE_ICON } from "./items/itemRole";
 import {
-  DISABLED_FILLED_BTN,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
   TITLE_LINE_FIELD,
@@ -99,6 +100,12 @@ export function useDetailFrameBody(hasCancel: boolean): boolean {
 interface DetailFrameHeading {
   id: string;
   claim: (text: string) => () => void;
+  /**
+   * True when the frame is the phone's full-height sheet (#3166) — the one
+   * width where the band carries a back button. The frame rather than a media
+   * query decides, because `wide` is the host's fact.
+   */
+  sheet: boolean;
 }
 const DetailFrameHeadingContext = createContext<DetailFrameHeading | null>(
   null,
@@ -117,10 +124,30 @@ const KIND_BAND_FACE: Record<DetailKind, string> = {
   task: "bg-lumen-chip-task-bg text-lumen-chip-task-fg",
 };
 
+/**
+ * The back button beside the band (#3166). One bundle, for the #893 reason: a
+ * label without its handler would draw a button that does nothing.
+ */
+export interface DetailKindBandBack {
+  /** Already-translated — 「戻る」 (`common.back`). */
+  label: string;
+  /**
+   * The body's Cancel: the host's guarded close, which asks before throwing a
+   * pending draft away. Never a close of its own.
+   */
+  onBack: () => void;
+}
+
 export interface DetailKindBandProps {
   kind: DetailKind;
   /** Already-translated — 「予定の編集」 / 「Todo の編集」 (§6.4). */
   label: string;
+  /**
+   * Drawn only inside the frame's phone sheet (#3166). The Desktop overlay
+   * keeps Escape and the backdrop, and a pane outside any frame has no screen
+   * to go back from.
+   */
+  back?: DetailKindBandBack;
 }
 
 /**
@@ -134,22 +161,47 @@ export interface DetailKindBandProps {
 export function DetailKindBand({
   kind,
   label,
+  back,
 }: DetailKindBandProps): React.JSX.Element {
   const heading = useContext(DetailFrameHeadingContext);
   useLayoutEffect(() => heading?.claim(label), [heading, label]);
   const Icon = ITEM_ROLE_ICON[kind];
-  return (
+  const showBack = back !== undefined && heading?.sheet === true;
+  const band = (
     <h2
       id={heading?.id}
       data-detail-kind={kind}
       className={cn(
         "flex items-center gap-2 rounded-lumen-md px-3 py-1.5 text-sm font-semibold",
+        showBack && "min-w-0 flex-1",
         KIND_BAND_FACE[kind],
       )}
     >
       <Icon aria-hidden className="size-4 shrink-0" />
       {label}
     </h2>
+  );
+  if (!showBack) return band;
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={back.onBack}
+        aria-label={back.label}
+        // The sheet's first focusable; without the skip the opening focus
+        // would land here instead of on the item's name field.
+        {...DIALOG_AUTOFOCUS_SKIP}
+        className={cn(
+          "-ml-2 grid size-lumen-tap-touch shrink-0 place-items-center rounded-full",
+          "text-lumen-text-secondary transition-colors",
+          "hover:bg-lumen-hover hover:text-lumen-text",
+          FOCUS_RING_TIGHT,
+        )}
+      >
+        <ChevronLeft size={20} aria-hidden />
+      </button>
+      {band}
+    </div>
   );
 }
 
@@ -175,6 +227,38 @@ export const DETAIL_FOOTER =
   "flex items-center gap-3 border-t border-lumen-border pt-3 max-md:flex-wrap";
 
 /**
+ * Cancel and Save as one cluster at the footer's right end (#3166). As two
+ * items of the wrapping row they wrapped one at a time, so on a phone the
+ * event editor's Save dropped alone to the start of the next line while
+ * Cancel stayed up at the right. One item wraps whole, and its `ml-auto`
+ * keeps it right on whichever line it lands. Both editors draw it, so the two
+ * footers cannot drift apart.
+ */
+export function DetailFooterCommit({
+  children,
+}: {
+  children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <div
+      data-detail-footer-commit=""
+      className={`ml-auto flex items-center gap-3 max-md:gap-2 ${NARROW_NO_FOLD}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/*
+ * #3166: a phone's buttons are 0.75rem in from each side rather than 1rem —
+ * the row is the width of the screen, and the wider pad was most of why the
+ * pair could not sit on one line. The 44px floor (`max-md:min-h-11`) stays.
+ * `max-md:px-3` beats `px-4` because Tailwind emits variants after the base
+ * utilities, not by its place in this string.
+ */
+const NARROW_COMMIT_PAD = "max-md:px-3";
+
+/**
  * Danger text, no fill. min-h-lumen-tap-min is the hit-area floor (tokens.css)
  * — the CSS `:has()` rule that applies it for free only reaches icon-ONLY
  * buttons, and this one carries a label too.
@@ -183,19 +267,31 @@ export const DETAIL_FOOTER_DELETE_BTN = `flex min-h-lumen-tap-min items-center g
 
 /**
  * The convert action: text, not the full-width outlined row it was, beside
- * Delete. Accent and underlined so it reads as an action without competing
- * with the filled Save.
+ * Delete. Grey since #3167 — in accent it read as a second commit next to
+ * Save; the underline is what still marks it as an action.
  */
-export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-accent underline underline-offset-2 transition-colors hover:text-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
-
-/** Outlined beside the filled Save, so the commit stays the one accent. */
-export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md border border-lumen-border-strong px-4 py-2 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-text-secondary underline underline-offset-2 transition-colors hover:text-lumen-text max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
 
 /**
- * Disabled whenever there is nothing to save, which is most of the time the
- * panel is open — so the filled recess (#1803), not a faded accent.
+ * No outline since #3167: the outlined Cancel and the recessed disabled Save
+ * (a grey fill inside a ring) read as the same kind of button. Grey text with a
+ * hover fill keeps Save the only boxed control in the row.
  */
-export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
+export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md px-4 py-2 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+
+/**
+ * Always the accent fill, faded while there is nothing to save (#3167). The
+ * panel spends most of its time with Save disabled, and #1803's grey recess
+ * made it look like the outlined Cancel beside it, so the row lost its one
+ * coloured button. Here the fade is the point: the hue says "this is where you
+ * commit" even before anything changed. DISABLED_FILLED_BTN stays on the other
+ * filled buttons, which do not sit next to a Cancel.
+ *
+ * `disabled:hover:bg-lumen-accent` is load-bearing: `:hover` still matches a
+ * disabled button and ties with `:disabled` on specificity, so without it a
+ * hover would repaint the dead Save in the hover shade.
+ */
+export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-lumen-accent`;
 
 export interface ResponsiveDetailFrameProps {
   /** True on Desktop widths: the overlay. False: the sheet. */
@@ -250,8 +346,9 @@ export function ResponsiveDetailFrame({
         setBandText(text);
         return () => setBandText(null);
       },
+      sheet: !wide,
     }),
-    [bandId],
+    [bandId, wide],
   );
   const body = (
     <DetailFrameClaimContext.Provider value={claim}>

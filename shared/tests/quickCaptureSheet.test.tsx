@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import {
   QuickCaptureSheet,
   type QuickCaptureLabels,
@@ -137,10 +137,25 @@ const shortSheet = () => screen.getByRole("dialog", { name: "Quick add" });
 const fullPage = () => screen.getByRole("dialog", { name: "Add item" });
 const goToDetail = () => fireEvent.click(screen.getByText("More details"));
 
+/** One press-drag-release downward, well past the swipe hook's threshold. */
+function swipeDown(target: HTMLElement) {
+  const at = (type: string, clientY: number) =>
+    new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: 0,
+      clientY,
+    });
+  fireEvent(target, at("pointerdown", 0));
+  fireEvent(target, at("pointermove", 10));
+  fireEvent(target, at("pointermove", 240));
+  fireEvent(target, at("pointerup", 240));
+}
+
 describe("QuickCaptureSheet — the short sheet (#2624)", () => {
-  it("titles the short sheet with quickTitle and its left button with detailLabel (#2849)", () => {
+  it("names the short sheet with quickTitle and its left button with detailLabel (#2849)", () => {
     renderSheet();
-    expect(screen.getByText("Quick add")).toBeInTheDocument();
+    expect(shortSheet()).toBeInTheDocument();
     expect(screen.queryByText("Add item")).toBeNull();
     // The full page's "Add and edit" must not leak onto the sheet.
     expect(screen.queryByText("Add and edit")).toBeNull();
@@ -267,6 +282,67 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
     for (const name of ["More details", "Add"]) {
       expect(screen.getByText(name).className).toContain("max-md:min-h-11");
     }
+  });
+});
+
+/*
+ * #3179 — the short sheet draws no 「クイック追加」 heading and no ×, so its
+ * type row comes right under the handle. It still has a name for a screen
+ * reader, and it still closes three ways: swipe down, backdrop, Escape.
+ * jsdom has no layout, so the spacing itself is a check on a real phone; what
+ * is pinned here is the DOM that produces it.
+ */
+describe("QuickCaptureSheet — no heading and no × on the short sheet (#3179)", () => {
+  it("draws neither the heading nor the ×, but keeps the dialog's name", () => {
+    renderSheet();
+    const sheet = shortSheet();
+    expect(sheet.getAttribute("aria-label")).toBe("Quick add");
+    expect(screen.queryByText("Quick add")).toBeNull();
+    expect(within(sheet).queryByRole("heading")).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("puts the type row right under the handle", () => {
+    renderSheet();
+    const strip = shortSheet().firstElementChild as HTMLElement;
+    // The swipe strip holds the handle alone now: no header row under it.
+    expect(strip.children).toHaveLength(1);
+    expect(strip.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+    // The body follows the strip, and the type row is the body's first row.
+    const fields = strip.nextElementSibling?.firstElementChild as HTMLElement;
+    expect(fields.hasAttribute("data-quick-capture")).toBe(true);
+    expect(
+      within(fields.firstElementChild as HTMLElement).getByRole("tablist", {
+        name: "Item type",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("closes on a swipe down from the handle", () => {
+    const { onClose } = renderSheet();
+    swipeDown(shortSheet().firstElementChild as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on a press on the backdrop, not on one inside the sheet", () => {
+    const { onClose } = renderSheet();
+    fireEvent.mouseDown(screen.getByLabelText("Title"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(shortSheet().parentElement as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on Escape", () => {
+    const { onClose } = renderSheet();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the full page its heading and its close button", () => {
+    renderSheet();
+    goToDetail();
+    within(fullPage()).getByRole("heading", { name: "Add item" });
+    within(fullPage()).getByRole("button", { name: "Close" });
   });
 });
 

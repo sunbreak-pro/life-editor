@@ -89,7 +89,7 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
    * False for an "Other items" row (#2061): nothing it could be dropped on is
    * drawn beside it, so it is not a drag source at all — no sensors, no tab
    * stop announcing a drag, no drag hint as its name. The default list's rows
-   * drag since #2579, onto the every-tag panel drawn over that list.
+   * drag since #2579, onto the tag cards drawn in the main area (#2882).
    */
   draggable?: boolean;
   /** While offline: the bin is off, and this says why (#2337). */

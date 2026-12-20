@@ -22,6 +22,7 @@ import {
   DETAIL_FOOTER_SAVE_BTN,
   DETAIL_FOOTER_TEXT_BTN,
   DETAIL_TITLE_FIELD,
+  DetailFooterCommit,
   DetailKindBand,
   useDetailFrameBody,
 } from "./ResponsiveDetailFrame";
@@ -194,6 +195,12 @@ export interface TodoDetailPanelProps {
   onCancel?: () => void;
   cancelLabel?: string;
   /**
+   * Already-translated — 「戻る」 (`common.back`). With `onCancel`, the phone's
+   * sheet puts a back button left of the kind band that runs it (#3166), the
+   * same press as Cancel so the host still asks before discarding.
+   */
+  backLabel?: string;
+  /**
    * Where the todo sits on the calendar (#2401), or null when it has no day.
    * The host reads it with `todoScheduleSlot`, the helper the chips are built
    * from, so this row and the chip cannot disagree.
@@ -335,6 +342,7 @@ function TodoDetailFields({
   deleteLabel,
   onCancel,
   cancelLabel,
+  backLabel,
   schedule,
   scheduleLabels,
   formatDuration,
@@ -602,7 +610,17 @@ function TodoDetailFields({
   return (
     <>
       {/* #2936: the kind band, first on both widths, as on the event editor. */}
-      {heading && <DetailKindBand kind="task" label={heading} />}
+      {heading && (
+        <DetailKindBand
+          kind="task"
+          label={heading}
+          back={
+            onCancel && backLabel
+              ? { label: backLabel, onBack: onCancel }
+              : undefined
+          }
+        />
+      )}
       {twoColumn ? (
         <div className="flex items-start gap-4">
           {/* Named in the DOM so a suite can ask which column a field landed
@@ -679,29 +697,26 @@ function TodoDetailFields({
             {convert.label}
           </button>
         )}
-        {/* `ml-auto` on the first right-hand button rather than a spacer, so a
-            row that wraps on a phone still puts Cancel and Save at the right. */}
-        {showCancel && (
+        {/* #3166: the event editor's cluster, so both footers wrap alike. */}
+        <DetailFooterCommit>
+          {showCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className={DETAIL_FOOTER_CANCEL_BTN}
+            >
+              {cancelLabel}
+            </button>
+          )}
           <button
             type="button"
-            onClick={onCancel}
-            className={cn(DETAIL_FOOTER_CANCEL_BTN, "ml-auto")}
+            onClick={save}
+            disabled={!canSave}
+            className={cn(DETAIL_FOOTER_SAVE_BTN, canSave && SAVE_READY)}
           >
-            {cancelLabel}
+            {saveLabel}
           </button>
-        )}
-        <button
-          type="button"
-          onClick={save}
-          disabled={!canSave}
-          className={cn(
-            DETAIL_FOOTER_SAVE_BTN,
-            !showCancel && "ml-auto",
-            canSave && SAVE_READY,
-          )}
-        >
-          {saveLabel}
-        </button>
+        </DetailFooterCommit>
       </div>
     </>
   );

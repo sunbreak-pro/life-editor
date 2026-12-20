@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   EventEditorPane,
   ResponsiveDetailFrame,
@@ -140,20 +140,25 @@ describe("EventEditorPane — Delete sits in the save row (#2080)", () => {
    */
   it("puts Delete first and Save last in the footer row", () => {
     renderPane(manualItem);
-    const footer = saveButton().parentElement as HTMLElement;
+    const footer = saveButton().closest("[data-editor-footer]") as HTMLElement;
     const del = screen.getByRole("button", { name: "Delete" });
     expect(del.parentElement).toBe(footer);
     expect(footer.firstElementChild).toBe(del);
-    expect(footer.lastElementChild).toBe(saveButton());
-    // #2936: the right-hand group is pushed by its first button, not by an
-    // `mr-auto` on Delete — the convert now sits beside Delete.
-    expect(saveButton().className).toContain("ml-auto");
+    // #3166: Save ends the row from inside the commit cluster. #2936: the
+    // right-hand side is pushed by its own `ml-auto`, not by an `mr-auto` on
+    // Delete — the convert sits beside Delete.
+    const commit = footer.lastElementChild as HTMLElement;
+    expect(commit).toHaveAttribute("data-detail-footer-commit");
+    expect(commit.lastElementChild).toBe(saveButton());
+    expect(commit.className).toContain("ml-auto");
   });
 
   it("keeps the routine path on the same button and the same handler", () => {
     const { onDelete } = renderPane(routineItem);
     const del = screen.getByRole("button", { name: "Delete" });
-    expect(del.parentElement).toBe(saveButton().parentElement);
+    expect(del.parentElement).toBe(
+      saveButton().closest("[data-editor-footer]"),
+    );
     fireEvent.click(del);
     expect(onDelete).toHaveBeenCalledWith("r1");
   });
@@ -186,14 +191,14 @@ describe("EventEditorPane — Cancel in the save row (#2407)", () => {
   }
   const cancelButton = () => screen.getByRole("button", { name: "Cancel" });
 
-  it("sits between Delete and Save", () => {
+  it("sits between Delete and Save, in one cluster with Save (#3166)", () => {
     renderWithCancel();
-    const footer = saveButton().parentElement as HTMLElement;
-    expect(cancelButton().parentElement).toBe(footer);
-    expect(cancelButton().previousElementSibling).toBe(
+    const commit = saveButton().parentElement as HTMLElement;
+    expect(commit).toHaveAttribute("data-detail-footer-commit");
+    expect(Array.from(commit.children)).toEqual([cancelButton(), saveButton()]);
+    expect(commit.previousElementSibling).toBe(
       screen.getByRole("button", { name: "Delete" }),
     );
-    expect(cancelButton().nextElementSibling).toBe(saveButton());
   });
 
   it("is pressable with nothing pending, and writes nothing", () => {
@@ -291,9 +296,17 @@ describe("EventEditorPane — Event -> Todo entry (#998)", () => {
     );
     const footer = container.querySelector("[data-editor-footer]");
     expect(convertButton().parentElement).toBe(footer);
-    expect(
-      Array.from(footer!.children).map((el) => el.textContent),
-    ).toEqual(["Delete", CONVERT_LABEL, "Cancel", "Save"]);
+    // #3166: Cancel and Save ride the row as one cluster.
+    const commit = footer!.querySelector("[data-detail-footer-commit]")!;
+    expect(Array.from(footer!.children)).toEqual([
+      screen.getByRole("button", { name: "Delete" }),
+      convertButton(),
+      commit,
+    ]);
+    expect(Array.from(commit.children).map((el) => el.textContent)).toEqual([
+      "Cancel",
+      "Save",
+    ]);
     expect(convertButton().className).not.toContain("w-full");
     // Band, the two columns, the footer — nothing full width in between.
     const fields = footer!.parentElement!;
@@ -450,20 +463,20 @@ describe("EventEditorPane — save button is the only commit (#628)", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("sinks that disabled Save into the surface fill (#1803)", () => {
+  it("keeps the disabled Save in its accent, faded (#3167)", () => {
     /*
-     * jsdom loads no stylesheet, so "does this look pressable" is not
-     * observable here — the assertion is on the lever, exactly as
-     * buttonDisabledFill.test.tsx puts it (#1474). Fading an accent fill keeps
-     * the hue that reads as "press me", and in dark theme the faded accent
-     * lands next to the live one.
+     * jsdom loads no stylesheet, so the look itself is not observable here —
+     * the assertion is on the lever. #1803's grey recess made the idle Save
+     * look like the outlined Cancel beside it; #3167 keeps the hue and fades
+     * it, and a hover must not repaint the dead button in the hover shade.
      */
     renderPane(manualItem);
     const classes = saveButton().className;
 
-    expect(classes).not.toMatch(/disabled:opacity-\d/);
-    expect(classes).toContain("disabled:bg-lumen-surface-sunken");
-    expect(classes).toContain("disabled:hover:bg-lumen-surface-sunken");
+    expect(classes).toMatch(/(^|\s)bg-lumen-accent(\s|$)/);
+    expect(classes).toContain("disabled:opacity-40");
+    expect(classes).toContain("disabled:hover:bg-lumen-accent");
+    expect(classes).not.toContain("disabled:bg-lumen-surface-sunken");
   });
 
   it("writes nothing on blur — the draft just waits", () => {
@@ -961,5 +974,159 @@ describe("EventEditorPane — two columns (#1664)", () => {
     expect(cols[0].textContent).not.toContain("Save");
     expect(cols[1].textContent).not.toContain("Save");
     screen.getByRole("button", { name: "Save" });
+  });
+});
+
+/*
+ * #3166 — the phone's footer and its back button. On a 375px sheet the four
+ * footer buttons wrapped one at a time, so Save could drop alone to the start
+ * of the next line. jsdom has no layout, so what is pinned is the DOM the
+ * wrap acts on: Cancel and Save are ONE item of the row.
+ */
+describe("EventEditorPane — the phone footer and the back button (#3166)", () => {
+  const BACK = "Back";
+  const backButton = () => screen.queryByRole("button", { name: BACK });
+
+  it("keeps Cancel and Save in one cluster that does not fold on a phone", () => {
+    render(
+      <EventEditorPane
+        item={manualItem}
+        labels={LABELS}
+        handlers={{ onSave: vi.fn(), onDelete: vi.fn() }}
+        convert={{ label: CONVERT_LABEL, onConvert: vi.fn() }}
+        cancel={{ label: "Cancel", onCancel: vi.fn() }}
+      />,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const commit = saveButton().parentElement as HTMLElement;
+    expect(cancel.parentElement).toBe(commit);
+    // Delete and the convert stay outside, so only they move apart on a wrap.
+    expect(commit.contains(screen.getByRole("button", { name: "Delete" }))).toBe(
+      false,
+    );
+    expect(commit.contains(convertButton())).toBe(false);
+    expect(commit).toHaveClass(
+      "ml-auto",
+      "max-md:shrink-0",
+      "max-md:whitespace-nowrap",
+      "max-md:gap-2",
+    );
+    // 44px tall, 0.75rem in from each side — on a phone only.
+    for (const button of [cancel, saveButton()]) {
+      expect(button).toHaveClass("max-md:min-h-11", "max-md:px-3", "px-4");
+    }
+  });
+
+  it("keeps Save in the cluster when the host passes no Cancel", () => {
+    renderPane(manualItem);
+    expect(saveButton().parentElement).toHaveAttribute(
+      "data-detail-footer-commit",
+    );
+  });
+
+  /** The host's guarded close, as ScheduleOverlayHost wires it (#628). */
+  function Host({
+    wide,
+    confirm,
+    backLabel = BACK,
+  }: {
+    wide: boolean;
+    confirm: () => boolean;
+    backLabel?: string;
+  }) {
+    const dirtyRef = useRef(false);
+    const [open, setOpen] = useState(true);
+    const close = () => {
+      if (dirtyRef.current && !confirm()) return;
+      dirtyRef.current = false;
+      setOpen(false);
+    };
+    return (
+      <ResponsiveDetailFrame
+        wide={wide}
+        open={open}
+        title="Event details"
+        closeLabel="Close"
+        onClose={close}
+      >
+        <EventEditorPane
+          item={manualItem}
+          labels={{ ...LABELS, heading: "Edit event" }}
+          handlers={{
+            onSave: vi.fn(),
+            onDirtyChange: (dirty) => {
+              dirtyRef.current = dirty;
+            },
+          }}
+          cancel={{ label: "Cancel", onCancel: close, backLabel }}
+        />
+      </ResponsiveDetailFrame>
+    );
+  }
+
+  it("puts a back button left of the band on the phone's sheet", () => {
+    render(<Host wide={false} confirm={() => true} />);
+    const back = backButton()!;
+    const band = screen.getByRole("heading", { name: "Edit event" });
+    expect(back.nextElementSibling).toBe(band);
+    expect(back.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    // The sheet still opens on the item's name, not on the back button.
+    expect(back).toHaveAttribute("data-dialog-autofocus", "skip");
+    // The band still names the dialog on its own.
+    screen.getByRole("dialog", { name: "Edit event" });
+  });
+
+  it("closes on back when nothing is pending, without asking", () => {
+    const confirm = vi.fn(() => true);
+    render(<Host wide={false} confirm={confirm} />);
+    fireEvent.click(backButton()!);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks before discarding a pending draft, and stays on a no", () => {
+    const confirm = vi.fn(() => false);
+    render(<Host wide={false} confirm={confirm} />);
+    fireEvent.change(screen.getByDisplayValue("Dentist"), {
+      target: { value: "Dentist (moved)" },
+    });
+    fireEvent.click(backButton()!);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Dentist (moved)")).toBeInTheDocument();
+  });
+
+  it("closes once the discard is agreed", () => {
+    const confirm = vi.fn(() => true);
+    render(<Host wide={false} confirm={confirm} />);
+    fireEvent.change(screen.getByDisplayValue("Dentist"), {
+      target: { value: "Dentist (moved)" },
+    });
+    fireEvent.click(backButton()!);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("draws no back button on the Desktop overlay", () => {
+    render(<Host wide confirm={() => true} />);
+    screen.getByRole("heading", { name: "Edit event" });
+    expect(backButton()).toBeNull();
+  });
+
+  it("draws no back button when the host names none", () => {
+    render(<Host wide={false} confirm={() => true} backLabel="" />);
+    expect(backButton()).toBeNull();
+  });
+
+  it("draws no back button outside a frame", () => {
+    render(
+      <EventEditorPane
+        item={manualItem}
+        labels={{ ...LABELS, heading: "Edit event" }}
+        handlers={{ onSave: vi.fn() }}
+        cancel={{ label: "Cancel", onCancel: vi.fn(), backLabel: BACK }}
+      />,
+    );
+    expect(backButton()).toBeNull();
   });
 });

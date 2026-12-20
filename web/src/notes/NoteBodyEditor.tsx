@@ -31,10 +31,11 @@ import type { AttachmentWiring } from "./useAttachmentUpload";
  * without a second half to the key the editor would keep showing what the user
  * just agreed to throw away.
  *
- * The body placeholder is read here rather than taken as a prop for the same
- * reason: a prop would have to be passed at both mount sites, and one of them
- * would eventually be forgotten (#680 — the placeholder was nobody's job, so
- * the editor's English default showed on a Japanese screen).
+ * The body's hint (#3169, the placeholder before it) is read here rather than
+ * taken as a prop for the same reason: a prop would have to be passed at both
+ * mount sites, and one of them would eventually be forgotten (#680 — the
+ * placeholder was nobody's job, so the editor's English default showed on a
+ * Japanese screen).
  *
  * #2057 — the body is saved against the version it was opened at, and a
  * write from somewhere else while the note is open is no longer overwritten.
@@ -156,7 +157,24 @@ function NoteBodySession({
         noteId={noteId}
         initialContent={note.content || undefined}
         editable={!note.isEditLocked}
-        placeholder={t("materials.notes.bodyPlaceholder")}
+        // #2554 named the slash menu, "[[" links and the format bar in a fixed
+        // line under the body; #3169 moved that line onto the empty line the
+        // caret is on, where those inputs are actually used. It also stands
+        // in for the empty-body placeholder, so an empty note shows it on its
+        // first line. A locked body shows none of it — none of the three
+        // works when the body cannot be typed into.
+        currentLineHint={
+          "/" +
+          t("materials.notes.bodyHint.slash") +
+          t("materials.notes.bodyHint.separator") +
+          "[[" +
+          t("materials.notes.bodyHint.link") +
+          t("materials.notes.bodyHint.separator") +
+          t("materials.notes.bodyHint.format")
+        }
+        // #3164: Tab indents a line here and nowhere else — Daily and the
+        // other bodies are outside that Issue.
+        indentLines
         onUpdate={session.commit}
         onDirty={session.markDirty}
         replaceContent={session.replacement}
@@ -175,32 +193,6 @@ function NoteBodySession({
         onEditorChange={onEditorChange}
         className={className}
       />
-      {/*
-       * #2554: the slash menu, "[[" links and the selection's format bar were
-       * all there with nothing on screen saying so, so a first-time writer had
-       * no way to find them. One quiet line under the body names all three, on
-       * every note (the prototype shows it always, not only on an empty body).
-       * Not on a locked body: none of the three works when it cannot be typed.
-       * Daily has its own editor and does not get it.
-       */}
-      {!note.isEditLocked && (
-        <p
-          data-testid="note-body-hint"
-          className="mt-2 text-xs text-lumen-text-tertiary"
-        >
-          <kbd className={HINT_KEY}>/</kbd>
-          {t("materials.notes.bodyHint.slash")}
-          {t("materials.notes.bodyHint.separator")}
-          <kbd className={HINT_KEY}>[[</kbd>
-          {t("materials.notes.bodyHint.link")}
-          {t("materials.notes.bodyHint.separator")}
-          {t("materials.notes.bodyHint.format")}
-        </p>
-      )}
     </>
   );
 }
-
-// font-sans (#1672): Tailwind preflight sets <kbd> in the monospace stack.
-const HINT_KEY =
-  "rounded border border-lumen-border bg-lumen-bg px-1 py-px font-sans text-[11px] font-medium text-lumen-text-secondary";

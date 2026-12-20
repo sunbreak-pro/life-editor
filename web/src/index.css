@@ -62,6 +62,8 @@ body {
   color: var(--color-text-primary);
   font-size: 0.875rem;
   line-height: 1.6;
+  /* The list indent, and one step of a Tab-indented line (#3164). */
+  --note-indent-step: 1.5rem;
 }
 /*
  * The editor body needs its own copy of the mobile font floor (#1134).
@@ -102,8 +104,35 @@ body {
 }
 .note-editor .ProseMirror ul,
 .note-editor .ProseMirror ol {
-  padding-left: 1.5rem;
+  padding-left: var(--note-indent-step);
   margin: 0.4em 0;
+}
+/*
+ * A line indented with Tab in the Notes body (#3164). One step is the list
+ * indent above, read from the same property so the two cannot drift: a line
+ * lowered once starts where a list item's text does.
+ *
+ * A margin, not a padding: the caret-line hint below is laid over its
+ * paragraph with `inset-inline: 0`, which measures from the padding box, so
+ * a padding would leave the hint at the unindented edge.
+ */
+.note-editor .ProseMirror [data-indent="1"] {
+  margin-inline-start: calc(var(--note-indent-step) * 1);
+}
+.note-editor .ProseMirror [data-indent="2"] {
+  margin-inline-start: calc(var(--note-indent-step) * 2);
+}
+.note-editor .ProseMirror [data-indent="3"] {
+  margin-inline-start: calc(var(--note-indent-step) * 3);
+}
+.note-editor .ProseMirror [data-indent="4"] {
+  margin-inline-start: calc(var(--note-indent-step) * 4);
+}
+.note-editor .ProseMirror [data-indent="5"] {
+  margin-inline-start: calc(var(--note-indent-step) * 5);
+}
+.note-editor .ProseMirror [data-indent="6"] {
+  margin-inline-start: calc(var(--note-indent-step) * 6);
 }
 .note-editor .ProseMirror ul {
   list-style: disc;
@@ -632,6 +661,79 @@ body {
   border-radius: 0.375rem;
 }
 /*
+ * Image resize handles (#3171).
+ *
+ * The frame hugs the picture (`fit-content`), so the handles positioned
+ * against it sit on the image's own edges whatever width it is drawn at; the
+ * figure around it stays the full-width block. `max-width: 100%` here and on
+ * the image is the column ceiling a stored width never gets past.
+ *
+ * The handles sit just INSIDE the edges rather than straddling them: an image
+ * at full width would otherwise push the right one out of the body column.
+ * Hidden until the frame is hovered or holds focus, and kept visible for the
+ * whole drag, when the pointer has usually left the 6px strip.
+ */
+.note-editor .ProseMirror .note-attachment__frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.note-editor .ProseMirror .note-attachment__handle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 3rem;
+  /* A short picture keeps its handles inside its own height. */
+  max-height: calc(100% - 0.5rem);
+  border-radius: 9999px;
+  background-color: var(--color-accent);
+  /* A ring in the page colour keeps the handle readable over an image whose
+     own pixels are close to the accent. */
+  box-shadow: 0 0 0 1px var(--color-bg-primary);
+  cursor: ew-resize;
+  /* The drag is the pointer's own; no scroll or zoom gesture may take it. */
+  touch-action: none;
+  opacity: 0;
+}
+.note-editor .ProseMirror .note-attachment__handle--left {
+  left: 0.25rem;
+}
+.note-editor .ProseMirror .note-attachment__handle--right {
+  right: 0.25rem;
+}
+.note-editor .ProseMirror .note-attachment__frame:hover .note-attachment__handle,
+.note-editor
+  .ProseMirror
+  .note-attachment__frame:focus-within
+  .note-attachment__handle,
+.note-editor .ProseMirror .note-attachment--resizing .note-attachment__handle {
+  opacity: 1;
+}
+.note-editor .ProseMirror .note-attachment__frame:hover .note-attachment__image,
+.note-editor
+  .ProseMirror
+  .note-attachment__frame:focus-within
+  .note-attachment__image,
+.note-editor .ProseMirror .note-attachment--resizing .note-attachment__image {
+  outline: 2px solid var(--color-accent);
+  /* Over the image's 1px border rather than outside it, so the outline does
+     not reach into the selected-node ring drawn around the figure. */
+  outline-offset: -1px;
+}
+.note-editor .ProseMirror .note-attachment__handle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+/* Forced colours force every background-color to Canvas, which is what the
+   handle is drawn with — the same trap as the delete button's X. */
+@media (forced-colors: active) {
+  .note-editor .ProseMirror .note-attachment__handle {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+/*
  * Link cards (#1607) — a URL alone in a paragraph, drawn as the block the
  * attachment chip is: the body column's full width, a delete button parked at
  * the right edge, `var(--color-*)` only so both follow the theme.
@@ -773,6 +875,47 @@ body {
   color: var(--color-text-secondary);
   float: left;
   height: 0;
+  pointer-events: none;
+}
+/*
+ * The Notes body's input hint (#3169): on the empty top-level paragraph the
+ * caret is on, only while the body has focus, since a blurred body has no
+ * caret to point at. An empty body shows it on its first line focused or not,
+ * standing in for the placeholder above, which it outranks so the colour
+ * stays the hint's paler one either way.
+ *
+ * The hint is wider than a phone's body, so it stays on one line and ends in
+ * an ellipsis (#3195): a wrapped second line of a zero-height float was drawn
+ * over the next paragraph. It is laid over its own empty line rather than
+ * floated, because the clip needs a box with a height and a float with one
+ * would push the caret aside. `float` and `height` are reset because the
+ * placeholder rule above still matches an empty body's first line, and its
+ * `height: 0` would clip the whole hint away.
+ */
+.note-editor.note-editor--line-hint
+  .ProseMirror
+  > p.is-editor-empty:first-child,
+.note-editor.note-editor--line-hint
+  .ProseMirror.ProseMirror-focused
+  > p.is-empty {
+  position: relative;
+}
+.note-editor.note-editor--line-hint
+  .ProseMirror
+  > p.is-editor-empty:first-child::before,
+.note-editor.note-editor--line-hint
+  .ProseMirror.ProseMirror-focused
+  > p.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-text-tertiary);
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  float: none;
+  height: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
 }
 /* Checkbox (task) lists — slash-command "checkbox list" + "[] " shortcut. */
@@ -1056,4 +1199,25 @@ body {
 }
 .note-tag-drop-fade {
   animation: note-tag-drop-fade 100ms var(--ease-lumen-in) forwards;
+}
+
+/*
+ * The "/" menu's scrollbar (#3172): thin, and coloured only while the pointer
+ * is over the menu. An always-visible bar took a slice of the narrow panel and
+ * drew the eye for a list of a few rows. Only the colour is cleared, so the
+ * list still scrolls by wheel and keys with the bar unseen. The thumb on hover
+ * is the app-wide one from tokens.css. The hiding is limited to devices that
+ * can hover: a touch screen never hovers, and a cleared colour would take away
+ * the indicator the browser shows while a finger scrolls the list.
+ */
+.slash-menu-scroll {
+  scrollbar-width: thin;
+}
+@media (hover: hover) {
+  .slash-menu-scroll {
+    scrollbar-color: transparent transparent;
+  }
+  .slash-menu-scroll:hover {
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
 }

@@ -1063,6 +1063,7 @@
     "cancel": "キャンセル",
     "discard": "破棄",
     "close": "閉じる",
+    "back": "戻る",
     "undo": "元に戻す",
     "redo": "やり直す",
     "backToPreviousScreen": "前画面に戻る",
@@ -1350,6 +1351,7 @@
     "unavailable": "この添付を読み込めませんでした",
     "download": "ダウンロード",
     "remove": "添付を削除",
+    "resize": "画像の幅を変える",
     "tooLarge": "ファイルが大きすぎます。上限は {{limit}} です。",
     "uploadFailed": "ファイルをアップロードできませんでした。もう一度お試しください。",
     "uploading": "アップロード中…"

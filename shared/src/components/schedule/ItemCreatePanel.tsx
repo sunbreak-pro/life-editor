@@ -1496,6 +1496,14 @@ export function ItemCreatePanel({
   // Copying an existing event (#2406) keeps the staging row: its submit is the
   // host's copy, and a memo note made at once would write a blank new event.
   const memoNoteAtOnce = !!onCreateMemoNote && !copying;
+  // #3144: so leaving the copy also closes its title field. Otherwise the
+  // button, now one that acts at once, kept the open colour over a field it
+  // could no longer close. A typed title becomes a chip, as on folding the row.
+  const closeNewNoteFieldOnLeavingCopy = () => {
+    if (!onCreateMemoNote || !newNoteOpen) return;
+    stageNewNote();
+    setNewNoteOpen(false);
+  };
 
   const picker = pickerOpen ? (
     <NotePicker
@@ -1533,7 +1541,10 @@ export function ItemCreatePanel({
                 { id: "task", label: labels.typeTodo },
               ]}
               value={type}
-              onChange={(id) => setType(id as ItemCreateType)}
+              onChange={(id) => {
+                setType(id as ItemCreateType);
+                if (id !== "event") closeNewNoteFieldOnLeavingCopy();
+              }}
               label={labels.typeLabel}
             />
           </div>
@@ -1562,6 +1573,7 @@ export function ItemCreatePanel({
                   onChange={(source) => {
                     setEventSource(source);
                     if (source === "existing") eventPool?.onOpen();
+                    else closeNewNoteFieldOnLeavingCopy();
                   }}
                   label={labels.sourceLabel}
                 />

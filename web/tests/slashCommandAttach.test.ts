@@ -173,9 +173,9 @@ describe("slash menu attach entries (#1404)", () => {
 });
 
 /*
- * #2586 — the "/" menu's look, matched to the prototype: a fixed 16rem
- * width, a bare 0.9rem icon on each row (no bordered tile), the hover fill as
- * the highlight, and ListTodo for the Todo entry.
+ * #2586 — the "/" menu's look, matched to the prototype: a fixed width
+ * (13rem since #3172), a bare 0.9rem icon on each row (no bordered tile),
+ * the hover fill as the highlight, and ListTodo for the Todo entry.
  */
 describe("slash menu look (#2586)", () => {
   it("marks the Todo entry with ListTodo", () => {
@@ -183,7 +183,7 @@ describe("slash menu look (#2586)", () => {
     expect(todo?.Icon).toBe(ListTodo);
   });
 
-  it("is 16rem wide with bare icons and a hover-fill highlight", () => {
+  it("is 13rem wide (#3172) with bare icons and a hover-fill highlight", () => {
     render(
       createElement(SlashMenu, {
         items: buildSlashItems(LABELS),
@@ -192,7 +192,7 @@ describe("slash menu look (#2586)", () => {
       }),
     );
     const list = screen.getByRole("listbox");
-    expect(list.classList.contains("w-[16rem]")).toBe(true);
+    expect(list.classList.contains("w-[13rem]")).toBe(true);
     expect(list.classList.contains("max-h-72")).toBe(true);
     expect(list.className).not.toContain("min-w-");
 
@@ -207,7 +207,7 @@ describe("slash menu look (#2586)", () => {
     }
   });
 
-  it("keeps the 16rem width when nothing matches", () => {
+  it("keeps the 13rem width when nothing matches", () => {
     render(
       createElement(SlashMenu, {
         items: [],
@@ -216,6 +216,6 @@ describe("slash menu look (#2586)", () => {
       }),
     );
     const empty = screen.getByText(LABELS.empty);
-    expect(empty.classList.contains("w-[16rem]")).toBe(true);
+    expect(empty.classList.contains("w-[13rem]")).toBe(true);
   });
 });

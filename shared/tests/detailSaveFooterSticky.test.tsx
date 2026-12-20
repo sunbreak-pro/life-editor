@@ -62,8 +62,13 @@ const TODO_LABELS = {
   saveLabel: "Save",
 };
 
-/** The row the save button sits in — the thing that does or does not stick. */
-const footerOf = (save: HTMLElement) => save.parentElement as HTMLElement;
+/**
+ * The row the save button sits in — the thing that does or does not stick.
+ * Save's own parent is the Cancel + Save cluster since #3166, so the row is
+ * found by its marker.
+ */
+const footerOf = (save: HTMLElement) =>
+  save.closest("[data-editor-footer]") as HTMLElement;
 
 function renderEditor(stickyFooter?: boolean) {
   render(

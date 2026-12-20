@@ -153,15 +153,21 @@ vi.mock("../src/notes/RichTextEditor", async () => {
     RichTextEditor: ({
       noteId,
       onEditorChange,
+      currentLineHint,
     }: {
       noteId: string;
       onEditorChange?: (editor: unknown) => void;
+      currentLineHint?: string;
     }) => {
       useEffect(() => {
         onEditorChange?.(fakeEditor);
         return () => onEditorChange?.(null);
       }, [onEditorChange]);
-      return <div data-testid="editor">{noteId}</div>;
+      return (
+        <div data-testid="editor" data-line-hint={currentLineHint}>
+          {noteId}
+        </div>
+      );
     },
   };
 });
@@ -485,23 +491,25 @@ describe("NotesView — desktop (wide)", () => {
   it.each([
     ["wide", true],
     ["narrow", false],
-  ])("names the body's three inputs under it on %s (#2554)", (_, isWide) => {
-    state.isWide = isWide;
-    state.selectedId = "note-a";
-    render(<NotesView />);
+  ])(
+    "names the body's three inputs on the caret's empty line, not under the body, on %s (#2554, #3169)",
+    (_, isWide) => {
+      state.isWide = isWide;
+      state.selectedId = "note-a";
+      render(<NotesView />);
 
-    const hint = screen.getByTestId("note-body-hint");
-    expect(
-      Array.from(hint.querySelectorAll("kbd")).map((k) => k.textContent),
-    ).toEqual(["/", "[["]);
-    expect(hint.textContent).toBe(
-      "/materials.notes.bodyHint.slash" +
-        "materials.notes.bodyHint.separator" +
-        "[[materials.notes.bodyHint.link" +
-        "materials.notes.bodyHint.separator" +
-        "materials.notes.bodyHint.format",
-    );
-  });
+      // The fixed line under the body is gone; the editor draws the hint on
+      // the empty line the caret is on (noteBodyLineHint.test.tsx).
+      expect(screen.queryByTestId("note-body-hint")).toBeNull();
+      expect(screen.getByTestId("editor").getAttribute("data-line-hint")).toBe(
+        "/materials.notes.bodyHint.slash" +
+          "materials.notes.bodyHint.separator" +
+          "[[materials.notes.bodyHint.link" +
+          "materials.notes.bodyHint.separator" +
+          "materials.notes.bodyHint.format",
+      );
+    },
+  );
 
   it("does not mount the body editor over a password-locked note", () => {
     state.notes = [

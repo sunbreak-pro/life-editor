@@ -1074,6 +1074,7 @@
     "cancel": "Cancel",
     "discard": "Discard",
     "close": "Close",
+    "back": "Back",
     "undo": "Undo",
     "redo": "Redo",
     "backToPreviousScreen": "Back to previous screen",
@@ -1372,6 +1373,7 @@
     "unavailable": "Could not load this attachment",
     "download": "Download",
     "remove": "Remove attachment",
+    "resize": "Resize image",
     "tooLarge": "That file is too large. The limit is {{limit}}.",
     "uploadFailed": "Could not upload that file. Please try again.",
     "uploading": "Uploading…"

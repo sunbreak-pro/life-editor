@@ -216,9 +216,11 @@ describe("ScheduleTodoDetail — the save footer (#995 / #1728)", () => {
    * one — so a width gate reappearing here is a save button that walks off a
    * short window, which is the report this panel shares with the event editor.
    */
+  // #3166: Save's parent is the Cancel + Save cluster; the row is the footer.
   const footerOf = () =>
-    screen.getByRole("button", { name: "todoDetail.save" })
-      .parentElement as HTMLElement;
+    screen
+      .getByRole("button", { name: "todoDetail.save" })
+      .closest("[data-editor-footer]") as HTMLElement;
 
   it.each([true, false])("pins the footer at isWide=%s", (isWide) => {
     renderDetail({ isWide });
@@ -763,6 +765,45 @@ describe("ScheduleTodoDetail — Cancel (#2401)", () => {
     askConfirm.mockResolvedValue(false);
     makeDirty();
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    await waitFor(() => expect(askConfirm).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * #3166 — the phone sheet's back button left of the kind band. It is the
+ * footer Cancel's press, so the unsaved guard covers it the same way.
+ */
+describe("ScheduleTodoDetail — the back button (#3166)", () => {
+  const backButton = () =>
+    screen.queryByRole("button", { name: "common.back" });
+
+  it("sits left of the band on the phone sheet", () => {
+    renderDetail({ isWide: false });
+    expect(backButton()!.nextElementSibling).toBe(
+      screen.getByRole("heading", { name: "todoDetail.editHeading" }),
+    );
+  });
+
+  it("is not drawn on the Desktop overlay", () => {
+    renderDetail({ isWide: true });
+    screen.getByRole("heading", { name: "todoDetail.editHeading" });
+    expect(backButton()).toBeNull();
+  });
+
+  it("closes straight away from a clean panel", async () => {
+    const { askConfirm, onClose } = renderDetail({ isWide: false });
+    fireEvent.click(backButton()!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(askConfirm).not.toHaveBeenCalled();
+  });
+
+  it("asks first with a draft, and stays on a no", async () => {
+    const { askConfirm, onClose } = renderDetail({ isWide: false });
+    askConfirm.mockResolvedValue(false);
+    makeDirty();
+    fireEvent.click(backButton()!);
     await waitFor(() => expect(askConfirm).toHaveBeenCalledTimes(1));
     await act(async () => {});
     expect(onClose).not.toHaveBeenCalled();

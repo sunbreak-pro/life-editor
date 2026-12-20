@@ -112,6 +112,36 @@ describe("BottomSheet dismissal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  /*
+   * #3179 — a partial sheet with hideTitle and hideClose (the Schedule quick
+   * add) has no button, so its other exits are the ones it relies on. The
+   * handle stays: it is the swipe strip's only content now.
+   */
+  it("still closes a headerless partial sheet from the backdrop and on Escape", () => {
+    const onClose = vi.fn();
+    render(
+      <BottomSheet
+        open
+        onClose={onClose}
+        title="Sheet"
+        closeLabel="Close"
+        hideTitle
+        hideClose
+      >
+        <button type="button">inside</button>
+      </BottomSheet>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Sheet" });
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(screen.queryByText("Sheet")).toBeNull();
+    expect(dialog.firstElementChild?.children).toHaveLength(1);
+
+    fireEvent.mouseDown(backdropOf(dialog));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it("gives a titleless sheet the same exit", () => {
     const onClose = vi.fn();
     render(

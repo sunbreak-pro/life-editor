@@ -125,15 +125,19 @@ describe("ScheduleTodoDetail — the event editor's layout (#2553)", () => {
   ])("puts 予定に変換 in the footer beside Delete on %s", (_name, isWide) => {
     renderDetail({ isWide });
     const convert = screen.getByRole("button", { name: "itemConvert.toEvent" });
-    const footer = saveButton().parentElement as HTMLElement;
+    const footer = saveButton().closest("[data-editor-footer]") as HTMLElement;
     expect(convert.parentElement).toBe(footer);
     expect(convert.closest("[data-editor-column]")).toBeNull();
     expect(convert.className).not.toContain("w-full");
-    expect(
-      Array.from(footer.children).map((el) => el.textContent),
-    ).toEqual([
-      "scheduleScreen.delete",
-      "itemConvert.toEvent",
+    // #3166: Cancel and Save are one cluster at the row's right end.
+    const commit = saveButton().parentElement as HTMLElement;
+    expect(commit.hasAttribute("data-detail-footer-commit")).toBe(true);
+    expect(Array.from(footer.children)).toEqual([
+      screen.getByRole("button", { name: "scheduleScreen.delete" }),
+      convert,
+      commit,
+    ]);
+    expect(Array.from(commit.children).map((el) => el.textContent)).toEqual([
       "common.cancel",
       "todoDetail.save",
     ]);

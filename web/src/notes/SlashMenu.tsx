@@ -47,6 +47,12 @@ interface SlashMenuProps {
   maxHeight?: number;
 }
 
+/**
+ * How far a finger may drift and still count as a tap rather than a drag to
+ * scroll the list. Around the distance browsers themselves allow for a tap.
+ */
+const TAP_SLOP_PX = 10;
+
 export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
   function SlashMenu(
     { items, command, emptyLabel, maxHeight },
@@ -56,6 +62,8 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
     const listRef = useRef<HTMLDivElement>(null);
     /** Set by ↑/↓ only — see the scroll effect below. */
     const movedByKey = useRef(false);
+    /** Where the finger went down on a row; null once it drifts (a scroll). */
+    const touchStart = useRef<{ x: number; y: number } | null>(null);
 
     // Reset the highlight whenever the filtered set changes (typing narrows it).
     useEffect(() => setSelected(0), [items]);
@@ -110,7 +118,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
 
     if (items.length === 0) {
       return (
-        <div className="w-[16rem] max-md:w-max max-md:max-w-[calc(100vw-2rem)] rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-2 text-sm text-lumen-text-tertiary shadow-lumen-md">
+        <div className="w-[13rem] max-md:w-max max-md:max-w-[calc(100vw-2rem)] rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-2 text-sm text-lumen-text-tertiary shadow-lumen-md">
           {emptyLabel}
         </div>
       );
@@ -124,12 +132,17 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
         // ItemLinkMenu — the two pickers stay one system).
         style={{ maxHeight }}
         className={[
-          "max-h-72 w-[16rem] overflow-y-auto rounded-lumen-md border border-lumen-border bg-lumen-bg p-1 shadow-lumen-md",
+          "max-h-72 w-[13rem] overflow-y-auto rounded-lumen-md border border-lumen-border bg-lumen-bg p-1 shadow-lumen-md",
+          // #3172: the scrollbar is thin and coloured only under the
+          // pointer. The rule is one named block in index.css, so the hidden
+          // and the hover colour are read and changed together.
+          "slash-menu-scroll",
           // #2669: on a phone the fixed 16rem (#2586) took three quarters of a
           // 390px screen for labels a third of that long. Below 768px the
           // panel is as wide as its longest label, and the rows below keep
           // each label on one line. The cap keeps a long translation inside
-          // the screen. Desktop keeps the 16rem of #2586.
+          // the screen. Desktop is a fixed 13rem (#3172); a longer label is
+          // cut with an ellipsis by the row's truncating span.
           "max-md:w-max max-md:max-w-[calc(100vw-2rem)]",
         ].join(" ")}
       >
@@ -146,8 +159,55 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
               onMouseEnter={() => setSelected(index)}
               onMouseDown={(e) => {
                 // Keep editor selection — commit on mousedown before blur.
+                // A tap reaches here only when onTouchEnd below let its
+                // touchend through uncancelled.
                 e.preventDefault();
                 command(item);
+              }}
+              /*
+               * #3180: a tap commits on touchend, not on the mousedown the
+               * browser makes up after it. Cancelling touchend drops that whole
+               * made-up mouse sequence (mousedown, mouseup, click), so nothing
+               * after the tap can move focus out of the body or land a click
+               * on the text the closed menu uncovers. The block's focus() also
+               * runs inside the touch handler, which iOS needs before it keeps
+               * or reopens the keyboard for a programmatic focus.
+               *
+               * Not touchstart: React registers it as a passive listener, so it
+               * cannot be cancelled, and committing there would pick the row a
+               * drag to scroll the list started on (same reason ItemLinkMenu
+               * uses mousedown, not pointerdown).
+               */
+              onTouchStart={(e) => {
+                const touch = e.touches[0];
+                touchStart.current = touch
+                  ? { x: touch.clientX, y: touch.clientY }
+                  : null;
+              }}
+              onTouchMove={(e) => {
+                const start = touchStart.current;
+                const touch = e.touches[0];
+                if (
+                  start &&
+                  touch &&
+                  (Math.abs(touch.clientX - start.x) > TAP_SLOP_PX ||
+                    Math.abs(touch.clientY - start.y) > TAP_SLOP_PX)
+                ) {
+                  touchStart.current = null;
+                }
+              }}
+              onTouchEnd={(e) => {
+                const start = touchStart.current;
+                touchStart.current = null;
+                // An uncancellable touchend leaves the browser's mousedown in
+                // place, and onMouseDown above commits instead; committing
+                // here too would run the block twice.
+                if (!start || !e.cancelable) return;
+                e.preventDefault();
+                command(item);
+              }}
+              onTouchCancel={() => {
+                touchStart.current = null;
               }}
               className={[
                 "flex w-full items-center gap-2.5 whitespace-nowrap rounded-lumen-sm px-2.5 py-1.5 text-left text-sm",
@@ -165,7 +225,11 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
                 aria-hidden
                 className="h-[0.9rem] w-[0.9rem] shrink-0 text-lumen-text-secondary"
               />
-              {item.title}
+              {/* #3146: the label must be an element. CSS `:only-child` skips
+                  bare text, so a bare label left the icon as the row's only
+                  child and the icon-only rule in tokens.css centred the row.
+                  Same wrapper as ItemLinkMenu. */}
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
             </button>
           );
         })}

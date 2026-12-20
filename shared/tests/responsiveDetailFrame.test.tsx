@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ResponsiveDetailFrame } from "../src/components";
+import {
+  DetailFooterCommit,
+  DetailKindBand,
+} from "../src/components/ResponsiveDetailFrame";
 
 /*
  * ResponsiveDetailFrame (#889) — the width picks the frame, the caller keeps
@@ -70,5 +74,76 @@ describe("ResponsiveDetailFrame", () => {
   it("renders nothing while the narrow frame is closed", () => {
     renderFrame({ wide: false, open: false });
     expect(screen.queryByText("the body")).toBeNull();
+  });
+});
+
+/*
+ * #3166 — the band's back button belongs to the phone's sheet alone: the
+ * Desktop overlay keeps Escape and the backdrop, and a band outside any frame
+ * has no screen to leave.
+ */
+describe("DetailKindBand — the back button (#3166)", () => {
+  function renderBand(where: "sheet" | "overlay" | "bare") {
+    const onBack = vi.fn();
+    const band = (
+      <DetailKindBand
+        kind="event"
+        label="Edit event"
+        back={{ label: "Back", onBack }}
+      />
+    );
+    render(
+      where === "bare" ? (
+        band
+      ) : (
+        <ResponsiveDetailFrame
+          wide={where === "overlay"}
+          open
+          title="Details"
+          closeLabel="Close"
+          onClose={() => {}}
+        >
+          {band}
+        </ResponsiveDetailFrame>
+      ),
+    );
+    return { onBack };
+  }
+
+  it("draws it before the band in the sheet and hands the press over", () => {
+    const { onBack } = renderBand("sheet");
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back.nextElementSibling).toBe(
+      screen.getByRole("heading", { name: "Edit event" }),
+    );
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["overlay", "bare"] as const)("draws none in the %s", (where) => {
+    renderBand(where);
+    screen.getByRole("heading", { name: "Edit event" });
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+});
+
+describe("DetailFooterCommit (#3166)", () => {
+  it("holds its buttons as one right-hand item that does not fold on a phone", () => {
+    render(
+      <DetailFooterCommit>
+        <button type="button">Cancel</button>
+        <button type="button">Save</button>
+      </DetailFooterCommit>,
+    );
+    const commit = screen.getByRole("button", { name: "Save" }).parentElement!;
+    expect(screen.getByRole("button", { name: "Cancel" }).parentElement).toBe(
+      commit,
+    );
+    expect(commit).toHaveClass(
+      "ml-auto",
+      "max-md:shrink-0",
+      "max-md:whitespace-nowrap",
+      "max-md:gap-2",
+    );
   });
 });

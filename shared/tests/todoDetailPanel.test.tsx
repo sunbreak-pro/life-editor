@@ -193,13 +193,12 @@ describe("TodoDetailPanel (W7)", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("sinks the disabled Save into the surface fill (#1803)", () => {
+  it("keeps the disabled Save in its accent, faded (#3167)", () => {
     /*
-     * jsdom loads no stylesheet, so "does this look pressable" is not
-     * observable here — the assertion is on the lever, exactly as
-     * buttonDisabledFill.test.tsx puts it (#1474). Fading an accent fill keeps
-     * the hue that reads as "press me", and in dark theme the faded accent
-     * lands next to the live one.
+     * jsdom loads no stylesheet, so the look itself is not observable here —
+     * the assertion is on the lever. #1803's grey recess made the idle Save
+     * look like the outlined Cancel beside it; #3167 keeps the hue and fades
+     * it, and a hover must not repaint the dead button in the hover shade.
      */
     render(
       <TodoDetailPanel
@@ -213,9 +212,11 @@ describe("TodoDetailPanel (W7)", () => {
     );
     const classes = saveButton().className;
 
-    expect(classes).not.toMatch(/disabled:opacity-\d/);
-    expect(classes).toContain("disabled:bg-lumen-surface-sunken");
-    expect(classes).toContain("disabled:hover:bg-lumen-surface-sunken");
+    expect(saveButton()).toBeDisabled();
+    expect(classes).toMatch(/(^|\s)bg-lumen-accent(\s|$)/);
+    expect(classes).toContain("disabled:opacity-40");
+    expect(classes).toContain("disabled:hover:bg-lumen-accent");
+    expect(classes).not.toContain("disabled:bg-lumen-surface-sunken");
   });
 
   it("renders the tag row when a tagsSlot is provided", () => {
@@ -336,7 +337,7 @@ describe("TodoDetailPanel (W7)", () => {
         /(^|\s)(shrink-0|whitespace-nowrap)(\s|$)/,
       );
     }
-    const footer = saveButton().parentElement!;
+    const footer = saveButton().closest("[data-editor-footer]")!;
     expect(footer).toContainElement(buttons[0]);
     expect(footer).toHaveClass("max-md:flex-wrap");
     expect(footer.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
@@ -904,12 +905,14 @@ describe("TodoDetailPanel — the design's order and footer (#2401)", () => {
         {...LABELS}
       />,
     );
-    const footer = saveButton().parentElement as HTMLElement;
-    expect(Array.from(footer.children).map((el) => el.textContent)).toEqual([
-      "Delete todo",
+    // #3166: Cancel and Save are one cluster at the row's right end.
+    const commit = saveButton().parentElement as HTMLElement;
+    expect(commit).toHaveAttribute("data-detail-footer-commit");
+    expect(Array.from(commit.children).map((el) => el.textContent)).toEqual([
       "Cancel",
       "Save",
     ]);
+    expect(commit.previousElementSibling?.textContent).toBe("Delete todo");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
@@ -1148,10 +1151,25 @@ describe("TodoDetailPanel — the kind band and the footer (#2936)", () => {
     const { onConvert, root } = renderPanel();
     const convert = screen.getByRole("button", { name: "Convert to event" });
     expect(convert.parentElement).toBe(footer());
-    expect(
-      Array.from(footer().children).map((el) => el.textContent),
-    ).toEqual(["Delete", "Convert to event", "Cancel", "Save"]);
+    // #3166: Cancel and Save ride the row as one cluster.
+    const commit = footer().querySelector("[data-detail-footer-commit]")!;
+    expect(Array.from(footer().children)).toEqual([
+      screen.getByRole("button", { name: "Delete" }),
+      convert,
+      commit,
+    ]);
+    expect(Array.from(commit.children).map((el) => el.textContent)).toEqual([
+      "Cancel",
+      "Save",
+    ]);
     expect(convert.className).not.toContain("w-full");
+    // #3167: Save is the only accent in the row — the convert is grey text and
+    // Cancel has no outline, so neither reads as a second commit.
+    expect(convert.className).toContain("text-lumen-text-secondary");
+    expect(convert.className).not.toContain("text-lumen-accent");
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.className).toContain("text-lumen-text-secondary");
+    expect(cancel.className).not.toMatch(/(^|\s)border(\s|-)/);
     // Band, the two columns, the footer — nothing full width in between.
     expect(Array.from(root.children)).toEqual([
       screen.getByRole("heading", { name: "Edit todo" }),
@@ -1287,9 +1305,16 @@ describe("the event editor and the todo panel share their parts (#2936)", () => 
     same((q) => q.getByRole("button", { name: "Cancel" }));
     same((q) => q.getByRole("button", { name: "Save" }));
     same((q) => q.getByRole("button", { name: /^Convert to/ }));
+    // #3166: the Cancel + Save cluster, then the row around it.
     same(
       (q) =>
         q.getByRole("button", { name: "Save" }).parentElement as HTMLElement,
+    );
+    same(
+      (q) =>
+        q
+          .getByRole("button", { name: "Save" })
+          .closest("[data-editor-footer]") as HTMLElement,
     );
     same(
       (q) => q.getAllByRole("textbox").find((el) => el.tagName === "INPUT")!,
@@ -1299,7 +1324,7 @@ describe("the event editor and the todo panel share their parts (#2936)", () => 
       const pick = (q: typeof event) =>
         q
           .getByRole("button", { name: "Save" })
-          .closest("div")!
+          .closest("[data-editor-footer]")!
           .parentElement!.querySelector(`[data-editor-column="${column}"]`)!;
       expect(pick(todo).className).toBe(pick(event).className);
     }
@@ -1307,12 +1332,76 @@ describe("the event editor and the todo panel share their parts (#2936)", () => 
 
   it("orders the footer the same way", () => {
     const { event, todo } = renderBoth();
+    // The row's buttons in order, the #3166 cluster's included.
     const order = (q: typeof event) =>
       Array.from(
-        (q.getByRole("button", { name: "Save" }).parentElement as HTMLElement)
-          .children,
+        q
+          .getByRole("button", { name: "Save" })
+          .closest("[data-editor-footer]")!
+          .querySelectorAll("button"),
       ).map((el) => (el.textContent?.startsWith("Convert") ? "Convert" : el.textContent));
     expect(order(todo)).toEqual(order(event));
     expect(order(event)).toEqual(["Delete", "Convert", "Cancel", "Save"]);
+  });
+});
+
+/*
+ * #3166 — the todo panel draws the event editor's phone footer and back
+ * button. The back is the panel's own Cancel press, so the host's question
+ * about a pending draft (pinned on the event side) guards it too.
+ */
+describe("TodoDetailPanel — the phone footer and the back button (#3166)", () => {
+  function renderFramed(wide: boolean, backLabel?: string) {
+    const onCancel = vi.fn();
+    render(
+      <ResponsiveDetailFrame
+        wide={wide}
+        open
+        title="Todo details"
+        closeLabel="Close"
+        onClose={() => {}}
+      >
+        <TodoDetailPanel
+          todoId="task-a"
+          title="Buy milk"
+          onSave={() => {}}
+          onCancel={onCancel}
+          cancelLabel="Cancel"
+          backLabel={backLabel}
+          heading="Edit todo"
+          {...LABELS}
+        />
+      </ResponsiveDetailFrame>,
+    );
+    return { onCancel };
+  }
+
+  it("puts Cancel and Save in the same cluster as the event editor", () => {
+    renderFramed(false, "Back");
+    const commit = saveButton().parentElement as HTMLElement;
+    expect(commit).toHaveAttribute("data-detail-footer-commit");
+    expect(screen.getByRole("button", { name: "Cancel" }).parentElement).toBe(
+      commit,
+    );
+    expect(commit).toHaveClass("ml-auto", "max-md:shrink-0", "max-md:gap-2");
+  });
+
+  it("puts a back button left of the band on the phone that runs Cancel", () => {
+    const { onCancel } = renderFramed(false, "Back");
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back.nextElementSibling).toBe(
+      screen.getByRole("heading", { name: "Edit todo" }),
+    );
+    fireEvent.click(back);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["on the Desktop overlay", true, "Back"],
+    ["without a label", false, undefined],
+  ])("draws no back button %s", (_name, wide, backLabel) => {
+    renderFramed(wide, backLabel);
+    screen.getByRole("heading", { name: "Edit todo" });
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   });
 });
