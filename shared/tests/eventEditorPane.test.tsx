@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { useRef, useState, type ReactNode } from "react";
@@ -7,6 +10,85 @@ import {
   type EventEditorItem,
   type EventEditorLabels,
 } from "../src/components";
+
+/*
+ * tokens.css read as values, for the disabled Save's contrast (#3203). Comments
+ * are dropped first because they quote token names, and line endings are
+ * normalized because a Windows checkout reads CRLF.
+ */
+const tokensCss = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../src/styles/tokens.css"),
+  "utf8",
+)
+  .replace(/\r\n/g, "\n")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
+
+type Rgb = readonly [number, number, number];
+
+const disabledTokens = (() => {
+  const body = (re: RegExp, what: string): string => {
+    const m = re.exec(tokensCss);
+    if (!m) throw new Error(`tokens.css has no ${what} block`);
+    return m[1];
+  };
+  // The first dark block is the token one; a later one only sets color-scheme.
+  const blocks = {
+    light: body(/:root,\s*\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/, "light"),
+    dark: body(/\n\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/, "dark"),
+  };
+  const theme = body(/@theme\s*\{([\s\S]*?)\n\}/, "@theme");
+
+  const declared = (block: string, token: string): string | undefined =>
+    new RegExp(`(?<![\\w-])${token}\\s*:\\s*([^;]+);`).exec(block)?.[1].trim();
+
+  const resolve = (token: string, mode: "light" | "dark"): Rgb => {
+    // A dark value overrides the light one; @theme maps the lumen-* names.
+    const value =
+      (mode === "dark" ? declared(blocks.dark, token) : undefined) ??
+      declared(blocks.light, token) ??
+      declared(theme, token);
+    if (!value) throw new Error(`tokens.css does not define ${token}`);
+    return parse(value.replace(/\s+/g, " "), mode);
+  };
+
+  const parse = (value: string, mode: "light" | "dark"): Rgb => {
+    const hex = /^#([0-9a-fA-F]{6})$/.exec(value);
+    if (hex) {
+      return [0, 2, 4].map((at) =>
+        parseInt(hex[1].slice(at, at + 2), 16),
+      ) as unknown as Rgb;
+    }
+    const ref = /^var\((--[\w-]+)\)$/.exec(value);
+    if (ref) return resolve(ref[1], mode);
+    // CSS Color 5: srgb interpolation is linear on the encoded channels.
+    const mix =
+      /^color-mix\( ?in srgb, ?var\((--[\w-]+)\) (\d+(?:\.\d+)?)%, ?var\((--[\w-]+)\) ?\)$/.exec(
+        value,
+      );
+    if (mix) {
+      const p = Number(mix[2]) / 100;
+      const a = resolve(mix[1], mode);
+      const b = resolve(mix[3], mode);
+      return [0, 1, 2].map((i) => a[i] * p + b[i] * (1 - p)) as unknown as Rgb;
+    }
+    throw new Error(`cannot read the colour "${value}"`);
+  };
+
+  return { resolve };
+})();
+
+/** WCAG 2.x contrast ratio of two sRGB colours (channels 0–255). */
+function contrast(a: Rgb, b: Rgb): number {
+  const luminance = (c: Rgb): number => {
+    const [r, g, bl] = c.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 /*
  * EventEditorPane — the selected-event editor.
@@ -463,20 +545,62 @@ describe("EventEditorPane — save button is the only commit (#628)", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("keeps the disabled Save in its accent, faded (#3167)", () => {
+  it("keeps the disabled Save in a paler accent with a readable label (#3167, #3203)", () => {
     /*
      * jsdom loads no stylesheet, so the look itself is not observable here —
      * the assertion is on the lever. #1803's grey recess made the idle Save
-     * look like the outlined Cancel beside it; #3167 keeps the hue and fades
-     * it, and a hover must not repaint the dead button in the hover shade.
+     * look like the outlined Cancel beside it; #3167 keeps the hue, and a
+     * hover must not repaint the dead button in the hover shade. #3203 pales
+     * the fill only: an opacity on the whole button fades the label with it.
      */
     renderPane(manualItem);
-    const classes = saveButton().className;
+    const classes = saveButton().className.split(/\s+/);
 
-    expect(classes).toMatch(/(^|\s)bg-lumen-accent(\s|$)/);
-    expect(classes).toContain("disabled:opacity-40");
-    expect(classes).toContain("disabled:hover:bg-lumen-accent");
+    expect(classes).toContain("bg-lumen-accent");
+    expect(classes).toContain("disabled:bg-lumen-accent-disabled");
+    expect(classes).toContain("disabled:text-lumen-text");
+    expect(classes).toContain("disabled:hover:bg-lumen-accent-disabled");
+    expect(classes.filter((c) => c.includes("opacity"))).toEqual([]);
     expect(classes).not.toContain("disabled:bg-lumen-surface-sunken");
+  });
+
+  it("measures the disabled Save's label at 4.5:1 or more in both themes (#3203)", () => {
+    /*
+     * jsdom resolves no custom properties, so the ratio is computed from
+     * tokens.css the way tokensLightContrast.test.ts does, starting from the
+     * classes the rendered button carries — a class swapped for another token
+     * is measured too. The fill is a color-mix, so the mix is done here.
+     */
+    renderPane(manualItem);
+    const classes = saveButton().className.split(/\s+/);
+    const fillClass = classes.find((c) => c.startsWith("disabled:bg-"));
+    const labelClass = classes.find((c) => c.startsWith("disabled:text-"));
+    expect(fillClass).toBeDefined();
+    expect(labelClass).toBeDefined();
+    const fillToken = `--color-${fillClass!.slice("disabled:bg-".length)}`;
+    const labelToken = `--color-${labelClass!.slice("disabled:text-".length)}`;
+
+    for (const theme of ["light", "dark"] as const) {
+      const fill = disabledTokens.resolve(fillToken, theme);
+      const label = disabledTokens.resolve(labelToken, theme);
+      const accent = disabledTokens.resolve("--color-accent", theme);
+      const panel = disabledTokens.resolve("--color-bg-secondary", theme);
+
+      expect(
+        contrast(label, fill),
+        `${theme} label on fill`,
+      ).toBeGreaterThanOrEqual(4.5);
+      // Told apart from the enabled Save by the fill, as #3167's fade was.
+      expect(
+        contrast(fill, accent),
+        `${theme} fill vs enabled`,
+      ).toBeGreaterThanOrEqual(2);
+      // Still a filled button on the panel, not a hole in it.
+      expect(
+        contrast(fill, panel),
+        `${theme} fill vs panel`,
+      ).toBeGreaterThanOrEqual(1.5);
+    }
   });
 
   it("writes nothing on blur — the draft just waits", () => {
