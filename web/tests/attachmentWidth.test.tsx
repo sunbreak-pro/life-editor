@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, act, waitFor, fireEvent } from "@testing-library/react";
+import { i18n } from "@life-editor/shared";
 import { RichTextEditor } from "../src/notes/RichTextEditor";
 import type { AttachmentWiring } from "../src/notes/useAttachmentUpload";
 import {
@@ -177,6 +178,20 @@ describe("attachment width on the drawn image (#3171)", () => {
     expect(handle(container, "right")?.hasAttribute("aria-valuenow")).toBe(
       false,
     );
+  });
+
+  it("names the handle in the UI language, as `label: filename` (#3196)", async () => {
+    const previous = i18n.language;
+    await i18n.changeLanguage("ja");
+    try {
+      const { container } = renderEditor({ attrs: IMAGE });
+      await waitFor(() => expect(image(container)).not.toBeNull());
+      expect(handle(container, "right")?.getAttribute("aria-label")).toBe(
+        "画像の幅を変える: shot.png",
+      );
+    } finally {
+      await i18n.changeLanguage(previous);
+    }
   });
 
   it("ignores a width that is not a usable number", async () => {
