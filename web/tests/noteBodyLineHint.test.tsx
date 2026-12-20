@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { render, act } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
@@ -220,5 +223,84 @@ describe("RichTextEditor — without the hint (every host but Notes)", () => {
     expect(drawn(container)).toEqual([
       { tag: "p", text: "", hint: "Write your note…" },
     ]);
+  });
+});
+
+/*
+ * #3195 — the hint is wider than a phone's body. Wrapped, its second line was
+ * drawn over the next paragraph, so it stays on one line and ends in an
+ * ellipsis. jsdom has no layout, so the stylesheet is read as text and the
+ * declarations that keep it to one line are what is pinned; the look at 390px
+ * is a real-browser check.
+ */
+describe("RichTextEditor — the hint stays on one line (#3195)", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const indexCss = readFileSync(resolve(here, "../src/index.css"), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+
+  /** The declarations of the rule whose selector list ends in `lastSelector`. */
+  function rule(lastSelector: string): string {
+    const at = indexCss.indexOf(`${lastSelector} {`);
+    expect(at, lastSelector).toBeGreaterThanOrEqual(0);
+    return indexCss.slice(at, indexCss.indexOf("}", at));
+  }
+
+  const hint = () =>
+    rule(
+      ".note-editor.note-editor--line-hint\n  .ProseMirror.ProseMirror-focused\n  > p.is-empty::before",
+    );
+
+  it("draws it on one line, clipped with an ellipsis", () => {
+    const body = hint();
+    expect(body).toContain("white-space: nowrap");
+    expect(body).toContain("overflow: hidden");
+    expect(body).toContain("text-overflow: ellipsis");
+  });
+
+  it("lays it over its own line instead of a zero-height float", () => {
+    const body = hint();
+    expect(body).toContain("position: absolute");
+    expect(body).toContain("inset-inline: 0");
+    expect(body).toContain("top: 0");
+    // The plain placeholder rule still matches an empty body's first line;
+    // its float and zero height would otherwise clip the whole hint.
+    expect(body).toContain("float: none");
+    expect(body).toContain("height: auto");
+    expect(body).not.toContain("height: 0");
+    expect(body).toContain("pointer-events: none");
+
+    const line = rule(
+      ".note-editor.note-editor--line-hint\n  .ProseMirror.ProseMirror-focused\n  > p.is-empty",
+    );
+    expect(line).toContain("position: relative");
+  });
+
+  it("covers the empty body's first line with the same rules", () => {
+    const hintAt = indexCss.indexOf(
+      ".note-editor.note-editor--line-hint\n  .ProseMirror\n  > p.is-editor-empty:first-child::before,",
+    );
+    expect(hintAt).toBeGreaterThanOrEqual(0);
+    const hintBlock = indexCss.slice(hintAt, indexCss.indexOf("}", hintAt));
+    expect(hintBlock).toContain("> p.is-empty::before {");
+    expect(hintBlock).toContain("text-overflow: ellipsis");
+
+    const lineAt = indexCss.indexOf(
+      ".note-editor.note-editor--line-hint\n  .ProseMirror\n  > p.is-editor-empty:first-child,",
+    );
+    expect(lineAt).toBeGreaterThanOrEqual(0);
+    const lineBlock = indexCss.slice(lineAt, indexCss.indexOf("}", lineAt));
+    expect(lineBlock).toContain("> p.is-empty {");
+    expect(lineBlock).toContain("position: relative");
+  });
+
+  it("leaves the plain placeholder of the other hosts as it was", () => {
+    const body = rule(
+      ".note-editor .ProseMirror p.is-editor-empty:first-child::before",
+    );
+    expect(body).toContain("float: left");
+    expect(body).toContain("height: 0");
+    expect(body).not.toContain("white-space");
+    expect(body).not.toContain("text-overflow");
   });
 });

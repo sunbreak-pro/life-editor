@@ -854,7 +854,23 @@ body {
  * caret to point at. An empty body shows it on its first line focused or not,
  * standing in for the placeholder above, which it outranks so the colour
  * stays the hint's paler one either way.
+ *
+ * The hint is wider than a phone's body, so it stays on one line and ends in
+ * an ellipsis (#3195): a wrapped second line of a zero-height float was drawn
+ * over the next paragraph. It is laid over its own empty line rather than
+ * floated, because the clip needs a box with a height and a float with one
+ * would push the caret aside. `float` and `height` are reset because the
+ * placeholder rule above still matches an empty body's first line, and its
+ * `height: 0` would clip the whole hint away.
  */
+.note-editor.note-editor--line-hint
+  .ProseMirror
+  > p.is-editor-empty:first-child,
+.note-editor.note-editor--line-hint
+  .ProseMirror.ProseMirror-focused
+  > p.is-empty {
+  position: relative;
+}
 .note-editor.note-editor--line-hint
   .ProseMirror
   > p.is-editor-empty:first-child::before,
@@ -863,8 +879,14 @@ body {
   > p.is-empty::before {
   content: attr(data-placeholder);
   color: var(--color-text-tertiary);
-  float: left;
-  height: 0;
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  float: none;
+  height: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
 }
 /* Checkbox (task) lists — slash-command "checkbox list" + "[] " shortcut. */
