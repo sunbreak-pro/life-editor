@@ -335,9 +335,8 @@ function App() {
        * here.
        */}
       <div className="flex h-[var(--app-shell-height)] flex-col">
-        {/* The cap is for the failed-send band, which prints the unsent
-            Todos' text in full: a few of them on a phone would otherwise
-            squeeze the body to nothing. One-line bands never reach it. */}
+        {/* The cap keeps the bands, when both wrap on a phone, from
+            squeezing the body to nothing. One-line bands never reach it. */}
         <div className="max-h-[40%] shrink-0 overflow-y-auto">
           <OfflineBanner />
           <AppUpdateBanner />

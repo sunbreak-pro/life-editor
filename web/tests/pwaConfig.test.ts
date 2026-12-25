@@ -154,14 +154,8 @@ describe("_headers", () => {
 });
 
 describe("the offline band's copy", () => {
-  it("says view only, and that other changes need a connection", () => {
-    expect(ja.offline.message).toContain("オフライン — 見るだけ");
-    expect(ja.offline.message).toContain("Todo");
-    expect(ja.offline.message).toContain("送信します");
-    // #2337: other changes need a connection; nothing typed is thrown away.
-    expect(ja.offline.message).toContain("ほかの変更には接続が必要です");
-    expect(en.offline.message).toContain("view only");
-    expect(en.offline.message).toContain("Todo");
-    expect(en.offline.message).toContain("Other changes need a connection");
+  it("says only that there is no connection (#2762)", () => {
+    expect(ja.offline.message).toBe("接続がありません。");
+    expect(en.offline.message).toBe("No connection.");
   });
 });
