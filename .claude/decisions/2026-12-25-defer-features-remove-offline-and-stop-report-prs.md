@@ -10,7 +10,7 @@ topics: [completion-scope, offline, issue-close, routine-report, desktop-release
 refs: ["docs/reports/2026-12-20-remaining-issues-and-open-work.html", "https://claude.ai/artifact/NUVAG18bYdW6JyrtpMUjNt", "#2714", "#2762", "#2929", "#1642", "#3219", "#3163"]
 supersedes: ["decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md § 選択肢と裁定（定時の報告の PR）"]
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3221", "#3222", "#3223"]
 promoted-to: null
 ---
 
