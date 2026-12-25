@@ -57,20 +57,6 @@ export {
   type FailedOutboxCopy,
   type OutboxCounts,
 } from "./state/outbox";
-// #2336 — a day's merge after a send, for the open editor and the notice.
-export {
-  currentDailyMergeSeq,
-  dailyMergeSince,
-  subscribeDailyMerges,
-  type DailyMerge,
-} from "./state/dailyMerges";
-export {
-  reportNoteSeparated,
-  subscribeNoteConflicts,
-  subscribeNoteSeparated,
-  type NoteSendConflict,
-  type NoteSeparatedNotice,
-} from "./state/noteSendEvents";
 export {
   signIn,
   signOut,

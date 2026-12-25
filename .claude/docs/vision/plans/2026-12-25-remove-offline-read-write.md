@@ -431,3 +431,4 @@ Mac のブラウザ・iPhone のブラウザ・Desktop のそれぞれで、次�
 - 2026-12-25 Step 3 を終えました。計画書の挙げたテストに加えて、DailyView の保留の保存を見ていた 2 件と、hook の lastMerge を読んでいた offlineDaily.test.tsx の 1 件も外しました。
 - 2026-12-25 Step 4 を終えました。NoteRenameField の disabled と NoteDetailPanel の読み取り専用の題も、呼び手が無くなったので外しました。Step 3 で回し漏れた offlineDataService.test.tsx の 2 件（hook の queued の扱いを見ていたもの）と、connectItemMenu.test.tsx の圏外の 1 件も、この commit で外しました。
 - 2026-12-25 Step 5 を終えました。読み手が無くなった `offline.dailyMerged` も ja と en から外しました。`signOutFailureNotice.test.tsx` の `PinnedNotesReadAhead` の配置の 1 件は、配置を消す Step 9 で直します。設定画面のサインアウトは確認を出さずにそのまま進みます（件数が 0 のときの今の動きと同じです）。
+- 2026-12-25 Step 6 を終えました。Step 6 のファイルの確認は 0 行です。
