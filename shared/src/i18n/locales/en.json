@@ -339,6 +339,7 @@
       "newHeading": "Just created",
       "lockedHint": "This note is locked",
       "bodySearchFailed": "Could not search note bodies. Showing title matches only.",
+      "bodySaveFailed": "Could not save this note. What you wrote is still on screen, but it is not stored yet. It is tried again the next time you edit; copy it somewhere before you leave the page.",
       "password": {
         "setTitle": "Set note password",
         "removeTitle": "Remove note password",

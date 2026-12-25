@@ -367,6 +367,34 @@ describe("NOTE-SYNC-4 — a save built on an old version", () => {
   });
 });
 
+describe("a refused save with no ToastProvider (#3228)", () => {
+  it("throws nothing, keeps the typing, and sends it again with the next edit", async () => {
+    // This harness mounts no ToastProvider: the notice must stay quiet
+    // rather than crash the editor for want of one.
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const h = harness(doc("intro", "line"));
+      h.saveNoteBody.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      typeInFirstLine(h.editor(), " mine");
+      await waitFor(() => expect(h.saveNoteBody).toHaveBeenCalledTimes(1), {
+        timeout: 3000,
+      });
+      await act(async () => {});
+      expect(paragraphs(h.editor())).toEqual(["intro mine", "line"]);
+      expect(h.server.content).toBe(doc("intro", "line"));
+
+      typeInFirstLine(h.editor(), "!");
+      await waitFor(
+        () => expect(h.server.content).toBe(doc("intro mine!", "line")),
+        { timeout: 3000 },
+      );
+    } finally {
+      errors.mockRestore();
+    }
+  });
+});
+
 describe("IME — a write from elsewhere arriving mid-composition", () => {
   it("does not overwrite what the composition committed, and asks instead", async () => {
     const h = harness(doc("intro", "line"));
