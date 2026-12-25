@@ -246,6 +246,53 @@ describe("NOTE-SYNC-4 — a refused save", () => {
   });
 });
 
+/*
+ * #2762 — a save the network fails is not kept on the device. The host hears
+ * the error, nothing marks the body saved, and the next save sends the same
+ * text against the version it was built on.
+ */
+describe("a save the network fails", () => {
+  it("reports it and keeps the body unsaved for the next save", async () => {
+    const failure = new TypeError("Failed to fetch");
+    const typed = doc("a", "typed");
+    const save = vi
+      .fn<
+        (content: string, expected: string | null) => Promise<BodySaveOutcome>
+      >()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValue({ status: "saved", updatedAt: V2 });
+    const onError = vi.fn<(error: unknown) => void>();
+    const onSaved = vi.fn<(content: string) => void>();
+    const onAdopted = vi.fn<(content: string) => void>();
+    const view = renderHook(() =>
+      useBodySyncSession({
+        initial: { content: doc("a"), updatedAt: V0 },
+        remoteUpdatedAt: V0,
+        save,
+        fetchCurrent: async () => null,
+        readEditor: () => typed,
+        onAdopted,
+        onSaved,
+        onError,
+      }),
+    );
+
+    act(() => view.result.current.commit(typed));
+
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(failure));
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onAdopted).not.toHaveBeenCalled();
+    expect(view.result.current.conflict).toBeNull();
+
+    act(() => view.result.current.commit(typed));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(typed));
+    expect(save.mock.calls).toEqual([
+      [typed, V0],
+      [typed, V0],
+    ]);
+  });
+});
+
 describe("a read that predates our own save", () => {
   it("is dropped, not mistaken for a write from elsewhere", async () => {
     const { h, view } = setup(doc("a"));

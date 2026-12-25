@@ -429,3 +429,4 @@ Mac のブラウザ・iPhone のブラウザ・Desktop のそれぞれで、次�
 
 - 2026-12-25 Step 1 と Step 2 を終えました。Step 1 の scope-overlap は、merge 済みのブランチを開いた worktree の見かけの BLOCK 1 件だけでした。Step 2 の新しいテスト 4 件は、変える前の状態で 4 件とも赤でした。
 - 2026-12-25 Step 3 を終えました。計画書の挙げたテストに加えて、DailyView の保留の保存を見ていた 2 件と、hook の lastMerge を読んでいた offlineDaily.test.tsx の 1 件も外しました。
+- 2026-12-25 Step 4 を終えました。NoteRenameField の disabled と NoteDetailPanel の読み取り専用の題も、呼び手が無くなったので外しました。Step 3 で回し漏れた offlineDataService.test.tsx の 2 件（hook の queued の扱いを見ていたもの）と、connectItemMenu.test.tsx の圏外の 1 件も、この commit で外しました。

@@ -337,9 +337,6 @@
       "newBadge": "New",
       "newHeading": "Just created",
       "lockedHint": "This note is locked",
-      "offlineLocked": "You are offline, so renaming, pinning and deleting notes are off until you reconnect.",
-      "unsentLocked": "This note has not been sent yet, so renaming, pinning and deleting it are off until it is.",
-      "createdOffline": "Created offline",
       "bodySearchFailed": "Could not search note bodies. Showing title matches only.",
       "password": {
         "setTitle": "Set note password",
@@ -411,7 +408,6 @@
         "itemLink": "Link to an item"
       },
       "mainEmpty": "Select a note or create a new one",
-      "offlineEmpty": "Only pinned notes saved on this device can be opened offline. There are none here yet.",
       "recentHeading": "Recently opened",
       "untagged": "No tag",
       "collapseGroup": "Collapse group",
@@ -1120,8 +1116,6 @@
     "failed": "Changes that could not be sent: {{n}}. Copy the text to keep it.",
     "failedCopyManual": "The text of {{n}} changes that could not be sent was not copied automatically. Select it below and copy it by hand. You can then remove them from this device.",
     "failedCopied": "Copied the text of the changes that could not be sent: {{n}}. You can now remove them from this device.",
-    "separateNoteConflict": "This note changed elsewhere while you were offline, so your edit was kept as a separate note: {{title}}",
-    "separateNoteGone": "This note was deleted elsewhere while you were offline, so your edit was kept as a separate note: {{title}}",
     "dailyMerged": "The Daily for {{date}} was also changed elsewhere. The two versions were merged and both are kept.",
     "copy": "Copy text",
     "remove": "Remove from this device"

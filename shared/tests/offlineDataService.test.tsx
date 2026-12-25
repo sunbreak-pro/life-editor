@@ -630,20 +630,6 @@ describe("with useTodoTreeAPI", () => {
     return { hook, syncTodoTree, stack };
   }
 
-  it("an add resolves and queues one row, but does not report it as on the server", async () => {
-    const { hook } = await mount();
-    const onSaved = vi.fn();
-    act(() => {
-      hook.result.current.addNode("task", null, "new", { onSaved });
-    });
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    // A note link or a tag written now would fail on the foreign key.
-    expect(onSaved).toHaveBeenCalledWith(null);
-    expect((await box()).map((t) => t.order)).toEqual([-1]);
-    expect(hook.result.current.persistError).toBeNull();
-    expect(hook.result.current.nodes.some((t) => t.title === "new")).toBe(true);
-  });
-
   it("reports saved when the add really landed", async () => {
     const { hook, syncTodoTree } = await mount();
     syncTodoTree.mockReset();
@@ -694,24 +680,6 @@ describe("with useTodoTreeAPI", () => {
       await hook.result.current.refetch();
     });
     expect(hook.result.current.nodes.map((t) => t.id)).toEqual(["a", "b"]);
-  });
-
-  it("a later edit carries the shift the queued add dropped, so no two rows tie", async () => {
-    const { hook, syncTodoTree } = await mount();
-    const onSaved = vi.fn();
-    act(() => {
-      hook.result.current.addNode("task", null, "new", { onSaved });
-    });
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    syncTodoTree.mockReset();
-    syncTodoTree.mockResolvedValue(undefined);
-    act(() => hook.result.current.updateNode("a", { title: "edited" }));
-    await waitFor(() => expect(syncTodoTree).toHaveBeenCalled());
-    const sent = syncTodoTree.mock.calls[0]?.[0] as TodoNode[];
-    expect(sent.map((t) => [t.id, t.order])).toEqual([
-      ["a", 1],
-      ["b", 2],
-    ]);
   });
 
   it("undoing a queued add succeeds and empties the box", async () => {

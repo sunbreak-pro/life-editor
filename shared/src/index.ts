@@ -590,8 +590,6 @@ export {
 } from "./hooks/useNotesUnifiedAPI";
 // #1761 — the host needs the operation names to translate a failed write.
 export {
-  NoteWriteBlockedError,
-  type NoteWriteBlock,
   type NoteWriteOp,
   type NoteWriteErrorHandler,
 } from "./hooks/notesWriteError";
@@ -888,10 +886,7 @@ export {
 // The notes a search query keeps (#1837) — the title here and now, the body
 // from the ids the server answered with. The web list filtered by title inline
 // before this; one predicate, so the two layers cannot drift apart.
-export {
-  filterNotesBySearch,
-  isNoteKeptOffline,
-} from "./hooks/notesUnifiedHelpers";
+export { filterNotesBySearch } from "./hooks/notesUnifiedHelpers";
 // Sidebar position hold for the note being edited (#366) — pairs with the
 // `frozen` argument of sortNotesForList.
 export { useFrozenNoteSortKey } from "./hooks/useFrozenNoteSortKey";
