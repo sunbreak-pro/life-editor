@@ -17,7 +17,7 @@
 書き換えてよいのは:
 
 - 選んだ Issue が指すプロダクトコードと、それに付随する i18n / テスト
-- （`.claude/` 配下は headless では Write できない = 2026-09-02 実測。**報告も判断キューも最終メッセージに書く** — `run-routine.ps1` が当日の `.claude/automation/reports/YYYY-MM-DD.md` へ追記して報告 PR に載せ、draft PR の本文にも使うので、判断キュー行きの内容は報告末尾に「判断キュー行き」として並べ、翌朝 chat-main が `comm/decisions/chat-night.md` へ移す）
+- （`.claude/` 配下は headless では Write できない = 2026-09-02 実測。**報告も判断キューも最終メッセージに書く** — `run-routine.ps1` が当日の `.claude/automation/reports/YYYY-MM-DD.md` へ追記し（メインのチェックアウトのファイル。2026-12-25 から PR にはしない）、draft PR の本文にも使うので、判断キュー行きの内容は報告末尾に「判断キュー行き」として並べ、翌朝 chat-main が `comm/decisions/chat-night.md` へ移す）
 
 触らないのは:
 
@@ -59,7 +59,7 @@
 
 ### 報告
 
-**最終メッセージとして出力する**（ファイルには書かない）。`run-routine.ps1` が当日の `.claude/automation/reports/YYYY-MM-DD.md` へ追記して報告 PR に載せ、commit があれば draft PR の本文にも使う。
+**最終メッセージとして出力する**（ファイルには書かない）。`run-routine.ps1` が当日の `.claude/automation/reports/YYYY-MM-DD.md` へ追記し（メインのチェックアウトのファイル。2026-12-25 から PR にはしない）、commit があれば draft PR の本文にも使う。
 
 ```markdown
 ## YYYY-MM-DD HH:MM Night Implement Run

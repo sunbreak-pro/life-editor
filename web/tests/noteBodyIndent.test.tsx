@@ -428,8 +428,10 @@ describe("Note body — how an indented line is drawn (#3164)", () => {
   }
 
   it("takes one step from the list indent", () => {
-    expect(rule(".note-editor .ProseMirror")).toContain(
-      "--note-indent-step: 1.5rem",
+    // The step is derived from the todo row (#3163), so a literal length here
+    // would let the two drift apart again.
+    expect(rule(".note-editor .ProseMirror")).toMatch(
+      /--note-indent-step:\s*calc\(\s*var\(--note-task-inset\)/,
     );
     expect(rule(".note-editor .ProseMirror ol")).toContain(
       "padding-left: var(--note-indent-step)",

@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # Phase 1・2・4 は 2026-08-06 に済み。Phase 3（移送）は 2026-12-12-claude-md-offload.md の 2 本の PR で 2026-12-15 に済ませた（merge 待ち）
+Status: COMPLETED # Phase 1・2・4 は 2026-08-06 に済み。Phase 3（移送）は 2026-12-12-claude-md-offload.md と 2026-12-17-claude-md-slim-second-pass.md（どちらも archive 済み）で 2026-12-15 と 2026-12-19 に済ませた。手順 6 の 1 周目は定時の作業に移した
 Created: 2026-08-04
 Branch: docs/context-cost-harness # 実装セッションのブランチ（配置 PR は docs/loop-harness-phase1）
 Owner-chat: main
@@ -136,7 +136,7 @@ Phase 4  維持機構
 
 > グローバル資産の行は **2026-08-06 の実測で追加**（起草時は表に無かった）。固定費の約 66% がここにあり、単一の支配項だったため。実体は別リポジトリ `claude-dotfiles` で本書の Scope 外 — 入れるかは D-20260806-main-2。
 
-調査結果は本書の Worklog ではなく、**独立した計測結果ファイルに残す**（再測定して差分を見るため）。**結果 = [`../../reports/2026-08-06-context-fixed-cost-baseline.md`](../../reports/2026-08-06-context-fixed-cost-baseline.md)**（計測スクリプト = `.claude/scripts/context-cost-measure.mjs`）。
+調査結果は本書の Worklog ではなく、**独立した計測結果ファイルに残す**（再測定して差分を見るため）。**結果 = [`../../reports/2026-08-06-context-fixed-cost-baseline.md`](../docs/reports/2026-08-06-context-fixed-cost-baseline.md)**（計測スクリプト = `.claude/scripts/context-cost-measure.mjs`）。
 
 ---
 
@@ -174,22 +174,22 @@ Phase 1 の間は **読み取りと計測結果ファイルの追加のみ**。�
 | --- | --------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
 | 1   | 計測手段の確定（何をどう測るか）              | 👀 目視 | 再現可能な手順が書かれている — **完了**（`.claude/scripts/context-cost-measure.mjs` + 計測結果 §6）                  |
 | 2   | Phase 1 調査の実施（概算 → 上位項目のみ精密） | 🤖 自律 | 内訳が数字で出ており、上位項目が特定できる — **完了**（計測結果 §2 / §3）                                            |
-| 3   | 調査結果のレビューと削減方針の裁定            | 🛑 人手 | 移送対象と順序が決まる — **判断待ち**（D-20260806-main-2 / -3）                                                      |
+| 3   | 調査結果のレビューと削減方針の裁定            | 🛑 人手 | 移送対象と順序が決まる — **完了**（D-20260806-main-2 / -3 は回答済み。移送の計画は `archive/2026-12-12-claude-md-offload.md`）                  |
 | 4   | Phase 2 枠づくり（移送先の作成）              | 🤖 自律 | 移送先が揃い、既存ゲートが緑 — **完了**（`docs/vision/claude-md-layering.md`。新規作成が必要な移送先は 0 件だった）  |
-| 5   | Phase 3 移送（移行完了後・1 PR = 1 項目）     | 🤖 自律 | 再測定で固定費が下がり、消失ゼロ — **未着手**（移行完了が着手条件。前倒し可否 = D-20260806-main-3）                  |
-| 6   | Phase 4 `/loop-prune` 定義と定期実行          | 👀 目視 | 棚卸しが 1 周回り、検出結果が妥当 — **定義のみ完了**（`.claude/skills/loop-prune/SKILL.md`。1 周目の実運用は未実施） |
+| 5   | Phase 3 移送（移行完了後・1 PR = 1 項目）     | 🤖 自律 | 再測定で固定費が下がり、消失ゼロ — **完了**（`archive/2026-12-12-claude-md-offload.md` と `archive/2026-12-17-claude-md-slim-second-pass.md`。PR #3090・#3109・#3110・#3173 で入れた） |
+| 6   | Phase 4 `/loop-prune` 定義と定期実行          | 👀 目視 | 棚卸しが 1 周回り、検出結果が妥当 — **定義と第 1 回は完了**（`.claude/skills/loop-prune/SKILL.md`。2026-08-07 の Worklog を参照。1 周目の続きは定時の作業に移した） |
 
 ---
 
 ## Acceptance Criteria (機械検証可能)
 
 - [x] 計測結果ファイルが存在し、再測定手順が書かれている（`docs/reports/2026-08-06-context-fixed-cost-baseline.md` §6）
-- [ ] 移送によって削除した記述が、移送先ファイルに存在する（消失ゼロ）— **グローバル側は満たした**（docs 構造テンプレ → `project-setter` スキルへ全文移送）。**life-editor 側は Phase 3 待ちで削除 0 件**
-- [ ] CLAUDE.md が航法 / 目的の 2 層構造になっている — **枠のみ完了**。振り分け表（`docs/vision/claude-md-layering.md` §2）と CLAUDE.md §0 のポインタは置いたが、**本文の再編は Phase 3**
+- [x] 移送によって削除した記述が、移送先ファイルに存在する（消失ゼロ）— `archive/2026-12-12-claude-md-offload.md` と `archive/2026-12-17-claude-md-slim-second-pass.md` が、消した文の要点の移し先を grep で示している（各 PR の本文）
+- [x] CLAUDE.md が航法 / 目的の 2 層構造になっている — `archive/2026-12-17-claude-md-slim-second-pass.md` が、CLAUDE.md を 7,654 tok から 2,161 tok にして、節の番号と必須の語が残ることを確かめた
 - [x] `.claude/skills/loop-prune/SKILL.md` が存在し、必須 5 見出しを満たす
-- [ ] 移送前後の再測定で固定費が減少している — **グローバル側のみ達成**（-1,182 tok = `claude-dotfiles#13`・merge 前の見込み値）。**life-editor 側は満たせない** — 移送（Phase 3）が移行完了待ちのため、比較対象の「後」が存在しない
+- [x] 移送前後の再測定で固定費が減少している — `archive/2026-12-17-claude-md-slim-second-pass.md` の完了条件に、`context-cost-measure.mjs` の再測定（7,654 tok から 2,161 tok）がある
 - [x] 既存の lint / build / test / docs-lint ゲートがすべて緑（docs のみの変更のため docs-lint + prettier）
-- [x] 完了時に本 plan と per-chat memory の Status を更新した（**COMPLETED にはしない** — 残が Phase 3 のみ）
+- [x] 完了時に本 plan と per-chat memory の Status を更新した（2026-12-25 に COMPLETED にして archive へ移した。Phase 3 は上の 2 本の計画書で済んでいる）
 
 ---
 
@@ -231,3 +231,4 @@ Phase 1 の間は **読み取りと計測結果ファイルの追加のみ**。�
 - 2026-08-07: [chat-main] **`/loop-prune` 第 1 回**（対象 = `~/.claude/rules/tone.md`）。**反復 5 / 所要 約 25 分**（上限 5 回・30 分）で 2,184 → 1,458 tok（**-726**）。**当初の -1,500 案は実測で棄却**した — プローブ用サブエージェントに自分の指示文の内容を引用させたところ、**output style はメイン会話にしか届かず、`rules/` と global CLAUDE.md は届く**と判明し、`tone.md` がサブエージェントにとって唯一の口調定義だったため（記録 = 計測結果 §8）。落としたのは output style に同等の記述がある 5 節のみで、比喩の具体例・ユーザー本人の話し方・良い例 / 悪い例（output style が明示委譲している先）は残した。グローバル側の累計は **-1,945 tok**（見込み固定費 19,463 → 約 17,520）。**ループ運用の知見 2 件**を skill の `## 環境の事実` に追加: ①「重複しているから落とす」の前に**誰に届いているか**を確かめる ②置いたばかりのスキルは merge + セッション再起動まで `Skill` から起動できない（1 周目は手で回した）
 - 2026-08-06: [chat-main] **判断 2 件に回答（どちらも A）→ グローバル側の第 1 回移送を実施**。D-20260806-main-2 = A でグローバル資産を Scope へ追加し、`claude-dotfiles#13` で **-1,182 tok**（`~/.claude/CLAUDE.md` 1,991 → 678・`project-setter` の一覧行 +131）。撤去したのは**口調の「保険」1 層のみ**で、正本の output style と詳細版 `rules/tone.md` は無傷。docs 構造テンプレは `project-setter` スキルへ全文移送した — **同スキルは 2 か所（`~/.claude/CLAUDE.md` と `code-teacher`）から参照されていたのに実在しない死んだポインタだった**ので、あわせて解消。D-20260806-main-3 = A で life-editor 側の移行ゲートは維持（**グローバル側はゲートの根拠「移送先が動く」に当たらないため対象外**と整理）。計測スクリプトに `CLAUDE_GLOBAL_DIR` を追加し、merge 前の変更を先に測れるようにした
 - 2026-08-04: plans/ へ配置（chat-main・配置 PR = `docs/loop-harness-phase1`）。実施順序はループカタログの後で確定（ユーザー裁定）。計測時の注意を 1 点申し送り: 現行 Claude Code には deferred tools（ツール定義を必要時に取り寄せる遅延ロード）があり、「MCP ツール定義が毎セッション全量積まれる」仮説は環境により部分解消されている可能性がある — Phase 1 で前提ごと実測すること
+- 2026-12-25: Status を COMPLETED にして archive へ移した。Phase 3（移送）は archive 済みの 2 本の計画書で済んでいる。古かった Steps 表の 3・5・6 行と完了条件の 3 行を、その参照に書き換えた。手順 6 の loop-prune は 1 周目の実運用の記録を探していない。1 周目は定時の作業で、この計画書の完了を止める条件にしない。

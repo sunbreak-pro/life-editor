@@ -3,7 +3,7 @@ Status: Draft
 Created: 2026-09-02
 Branch: chore/fable-51-harness-retune
 Owner-chat: harness-retune # 新規 worktree。chat-main で実行する場合は main に書き換える
-Parent: .claude/docs/vision/plans/2026-08-04-context-cost-reduction-harness.md
+Parent: .claude/archive/2026-08-04-context-cost-reduction-harness.md
 Previous: (なし)
 ---
 
@@ -131,7 +131,7 @@ PR #22 でグローバル側は次の 5 点を変えた。life-editor の `.clau
 ## References
 
 - グローバル側の正本: `claude-dotfiles` PR #22（`chore(harness): retune for Fable 5.1`）、`~/.claude/CLAUDE.md` §前提、`~/.claude/docs/effort-ledger.md`、`~/.claude/docs/meta-harness.md`、`~/.claude/rules/skill-management.md`
-- 親計画: [`2026-08-04-context-cost-reduction-harness.md`](./2026-08-04-context-cost-reduction-harness.md)（Phase 3 = 移送は本書の範囲外）
+- 親計画: [`2026-08-04-context-cost-reduction-harness.md`](../../../archive/2026-08-04-context-cost-reduction-harness.md)（Phase 3 = 移送は本書の範囲外）
 - 振り分け表: [`../claude-md-layering.md`](../claude-md-layering.md)
 - 計測: [`../../reports/2026-08-06-context-fixed-cost-baseline.md`](../../reports/2026-08-06-context-fixed-cost-baseline.md)
 - related skills: `lead-pipeline`（中ティア）, `worktree-policy`, `session-verifier`, `task-tracker`, `loop-prune`（Step 2 と同じ判定式）

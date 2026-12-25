@@ -1,7 +1,7 @@
 # CLAUDE.md の 2 層構造 — 航法 / 目的への振り分け表
 
 > **これは何か**: `.claude/CLAUDE.md` を **航法（Navigation）/ 目的（Why）** の 2 層に再編するための振り分け表と、各記述の移送先。
-> **親計画**: [`plans/2026-08-04-context-cost-reduction-harness.md`](./plans/2026-08-04-context-cost-reduction-harness.md) Phase 2（枠づくり）。
+> **親計画**: [`archive/2026-08-04-context-cost-reduction-harness.md`](../../archive/2026-08-04-context-cost-reduction-harness.md) Phase 2（枠づくり）。
 > **計測の裏づけ**: [`../reports/2026-08-06-context-fixed-cost-baseline.md`](../reports/2026-08-06-context-fixed-cost-baseline.md)。
 > **本書は枠であって、移送そのものではない。** 実際の移送は Phase 3（移行完了後・1 PR = 1 項目）。本書が先に決めるのは「どこへ移すか」と「移送先が実在するか」だけ。移送は 2026-12-15 に計画書 `archive/2026-12-12-claude-md-offload.md` の 2 本の PR で済ませた（⬜ の行は文章のまま残した）。
 > **2026-12-19 に、残す基準を置き換えた。** 「消したら間違う、かつ毎回必要」から、「消したら間違う、かつファイルを読む前の判断に要る」にした（[CLAUDE.md に残すのは「ファイルを読む前の判断に要る行」だけにする決定](../../decisions/2026-12-17-keep-only-pre-read-lines-in-claude-md.md)）。特定のフォルダを触るときだけ要る行は、`paths` を付けた rules が届ける。§2 と §3 の表の「層外へ出す部分」と「移送先」は、この置き換えのあとの置き場に直してある。tok の列は 2026-08-06 の値のままである。

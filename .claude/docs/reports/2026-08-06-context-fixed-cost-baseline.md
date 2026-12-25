@@ -1,7 +1,7 @@
 # コンテキスト固定費 ベースライン計測（2026-08-06）
 
 > **これは何か**: セッション開始時点で無条件に積まれるコンテキスト（= 固定費）の内訳を実測した結果。
-> **親計画**: [`docs/vision/plans/2026-08-04-context-cost-reduction-harness.md`](../vision/plans/2026-08-04-context-cost-reduction-harness.md) Phase 1。
+> **親計画**: [`archive/2026-08-04-context-cost-reduction-harness.md`](../../archive/2026-08-04-context-cost-reduction-harness.md) Phase 1。
 > **この時点では何も削っていない。** 削減は Phase 3（移行完了後）の管轄で、本書はその判断材料。
 > **再測定の基準点**: 移送の前後で同じ手順を回して差分を見る。手順は §6。
 

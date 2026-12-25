@@ -220,7 +220,7 @@ disable-model-invocation: true
 
 - 親計画: `.claude/docs/vision/plans/2026-08-04-loop-catalog.md`
 - 祖父計画: `.claude/docs/vision/plans/2026-07-28-loop-engineering-harness.md`（§3 ガードレール = 予算 2 系統の根拠）
-- 姉妹計画: `.claude/docs/vision/plans/2026-08-04-context-cost-reduction-harness.md`
+- 姉妹計画: `.claude/archive/2026-08-04-context-cost-reduction-harness.md`
 - 既存のループ型: `.claude/automation/routine-night-safe.md` / `routine-digest.md`
 - 判断キュー: `.claude/comm/decisions/POLICY.md`（P-001 / P-007）・`.claude/rules/decision-queue.md`
 
