@@ -29,8 +29,7 @@ import {
  * "map the list, persist the result"), and `syncTodoTree` upserts every row
  * it is given with a fresh `updated_at`. Adding one todo to a tree of a
  * hundred rewrote a hundred rows, which a delta read keyed on `updated_at`
- * (P1b) would then download again, and an offline add replayed later (P2a)
- * would write every other todo back with stale values.
+ * (P1b) would then download again.
  *
  * So `syncToDb` compares the list with what the DB is known to hold and sends
  * the difference. Known = the last loaded tree, with each landed write laid
