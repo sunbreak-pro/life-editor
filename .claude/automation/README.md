@@ -12,9 +12,9 @@
 | `README.md`             | このファイル。全体構造の入口                                       | 現行                          |
 | `routine-digest.md`     | 昼 12:43 JST — 采配ダイジェスト生成（dev-digest スキルの薄い外枠） | **Phase 1・稼働中**（2026-09-02 登録・2026-10-17 時刻変更） |
 | `routine-night-safe.md` | 昼 12:13 JST — 読み取り中心の安全レーン（docs / Issue / PR 監査）。名前は旧 22:33 枠の名残  | **Phase 1・稼働中**（2026-09-02 登録・2026-10-17 時刻変更） |
-| `run-routine.ps1`       | headless 起動スクリプト（Task Scheduler / 手動の共通入口）。専用 worktree で走らせ、報告を日次 PR へ届ける | 現行（2026-09-26 改訂） |
+| `run-routine.ps1`       | headless 起動スクリプト（Task Scheduler / 手動の共通入口）。専用 worktree で走らせ、報告をメインのチェックアウトの `reports/` に書く | 現行（2026-12-25 改訂） |
 | `register-routines.ps1` | Task Scheduler への登録（スリープ解除つき・何度流しても同じ状態になる） | 現行（2026-09-26 新設） |
-| `reports/YYYY-MM-DD.md` | 当日の報告。launcher が追記して日次の報告 PR に載せる（merge すると main に残る） | 現行（2026-09-26 新設） |
+| `reports/YYYY-MM-DD.md` | 当日の報告。launcher がメインのチェックアウトに追記する。git 非追跡で、PR にはしない（2026-11-29 までの分だけ追跡済み） | 現行（2026-09-26 新設・2026-12-25 に PR をやめた） |
 | `settings-unattended-readonly.json`  | 無人レーンの permissions（digest / night-safe 用・commit も禁止） | 現行 |
 | `settings-unattended-implement.json` | 無人レーンの permissions（night 用・commit 可 / push・PR・Issue 禁止） | 現行 |
 | `routine-ids.md`        | 定期実行の登録台帳（何が・どこで・いつ動くか）                     | 現行                          |
@@ -32,20 +32,20 @@
 昼 12:13 JST（PC をスリープから起こす）: routine-night-safe.md
   → 読み取り中心の監査 4 本（docs 整合 / Issue 台帳 / PR conflict / 検証準備）
   → 検出は修正せず、最終メッセージとして出す
-  → launcher が reports/YYYY-MM-DD.md へ追記 → 日次の報告 PR（chore/routine-report-YYYYMMDD）を作成
+  → launcher がメインのチェックアウトの reports/YYYY-MM-DD.md へ追記する（commit・push・PR はしない）
 
 昼 12:43 JST（同上）: routine-digest.md
   → dev-digest スキルの手順で digest 生成
-  → 当日の reports/YYYY-MM-DD.md（直前の監査）も収集源に含める
-  → launcher が同じ報告 PR に追記し、PR 本文を報告ファイルの全文で更新する
+  → 当日の reports/YYYY-MM-DD.md（直前の監査）と前日の reports/ のファイルも収集源に含める
+  → launcher が同じ報告ファイルに追記する
   → 控えを .claude/comm/digest/YYYY-MM-DD.md（git 非追跡）にも置く
 
-こうだいさん: 報告 PR を読む → 残すなら merge、要らなければ close → 起票依頼は chat-main で裁く
+こうだいさん: digest を読む → 起票依頼は chat-main で裁く（報告の全文はメインのチェックアウトの reports/ にある）
 ```
 
 **報告ファイルを書くのは launcher であってレーンではない**（2026-09-02 実測）: headless の claude は `.claude/` 配下へ Write できず、allow ルールを足しても通らない。そのため各レーンは報告を**最終メッセージとして出力**し、`run-routine.ps1` が `--output-format json` の `result` を当日の報告ファイルへ追記する。ログも launcher が UTF-8 で保存する（PowerShell の `>` は UTF-16 で書くため）。
 
-**報告は PR で届く**（2026-09-26 ユーザー決定）: launcher はレーン専用の worktree（`<repos-parent>/workspaces/life-editor/routine`、night は `routine-night`）を毎回 origin の最新へ合わせてから claude を走らせる。報告の commit・push・PR 作成は launcher が行い、claude 自身には引き続き許さない。メインのチェックアウトには digest の控え以外を書かないので、chat-main の作業ツリーが報告で汚れない。報告が空だった回も `FAILED` の節として PR に載るので、失敗が黙って消えない。1 回 1 行の実行台帳は `logs/runs.log`（git 非追跡）。
+**報告はメインのチェックアウトのファイルに残す**（2026-12-25 ユーザー決定。2026-09-26 から報告を日次の PR にしていたが、読まれないまま溜まったのでやめた）: launcher はレーン専用の worktree（`<repos-parent>/workspaces/life-editor/routine`、night は `routine-night`）を毎回 origin/main の detached HEAD へ合わせ、メインのチェックアウトの `reports/` の直近 3 本を worktree へ写してから claude を走らせる。claude が同じ日の前の節と前日の報告を読めるようにするためである。終わったら、最終メッセージをメインのチェックアウトの当日の `reports/YYYY-MM-DD.md` へ追記する。報告のフォルダは `.gitignore` に入っているので、chat-main の `git status` は汚れない。報告が空だった回も `FAILED` の節として報告ファイルに載るので、失敗が黙って消えない。1 回 1 行の実行台帳は `logs/runs.log`（git 非追跡）。
 
 実装の自走（夜 1 Issue → commit まで = `routine-night.md`）は **Phase 2**。文書整備は 2026-08-06 に完了（ループカタログ定着の待ちはユーザー指示で前倒し・試験運用 0 件のまま着手）。**Phase 1 の 2 本（digest / night-safe）は 2026-09-02 に発火を有効化した**（#1335 — 台帳 = `routine-ids.md`）。Phase 2 の `night` は未登録で手動起動のみ。
 
@@ -88,9 +88,8 @@
 ## 人間の責務
 
 1. **朝**: digest を読む → 要判断に `ANSWERS.md` で答える → 起票依頼を chat-main で裁く
-2. **報告 PR の処理**: 残すなら merge、要らなければ close（どちらでも次の日の報告は新しい PR になる）
-3. **発火の有効化 / 停止**: Task Scheduler の登録・解除（`routine-ids.md` の手順）
-4. **方針調整**: ルーチン本文への違和感は直接編集（PR 経由）
+2. **発火の有効化 / 停止**: Task Scheduler の登録・解除（`routine-ids.md` の手順）
+3. **方針調整**: ルーチン本文への違和感は直接編集（PR 経由）
 
 ---
 
