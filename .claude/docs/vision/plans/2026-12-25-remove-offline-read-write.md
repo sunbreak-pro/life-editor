@@ -434,3 +434,4 @@ Mac のブラウザ・iPhone のブラウザ・Desktop のそれぞれで、次�
 - 2026-12-25 Step 6 を終えました。Step 6 のファイルの確認は 0 行です。
 - 2026-12-25 Step 7 を終えました。`OutboxSendError` の `status` と `code` を読む呼び手は `outbox.ts` だけだったので、`SupabaseNotesUnifiedBodySave.ts` の 5 か所を `Error` に置き換えました。`dataServiceFactoryWriteFailure.test.ts` の `"queued"` を見る 1 行は、`syncTodoTree` の戻り値が `void` になり、直前の reject の確認と同じことを見るだけになったので外しました。
 - 2026-12-25 Step 8 を終えました。Step 8 の語の確認は 0 件です。`dataServiceFactoryWriteFailure.test.ts` は箱の DB の名前を書かず、一覧の保存の DB 以外の DB が端末に無いことを確かめる形に直しました（完了条件の語の一覧が `shared/tests` の `outbox` を 0 件と求めるためです）。この時点で shared と web のテストは全部緑です。
+- 2026-12-25 Step 9 を終えました。呼び手が `PinnedNotesReadAhead` だけだった `isDomainSnapshotRead` も消しました。サインアウトでメモリの本文を消す動き（#2334 で足されたもの）は、`forgetDomainSnapshots` から `clearNoteBodies` を呼ぶ形で残し、`noteBodyCache.test.tsx` に 1 件足しました。`persistentCache.ts` の export には、Step 10 で消す 3 つ（`hasPersistedSnapshots`・`OFFLINE_READ_TIMEOUT_MS`・`requestPersistentStorage`）がまだ残ります。

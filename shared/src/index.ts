@@ -153,8 +153,6 @@ export {
   clearNoteBodies,
   forgetNoteBody,
   NOTE_BODY_CACHE_LIMIT,
-  PINNED_BODY_BYTE_LIMIT,
-  PINNED_BODY_LIMIT,
 } from "./state/noteBodyStore";
 // #2334 — opening the app with no network, and what counts as having none.
 export {
@@ -172,7 +170,6 @@ export {
   OFFLINE_READ_TIMEOUT_MS,
   requestPersistentStorage,
 } from "./state/persistentCache";
-export { PinnedNotesReadAhead } from "./components/PinnedNotesReadAhead";
 export {
   readOfflineEntry,
   readSession,
