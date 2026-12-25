@@ -154,12 +154,8 @@ export {
   forgetNoteBody,
   NOTE_BODY_CACHE_LIMIT,
 } from "./state/noteBodyStore";
-// #2334 — opening the app with no network, and what counts as having none.
-export {
-  isOffline,
-  setSessionUnreachable,
-  subscribeConnectivity,
-} from "./state/connectivity";
+// #2334 — what counts as having no network.
+export { isOffline, subscribeConnectivity } from "./state/connectivity";
 // #3011 — what the band says, once trouble has lasted long enough to mention.
 export {
   getConnectionNotice,
@@ -167,16 +163,10 @@ export {
   type ConnectionNotice,
 } from "./state/connectionNotice";
 export {
-  OFFLINE_READ_TIMEOUT_MS,
-  requestPersistentStorage,
-} from "./state/persistentCache";
-export {
-  readOfflineEntry,
   readSession,
-  SESSION_GATE_OFFLINE_MS,
   SESSION_GATE_ONLINE_MS,
   type SessionRead,
-} from "./services/offlineSession";
+} from "./services/sessionRead";
 // #1404 — editor attachment limits + the MIME/size helpers the picker, the
 // upload hook and the document node all have to agree on.
 export {

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import en from "../../shared/src/i18n/locales/en.json";
 import ja from "../../shared/src/i18n/locales/ja.json";
-import { setSessionUnreachable } from "@life-editor/shared";
 import {
   CONNECTION_NOTICE_DELAY_MS,
   REQUEST_FAILURE_TTL_MS,
@@ -33,12 +32,17 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
 const setOnline = (value: boolean) =>
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
 
+/** The browser going down or coming back, as the connectivity store hears it. */
+const announce = (online: boolean) =>
+  act(() => {
+    setOnline(online);
+    window.dispatchEvent(new Event(online ? "online" : "offline"));
+  });
+
 beforeEach(() => {
   resetConnectionNotice();
-  setSessionUnreachable(false);
 });
 afterEach(() => {
-  setSessionUnreachable(false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -59,20 +63,20 @@ describe("OfflineBanner", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("follows the session gate while the browser says online, 5 seconds late", () => {
+  it("follows the browser going offline, 5 seconds late", () => {
     setOnline(true);
     vi.useFakeTimers();
     render(<OfflineBanner />);
     expect(band()).toBeNull();
 
-    act(() => setSessionUnreachable(true));
+    announce(false);
     wait(CONNECTION_NOTICE_DELAY_MS - 1);
     expect(band()).toBeNull();
     wait(1);
     expect(band()).toBe("offline.message");
 
     // Back: gone at once, without waiting.
-    act(() => setSessionUnreachable(false));
+    announce(true);
     expect(band()).toBeNull();
   });
 
@@ -81,9 +85,9 @@ describe("OfflineBanner", () => {
     vi.useFakeTimers();
     render(<OfflineBanner />);
 
-    act(() => setSessionUnreachable(true));
+    announce(false);
     wait(CONNECTION_NOTICE_DELAY_MS - 1);
-    act(() => setSessionUnreachable(false));
+    announce(true);
     wait(CONNECTION_NOTICE_DELAY_MS * 3);
     expect(band()).toBeNull();
   });

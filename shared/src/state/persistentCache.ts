@@ -49,14 +49,6 @@ const META_STORE = "meta";
 const SNAPSHOT_STORE = "snapshots";
 const SCHEMA_KEY = "schemaVersion";
 
-/**
- * How long a read of this database may take while offline (#2334). Online a slow
- * one is covered by the network read that follows. Offline this is the only
- * source, and giving up shows empty lists or the sign-in screen, so it gets far
- * longer than the online limit. A cold open on a phone has not been measured.
- */
-export const OFFLINE_READ_TIMEOUT_MS = 5_000;
-
 /** One stored slot. `key` is a `DomainSnapshotKey`. */
 export interface PersistedSnapshot {
   key: string;
@@ -177,25 +169,6 @@ export async function deletePersistedSnapshot(
   const done = committed(tx);
   tx.objectStore(SNAPSHOT_STORE).delete(key);
   await done;
-}
-
-/** Is any list stored for `userId`? Decides the offline entry (#2334). */
-export async function hasPersistedSnapshots(userId: string): Promise<boolean> {
-  const db = await open(userId);
-  const tx = db.transaction(SNAPSHOT_STORE, "readonly");
-  return (await settle(tx.objectStore(SNAPSHOT_STORE).count())) > 0;
-}
-
-/**
- * Ask the browser not to evict this site's storage under pressure (#2334). The
- * browser may refuse, and then nothing changes.
- */
-export async function requestPersistentStorage(): Promise<void> {
-  try {
-    await navigator.storage?.persist?.();
-  } catch {
-    // Refused or unavailable: the copy is still there until the browser needs it.
-  }
 }
 
 /** Delete the user's whole database (sign-out). */
