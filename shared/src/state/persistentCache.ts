@@ -77,7 +77,7 @@ export function cacheDbName(userId: string): string {
   return `${DB_PREFIX}${userId}`;
 }
 
-export function factory(): IDBFactory | null {
+function factory(): IDBFactory | null {
   try {
     return typeof indexedDB === "undefined" ? null : indexedDB;
   } catch {
@@ -86,14 +86,14 @@ export function factory(): IDBFactory | null {
   }
 }
 
-export function settle<T>(req: IDBRequest<T>): Promise<T> {
+function settle<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-export function committed(tx: IDBTransaction): Promise<void> {
+function committed(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

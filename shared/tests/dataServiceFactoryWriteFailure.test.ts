@@ -39,11 +39,13 @@ vi.mock("../src/services/supabaseClient", () => ({
 
 import { getDataService } from "../src/services/dataServiceFactory";
 import { writeDomainSnapshot } from "../src/state/domainSnapshotStore";
+import { cacheDbName } from "../src/state/persistentCache";
 
+/** Databases on the device other than the list snapshots' own. */
 async function deviceBoxes(): Promise<string[]> {
   return (await indexedDB.databases())
     .map((d) => d.name ?? "")
-    .filter((name) => name.startsWith("life-editor-outbox:"));
+    .filter((name) => name !== cacheDbName(USER));
 }
 
 beforeEach(() => {

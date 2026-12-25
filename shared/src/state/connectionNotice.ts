@@ -4,8 +4,7 @@ import { isOffline, subscribeConnectivity } from "./connectivity";
  * When the connectivity band tells the user about trouble (#3011).
  *
  * `isOffline()` answers "may this app reach the server right now?" and has to
- * flip at once: the domain loads, the send-later box and the notes list act on
- * it. The band asks something else — "is this worth interrupting the user
+ * flip at once: the domain loads act on it. The band asks something else — "is this worth interrupting the user
  * for?" — and a cut that heals within a few seconds is not. So the band reads
  * this store, which raises its notice only after trouble has lasted
  * `CONNECTION_NOTICE_DELAY_MS`, and drops it the moment trouble ends.
@@ -234,9 +233,8 @@ function isAbort(error: unknown): boolean {
 /**
  * A `fetch` for supabase-js that reports to `target` whether each request
  * reached the server. A thrown fetch (no network, DNS, CORS on a dead proxy)
- * and a 5xx count as failures: the send-later box treats 5xx as "not now"
- * too (`classifySendFailure`). Any other answer, 4xx included, proves the
- * server was reached. A request its caller aborted proves nothing either way.
+ * and a 5xx count as failures, since a 5xx says nothing was done. Any other
+ * answer, 4xx included, proves the server was reached. A request its caller aborted proves nothing either way.
  */
 export function createTrackedFetch(
   target: Pick<ConnectionNoticeStore, "requestFailed" | "requestSucceeded">,
