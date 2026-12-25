@@ -4,6 +4,7 @@ import {
   type UseTodoTreeAPIOptions,
 } from "../hooks/useTodoTreeAPI";
 import { useUndoRedoOptional } from "../hooks/useUndoRedoContext";
+import { useTodoSaveNotice } from "../hooks/useTodoSaveNotice";
 import { TodoTreeContext } from "./TodoTreeContextValue";
 
 /**
@@ -32,15 +33,26 @@ import { TodoTreeContext } from "./TodoTreeContextValue";
  * and the provider that comes back reads the result off the server. The stack
  * is dropped for real when the account behind those ids changes — the host
  * hands UndoRedoProvider an `identityKey` for that.
+ *
+ * #3227: a refused tree write raises a toast (useTodoSaveNotice) when the host
+ * hands over the translated `saveFailedMessage`. An explicit `onSaveSettled`
+ * still wins, like `undoRedo`.
  */
 export function TodoTreeProvider({
   children,
+  saveFailedMessage,
   ...options
-}: { children: ReactNode } & UseTodoTreeAPIOptions) {
+}: {
+  children: ReactNode;
+  /** Already-translated toast copy for a refused save (§6.4). */
+  saveFailedMessage?: string;
+} & UseTodoTreeAPIOptions) {
   const undoRedo = useUndoRedoOptional();
+  const saveNotice = useTodoSaveNotice(saveFailedMessage);
   const todoTree = useTodoTreeAPI({
     ...options,
     undoRedo: options.undoRedo ?? undoRedo ?? undefined,
+    onSaveSettled: options.onSaveSettled ?? saveNotice,
   });
 
   // Unmount-expire via ref (#304 child-2 fix / #1727): the context VALUE identity

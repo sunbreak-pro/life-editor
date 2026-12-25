@@ -332,4 +332,64 @@ describe("useTodoTreeAPI — a tree write the network fails (#2762)", () => {
     errors.mockRestore();
     warns.mockRestore();
   });
+
+  // #3227: the host hears how the user's own writes settled — the add the
+  // caller chained a callback to and the edit it did not — while the undo and
+  // redo that re-run the sync stay the undo manager's to report.
+  it("tells onSaveSettled about the user's writes, not the undo or redo", async () => {
+    const syncTodoTree = vi.fn<(nodes: TodoNode[]) => Promise<void>>(
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    );
+    const ds = stubDataService({
+      fetchTodoTree: async () => [todo("kept")],
+      syncTodoTree,
+      softDeleteTodo: async () => {},
+    });
+    const commands: UndoLike[] = [];
+    const undoRedo: UndoRedoLike = {
+      ...createNoopUndoRedo(),
+      push: (_domain, command) => {
+        commands.push(command);
+      },
+    };
+    const onSaveSettled = vi.fn();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(
+      () => useTodoTreeAPI({ dataService: ds, undoRedo, onSaveSettled }),
+      { wrapper: syncWrapper },
+    );
+    await waitFor(() => expect(result.current.nodes).toHaveLength(1));
+
+    const onSaved = vi.fn();
+    act(() => {
+      result.current.addNode("task", null, "added", { onSaved });
+    });
+    // The caller's own callback still fires alongside the report.
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(null));
+    expect(onSaveSettled.mock.calls).toEqual([[false]]);
+
+    syncTodoTree.mockImplementation(async () => {});
+    act(() => result.current.updateNode("kept", { title: "edited" }));
+    await waitFor(() =>
+      expect(onSaveSettled.mock.calls).toEqual([[false], [true]]),
+    );
+
+    syncTodoTree.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    // The plain edit pushed no command; the add's is the one to replay.
+    expect(commands).toHaveLength(1);
+    await act(async () => {
+      await expect(commands[0]!.undo()).rejects.toThrow("Failed to fetch");
+    });
+    await act(async () => {
+      await expect(commands[0]!.redo()).rejects.toThrow("Failed to fetch");
+    });
+    expect(onSaveSettled.mock.calls).toEqual([[false], [true]]);
+    errors.mockRestore();
+    warns.mockRestore();
+  });
 });

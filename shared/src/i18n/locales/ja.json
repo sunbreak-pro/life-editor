@@ -309,7 +309,8 @@
   "materials": {
     "todos": {
       "statusGroupLabel": "ステータスを変更",
-      "detailTitle": "Todo の詳細"
+      "detailTitle": "Todo の詳細",
+      "saveFailed": "Todo を保存できませんでした。変更は画面に残っていますが、まだ保存されていません。次に Todo を変えると、もう一度保存を試みます。"
     },
     "notes": {
       "loadFailedList": "サーバーに接続できず、ノートを読み込めませんでした",
