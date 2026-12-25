@@ -18,18 +18,10 @@ import { createSyncBumpQueue } from "./syncBumpQueue";
 import { createSyncResume } from "./syncResume";
 import { getSupabaseClient } from "../services/supabaseClient";
 import { isOwnEcho } from "../services/ownWriteLedger";
-import { sendOutbox } from "../services/dataServiceFactory";
-import {
-  refreshOutboxCounts,
-  subscribeOutboxSendRequests,
-} from "../state/outbox";
 import {
   reportChannelStatus,
   reportChannelStopped,
 } from "../state/connectionNotice";
-
-/** A save held while online goes out this soon, however fast the next arrives. */
-const OUTBOX_SEND_REQUEST_DELAY_MS = 1000;
 
 /**
  * Web Sync Provider — Supabase Realtime backed (S8, replaces the S1 no-op).
@@ -218,34 +210,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     // #2329: a resume goes through the same queue, so a re-join, `online`
     // and a return to the page arriving together become one re-read.
     // The guard covers the CLOSED that removeChannel reports after cleanup.
-    // #2335: the same moments, plus every return to the page and the mount
-    // itself, send what the outbox holds. No threshold on the return: an empty
-    // box costs one IndexedDB read.
-    const flushOutbox = () => {
-      void sendOutbox((domains) => {
-        if (!cancelled) scheduleBump(domains);
-      }).catch((e: unknown) => console.warn("[sync] outbox", e));
-    };
     const resume = createSyncResume(() => {
       if (cancelled) return;
       scheduleBump(SYNC_DOMAINS);
-      flushOutbox();
     });
     const onOnline = () => resume.online();
-    const onVisibility = () => {
-      resume.visibilityChange(document.hidden);
-      if (!document.hidden) flushOutbox();
-    };
-    flushOutbox();
-    // #2337: a later save held while online. One send per delay, not one per
-    // save, and never pushed back by the next save, so typing cannot starve it.
-    let sendRequest: ReturnType<typeof setTimeout> | null = null;
-    const stopSendRequests = subscribeOutboxSendRequests(() => {
-      sendRequest ??= setTimeout(() => {
-        sendRequest = null;
-        flushOutbox();
-      }, OUTBOX_SEND_REQUEST_DELAY_MS);
-    });
+    const onVisibility = () => resume.visibilityChange(document.hidden);
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisibility);
 
@@ -302,13 +272,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
-      stopSendRequests();
-      if (sendRequest !== null) clearTimeout(sendRequest);
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibility);
       queue.cancel();
-      // Signing out takes this Provider down: the box stays, its counts go.
-      void refreshOutboxCounts(null);
       reportChannelStopped();
       if (channel) {
         void supabase.removeChannel(channel);

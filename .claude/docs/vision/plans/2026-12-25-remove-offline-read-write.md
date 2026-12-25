@@ -426,3 +426,5 @@ Mac のブラウザ・iPhone のブラウザ・Desktop のそれぞれで、次�
 ## Worklog
 
 完了時に、乖離レビュー 3 行（スコープ逸脱の有無・AC 免除の有無・途中の判断の行き先）を書いて archive へ移します。
+
+- 2026-12-25 Step 1 と Step 2 を終えました。Step 1 の scope-overlap は、merge 済みのブランチを開いた worktree の見かけの BLOCK 1 件だけでした。Step 2 の新しいテスト 4 件は、変える前の状態で 4 件とも赤でした。
