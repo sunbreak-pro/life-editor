@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS — Step 1-5 / 8-10 は着地済み（PR #1348 / #1360）。Step 3 は 2026-09-05 に `workflow_dispatch` を実走させて win / mac 両ジョブ success を実測（run 33958069275）。Step 7 の Windows 実機受け入れも同日、その run の artifact を入れて 6 項目中 5 項目まで通した。**Step 8（Mac 実機）は 2026-09-07 に全項目通過し、移行 SSOT の Phase 3 完了判定が埋まった**。**Step 6 も 2026-09-09 に消化** — こうだいさんが tag `desktop-v0.1.0` を push し、run 34342012501 が 3 ジョブとも success、draft Release に `.exe` + arm64 `.dmg` の 2 点が乗った（Worklog の同日エントリ）。**残りは Step 7 の最後の 1 項目（Windows 実機での実アカウントログイン + Todo CRUD）・Step 11（merge）と、draft の公開判断**
+Status: IN PROGRESS — Step 1-5 / 8-10 は着地済み（PR #1348 / #1360）。Step 3 は 2026-09-05 に `workflow_dispatch` を実走させて win / mac 両ジョブ success を実測（run 33958069275）。Step 7 の Windows 実機受け入れも同日、その run の artifact を入れて 6 項目中 5 項目まで通した。**Step 8（Mac 実機）は 2026-09-07 に全項目通過し、移行 SSOT の Phase 3 完了判定が埋まった**。**Step 6 も 2026-09-09 に消化** — こうだいさんが tag `desktop-v0.1.0` を push し、run 34342012501 が 3 ジョブとも success、draft Release に `.exe` + arm64 `.dmg` の 2 点が乗った（Worklog の同日エントリ）。**残りは Step 7 の最後の 1 項目（Windows 実機での実アカウントログイン + Todo CRUD）と Step 11（merge）**。`desktop-v0.1.0` の draft Release は 2026-12-25 に消した（タグは残した。Worklog の同日エントリ）
 Created: 2026-08-30
 Branch: claude/desktop-packaging-win-1300（#1300）/ claude/desktop-packaging-mac-1301（#1301・前者に stack）/ claude/desktop-1300-release-verification（#1300 の実測記録）
 Owner-chat: main（計画）/ refactor-core（実装）
