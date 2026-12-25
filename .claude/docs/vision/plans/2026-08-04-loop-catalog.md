@@ -177,7 +177,7 @@ Child: .claude/docs/vision/plans/2026-08-04-loop-catalog-implementation.md
 ## References
 
 - 親計画: `.claude/docs/vision/plans/2026-07-28-loop-engineering-harness.md`
-- 姉妹計画: `.claude/docs/vision/plans/2026-08-04-context-cost-reduction-harness.md`
+- 姉妹計画: `.claude/archive/2026-08-04-context-cost-reduction-harness.md`
 - 判断キュー / 事前決裁: `.claude/comm/decisions/`・`.claude/rules/decision-queue.md`
 - ドキュメント運用: `docs-workflow` スキル（正本）
 
