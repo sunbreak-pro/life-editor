@@ -77,10 +77,23 @@ function compareSpecificity(
   return 0;
 }
 
-/** The box's drawn size in px, from `--todo-checkbox-size`. */
+/**
+ * The editor body's own rule, which declares the list and checkbox geometry
+ * every rule below reads (#3163). The first `.note-editor .ProseMirror {` in
+ * the sheet; the narrow-width override is a later one.
+ */
+function bodyRule(): string {
+  return block(".note-editor .ProseMirror {");
+}
+
+/**
+ * The box's drawn size in px, from `--todo-checkbox-size`. Declared on the
+ * editor body rather than on the box since #3163, so the list indent can be
+ * computed from it.
+ */
 function declaredSize(): number {
   const declared = Number(
-    /--todo-checkbox-size:\s*(\d+(?:\.\d+)?)px/.exec(checkboxRule())?.[1],
+    /--todo-checkbox-size:\s*(\d+(?:\.\d+)?)px/.exec(bodyRule())?.[1],
   );
   expect(declared, "no --todo-checkbox-size in the rule").not.toBeNaN();
   return declared;
@@ -250,7 +263,20 @@ describe("the Materials task-list checkbox is thumb-sized on narrow (#1523)", ()
   it("keeps the area inside the checkbox's own column", () => {
     // The pseudo-element spans the label's width, so widening the label is what
     // stops the area covering the first characters of the text beside it.
-    expect(narrow()).toContain(`min-width: ${rem(TOUCH_TARGET_PX)}`);
+    // Since #3163 the label's width is the column property, widened here.
+    expect(narrow()).toContain(`--note-task-column: ${rem(TOUCH_TARGET_PX)}`);
+    const label = block(
+      '.note-editor .ProseMirror ul[data-type="taskList"] li > label {',
+    );
+    expect(label).toMatch(/width:\s*var\(--note-task-column\)/);
+    // A flex item may shrink below its width; this one must not, or the area
+    // narrows on a long first line.
+    expect(label).toMatch(/flex:\s*none/);
+    // The box, pushed right by its margin, still fits the column it is
+    // centred in.
+    const { body } = marginRule();
+    const margin = Number(/margin-left:\s*(\d+(?:\.\d+)?)px/.exec(body)?.[1]);
+    expect(margin + declaredSize()).toBeLessThanOrEqual(TOUCH_TARGET_PX);
   });
 
   it("keeps the larger box's left edge where the 20px one had it (#2671)", () => {
@@ -287,5 +313,152 @@ describe("the Materials task-list checkbox is thumb-sized on narrow (#1523)", ()
     // Only the TARGET grows. A 44px mark would be a different checkbox from the
     // one the paper and the tray draw, which is the opposite of #1368.
     expect(narrow()).not.toMatch(/--todo-checkbox-size/);
+  });
+});
+
+/*
+ * #3163 — a bullet, a numbered and a todo item start their text at one x.
+ *
+ * A todo row's text starts after the task list's inset, the checkbox's column
+ * and the gap beside it; the bullet and numbered lists indent by that same sum.
+ * jsdom has no layout, so the positions are computed from the declarations the
+ * way a browser would: rem at the root's 16px, custom properties substituted.
+ * The equality alone would hold for any two numbers that happen to match, so
+ * the rules are also held to reading the shared properties — a literal on
+ * either side is what lets the two drift apart again.
+ */
+describe("the three list kinds start their text at one x (#3163)", () => {
+  const ROOT_PX = 16;
+  const LIST = ".note-editor .ProseMirror ol {";
+  const TASK_LIST = '.note-editor .ProseMirror ul[data-type="taskList"] {';
+  const TASK_ITEM = '.note-editor .ProseMirror ul[data-type="taskList"] li {';
+  const TASK_LABEL =
+    '.note-editor .ProseMirror ul[data-type="taskList"] li > label {';
+  const TASK_TEXT =
+    '.note-editor .ProseMirror ul[data-type="taskList"] li > div {';
+
+  /** Every `--name: value;` a rule declares, values whitespace-collapsed. */
+  function customProperties(rule: string): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const [, name, value] of rule.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+      found.set(name, value.replace(/\s+/g, " ").trim());
+    }
+    return found;
+  }
+
+  /** The value of `property` in `rule`, comments dropped, spacing collapsed. */
+  function declaration(rule: string, property: string): string {
+    const match = new RegExp(`(?:^|[\\s;{])${property}:\\s*([^;]+);`).exec(
+      rule.replace(/\/\*[\s\S]*?\*\//g, ""),
+    );
+    expect(match, `no ${property}`).not.toBeNull();
+    return (match?.[1] ?? "")
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .trim();
+  }
+
+  /** A length in px: px, rem, `var()` and a `calc()` of sums. */
+  function px(value: string, vars: Map<string, string>): number {
+    const v = value.trim();
+    const sum = /^calc\((.*)\)$/.exec(v);
+    if (sum) {
+      return sum[1]
+        .split("+")
+        .reduce((total, term) => total + px(term, vars), 0);
+    }
+    const ref = /^var\((--[\w-]+)\)$/.exec(v);
+    if (ref) {
+      const resolved = vars.get(ref[1]);
+      expect(resolved, `${ref[1]} is not declared`).toBeDefined();
+      return px(resolved ?? "", vars);
+    }
+    const length = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(v);
+    expect(length, `cannot read \`${v}\` as a length`).not.toBeNull();
+    const n = Number(length?.[1]);
+    return length?.[2] === "rem" ? n * ROOT_PX : n;
+  }
+
+  /** The editor body's properties, with the narrow-width override on top. */
+  function narrowVars(): Map<string, string> {
+    const media = indexCss.lastIndexOf(
+      "@media (max-width: 767px) {",
+      indexCss.indexOf(
+        '  .note-editor .ProseMirror ul[data-type="taskList"] li > label::before {',
+      ),
+    );
+    const end = indexCss.indexOf("\n}", media);
+    const start = indexCss.indexOf("  .note-editor .ProseMirror {", media);
+    expect(
+      start > media && start < end,
+      "no narrow-width override on the body",
+    ).toBe(true);
+    const override = indexCss.slice(start, indexCss.indexOf("}", start));
+    return new Map([
+      ...customProperties(bodyRule()),
+      ...customProperties(override),
+    ]);
+  }
+
+  /** Where a bullet or numbered item's text starts, from its list's edge. */
+  function listTextStart(vars: Map<string, string>): number {
+    return px(declaration(block(LIST), "padding-left"), vars);
+  }
+
+  /** Where a todo item's text starts, from its list's edge. */
+  function todoTextStart(vars: Map<string, string>): number {
+    return (
+      px(declaration(block(TASK_LIST), "padding-left"), vars) +
+      px(declaration(block(TASK_LABEL), "width"), vars) +
+      px(declaration(block(TASK_ITEM), "gap"), vars)
+    );
+  }
+
+  it("starts a bullet or numbered item's text where a todo's starts", () => {
+    const vars = customProperties(bodyRule());
+    expect(listTextStart(vars)).toBe(todoTextStart(vars));
+  });
+
+  it("keeps them together below 768px, where the checkbox column widens", () => {
+    const vars = narrowVars();
+    expect(listTextStart(vars)).toBe(todoTextStart(vars));
+    // The narrow column really is wider, so this is a second case and not the
+    // first one again.
+    expect(todoTextStart(vars)).toBeGreaterThan(
+      todoTextStart(customProperties(bodyRule())),
+    );
+  });
+
+  it("computes the list indent from the todo row's own parts", () => {
+    const body = bodyRule();
+    expect(declaration(body, "--note-indent-step")).toBe(
+      "calc(var(--note-task-inset) + var(--note-task-column) + var(--note-task-gap))",
+    );
+    // The column IS the box on wide screens — not a copy of its number.
+    expect(declaration(body, "--note-task-column")).toBe(
+      "var(--todo-checkbox-size)",
+    );
+    expect(declaration(block(LIST), "padding-left")).toBe(
+      "var(--note-indent-step)",
+    );
+    expect(declaration(block(TASK_LIST), "padding-left")).toBe(
+      "var(--note-task-inset)",
+    );
+    expect(declaration(block(TASK_ITEM), "gap")).toBe("var(--note-task-gap)");
+    expect(declaration(block(TASK_LABEL), "width")).toBe(
+      "var(--note-task-column)",
+    );
+  });
+
+  it("adds one step per level, whichever kind of list holds the next", () => {
+    // A nested list sits in its parent item's text column: a bullet's <li>
+    // content box, or the todo's <div>. Each kind's text then starts one step
+    // further in, so level n is n steps — as long as nothing pads the column a
+    // nested list lands in.
+    expect(block(TASK_TEXT)).not.toMatch(/padding|margin/);
+    expect(indexCss).not.toMatch(
+      /\.ProseMirror\s+(?:ul|ol)(?:\[[^\]]*\])?\s+li\s*\{[^}]*(?:padding|margin)-(?:left|inline-start)/,
+    );
   });
 });
