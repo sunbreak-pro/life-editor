@@ -1,6 +1,6 @@
 # Routine: Night Safe Lane（夜間の安全レーン — 読み取り中心）
 
-> 毎朝 07:13 JST 発火（Phase 1。2026-09-26 に夜 22:33 から移設 — PC がスリープ中で発火しない夜が多かったため、朝にスリープを解除して走らせる。レーン名は旧枠の名残）。実行基盤は D-20260804-main-1 = A（Windows Task Scheduler + `claude -p`）で裁定済み。無人用 permissions は `settings-unattended-readonly.json` を `run-routine.ps1` が渡す。**Task Scheduler に登録済み（2026-09-02 登録・2026-09-26 再登録・台帳 = `routine-ids.md`）**。手動実走は `run-routine.ps1 -Routine night-safe`（追跡 = #1335）。
+> 毎日 1 回、スリープを解除して発火する（Phase 1。発火の時刻は `routine-ids.md` を見る。レーン名は夜 22:33 に走っていた旧枠の名残）。実行基盤は D-20260804-main-1 = A（Windows Task Scheduler + `claude -p`）で裁定済み。無人用 permissions は `settings-unattended-readonly.json` を `run-routine.ps1` が渡す。**Task Scheduler に登録済み（2026-09-02 登録・2026-09-26 再登録・台帳 = `routine-ids.md`）**。手動実走は `run-routine.ps1 -Routine night-safe`（追跡 = #1335）。
 > **実装レーンではない**。許可範囲は 2026-07-28 ユーザー決定どおり「docs・整理・検証準備まで」。実装の自走（routine-night.md 改訂版）は親計画 Phase 2 で、ループカタログ定着後に着手する。
 
 ---
@@ -19,6 +19,7 @@
 2. `.claude/memory/INDEX.md`（各チャットの進行中タスク — 触ってはいけない領域の把握）
 3. `gh pr list -R sunbreak-pro/life-editor --state open --json number,title,isDraft,mergeable,updatedAt`
 4. `gh issue list -R sunbreak-pro/life-editor --state open --limit 100 --json number,title,labels`
+5. 前日の報告 = `.claude/automation/reports/` の前日のファイル（launcher がメインのチェックアウトから写す）。昨日からの変化はこれと比べる。2026-12-25 から報告は PR にならないので、`gh pr list` からは引かない。ファイルが無ければ「前日の報告なし」と書く
 
 ### タスク（上から順に。各タスクは検出のみ — 修正しない）
 
@@ -29,7 +30,7 @@
 
 ### Scope 宣言（ファイルは 1 つも書かない）
 
-**このレーンはファイルを 1 つも書かない。** headless の claude は `.claude/` 配下へ Write できず（allow ルールでも通らない = 2026-09-02 実測）、報告の保存は `run-routine.ps1` が最終メッセージを当日の `.claude/automation/reports/YYYY-MM-DD.md` へ追記し、日次の報告 PR に載せる形で行う（2026-09-26〜。commit と push も launcher の仕事で、このレーンは行わない）。**書き込みが必要になった時点で scope drift として作業を中断し、報告にその旨を書いて終了する。**
+**このレーンはファイルを 1 つも書かない。** headless の claude は `.claude/` 配下へ Write できず（allow ルールでも通らない = 2026-09-02 実測）、報告の保存は `run-routine.ps1` が最終メッセージを当日の `.claude/automation/reports/YYYY-MM-DD.md` へ追記する形で行う（2026-09-26〜。2026-12-25 からは PR にせず、メインのチェックアウトのファイルに書くだけ。このレーンは commit も push もしない）。**書き込みが必要になった時点で scope drift として作業を中断し、報告にその旨を書いて終了する。**
 
 ### 報告形式（**最終メッセージとして出力する**。ファイルには書かない — launcher が拾って追記する）
 
@@ -41,7 +42,7 @@
 - Issue 台帳: 検出 N 件
 - PR conflict: N 件（PR# / 衝突ファイル / rebase 要否）
 - 検証準備: 変化 N 件
-- 修正が必要なもの → 起票依頼として上に列挙（chat-main が報告 PR を読んで裁く）
+- 修正が必要なもの → 起票依頼として上に列挙（chat-main が digest と報告ファイルを読んで裁く）
 ```
 
 検出ゼロは「異常なし」と 1 行で書く（沈黙しない）。30 分後の digest（dev-digest スキル）がこの報告を収集源に加える。

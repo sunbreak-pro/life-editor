@@ -8,16 +8,17 @@
 # -Routine <key> は .claude/automation/routine-<key>.md を読ませる。night = 夜の実装レーン
 # （Phase 2・未登録）。Task Scheduler への登録は register-routines.ps1（台帳 = routine-ids.md）。
 #
-# 実行の流れ（2026-09-26 改訂 — 報告を PR で届ける形へ）:
+# 実行の流れ（2026-12-25 改訂 — 報告を PR にせず、ファイルに書く形へ）:
 #   1. origin を fetch し、レーン専用の worktree（リポジトリの外 = workspaces/life-editor/routine*）を
-#      origin の最新に合わせる。メインのチェックアウト（chat-main 専有）には触らない。
+#      origin/main の detached HEAD に合わせる。メインのチェックアウトの報告ファイルの直近 3 本を
+#      worktree へ写し、claude が同じ日の前の節と前日の報告を読めるようにする。
 #   2. その worktree で claude -p を走らせる。
-#   3. 最終メッセージを当日の報告ファイル（.claude/automation/reports/YYYY-MM-DD.md）へ追記し、
-#      launcher が commit → push → 日次の報告 PR を作成 / 本文を更新する。
-#      night が commit を残したときは、その実装ブランチも launcher が push して draft PR にする。
+#   3. 最終メッセージを、メインのチェックアウトの当日の報告ファイル
+#      （.claude/automation/reports/YYYY-MM-DD.md。git 非追跡）へ追記する。commit も push も PR もしない。
+#      night が commit を残したときだけ、その実装ブランチを launcher が push して draft PR にする。
 #
 # 権限は二層設計（親計画 §6）: claude 自身には push / PR 作成を許さない（無人専用の settings を
-# --settings で渡して機械側で止める）。push と PR 作成は、この決定論的なスクリプトだけが行う。
+# --settings で渡して機械側で止める）。night の push と draft PR は、この決定論的なスクリプトだけが行う。
 # 無人の実行は merge しない。merge は POLICY の方針「merge と main への取り込み」（共通の決まり）に従う。
 #
 # 編集するときは UTF-8 BOM を保つ（routine-ids.md の注意書き）。文字列リテラルは ASCII だけにする。
@@ -64,7 +65,6 @@ $LogFile = Join-Path $LogDir "$Routine-$Stamp.log"
 $RunLedger = Join-Path $LogDir "runs.log"
 
 $Today = Get-Date -Format "yyyy-MM-dd"
-$DayBranch = "chore/routine-report-" + (Get-Date -Format "yyyyMMdd")
 $ReportRel = ".claude/automation/reports/$Today.md"
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -81,15 +81,10 @@ function Invoke-Git([string]$Dir, [string[]]$GitArgs) {
   return $Out
 }
 
-# push に失敗した日次ブランチの印。次の回はこの印を見て、ローカルの commit から続ける。
-function Get-PendingMarker([string]$Branch) {
-  return (Join-Path $LogDir ("pending-push-" + ($Branch -replace '/', '_')))
-}
-
-# レーン専用 worktree を用意し、指定の起点へ合わせる。
+# レーン専用 worktree を用意し、origin/main の detached HEAD へ合わせる。
 # 使い捨ての作業場なので、残っている変更は捨てる。ただし同じ置き場には Orca などが作った
 # 作業用 worktree も並ぶので、launcher が作った印（.session-name）が無いものには触らない。
-function Reset-Worktree([string]$Dir, [string]$Branch, [string]$SessionName) {
+function Reset-Worktree([string]$Dir, [string]$SessionName) {
   $NameFile = Join-Path $Dir ".claude/comm/.session-name"
   # worktree を外したあとに空のフォルダだけが残ることがある（Windows で remove が途中で止まったときなど）。
   # 空なら誰の作業も入っていないので、無いものとして作り直す。印が無いからと断ると、気づかれないまま
@@ -108,56 +103,24 @@ function Reset-Worktree([string]$Dir, [string]$Branch, [string]$SessionName) {
   }
   Invoke-Git $Dir @("reset", "--hard", "-q") | Out-Null
   Invoke-Git $Dir @("clean", "-fdq") | Out-Null
-  if ($Branch) {
-    & git -C $Dir rev-parse --verify -q "refs/remotes/origin/$Branch" *> $null
-    if ($LASTEXITCODE -eq 0) { $Base = "origin/$Branch" } else { $Base = "origin/main" }
-    if (Test-Path (Get-PendingMarker $Branch)) { $Base = $Branch }
-    Invoke-Git $Dir @("checkout", "-q", "-B", $Branch, $Base) | Out-Null
-    $SessionBranch = $Branch
-  } else {
-    Invoke-Git $Dir @("checkout", "-q", "--detach", "origin/main") | Out-Null
-    $SessionBranch = "detached"
-  }
+  Invoke-Git $Dir @("checkout", "-q", "--detach", "origin/main") | Out-Null
   # .session-branch / .session-name が無いと、共通の hook がセッションの最初に名前とブランチの食い違いを警告する
-  [System.IO.File]::WriteAllText((Join-Path $Dir ".claude/comm/.session-branch"), "$SessionBranch`n", $Utf8)
+  [System.IO.File]::WriteAllText((Join-Path $Dir ".claude/comm/.session-branch"), "detached`n", $Utf8)
   [System.IO.File]::WriteAllText((Join-Path $Dir ".claude/comm/.session-name"), "$SessionName`n", $Utf8)
 }
 
-# 当日の報告ファイルへ 1 節を足し、日次の報告 PR へ届ける。戻り値は PR 番号か失敗理由。
+# メインのチェックアウトの当日の報告ファイルへ 1 節を足す。戻り値は "saved <path>" か失敗理由。
+# 報告を PR にしないのは 2026-12-25 のユーザー決定（読まれないまま PR が溜まったため）。
+# worktree には書かない。毎回 reset --hard と clean を掛ける使い捨ての作業場なので、
+# 報告の置き場にすると、同じ日の digest が night-safe の節を読めなくなりうるため。
 function Publish-Report([string]$Section) {
-  Reset-Worktree $ReportTree $DayBranch "chat-routine"
-  $Path = Join-Path $ReportTree $ReportRel
+  $Path = Join-Path $MainRoot $ReportRel
   New-Item -ItemType Directory -Force -Path (Split-Path $Path -Parent) | Out-Null
   if (-not (Test-Path $Path)) {
     [System.IO.File]::WriteAllText($Path, "# Routine report $Today`n", $Utf8)
   }
   [System.IO.File]::AppendAllText($Path, "`n$Section`n", $Utf8)
-
-  Invoke-Git $ReportTree @("add", "--", $ReportRel) | Out-Null
-  Invoke-Git $ReportTree @("commit", "-q", "-m", "chore(routine): add the $Routine report for $Today") | Out-Null
-  $Marker = Get-PendingMarker $DayBranch
-  $PushOut = & git -C $ReportTree push -q -u origin $DayBranch 2>&1 | Out-String
-  if ($LASTEXITCODE -ne 0) {
-    [System.IO.File]::WriteAllText($Marker, "$Today`n", $Utf8)
-    return "push failed (kept locally): $($PushOut -replace '\s+', ' ')"
-  }
-  if (Test-Path $Marker) { Remove-Item $Marker -Force }
-
-  Push-Location $ReportTree
-  try {
-    $Pr = (& gh pr list --head $DayBranch --state open --json number --jq '.[0].number' 2>$null | Out-String).Trim()
-    if ($Pr -and $Pr -ne "null") {
-      & gh pr edit $Pr --body-file $Path *> $null
-      if ($LASTEXITCODE -ne 0) { return "#$Pr (body update failed)" }
-    } else {
-      $Url = (& gh pr create --base main --head $DayBranch --title "chore(routine): daily routine report $Today" --body-file $Path 2>&1 | Out-String).Trim()
-      if ($LASTEXITCODE -ne 0) { return "pr create failed: $($Url -replace '\s+', ' ')" }
-      $Pr = ($Url -split "/")[-1]
-    }
-  } finally {
-    Pop-Location
-  }
-  return "#$Pr"
+  return "saved $ReportRel"
 }
 
 # 同時に 2 本走ると同じ worktree を取り合うので、レーンをまたいで 1 本ずつにする。
@@ -201,10 +164,20 @@ try {
   }
   if ($Routine -eq "night") {
     $RunTree = $NightTree
-    Reset-Worktree $NightTree $null "chat-night"
+    Reset-Worktree $NightTree "chat-night"
   } else {
     $RunTree = $ReportTree
-    Reset-Worktree $ReportTree $DayBranch "chat-routine"
+    Reset-Worktree $ReportTree "chat-routine"
+    # 報告ファイルはメインのチェックアウトにだけあり、git 非追跡なので worktree に届かない。
+    # 同じ日の前の節（digest が読む night-safe の節）と前日の報告を読めるよう、直近 3 本を写す。
+    # ファイル名が日付なので、更新日時ではなく名前の順で選ぶ。
+    $SrcReports = Join-Path $MainRoot ".claude/automation/reports"
+    $DstReports = Join-Path $ReportTree ".claude/automation/reports"
+    if (Test-Path $SrcReports) {
+      New-Item -ItemType Directory -Force -Path $DstReports | Out-Null
+      Get-ChildItem $SrcReports -Filter *.md | Sort-Object Name -Descending |
+        Select-Object -First 3 | Copy-Item -Destination $DstReports -Force
+    }
   }
   # dev-digest は前回 digest の mtime と outbox を比べる。digest の控えは git 非追跡なので、
   # メインのチェックアウトから直近 3 本を worktree へ写す（Copy-Item は更新日時を保つ）
@@ -278,7 +251,7 @@ if ($Routine -eq "night" -and -not [string]::IsNullOrWhiteSpace($Body)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($Body)) {
-  # 黙って消えないよう、失敗も報告 PR に 1 節として載せる
+  # 黙って消えないよう、失敗も報告ファイルに 1 節として載せる
   $Section = "## $Routine / $Today $Time / FAILED`n`nNo report body in the claude output (exit code $ExitCode). Log: ``.claude/automation/logs/$LogName`` on the runner machine."
 } else {
   $Section = "## $Routine / $Today $Time`n`n<!-- log: $LogName / exit code: $ExitCode -->`n"
@@ -302,6 +275,6 @@ if ($Routine -eq "digest" -and -not [string]::IsNullOrWhiteSpace($Body)) {
 $ReportState = if ([string]::IsNullOrWhiteSpace($Body)) { "missing" } else { "ok" }
 Write-Ledger "exit=$ExitCode`treport=$ReportState`t$Result"
 Write-Output "report: $Result"
-# claude が成功しても報告が PR に届かなければ、Task Scheduler の結果にも失敗として出す
-if ($ExitCode -eq 0 -and -not $Result.StartsWith("#")) { $ExitCode = 2 }
+# claude が成功しても報告をファイルに書けなければ、Task Scheduler の結果にも失敗として出す
+if ($ExitCode -eq 0 -and -not $Result.StartsWith("saved ")) { $ExitCode = 2 }
 Stop-Run $ExitCode

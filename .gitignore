@@ -74,6 +74,10 @@ mcp-server/.wrangler/
 # Dev digest output (dev-digest スキルが毎朝生成する派生ビュー — 正本は収集元)
 .claude/comm/digest/
 
+# Daily routine reports: run-routine.ps1 appends them in the main checkout and no longer
+# opens a PR (2026-12-25 user decision). Reports up to 2026-11-29 stay tracked.
+.claude/automation/reports/
+
 # Hook-generated outbox reports (per-session 動的データ; chat-*.md は task-tracker 経由
 # 人手管理なので追跡を維持。以前の session-start-check.sh / stop-check.sh が吐いた reports のみ無視)
 .claude/comm/outbox/*/session-start-warnings.md
