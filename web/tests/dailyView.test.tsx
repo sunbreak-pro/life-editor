@@ -24,7 +24,6 @@ import {
   DailyView,
   DAILY_EDITOR_CARD_MIN_HEIGHT,
 } from "../src/daily/DailyView";
-import { publishDailyMerge } from "../../shared/src/state/dailyMerges";
 
 /*
  * #588 — the Daily screen. Its two surfaces navigate the same selection by
@@ -49,7 +48,6 @@ const state = vi.hoisted(() => {
   return {
     isWide: true,
     language: "en",
-    lastMerge: null as unknown,
     dailies: [] as unknown[],
     /* #3084: the list as the server holds it; null = the same as `dailies`. */
     storedDailies: null as unknown[] | null,
@@ -116,7 +114,6 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
         (state.dailies as DailyNode[]).find(
           (d) => d.date === state.selectedDate,
         ) ?? null,
-      lastMerge: state.lastMerge,
       upsertDaily: state.upsertDaily,
       deleteDaily: state.deleteDaily,
       togglePin: state.togglePin,
@@ -260,7 +257,6 @@ beforeEach(() => {
   localStorage.clear();
   state.isWide = true;
   state.language = "en";
-  state.lastMerge = null;
   state.selectedDate = YESTERDAY;
   state.dailies = [daily(TODAY), daily(YESTERDAY), daily(LAST_WEEK)];
   state.storedDailies = null;
@@ -455,71 +451,6 @@ describe("DailyView — the empty body's placeholder (#2592)", () => {
   });
 });
 
-describe("DailyView — a merge from the outbox (#2336)", () => {
-  const paragraph = (text: string) => ({
-    type: "paragraph",
-    content: [{ type: "text", text }],
-  });
-  const bodyOf = (...lines: string[]) =>
-    JSON.stringify({ type: "doc", content: lines.map(paragraph) });
-  const MERGED = bodyOf("mine", "theirs");
-
-  /** What the hook does when a merge is published: both in one render. */
-  const land = () => {
-    publishDailyMerge({
-      date: YESTERDAY,
-      body: MERGED,
-      updatedAt: "2026-11-02T00:00:00.000Z",
-      settled: true,
-    });
-    state.dailies = [daily(YESTERDAY, { content: MERGED })];
-    state.lastMerge = {
-      seq: Number.MAX_SAFE_INTEGER,
-      date: YESTERDAY,
-      body: MERGED,
-    };
-  };
-
-  afterEach(() => vi.useRealTimers());
-
-  it("starts the editor from the merged body even with the caret in it", async () => {
-    state.dailies = [daily(YESTERDAY, { content: bodyOf("mine") })];
-    const { rerender } = render(<DailyView />);
-    (await screen.findByTestId("pick-link")).focus();
-
-    land();
-    rerender(<DailyView />);
-
-    const editor = await screen.findByTestId("editor");
-    expect(editor.dataset.initialContent).toContain("theirs");
-    expect(state.upsertDaily).not.toHaveBeenCalled();
-  });
-
-  it("puts a change from the old editor's debounce on top of the merge", async () => {
-    state.dailies = [daily(YESTERDAY, { content: bodyOf("mine") })];
-    const { rerender } = render(<DailyView />);
-    const type = await screen.findByTestId("type");
-
-    vi.useFakeTimers();
-    fireEvent.click(type);
-    land();
-    rerender(<DailyView />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
-    });
-
-    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
-    const [date, written] = state.upsertDaily.mock.calls[0] as unknown as [
-      string,
-      string,
-    ];
-    expect(date).toBe(YESTERDAY);
-    // The typed text is there, and so is what the other side wrote.
-    expect(written).toContain("see");
-    expect(written).toContain("theirs");
-  });
-});
-
 /*
  * #1954 — a keystroke during the editor's 800ms debounce.
  *
@@ -691,32 +622,6 @@ describe("DailyView — inline links", () => {
 
     fireEvent.click(screen.getByTestId("save-with-link"));
 
-    await vi.waitFor(() =>
-      expect(state.createItemLink).toHaveBeenCalledExactlyOnceWith(
-        `daily-${YESTERDAY}`,
-        state.linkTarget,
-        "inline",
-      ),
-    );
-  });
-
-  it("keeps the parked edge through a held save, for the next real one", async () => {
-    // #2336: a held save resolves, and its row may not be on the server.
-    state.upsertDaily.mockResolvedValueOnce({
-      ...daily(YESTERDAY),
-      queued: true,
-    });
-    render(<DailyView />);
-
-    fireEvent.click(screen.getByTestId("pick-link"));
-    fireEvent.click(screen.getByTestId("save-with-link"));
-    await act(async () => {
-      await state.upsertDaily.mock.results[0]?.value;
-    });
-    expect(state.createItemLink).not.toHaveBeenCalled();
-    expect(state.syncInlineLinks).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId("save-with-link"));
     await vi.waitFor(() =>
       expect(state.createItemLink).toHaveBeenCalledExactlyOnceWith(
         `daily-${YESTERDAY}`,
@@ -2015,12 +1920,8 @@ describe("DailyView — the day's mood and figures (#2123)", () => {
 /*
  * #3071 — a save the server refused said nothing: upsertDaily logs it and
  * resolves null, and the screen carried on as if the text were stored. Now the
- * red toast speaks, once per failing streak. A held save (a network failure
- * that went into the send-later box) resolves to a `queued` node instead, and
- * the connection band already counts it, so it stays quiet here. The split
- * between the two is pinned at the service (offlineDaily.test.tsx, "holds on a
- * network failure, and rejects a real refusal") and at the hook
- * (dailiesUpsertPromise.test.tsx).
+ * red toast speaks, once per failing streak. The hook's half is pinned in
+ * dailiesUpsertPromise.test.tsx.
  */
 describe("DailyView — a save the server refused (#3071)", () => {
   const BODY_FAILED = "materials.daily.saveFailed";
@@ -2071,18 +1972,6 @@ describe("DailyView — a save the server refused (#3071)", () => {
     expect(screen.getByTestId("editor")).toBe(editor);
     fireEvent.click(screen.getByTestId("save-with-link"));
     expect(state.upsertDaily).toHaveBeenCalledTimes(2);
-  });
-
-  it("stays quiet for a save held in the send-later box", async () => {
-    state.upsertDaily.mockResolvedValue(daily(YESTERDAY, { queued: true }));
-    render(view());
-    await screen.findByTestId("editor");
-
-    fireEvent.click(screen.getByTestId("save-without-link"));
-    await settle();
-
-    expect(state.upsertDaily).toHaveBeenCalledTimes(1);
-    expect(screen.queryAllByRole("alert")).toHaveLength(0);
   });
 
   it("does not stack a toast per save while the refusals go on", async () => {
@@ -2160,9 +2049,9 @@ describe("DailyView — a save the server refused (#3071)", () => {
     errors.mockRestore();
   });
 
-  it("stays quiet for a mood write that landed or was held", async () => {
+  it("stays quiet for a mood write that landed", async () => {
     state.dailies = [daily(YESTERDAY)];
-    state.upsertDaily.mockResolvedValue(daily(YESTERDAY, { queued: true }));
+    state.upsertDaily.mockResolvedValue(daily(YESTERDAY));
     render(view());
     openDetails();
 

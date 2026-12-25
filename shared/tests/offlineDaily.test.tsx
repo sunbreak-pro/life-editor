@@ -1,13 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import { waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { IDBFactory } from "fake-indexeddb";
-import { SyncContext } from "../src/context/SyncContextValue";
-import { uniformDomainVersions } from "../src/context/syncDomains";
-import { useDailiesUnifiedAPI } from "../src/hooks/useDailiesUnifiedAPI";
 import { SupabaseDailiesUnifiedService } from "../src/services/SupabaseDailiesUnifiedService";
 import type { DailySaveAnswer } from "../src/services/DataService";
 import {
@@ -19,7 +15,6 @@ import {
   createOutboxSender,
 } from "../src/services/offlineDataService";
 import {
-  publishDailyMerge,
   subscribeDailyMerges,
   type DailyMerge,
 } from "../src/state/dailyMerges";
@@ -1294,70 +1289,6 @@ describe("sending a day", () => {
       bodyLoaded: true,
     });
     expect(texts(row!.content)).toEqual(["a2", "b2"]);
-  });
-});
-
-describe("the screen after a merge", () => {
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(
-      SyncContext.Provider,
-      {
-        value: {
-          syncVersion: 0,
-          domainVersions: uniformDomainVersions(0),
-          subscribe: () => () => {},
-          getSnapshot: () => ({
-            syncVersion: 0,
-            domainVersions: uniformDomainVersions(0),
-          }),
-        } as never,
-      },
-      children,
-    );
-
-  it("takes the merged body and version, and drops a body read already out", async () => {
-    let finishRead: (row: DailyNode) => void = () => {};
-    const getDailyByDateUnified = vi.fn(
-      () => new Promise<DailyNode>((r) => (finishRead = r)),
-    );
-    const light = node("", { bodyLoaded: false });
-    const ds = stubDataService({
-      listDailySummariesUnified: vi.fn().mockResolvedValue([light]),
-      fetchDailyBodiesUnified: vi.fn().mockResolvedValue({}),
-      readItemChangeCursor: vi.fn().mockResolvedValue(null),
-      getDailyByDateUnified,
-    });
-    const hook = renderHook(
-      () => useDailiesUnifiedAPI({ dataService: ds }),
-      { wrapper },
-    );
-    act(() => hook.result.current.setSelectedDate(DATE));
-    const row = () => hook.result.current.dailies.find((d) => d.date === DATE);
-    await waitFor(() => expect(getDailyByDateUnified).toHaveBeenCalledTimes(1));
-
-    act(() => {
-      publishDailyMerge({
-        date: DATE,
-        body: body("mine", "theirs"),
-        updatedAt: "2026-11-02T01:00:00.000Z",
-        settled: true,
-      });
-    });
-
-    expect(row()).toMatchObject({
-      content: body("mine", "theirs"),
-      updatedAt: "2026-11-02T01:00:00.000Z",
-      bodyLoaded: true,
-    });
-    expect(hook.result.current.lastMerge?.date).toBe(DATE);
-
-    await act(async () => {
-      finishRead(node(body("older")));
-      await Promise.resolve();
-    });
-    expect(row()?.content).toBe(body("mine", "theirs"));
-    expect(getDailyByDateUnified).toHaveBeenCalledTimes(1);
-    hook.unmount();
   });
 });
 
