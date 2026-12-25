@@ -432,3 +432,4 @@ Mac のブラウザ・iPhone のブラウザ・Desktop のそれぞれで、次�
 - 2026-12-25 Step 4 を終えました。NoteRenameField の disabled と NoteDetailPanel の読み取り専用の題も、呼び手が無くなったので外しました。Step 3 で回し漏れた offlineDataService.test.tsx の 2 件（hook の queued の扱いを見ていたもの）と、connectItemMenu.test.tsx の圏外の 1 件も、この commit で外しました。
 - 2026-12-25 Step 5 を終えました。読み手が無くなった `offline.dailyMerged` も ja と en から外しました。`signOutFailureNotice.test.tsx` の `PinnedNotesReadAhead` の配置の 1 件は、配置を消す Step 9 で直します。設定画面のサインアウトは確認を出さずにそのまま進みます（件数が 0 のときの今の動きと同じです）。
 - 2026-12-25 Step 6 を終えました。Step 6 のファイルの確認は 0 行です。
+- 2026-12-25 Step 7 を終えました。`OutboxSendError` の `status` と `code` を読む呼び手は `outbox.ts` だけだったので、`SupabaseNotesUnifiedBodySave.ts` の 5 か所を `Error` に置き換えました。`dataServiceFactoryWriteFailure.test.ts` の `"queued"` を見る 1 行は、`syncTodoTree` の戻り値が `void` になり、直前の reject の確認と同じことを見るだけになったので外しました。

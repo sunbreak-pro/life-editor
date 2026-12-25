@@ -63,7 +63,6 @@ describe("a write that cannot reach the server (#2762)", () => {
     await expect(ds.createTodo(node)).rejects.toThrow("Failed to fetch");
     const sync = ds.syncTodoTree([node]);
     await expect(sync).rejects.toThrow("Failed to fetch");
-    expect(await sync.catch(() => "rejected")).not.toBe("queued");
     expect(await deviceBoxes()).toEqual([]);
   });
 
