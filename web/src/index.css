@@ -62,8 +62,22 @@ body {
   color: var(--color-text-primary);
   font-size: 0.875rem;
   line-height: 1.6;
+  /*
+   * A todo row's text starts after the task list's inset, the checkbox's
+   * column and the gap beside it. The bullet and numbered lists indent by that
+   * same sum, so all three start their text at one x at every depth (#3163):
+   * a nested list adds one step whichever kind it sits in. Declared here, on
+   * the common ancestor, because the lists and the checkbox rules below both
+   * have to read them — a custom property only inherits downwards.
+   */
+  --todo-checkbox-size: 22px;
+  --note-task-inset: 0.25rem;
+  --note-task-column: var(--todo-checkbox-size);
+  --note-task-gap: 0.5rem;
   /* The list indent, and one step of a Tab-indented line (#3164). */
-  --note-indent-step: 1.5rem;
+  --note-indent-step: calc(
+    var(--note-task-inset) + var(--note-task-column) + var(--note-task-gap)
+  );
 }
 /*
  * The editor body needs its own copy of the mobile font floor (#1134).
@@ -921,12 +935,12 @@ body {
 /* Checkbox (task) lists — slash-command "checkbox list" + "[] " shortcut. */
 .note-editor .ProseMirror ul[data-type="taskList"] {
   list-style: none;
-  padding-left: 0.25rem;
+  padding-left: var(--note-task-inset);
 }
 .note-editor .ProseMirror ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--note-task-gap);
 }
 /* The checkbox must sit on the SAME optical centre as the first line of the
    item's text (#883). The content column is a <div> whose first <p> carries the
@@ -937,6 +951,10 @@ body {
 .note-editor .ProseMirror ul[data-type="taskList"] li > label {
   display: flex;
   align-items: center;
+  /* The column the list indent counts (#3163): a fixed width that a long
+     first line cannot squeeze, or the text would move off that x. */
+  flex: none;
+  width: var(--note-task-column);
   height: 1.6em;
   margin-top: 0.4em;
   user-select: none;
@@ -996,13 +1014,16 @@ body {
  * for. web/tests/taskListCheckboxSize.test.ts holds the 2–3px gap, and the
  * mobile rule below keeps the box's left edge where the 20px one had it.
  *
+ * The size itself, `--todo-checkbox-size`, is declared on `.note-editor
+ * .ProseMirror` near the top of this file, because the list indent is
+ * computed from it (#3163).
+ *
  * The 44px touch floor the React control keeps is deliberately NOT copied here.
  * This box sits inside flowing text: a 44px target would reach into the lines
  * above and below and swallow clicks meant to put the caret there. The visible
  * 22px box is the whole target — half again the ~15px it used to be.
  */
 .note-editor .ProseMirror ul[data-type="taskList"] input[type="checkbox"] {
-  --todo-checkbox-size: 22px;
   --todo-checkbox-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/svg%3E");
   appearance: none;
   -webkit-appearance: none;
@@ -1081,20 +1102,26 @@ body {
  *     keeps its 1.6em line box, which is what centres the box on the first
  *     line of its own text (#883). Growing the label itself would drop the box
  *     about 3px below that line.
- *   - `min-width` widens the label to the same 44px, so the area is the
- *     checkbox's own column and never covers the text beside it.
+ *   - The label's width, `--note-task-column`, grows to the same 44px, so the
+ *     area is the checkbox's own column and never covers the text beside it.
  *
  * 44px is the touch floor from mobile-scope.md — the same one ItemLinkMenu
  * applies to its rows with `max-md:min-h-11`, at the same breakpoint. This is
  * that convention in CSS, not a new one.
+ *
+ * The column is widened through `--note-task-column` rather than on the label
+ * alone, so the bullet and numbered lists, whose indent is computed from it,
+ * keep starting their text where a todo's text starts (#3163).
  */
 @media (max-width: 767px) {
+  .note-editor .ProseMirror {
+    --note-task-column: 2.75rem;
+  }
   .note-editor .ProseMirror ul[data-type="taskList"] li {
     min-height: 2.75rem;
   }
   .note-editor .ProseMirror ul[data-type="taskList"] li > label {
     position: relative;
-    min-width: 2.75rem;
     justify-content: center;
   }
   /* #2671: the box is centred in its 44px column, so growing it 2px would move
