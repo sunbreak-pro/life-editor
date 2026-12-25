@@ -1,5 +1,5 @@
 ---
-Status: Draft
+Status: SUPERSEDED # 取りこぼし防止と一覧の保存は実装済みで残す。圏外の読み書きは #2762 で消す。決定は decisions/2026-11-16-remove-offline-read-write.md
 Created: 2026-10-21
 Branch: docs/offline-plan-main-20261021
 Owner-chat: refactor-core
@@ -293,3 +293,5 @@ supabase/migrations/<番号>_items_meta_changed_at_tombstones.sql
 - 2026-11-02 P1c（#2334・PR #2445）: 帯の文言は「見るだけ」に加えて Todo の保留も書きました。#2335 が先に着地したためです。計画にない変更として、`signOut` の失敗時に保存データを消さないこと、`sessionOwner` を保存済みセッションから引くこと、圏外の本文検索で通信しないことを足しました。実機は未確認です。
 - 2026-11-02 P2b（#2336・PR #2454）: RPC は #2325 ではなく新しい `0046` で作りました。0043 が版の比較なしで push 済みだったためです。ゴミ箱の中の日には書かず、本文を失敗の箱へ移します。hooks は `lastMerge` のために変えました。SQL は実 DB で未実行です。
 - 2026-11-02 P2c（#2337・PR #2460）: migration は足していません。計画にない変更として、送信待ちのノートの題・ピン・削除をオンラインでも止めました。hooks は圏外の拒否のために変えました。実機は未確認です。
+
+- 2026-12-25: Status を Draft から SUPERSEDED に直し、archive へ移した。決定 `decisions/2026-11-16-remove-offline-read-write.md` が圏外の読み書きとピン付きノートの先読みを消すと決めたためである。Phase 1 の取りこぼし防止（0045・0046 と差分読み出し）と一覧の保存は main に入っていて残す。圏外の読み書きを消す作業は #2762（open）が持つ。完了条件の未チェックは、この計画書を完了させる条件としては使わない。
