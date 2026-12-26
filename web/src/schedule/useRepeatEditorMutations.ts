@@ -650,6 +650,7 @@ export function useRepeatEditorMutations({
         base: RoutineNode,
         yardstick: NonNullable<typeof template>,
         occurrencePatch: Partial<ScheduleItem>,
+        halfWritten: NonNullable<typeof template> | null = null,
       ): Promise<void> => {
         const landed = await updateRoutine(
           routineId,
@@ -674,6 +675,15 @@ export function useRepeatEditorMutations({
             seriesFields,
             "0000-01-01",
             yardstick,
+          );
+        }
+        // Before the open row's own patch, which has the last word on that row.
+        if (halfWritten) {
+          await updateFutureOccurrences(
+            routineId,
+            seriesFields,
+            "0000-01-01",
+            halfWritten,
           );
         }
         applyFields(item.id, occurrencePatch);
@@ -750,6 +760,25 @@ export function useRepeatEditorMutations({
           const edited = { ...routine, ...seededPatch, ...updates };
           const editedTemplate = { ...template, ...updates };
           const previousPatch = previousValues(item, fields);
+          /*
+           * #3219: a press that half landed still records its undo, because
+           * the undo puts it back. A row the reconcile or the propagation
+           * never reached still has its old values and an old day, so the undo
+           * passes it by; a row that was reached matches `editedTemplate`.
+           *
+           * The one row matching neither: the propagation writes the times
+           * and the title as separate requests, so losing the second leaves
+           * new times under the old title. The undo would take that for a
+           * hand edit and leave it, so it is named here. A row hand-moved to
+           * exactly the new times looks the same and goes back too — accepted,
+           * and only after a propagation that failed.
+           */
+          const halfWritten =
+            !propagated &&
+            updates.title !== undefined &&
+            (updates.startTime !== undefined || updates.endTime !== undefined)
+              ? { ...editedTemplate, title: template.title }
+              : null;
           push?.("routine", {
             label: "updateRoutine",
             confirm: { kind: "repeat", scope: "all" },
@@ -761,6 +790,7 @@ export function useRepeatEditorMutations({
                   edited,
                   editedTemplate,
                   previousPatch,
+                  halfWritten,
                 );
               } finally {
                 reload();
