@@ -838,9 +838,7 @@ describe("census — every items_meta write in SupabaseTodosService names its ro
       deletes.map((c) => `${c.method} → ${roleOf(c) ?? "UNGUARDED"}`).sort(),
     ).toEqual([
       "createTodo → task",
-      "createTodoIfAbsent → task",
       "permanentDeleteTodo → task",
-      "removeTodoMetaIfOrphan → task",
     ]);
   });
 
@@ -851,7 +849,6 @@ describe("census — every items_meta write in SupabaseTodosService names its ro
       updates.map((c) => `${c.method} → ${roleOf(c) ?? "UNGUARDED"}`).sort(),
     ).toEqual([
       "bumpItemsMetaUpdatedAt → task",
-      "createTodoIfAbsent → task",
       "restoreTodo → task",
       "softDeleteTodo → task",
       "updateTodo → task",
@@ -876,7 +873,6 @@ describe("census — every items_meta write in SupabaseTodosService names its ro
       .sort();
     expect(unfiltered).toEqual([
       "createTodo → insert",
-      "createTodoIfAbsent → upsert",
       "syncTodoTree → upsert",
     ]);
   });

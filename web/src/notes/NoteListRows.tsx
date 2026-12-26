@@ -51,8 +51,6 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
   deleteLabel,
   dragHintLabel,
   draggable = true,
-  deleteDisabledReason,
-  createdOfflineLabel,
   excerpt,
   updatedLabel,
   tagName,
@@ -92,10 +90,6 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
    * drag since #2579, onto the tag cards drawn in the main area (#2882).
    */
   draggable?: boolean;
-  /** While offline: the bin is off, and this says why (#2337). */
-  deleteDisabledReason?: string;
-  /** The mark on a note still waiting to be sent (#2337). */
-  createdOfflineLabel?: string;
   /**
    * The rows' second and third lines (#2576): the body's first line, "Updated
    * …", and the first tag. Primitives rather than a details object, so the
@@ -270,12 +264,6 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
               className="shrink-0 text-lumen-text-tertiary"
             />
           )}
-          {/* The unsent text exists only on this device until the mark goes. */}
-          {node.createdOffline && createdOfflineLabel && (
-            <span className="shrink-0 rounded-lumen-sm border border-lumen-border px-1 text-xs text-lumen-text-secondary">
-              {createdOfflineLabel}
-            </span>
-          )}
         </span>
         <span id={detailsId} className="contents">
           {shownExcerpt && (
@@ -346,13 +334,10 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
             onDelete(node.id);
           }}
           aria-label={`${deleteLabel}: ${shownTitle}`}
-          disabled={deleteDisabledReason !== undefined}
-          title={deleteDisabledReason}
           className={cn(
             // md:mt — centred on the 20px title line of a row aligned to the top.
             "shrink-0 text-lumen-text-tertiary opacity-0 transition-opacity md:mt-[3px]",
             "hover:text-lumen-danger focus-visible:opacity-100 group-hover:opacity-100",
-            "disabled:cursor-not-allowed disabled:hover:text-lumen-text-tertiary disabled:group-hover:opacity-50",
             /*
              * #1840 — opacity: 0 hides a button from the eye and from nobody
              * else. At 390px a tap on the row's right edge landed on this bin

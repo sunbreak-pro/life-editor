@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -99,8 +98,6 @@ function NoteTitleInput({
   isMain,
   autoFocus = false,
   onAutoFocused,
-  readOnly = false,
-  describedBy,
   onEnter,
   placeholder,
   clampWhenIdle = false,
@@ -117,20 +114,15 @@ function NoteTitleInput({
   autoFocus?: boolean;
   /** Fired once the focus has been taken, so the host can stop asking. */
   onAutoFocused?: () => void;
-  /** No renaming right now (#2337); `describedBy` is the line that says why. */
-  readOnly?: boolean;
-  describedBy?: string;
   /** Enter in the title (#2584): the panel moves the focus into the body. */
   onEnter?: () => void;
   /** Compact field only: show at most two lines, cut with "…", until focused (#2986). */
   clampWhenIdle?: boolean;
 }) {
   const [draft, setDraft] = useState(initialTitle);
-  /*
-   * #2986 — a fresh note (#1842) starts in the field so the first keystroke
-   * names it; a read-only one takes no focus there, so it starts clamped.
-   */
-  const [editing, setEditing] = useState(autoFocus && !readOnly);
+  // #2986 — a fresh note (#1842) starts in the field so the first keystroke
+  // names it.
+  const [editing, setEditing] = useState(autoFocus);
   const idle = clampWhenIdle && !isMain && !editing;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -141,12 +133,7 @@ function NoteTitleInput({
     onCommitRef.current = onCommit;
   });
 
-  const readOnlyRef = useRef(readOnly);
-  useEffect(() => {
-    readOnlyRef.current = readOnly;
-  });
-
-  const commitPending = () => {
+  const flush = () => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -157,30 +144,11 @@ function NoteTitleInput({
     }
   };
 
-  /*
-   * #2337 — a title typed just before the connection dropped. A commit now would
-   * be refused and leave the draft showing a name nothing holds, so it waits for
-   * the field to be editable again. The effect below runs after the ref above.
-   */
-  const flush = () => {
-    if (readOnlyRef.current) {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-      return;
-    }
-    commitPending();
-  };
-
   useEffect(() => {
-    if (!readOnly) flush();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readOnly]);
-
-  useEffect(() => {
-    // commitPending only touches refs (stable for this component lifetime), so
-    // an empty dep array is correct — same as RichTextEditor. Going away is the
+    // flush only touches refs (stable for this component lifetime), so an
+    // empty dep array is correct — same as RichTextEditor. Going away is the
     // last chance: a refusal here reaches the host, which says so.
-    return () => commitPending();
+    return () => flush();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -213,18 +181,12 @@ function NoteTitleInput({
    * effect, not a layout one: on narrow widths the create also closes the
    * drawer, whose own cleanup hands the focus back to the button that opened
    * it — a layout effect would run first and lose.
-   *
-   * #2337: a read-only field takes no focus, and still reports back. The host
-   * would otherwise keep asking, and the title would grab the focus when the note
-   * is reopened later, online, by someone who came to read it.
    */
   useEffect(() => {
     if (!autoFocus) return;
-    if (!readOnly) {
-      const field = inputRef.current ?? areaRef.current;
-      field?.focus();
-      field?.select();
-    }
+    const field = inputRef.current ?? areaRef.current;
+    field?.focus();
+    field?.select();
     onAutoFocused?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -284,8 +246,8 @@ function NoteTitleInput({
      *
      * The textarea stays mounted behind it (visually hidden, still focusable)
      * rather than being swapped in on the press: the keyboard and a screen
-     * reader reach the one real field, with its name, value, read-only state
-     * and reason, and nothing has to be mounted before the focus can move. So
+     * reader reach the one real field, with its name and value, and nothing
+     * has to be mounted before the focus can move. So
      * the clamped copy is for the eye and the finger only.
      */
     return (
@@ -325,8 +287,6 @@ function NoteTitleInput({
           }}
           aria-label={label}
           placeholder={placeholder}
-          readOnly={readOnly}
-          aria-describedby={describedBy}
           className={
             idle
               ? "sr-only"
@@ -364,8 +324,6 @@ function NoteTitleInput({
       onBlur={flush}
       aria-label={label}
       placeholder={placeholder}
-      readOnly={readOnly}
-      aria-describedby={describedBy}
       className={cn(
         // #2227: the tags share this row, so the title keeps a floor of its
         // own and the tags wrap under it once both no longer fit.
@@ -401,12 +359,6 @@ export interface NoteDetailPanelProps {
   onTogglePin: (id: string) => void;
   /** Soft-delete the note (host injects the mutation). */
   onDelete: (id: string) => void;
-  /**
-   * Set while offline or while this note waits to be sent, already translated
-   * (#2337): the title is read-only, pin and delete are off, and this line under
-   * the title says why.
-   */
-  offlineReason?: string;
   /** Already-translated aria-label for the title input (§6.4). */
   titleLabel: string;
   /**
@@ -552,7 +504,6 @@ export function NoteDetailPanel({
   onTitleCommit,
   onTogglePin,
   onDelete,
-  offlineReason,
   titleLabel,
   titlePlaceholder,
   autoFocusTitle = false,
@@ -581,8 +532,6 @@ export function NoteDetailPanel({
   const hasTagRow = tagsSlot != null || linksSlot != null;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
-  const offlineReasonId = useId();
-  const offline = offlineReason !== undefined;
 
   /*
    * #2584 — Enter in the title goes on into the body. The editor arrives as a
@@ -730,8 +679,6 @@ export function NoteDetailPanel({
               isMain={isMain}
               autoFocus={autoFocusTitle}
               onAutoFocused={onTitleAutoFocused}
-              readOnly={offline}
-              describedBy={offline ? offlineReasonId : undefined}
               onEnter={focusBody}
               clampWhenIdle={clampTitleWhenIdle}
             />
@@ -774,7 +721,6 @@ export function NoteDetailPanel({
             <button
               type="button"
               onClick={() => onTogglePin(noteId)}
-              disabled={offline}
               aria-pressed={isPinned}
               aria-label={isPinned ? pinLabel : unpinLabel}
               className={cn(
@@ -784,7 +730,6 @@ export function NoteDetailPanel({
                 isPinned
                   ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
                   : "border-transparent text-lumen-text-tertiary hover:bg-lumen-hover hover:text-lumen-text",
-                "disabled:cursor-not-allowed disabled:opacity-50",
                 ICON_TAP_NARROW,
                 FOCUS_RING,
               )}
@@ -831,7 +776,6 @@ export function NoteDetailPanel({
                       <Pin size={14} aria-hidden />
                     )
                   }
-                  disabled={offline}
                   onSelect={() => {
                     onTogglePin(noteId);
                     setMenuOpen(false);
@@ -910,7 +854,6 @@ export function NoteDetailPanel({
                   className={MENU_ITEM_TAP_FLOOR}
                   icon={<Trash2 size={14} aria-hidden />}
                   variant="danger"
-                  disabled={offline}
                   onSelect={() => {
                     onDelete(noteId);
                     setMenuOpen(false);
@@ -922,15 +865,6 @@ export function NoteDetailPanel({
             </div>
           </div>
         </div>
-
-        {offline && (
-          <p
-            id={offlineReasonId}
-            className="m-0 text-xs text-lumen-text-secondary"
-          >
-            {offlineReason}
-          </p>
-        )}
 
         {/* One full-width rule between the header and the body (#2033), the
           same at both widths — it replaced the "内容" caption the mobile sheet

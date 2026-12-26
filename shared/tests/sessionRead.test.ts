@@ -1,16 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import { IDBFactory } from "fake-indexeddb";
-import {
-  deletePersistentCache,
-  writePersistedSnapshots,
-} from "../src/state/persistentCache";
-import { setSessionUnreachable } from "../src/state/connectivity";
 
 /*
- * #2334 — what the session gate reads when the server cannot be reached. The
- * errors are the ones @supabase/auth-js 2.105.4 produces: its retryable failure
- * is an AuthRetryableFetchError, and `readSession` tells it apart by name.
+ * What the session gate reads (#2334). The errors are the ones @supabase/auth-js
+ * 2.105.4 produces: its retryable failure is an AuthRetryableFetchError, and
+ * `readSession` tells it apart by name.
  */
 
 const KEY = "sb-test-auth-token";
@@ -33,8 +27,7 @@ vi.mock("../src/state/domainSnapshotStore", async (importOriginal) => ({
   forgetDomainSnapshots: forget,
 }));
 
-const { readOfflineEntry, readSession, readStoredOwnerId, readStoredSession } =
-  await import("../src/services/offlineSession");
+const { readSession } = await import("../src/services/sessionRead");
 const { signOut } = await import("../src/services/SupabaseAuth");
 const { authStorageKey } = await vi.importActual<
   typeof import("../src/services/supabaseClient")
@@ -46,21 +39,13 @@ const stored = (id: string) => ({
   expires_at: 1,
   user: { id },
 });
-const store = (id: string) =>
-  localStorage.setItem(KEY, JSON.stringify(stored(id)));
 
 class AuthRetryableFetchError extends Error {
   override name = "AuthRetryableFetchError";
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.clearAllMocks();
-  localStorage.clear();
-  // Closes the connections the store holds for these ids.
-  await deletePersistentCache("u");
-  await deletePersistentCache("someone-else");
-  globalThis.indexedDB = new IDBFactory();
-  setSessionUnreachable(false);
 });
 
 describe("authStorageKey", () => {
@@ -113,61 +98,6 @@ describe("readSession", () => {
   });
 });
 
-describe("readStoredSession", () => {
-  it("reads the stored session", async () => {
-    store("u");
-    expect((await readStoredSession())?.user.id).toBe("u");
-    expect(await readStoredOwnerId()).toBe("u");
-  });
-
-  it("finds nothing once the session is gone, which is what a sign-out leaves", async () => {
-    expect(await readStoredSession()).toBeNull();
-    expect(await readStoredOwnerId()).toBeNull();
-  });
-
-  it.each([
-    ["not JSON", "{oops"],
-    ["null", "null"],
-    ["no user", JSON.stringify({ access_token: "a", refresh_token: "r" })],
-    ["no tokens", JSON.stringify({ user: { id: "u" } })],
-  ])("refuses a stored value that is %s", async (_label, raw) => {
-    localStorage.setItem(KEY, raw);
-    expect(await readStoredSession()).toBeNull();
-  });
-});
-
-describe("readOfflineEntry", () => {
-  const list = { key: "todoTree", anchor: undefined, data: [] };
-
-  it("opens with the stored session and lists stored for that user", async () => {
-    store("u");
-    await writePersistedSnapshots("u", [list]);
-    expect((await readOfflineEntry(true))?.user.id).toBe("u");
-  });
-
-  it("refuses a stored session with nothing stored", async () => {
-    store("u");
-    expect(await readOfflineEntry(true)).toBeNull();
-  });
-
-  it("cannot reach another user's lists", async () => {
-    store("u");
-    await writePersistedSnapshots("someone-else", [list]);
-    expect(await readOfflineEntry(true)).toBeNull();
-  });
-
-  it("refuses when no session is stored, whatever lists are", async () => {
-    await writePersistedSnapshots("u", [list]);
-    expect(await readOfflineEntry(true)).toBeNull();
-    expect(await readOfflineEntry(false)).toBeNull();
-  });
-
-  it("needs no stored lists for the reset card", async () => {
-    store("u");
-    expect((await readOfflineEntry(false))?.user.id).toBe("u");
-  });
-});
-
 describe("signOut with no connection", () => {
   it("makes no attempt and keeps the session's lists", async () => {
     const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
@@ -176,18 +106,6 @@ describe("signOut with no connection", () => {
     expect(error).not.toBeNull();
     expect(client.auth.signOut).not.toHaveBeenCalled();
     expect(forget).not.toHaveBeenCalled();
-  });
-
-  it("tries when only the session gate says unreachable, since the network may be back", async () => {
-    setSessionUnreachable(true);
-    client.auth.getSession.mockResolvedValue({
-      data: { session: stored("u") },
-      error: null,
-    });
-    client.auth.signOut.mockResolvedValue({ error: null });
-    expect((await signOut()).error).toBeNull();
-    expect(client.auth.signOut).toHaveBeenCalledTimes(1);
-    expect(forget).toHaveBeenCalledWith("u");
   });
 
   it("keeps the lists when the server call fails", async () => {

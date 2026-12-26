@@ -8,11 +8,9 @@ import {
   ToastProvider,
   type DataService,
 } from "@life-editor/shared";
-import { DailyMergeNotice } from "./components/DailyMergeNotice";
 import { GlobalShortcuts } from "./GlobalShortcuts";
 import { ItemPanelHost } from "./schedule/ItemPanelHost";
 import { MaterialsCountsBridge } from "./MaterialsCountsBridge";
-import { OutboxNoticeHost } from "./components/OutboxNoticeHost";
 import { ScheduleReminderBridge } from "./ScheduleReminderBridge";
 import { UndoRedoHost } from "./UndoRedoHost";
 
@@ -80,8 +78,6 @@ export function AppProviders({
   return (
     <ToastProvider dismissLabel={t("common.close")}>
       <SyncProvider>
-        <OutboxNoticeHost />
-        <DailyMergeNotice />
         <MaterialsCountsBridge
           dataService={dataService}
           onCounts={onMaterialsCounts}

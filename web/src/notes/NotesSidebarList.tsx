@@ -131,10 +131,6 @@ export interface NotesSidebarListLabels {
   closeOtherItems: string;
   /** Leaves the narrow "Other items" view for the list (#2061). */
   backToList: string;
-  /** The mark on a note still waiting to be sent (#2337). */
-  createdOffline: string;
-  /** Why a note still waiting to be sent cannot be deleted (#2337). */
-  unsentLocked: string;
   /** The default list's two group headings (#2576); the count sits beside. */
   pinnedHeading: string;
   allHeading: string;
@@ -241,8 +237,6 @@ export interface NotesSidebarListProps {
    * answers nothing.
    */
   onEditNote?: (noteId: string) => void;
-  /** While offline: why a row cannot be deleted (#2337). */
-  offlineReason?: string;
   /** A row's excerpt and tags (#2576); without it the rows show the date only. */
   rowDetails?: (node: NoteNode) => NoteRowDetails;
   /**
@@ -310,7 +304,6 @@ export function NotesSidebarList({
   onNoteContextMenu,
   onTagLongPress,
   onEditNote,
-  offlineReason,
   rowDetails,
   freshNoteId = null,
   onCreateNote,
@@ -405,9 +398,6 @@ export function NotesSidebarList({
   const tagDropNoteId = dnd.activeId ?? dnd.landing?.noteId ?? null;
   const tagDropNoteTitle = dnd.activeNote?.title ?? dnd.landing?.noteTitle;
 
-  const deleteLockOf = (node: NoteNode): string | undefined =>
-    offlineReason ?? (node.createdOffline ? labels.unsentLocked : undefined);
-
   // One clock read per render, so every row agrees on what "today" is.
   const now = new Date();
   /**
@@ -452,8 +442,6 @@ export function NotesSidebarList({
       editLabel={labels.rowActions}
       deleteLabel={labels.deleteNote}
       dragHintLabel={labels.assignTagHint}
-      deleteDisabledReason={deleteLockOf(node)}
-      createdOfflineLabel={labels.createdOffline}
       {...detailProps(node)}
     />
   );
@@ -918,8 +906,6 @@ export function NotesSidebarList({
                             editLabel={labels.rowActions}
                             deleteLabel={labels.deleteNote}
                             dragHintLabel={labels.assignTagHint}
-                            deleteDisabledReason={deleteLockOf(node)}
-                            createdOfflineLabel={labels.createdOffline}
                             {...detailProps(node)}
                           />
                         ))}

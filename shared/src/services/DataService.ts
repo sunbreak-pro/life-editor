@@ -89,27 +89,8 @@ export interface TodosDataService {
   countUnfinishedTodos(): Promise<number>;
   fetchDeletedTodos(): Promise<TodoNode[]>;
   createTodo(node: TodoNode): Promise<TodoNode>;
-  /**
-   * The outbox's create (#2335): safe to send twice, and never overwrites or
-   * resurrects a row that is already there. `ownerId` is whose box the entry
-   * came from: under any other session the send refuses to write. `retried`
-   * says an earlier attempt may have stopped short (see the implementation).
-   */
-  createTodoIfAbsent(
-    node: TodoNode,
-    options: { ownerId: string; retried?: boolean },
-  ): Promise<void>;
-  /**
-   * Removes a Todo's meta row only if it has no payload (R2): what an entry
-   * leaves behind when its send stopped between the two writes.
-   */
-  removeTodoMetaIfOrphan(id: string): Promise<void>;
   updateTodo(id: string, updates: Partial<TodoNode>): Promise<TodoNode>;
-  /**
-   * `"queued"` (#2335): accepted into the outbox, so the row is NOT on the
-   * server yet and nothing may reference it. Everything else means it landed.
-   */
-  syncTodoTree(nodes: TodoNode[]): Promise<void | "queued">;
+  syncTodoTree(nodes: TodoNode[]): Promise<void>;
   softDeleteTodo(id: string): Promise<void>;
   restoreTodo(id: string): Promise<void>;
   permanentDeleteTodo(id: string): Promise<void>;
@@ -792,23 +773,6 @@ export interface NotesUnifiedDataService {
    * `null` = no such live note.
    */
   getNoteBodySnapshotUnified(id: string): Promise<NoteBodySnapshot | null>;
-  /**
-   * The outbox's create (#2337): safe to send twice, and never overwrites or
-   * resurrects a row that is already there. `created` says this send wrote the
-   * payload; `current` is what stands now, null when the note is gone or in the
-   * Trash. The owner check and `retried` work as in `createTodoIfAbsent`.
-   */
-  createNoteIfAbsent(
-    node: NoteNode,
-    options: { ownerId: string; retried?: boolean },
-  ): Promise<{ created: boolean; current: NoteBodySnapshot | null }>;
-  /** The outbox's body save: `saveNoteBodyUnified` under the owner check. */
-  sendNoteBody(
-    id: string,
-    content: string,
-    expectedUpdatedAt: string,
-    options: { ownerId: string },
-  ): Promise<NoteBodySaveResult>;
   softDeleteNoteUnified(id: string): Promise<void>;
   moveNoteUnified(
     id: string,
@@ -848,18 +812,6 @@ export interface DailyWriteOptions {
   ownEcho?: boolean;
 }
 
-/** The answer of `upsert_daily_content` (0046, #2336). */
-export interface DailySaveAnswer {
-  saved: boolean;
-  /** The version now on the server. */
-  updatedAt: string;
-  /** The body now on the server. Only meaningful when `saved` is false. */
-  content: string;
-  /** The day is in the Trash, so nothing was written. */
-  isDeleted: boolean;
-  hasPassword: boolean;
-}
-
 export interface DailiesUnifiedDataService {
   listDailiesUnified(): Promise<DailyNode[]>;
   /** The light rows changed since `cursor` (#2333) — see fetchTodoChanges. */
@@ -885,17 +837,6 @@ export interface DailiesUnifiedDataService {
     content: string,
     opts?: DailyWriteOptions,
   ): Promise<DailyNode>;
-  /**
-   * The outbox's save (#2336): writes only if the day is still at
-   * `expectedUpdatedAt`, or, when that is null, if the day has no row. Under any
-   * session other than `ownerId` it refuses to write, as createTodoIfAbsent does.
-   */
-  saveDailyIfUnchanged(
-    date: string,
-    content: string,
-    expectedUpdatedAt: string | null,
-    options: { ownerId: string },
-  ): Promise<DailySaveAnswer>;
   createDailyUnified(node: DailyNode): Promise<DailyNode>;
   updateDailyUnified(
     id: string,

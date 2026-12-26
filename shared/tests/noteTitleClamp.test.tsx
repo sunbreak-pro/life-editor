@@ -153,29 +153,6 @@ describe("Narrow note title, clamped while idle (#2986)", () => {
     expect(field().selectionEnd).toBe(LONG.length);
     expect(onTitleAutoFocused).toHaveBeenCalledOnce();
   });
-
-  it("opens a read-only field on a press while offline, and says why (#2337)", () => {
-    const onTitleCommit = vi.fn();
-    renderPanel({
-      autoFocusTitle: true,
-      offlineReason: "Offline: changes wait",
-      onTitleCommit,
-    });
-    // A read-only title takes no focus on its own, so it starts clamped.
-    expect(clamp()).not.toBeNull();
-
-    fireEvent.click(clamp()!);
-    expect(document.activeElement).toBe(field());
-    expect(field().readOnly).toBe(true);
-    const reason = document.getElementById(
-      field().getAttribute("aria-describedby")!,
-    );
-    expect(reason!.textContent).toBe("Offline: changes wait");
-
-    fireEvent.blur(field());
-    expect(clamp()).not.toBeNull();
-    expect(onTitleCommit).not.toHaveBeenCalled();
-  });
 });
 
 describe("Note title without the clamp (#2986)", () => {

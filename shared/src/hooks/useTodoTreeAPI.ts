@@ -29,8 +29,7 @@ import {
  * "map the list, persist the result"), and `syncTodoTree` upserts every row
  * it is given with a fresh `updated_at`. Adding one todo to a tree of a
  * hundred rewrote a hundred rows, which a delta read keyed on `updated_at`
- * (P1b) would then download again, and an offline add replayed later (P2a)
- * would write every other todo back with stale values.
+ * (P1b) would then download again.
  *
  * So `syncToDb` compares the list with what the DB is known to hold and sends
  * the difference. Known = the last loaded tree, with each landed write laid
@@ -242,16 +241,9 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
           return;
         }
         return ds.syncTodoTree(changed).then(
-          (outcome) => {
-            // Held in the outbox (#2335), a sibling's shift was dropped: the map
-            // keeps the server's order, so the next write carries the shift.
-            for (const n of changed) {
-              if (outcome !== "queued" || !knownRef.current.has(n.id))
-                knownRef.current.set(n.id, n);
-            }
-            // Queued is not landed: a write with an FK to this row would fail,
-            // so it hears what it hears for a failed sync.
-            onSettled?.(outcome !== "queued");
+          () => {
+            for (const n of changed) knownRef.current.set(n.id, n);
+            onSettled?.(true);
           },
           (e: unknown) => {
             // Whether any of them landed is unknown: send them all next time.

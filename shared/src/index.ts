@@ -48,29 +48,6 @@ export {
   type McpToolCatalogEntry,
 } from "./generated";
 export { getDataService } from "./services/dataServiceFactory";
-// #2335 — what the banner and the sign-out prompts read about the send-later box.
-export {
-  getOutboxCounts,
-  readFailedOutboxCopy,
-  removeFailedOutboxEntries,
-  subscribeOutbox,
-  type FailedOutboxCopy,
-  type OutboxCounts,
-} from "./state/outbox";
-// #2336 — a day's merge after a send, for the open editor and the notice.
-export {
-  currentDailyMergeSeq,
-  dailyMergeSince,
-  subscribeDailyMerges,
-  type DailyMerge,
-} from "./state/dailyMerges";
-export {
-  reportNoteSeparated,
-  subscribeNoteConflicts,
-  subscribeNoteSeparated,
-  type NoteSendConflict,
-  type NoteSeparatedNotice,
-} from "./state/noteSendEvents";
 export {
   signIn,
   signOut,
@@ -176,15 +153,9 @@ export {
   clearNoteBodies,
   forgetNoteBody,
   NOTE_BODY_CACHE_LIMIT,
-  PINNED_BODY_BYTE_LIMIT,
-  PINNED_BODY_LIMIT,
 } from "./state/noteBodyStore";
-// #2334 — opening the app with no network, and what counts as having none.
-export {
-  isOffline,
-  setSessionUnreachable,
-  subscribeConnectivity,
-} from "./state/connectivity";
+// #2334 — what counts as having no network.
+export { isOffline, subscribeConnectivity } from "./state/connectivity";
 // #3011 — what the band says, once trouble has lasted long enough to mention.
 export {
   getConnectionNotice,
@@ -192,17 +163,10 @@ export {
   type ConnectionNotice,
 } from "./state/connectionNotice";
 export {
-  OFFLINE_READ_TIMEOUT_MS,
-  requestPersistentStorage,
-} from "./state/persistentCache";
-export { PinnedNotesReadAhead } from "./components/PinnedNotesReadAhead";
-export {
-  readOfflineEntry,
   readSession,
-  SESSION_GATE_OFFLINE_MS,
   SESSION_GATE_ONLINE_MS,
   type SessionRead,
-} from "./services/offlineSession";
+} from "./services/sessionRead";
 // #1404 — editor attachment limits + the MIME/size helpers the picker, the
 // upload hook and the document node all have to agree on.
 export {
@@ -590,8 +554,6 @@ export {
 } from "./hooks/useNotesUnifiedAPI";
 // #1761 — the host needs the operation names to translate a failed write.
 export {
-  NoteWriteBlockedError,
-  type NoteWriteBlock,
   type NoteWriteOp,
   type NoteWriteErrorHandler,
 } from "./hooks/notesWriteError";
@@ -888,10 +850,7 @@ export {
 // The notes a search query keeps (#1837) — the title here and now, the body
 // from the ids the server answered with. The web list filtered by title inline
 // before this; one predicate, so the two layers cannot drift apart.
-export {
-  filterNotesBySearch,
-  isNoteKeptOffline,
-} from "./hooks/notesUnifiedHelpers";
+export { filterNotesBySearch } from "./hooks/notesUnifiedHelpers";
 // Sidebar position hold for the note being edited (#366) — pairs with the
 // `frozen` argument of sortNotesForList.
 export { useFrozenNoteSortKey } from "./hooks/useFrozenNoteSortKey";

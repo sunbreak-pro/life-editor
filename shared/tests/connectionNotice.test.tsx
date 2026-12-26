@@ -12,7 +12,6 @@ import {
   type ConnectionNoticeStore,
   type NoticeTimers,
 } from "../src/state/connectionNotice";
-import { setSessionUnreachable } from "../src/state/connectivity";
 
 /*
  * #3011 — the band speaks only after trouble has lasted 5 seconds.
@@ -303,29 +302,34 @@ vi.mock("../src/services/supabaseClient", () => ({
 
 const { SyncProvider } = await import("../src/context/SyncContext");
 
+/** The browser's reading, and the event the connectivity store listens for. */
+function setBrowserOffline(offline: boolean, announce = true): void {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(!offline);
+  if (announce) window.dispatchEvent(new Event(offline ? "offline" : "online"));
+}
+
 describe("the app's connection notice", () => {
   let stop: () => void = () => {};
   beforeEach(() => {
     resetConnectionNotice();
-    setSessionUnreachable(false);
     statusCallback = null;
     stop = subscribeConnectionNotice(() => {});
   });
   afterEach(() => {
     stop();
-    setSessionUnreachable(false);
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
   it("follows the connectivity store, 5 seconds late", () => {
     vi.useFakeTimers();
-    setSessionUnreachable(true);
+    setBrowserOffline(true);
     vi.advanceTimersByTime(CONNECTION_NOTICE_DELAY_MS - 1);
     expect(getConnectionNotice()).toBe("none");
     vi.advanceTimersByTime(1);
     expect(getConnectionNotice()).toBe("offline");
-    setSessionUnreachable(false);
+    setBrowserOffline(false);
     expect(getConnectionNotice()).toBe("none");
   });
 
@@ -333,7 +337,7 @@ describe("the app's connection notice", () => {
     stop();
     resetConnectionNotice();
     vi.useFakeTimers();
-    setSessionUnreachable(true);
+    setBrowserOffline(true, false);
     stop = subscribeConnectionNotice(() => {});
     vi.advanceTimersByTime(CONNECTION_NOTICE_DELAY_MS);
     expect(getConnectionNotice()).toBe("offline");

@@ -2,15 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   forgetDomainSnapshots,
   hydrateDomainSnapshots,
-  isOffline,
-  OFFLINE_READ_TIMEOUT_MS,
   onAuthStateChange,
-  readOfflineEntry,
   readSession,
-  requestPersistentStorage,
-  SESSION_GATE_OFFLINE_MS,
   SESSION_GATE_ONLINE_MS,
-  setSessionUnreachable,
   UnsavedGuardProvider,
   useTranslation,
   type Session,
@@ -26,12 +20,12 @@ import { OfflineBanner } from "./components/OfflineBanner";
  * No session -> AuthScreen. Session -> MainScreen (Todos + Daily over
  * Supabase; section switch is local state per CLAUDE.md §3.2).
  *
- * OFFLINE (#2334). A session that cannot be refreshed reads as null from
- * getSession(), after about 50 seconds (services/offlineSession.ts has the
+ * NO NETWORK. A session that cannot be refreshed reads as null from
+ * getSession(), after about 50 seconds (services/sessionRead.ts has the
  * details), and that is not the user being signed out. So the gate waits only
- * SESSION_GATE_*_MS, then looks at what is stored on the device: the stored
- * session plus lists stored for that user open MainScreen with the "view only"
- * band up. A later answer always wins, and SIGNED_OUT ends it for good.
+ * SESSION_GATE_ONLINE_MS before it shows the sign-in screen, and keeps asking.
+ * The app does not open on what is stored on the device (#2762): a later answer
+ * with a session opens it, and SIGNED_OUT ends the asking for good.
  */
 
 /** While the session cannot be refreshed, ask again this often. */
@@ -103,9 +97,6 @@ function App() {
    * snapshot store synchronously (useDomainLoad), so the load has to be done
    * by then or the reload draws skeletons as before. It gives up after
    * 300ms (HYDRATE_TIMEOUT_MS), so a slow IndexedDB costs at most that.
-   * Offline (#2334) it gets OFFLINE_READ_TIMEOUT_MS: no read follows to cover a
-   * miss, and a domain looks up its snapshot only once, so giving up early would
-   * leave its list empty until the line is back.
    * A session without a user id (test doubles) skips it.
    */
   const userId = session?.user?.id ?? null;
@@ -116,12 +107,8 @@ function App() {
   useEffect(() => {
     if (userId === null) return;
     lastUserIdRef.current = userId;
-    void requestPersistentStorage();
     let active = true;
-    void hydrateDomainSnapshots(
-      userId,
-      isOffline() ? OFFLINE_READ_TIMEOUT_MS : undefined,
-    ).then(() => {
+    void hydrateDomainSnapshots(userId).then(() => {
       if (active) setHydratedFor(userId);
     });
     return () => {
@@ -132,40 +119,16 @@ function App() {
   useEffect(() => {
     let active = true;
     /*
-     * Moves at SIGNED_OUT. Work that began before it found a session that no
-     * longer exists, so its answer is dropped: this is what stops a read or a
-     * look at storage still in flight from bringing a signed-out session back.
+     * Moves at SIGNED_OUT. A read that began before it may have found a session
+     * that no longer exists, so its answer is dropped.
      */
     let signOuts = 0;
     let liveSession = false;
-    /** MainScreen is open on the stored session, and a look at storage is done. */
-    let offlineEntered = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
 
     const clearRecovery = (): void => {
       setRecovering(false);
       writeRecoveryMark(false);
-    };
-
-    const enterOffline = async (): Promise<void> => {
-      // A second look could only say less: one slow check must not sign the
-      // user out of the screen they are reading.
-      if (offlineEntered) return;
-      const startedAt = signOuts;
-      // The reset card reads no stored data, so a pending reset needs none.
-      const entry = await readOfflineEntry(!readRecoveryMark());
-      if (!active || startedAt !== signOuts) return;
-      setReady(true);
-      if (liveSession) return;
-      offlineEntered = entry !== null;
-      setSessionUnreachable(entry !== null);
-      // With no session stored, a recovery mark has nothing behind it either.
-      if (entry === null) {
-        clearRecovery();
-        // The check may only have run out of time, so it gets another turn.
-        scheduleRetry();
-      }
-      setSession(entry);
     };
 
     const scheduleRetry = (): void => {
@@ -174,14 +137,14 @@ function App() {
     };
 
     const applyRead = (read: SessionRead): void => {
+      // The network said null, not the user: the sign-in screen shows, and the
+      // recovery mark stays for the session that may still be stored.
       if (read.unreachable) {
-        void enterOffline();
+        setReady(true);
         scheduleRetry();
         return;
       }
       liveSession = read.session !== null;
-      offlineEntered = false;
-      setSessionUnreachable(false);
       if (!read.session) clearRecovery();
       setSession(read.session);
       setReady(true);
@@ -191,8 +154,6 @@ function App() {
     let asking = false;
     const ask = async (): Promise<void> => {
       if (navigator.onLine === false) {
-        // Storage does not need the first read to finish, which can take 50s.
-        if (signOuts === 0 && !liveSession) void enterOffline();
         scheduleRetry();
         return;
       }
@@ -209,10 +170,7 @@ function App() {
      * only the answer strips the URL, because supabase-js has finished reading
      * it by then, and PASSWORD_RECOVERY reaches the listener below at any time.
      */
-    const gate = setTimeout(
-      () => void enterOffline(),
-      isOffline() ? SESSION_GATE_OFFLINE_MS : SESSION_GATE_ONLINE_MS,
-    );
+    const gate = setTimeout(() => setReady(true), SESSION_GATE_ONLINE_MS);
     asking = true;
     void readSession().then((read) => {
       asking = false;
@@ -233,11 +191,7 @@ function App() {
       // the network, so only the read above can say what a null here means.
       if (event === "INITIAL_SESSION" && !s) return;
       setSession(s);
-      if (s) {
-        liveSession = true;
-        offlineEntered = false;
-        setSessionUnreachable(false);
-      }
+      if (s) liveSession = true;
       if (event === "PASSWORD_RECOVERY") {
         setRecovering(true);
         writeRecoveryMark(true);
@@ -247,8 +201,6 @@ function App() {
       if (event === "SIGNED_OUT") {
         signOuts += 1;
         liveSession = false;
-        offlineEntered = false;
-        setSessionUnreachable(false);
         clearRecovery();
         // #2331: a sign-out from anywhere (another tab, an expired refresh
         // token) leaves no lists of this user on the device.
@@ -262,7 +214,6 @@ function App() {
       clearTimeout(gate);
       if (retry !== null) clearTimeout(retry);
       window.removeEventListener("online", onOnline);
-      setSessionUnreachable(false);
       sub.unsubscribe();
     };
   }, []);
@@ -335,9 +286,8 @@ function App() {
        * here.
        */}
       <div className="flex h-[var(--app-shell-height)] flex-col">
-        {/* The cap is for the failed-send band, which prints the unsent
-            Todos' text in full: a few of them on a phone would otherwise
-            squeeze the body to nothing. One-line bands never reach it. */}
+        {/* The cap keeps the bands, when both wrap on a phone, from
+            squeezing the body to nothing. One-line bands never reach it. */}
         <div className="max-h-[40%] shrink-0 overflow-y-auto">
           <OfflineBanner />
           <AppUpdateBanner />

@@ -47,7 +47,6 @@ import {
   useMediaQuery,
   useTranslation,
   getDataService,
-  getOutboxCounts,
   lastBriefingDate,
   MCP_TOOL_CATALOG,
   type SettingsTabItem,
@@ -499,25 +498,6 @@ export function SettingsScreen({
     });
   };
   /*
-   * #2335: this button asks only when Todos wait to be sent, and says how many,
-   * as the sidebar's panel does. Not `danger`: the box survives the sign-out.
-   */
-  const handleSignOut = () => {
-    const { pending } = getOutboxCounts();
-    if (pending === 0) {
-      signOutWithNotice();
-      return;
-    }
-    void askConfirm({
-      message: t("nav.signOutPromptPending", { n: pending }),
-      confirmLabel: t("settings.account.signOut.button"),
-      cancelLabel: t("common.cancel"),
-    }).then((ok) => {
-      if (ok) signOutWithNotice();
-    });
-  };
-
-  /*
    * Account card (#919). The address is read from the session rather than
    * threaded down from MainScreen: sectionDescriptors renders this screen with
    * no props, and a one-shot read here is cheaper than widening that contract
@@ -825,7 +805,7 @@ export function SettingsScreen({
                 signOutDescription: t("settings.account.signOut.description"),
                 signOutButton: t("settings.account.signOut.button"),
               }}
-              onSignOut={handleSignOut}
+              onSignOut={signOutWithNotice}
             />
           </div>
 
