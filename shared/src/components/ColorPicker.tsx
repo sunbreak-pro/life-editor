@@ -184,7 +184,10 @@ export function ColorPicker({
                   className={cn(
                     "flex h-6 w-6 items-center justify-center rounded-md",
                     "transition-transform hover:scale-110",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                    // Outside, so the ring never sits on the swatch's own
+                    // color and the selected ring does not flip inward. Raised, so
+                    // the next swatch cannot paint over it.
+                    "focus-ring-outside focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
                     active &&
                       "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg",
                   )}

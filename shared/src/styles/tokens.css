@@ -607,6 +607,29 @@
 }
 
 /*
+ * Focus rings are drawn inside the control's edge (#3176).
+ *
+ * A ring outside the edge is cut off by a scrolling parent and painted over by
+ * the next control's background. Tailwind's `ring-*` reads `--tw-ring-inset`,
+ * so setting it here moves every `focus-visible:ring-*` at once and a new
+ * control cannot forget it. The property is registered `inherits: false`, so a
+ * focused container does not turn its children's rings inward.
+ *
+ * Left outside: native checkboxes and radios, which are too small to hold a
+ * ring, and `.focus-ring-outside`, for a control whose child paints to the edge
+ * and would cover an inset ring.
+ */
+@layer base {
+  :focus-visible:not(
+      input[type="checkbox"],
+      input[type="radio"],
+      .focus-ring-outside
+    ) {
+    --tw-ring-inset: inset;
+  }
+}
+
+/*
  * Minimum icon + hit-area floors (2026-08-02 user request: "the tag [×] and
  * the add-tag button are too small to hit").
  *

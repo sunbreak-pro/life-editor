@@ -56,7 +56,7 @@ describe("AddPill (#1034)", () => {
     expect(cls).toContain("bg-lumen-accent");
     expect(cls).toContain("text-lumen-on-accent");
     expect(cls).toContain("shadow-lumen-sm");
-    expect(cls).toContain("focus-visible:ring-lumen-accent");
+    expect(cls).toContain("focus-visible:outline-lumen-on-accent");
     // No literal colour, and no background that is not a lumen token.
     expect(cls).not.toMatch(/#[0-9a-fA-F]{3,8}|rgb\(|bg-(?!lumen)/);
   });

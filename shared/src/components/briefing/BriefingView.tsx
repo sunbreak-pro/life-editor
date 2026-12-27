@@ -16,6 +16,7 @@ import { tagFaceStyle } from "../../utils/scheduleTagColor";
 import { SkeletonList } from "../SkeletonList";
 import {
   CARD_BTN_TAP,
+  FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
   TAP_TARGET_TALL,
 } from "../styleTokens";
@@ -680,7 +681,8 @@ function AllDayBand({
             type="button"
             onClick={() => onOpenItem(item.id, "event")}
             style={face}
-            className={`flex min-w-0 max-w-full items-center rounded-lumen-sm px-2 py-0.5 text-left text-xs transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 ${
+            // Outside: a tag's own colour fills the chip and can hide the accent.
+            className={`focus-ring-outside flex min-w-0 max-w-full items-center rounded-lumen-sm px-2 py-0.5 text-left text-xs transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 ${
               face === undefined
                 ? "bg-lumen-chip-event-bg text-lumen-chip-event-fg"
                 : ""
@@ -1318,7 +1320,7 @@ function StepBand({
 }
 
 /** The filled look the next and finish buttons share (#2989). */
-const STEP_FORWARD_BTN = `inline-flex min-h-12 min-w-0 items-center gap-3 rounded-lumen-md bg-lumen-accent py-2 pl-[1.125rem] pr-4 text-left text-lumen-on-accent shadow-lumen-sm transition-colors hover:bg-lumen-accent-hover ${FOCUS_RING_TIGHT}`;
+const STEP_FORWARD_BTN = `inline-flex min-h-12 min-w-0 items-center gap-3 rounded-lumen-md bg-lumen-accent py-2 pl-[1.125rem] pr-4 text-left text-lumen-on-accent shadow-lumen-sm transition-colors hover:bg-lumen-accent-hover ${FOCUS_RING_ON_ACCENT}`;
 
 export function BriefingView({
   loading,

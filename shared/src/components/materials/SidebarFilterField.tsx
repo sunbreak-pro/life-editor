@@ -65,7 +65,9 @@ export function SidebarFilterField({
         // beside it inside a dialog draws a ring, so an unringed field loses
         // the keyboard user. The sidebar preset stays ringless to match the
         // hand-rolled search boxes it sits next to.
-        md && "focus-within:ring-2 focus-within:ring-lumen-accent",
+        // `ring-inset` by hand: the label is not what matches :focus-visible.
+        md &&
+          "focus-within:ring-2 focus-within:ring-inset focus-within:ring-lumen-accent",
         className,
       )}
     >

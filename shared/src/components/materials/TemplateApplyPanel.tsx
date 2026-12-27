@@ -1,7 +1,7 @@
 import { FileStack } from "lucide-react";
 import { cn } from "../cn";
 import { Modal } from "../Modal";
-import { FOCUS_RING } from "../styleTokens";
+import { FOCUS_RING, FOCUS_RING_ON_ACCENT } from "../styleTokens";
 
 /*
  * "Apply a template to this note" (#1181) — pick, then confirm.
@@ -107,7 +107,7 @@ export function TemplateApplyPanel({
               onClick={onConfirm}
               className={cn(
                 "rounded-lumen-md bg-lumen-danger px-3.5 py-1.5 text-sm font-medium text-lumen-on-accent transition-opacity hover:opacity-90",
-                FOCUS_RING,
+                FOCUS_RING_ON_ACCENT,
               )}
             >
               {labels.apply}

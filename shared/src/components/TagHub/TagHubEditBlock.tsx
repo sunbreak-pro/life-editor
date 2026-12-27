@@ -215,6 +215,9 @@ export function TagHubEditBlock({
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-full",
                       "max-md:size-lumen-tap-touch",
+                      // The dot fills the button and would cover an inset ring.
+                      // Raised, or the next dot paints over the ring where they touch.
+                      "focus-ring-outside focus-visible:relative focus-visible:z-10",
                       FOCUS_RING_TIGHT,
                     )}
                   >

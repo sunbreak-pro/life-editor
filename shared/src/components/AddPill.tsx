@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "./cn";
-import { FOCUS_RING_TIGHT } from "./styleTokens";
+import { FOCUS_RING_ON_ACCENT } from "./styleTokens";
 
 /**
  * The accent "+ 追加" pill that starts a create flow from a list header (#302).
@@ -24,12 +24,6 @@ import { FOCUS_RING_TIGHT } from "./styleTokens";
  * make every host fight it with `className`, and `cn` is a plain joiner — the
  * loser of two competing utilities is decided by CSS source order, not by
  * argument order (see `cn.ts`).
- *
- * Focus ring: `FOCUS_RING_TIGHT`, which is byte-identical to what the two
- * Materials copies already carry. #880 argues accent-FILLED controls want
- * `FOCUS_RING_ON_ACCENT` instead — that is very likely right for this pill
- * too, but changing it here would silently restyle Materials, so it stays a
- * separate call.
  */
 const PILL =
   "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-lumen-accent px-3.5 py-1.5 " +
@@ -65,7 +59,7 @@ export function AddPill({
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className={cn(PILL, FOCUS_RING_TIGHT, className)}
+      className={cn(PILL, FOCUS_RING_ON_ACCENT, className)}
     >
       {icon ?? <Plus size={14} aria-hidden />}
       {label}
