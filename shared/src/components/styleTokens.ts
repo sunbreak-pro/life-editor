@@ -5,39 +5,40 @@
  * be generated.
  */
 
-/** Focus-visible ring with bg offset — the standard interactive affordance. */
+/**
+ * The standard focus ring. styles/tokens.css draws it inside the control's edge
+ * (#3176), so it carries no offset: a gap would have to be painted in one
+ * surface's color and would show as a stray band on every other surface.
+ */
 export const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent focus-visible:ring-offset-2 focus-visible:ring-offset-lumen-bg";
-
-/** Offset-less ring for tight inline controls. */
-export const FOCUS_RING_TIGHT =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
 
 /**
- * Focus affordance for accent-FILLED controls (primary buttons, the FAB).
+ * Same ring as FOCUS_RING since #3176 took the offset away. Both names stay
+ * because the call sites are many.
+ */
+export const FOCUS_RING_TIGHT = FOCUS_RING;
+
+/**
+ * Focus affordance for controls FILLED with the accent or danger color (primary
+ * buttons, the FAB).
  *
- * FOCUS_RING is wrong on these in two ways, which together read as white lines
- * running inside the Save button (#880):
+ * The accent ring cannot be seen on these (#880): it is drawn inside the edge,
+ * where its color is the control's own fill. This line takes the label's color
+ * instead, which already has to contrast with the fill.
  *
- * 1. Its ring color IS the control's own fill. The ring lands outside the
- *    button and merges with it, so the button looks bigger than it is and the
- *    offset gap looks like a line carved inside it rather than a gap around it.
- * 2. It paints that gap `lumen-bg` — the page background — but these controls
- *    sit on `lumen-bg-secondary` (settings blocks) or `lumen-bg-subsidebar`
- *    (the mobile drawer). A hardcoded gap color can only ever match one
- *    surface; everywhere else it shows up as a stray lighter band.
- *
- * `outline` fixes both. Its offset gap is genuinely transparent, so it shows
- * whatever surface is actually behind the control, and the outline color
- * contrasts with the fill instead of repeating it.
+ * An `outline` rather than a ring, because a ring starts at the very edge and
+ * would read as a border. The offset is measured outward from the edge, so
+ * -4px leaves 2px of fill around the 2px line. Never pair it with
+ * `focus-visible:outline-none`, which would remove it.
  */
 export const FOCUS_RING_ON_ACCENT =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lumen-text";
+  "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-lumen-on-accent";
 
 /**
  * Focus ring for text fields (input / textarea / select). Drawn inside the
  * field's edge, because a ring outside it is clipped by any scrolling parent
- * the field touches without padding (#3023). Buttons keep FOCUS_RING*.
+ * the field touches without padding (#3023).
  */
 export const FIELD_FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent";

@@ -5,7 +5,11 @@ import { cn } from "../cn";
 import { SkeletonList } from "../SkeletonList";
 import { TagHeadingIcon } from "../TagHeadingIcon";
 import { SidebarFilterField } from "../materials/SidebarFilterField";
-import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_ON_ACCENT,
+  FOCUS_RING_TIGHT,
+} from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { Pencil, Trash2 } from "lucide-react";
 import { TagActionsMenu, useTagActionsMenu } from "./TagActionsMenu";
@@ -333,7 +337,7 @@ export function TagHubTagRail({
                 "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-medium",
                 "bg-lumen-accent text-lumen-on-accent transition-opacity hover:opacity-90",
                 "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                FOCUS_RING_ON_ACCENT,
                 CARD_BTN_TAP,
               )}
             >

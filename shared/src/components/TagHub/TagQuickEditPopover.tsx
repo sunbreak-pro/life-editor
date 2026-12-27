@@ -265,6 +265,8 @@ export function TagQuickEditPopover({
                   "rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2 py-1 text-xs text-lumen-text-secondary",
                   "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
                   color === null && "ring-2 ring-lumen-text",
+                  // Focus must not flip the selected ring from outside to in.
+                  "focus-ring-outside",
                   FOCUS_RING_TIGHT,
                   CARD_BTN_TAP,
                 )}
@@ -283,6 +285,9 @@ export function TagQuickEditPopover({
                     onClick={() => drafts.edit(tag.id, { color: swatch })}
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-full max-md:size-lumen-tap-touch",
+                      // The dot fills the button and would cover an inset ring.
+                      // Raised, or the next dot paints over the ring where they touch.
+                      "focus-ring-outside focus-visible:relative focus-visible:z-10",
                       FOCUS_RING_TIGHT,
                     )}
                   >

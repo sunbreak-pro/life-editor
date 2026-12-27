@@ -104,7 +104,9 @@ export function SelectCheckbox({
       className={cn(
         "flex shrink-0 cursor-pointer items-center justify-center rounded-sm",
         "disabled:cursor-not-allowed disabled:opacity-60",
+        // The mark fills the button, so an inset ring would sit under it.
         FOCUS_RING_TIGHT,
+        "focus-ring-outside",
         className,
       )}
     >

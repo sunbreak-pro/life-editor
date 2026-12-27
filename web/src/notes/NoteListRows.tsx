@@ -226,7 +226,9 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
           // 22.5 tap target. `self-stretch` fills the floored row; below `md`
           // only, so the Desktop row keeps the content-height box it has had.
           // A column since #2576: title line, excerpt, then updated + tag.
-          "flex min-w-0 flex-1 flex-col items-stretch gap-0.5 text-left max-md:self-stretch max-md:justify-center",
+          // The padding holds the inset focus ring off the text and the tag
+          // chip; the equal negative margin keeps both where they were.
+          "-m-1 flex min-w-0 flex-1 flex-col items-stretch gap-0.5 rounded-lumen-sm p-1 text-left max-md:self-stretch max-md:justify-center",
           // #2291: in the 332px drawer one line held about eight characters,
           // so notes that start alike could not be told apart. Two lines on a
           // touch row; Desktop keeps the single truncated line.

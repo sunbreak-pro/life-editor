@@ -271,7 +271,9 @@ export function EveningUpcomingPanel({
                   aria-expanded={open}
                   aria-controls={open ? actionsId : undefined}
                   onClick={() => setOpenId(open ? null : item.id)}
-                  className="flex w-full items-baseline gap-3 rounded-lumen-sm py-1 text-left transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+                  // Wider than the row by its own padding, so the inset focus
+                  // ring clears the text without moving it.
+                  className="-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-3 rounded-lumen-sm px-1 py-1 text-left transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
                 >
                   <span className="w-14 flex-shrink-0 text-xs font-bold tabular-nums text-lumen-briefing-shu">
                     {item.isAllDay ? labels.allDay : item.startTime}

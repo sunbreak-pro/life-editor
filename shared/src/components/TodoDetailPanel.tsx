@@ -287,10 +287,11 @@ export interface TodoDetailPanelProps {
  * prototype's cue that the panel holds changes. A ring (box-shadow) rather than
  * a border so nothing reflows when it comes and goes, offset onto the card's
  * own token so the gap matches the surface (FOCUS_RING_ON_ACCENT is an outline,
- * so the focus cue still draws on top of it).
+ * so the focus cue still draws on top of it). `focus-ring-outside` keeps this
+ * ring from flipping inward while the button has focus.
  */
 const SAVE_READY =
-  "ring-2 ring-lumen-accent ring-offset-2 ring-offset-lumen-bg-secondary";
+  "focus-ring-outside ring-2 ring-lumen-accent ring-offset-2 ring-offset-lumen-bg-secondary";
 
 /*
  * The date row's draft. A todo with no day starts as "all day" once a date is
