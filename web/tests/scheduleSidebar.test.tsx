@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import {
   agendaRowHeightPx,
+  CARD_BTN_TAP,
   i18n,
   type AgendaItem,
 } from "@life-editor/shared";
@@ -215,7 +216,7 @@ describe("ScheduleSidebar — the add button's place (#3214)", () => {
     expect(bar.className).toContain("bg-lumen-bg-subsidebar");
     // A focused row stops above the bar instead of behind it (#3176).
     expect(bar.previousElementSibling!.className).toContain(
-      "[&_*]:scroll-mb-[4.5rem]",
+      "[&_*]:scroll-mb-[calc(var(--spacing-lumen-control-narrow)+1.75rem)]",
     );
   });
 
@@ -356,15 +357,15 @@ describe("ScheduleSidebar — the kind tabs (#3007)", () => {
     expect(onChange).toHaveBeenCalledWith("todos");
   });
 
-  it("floors each tab at 44px on narrow, by its box (#3041)", () => {
-    // SegmentedControl's "md" floor (#1832). A box rather than a
-    // TAP_TARGET_TALL ::after, whose hit area would hang past the track onto
-    // the filter stack above and the day's caption below.
+  it("makes the kind tabs one control high on narrow, by their box (#3215)", () => {
+    // A 2.75rem ::after would hang past the track onto the filter stack above
+    // and the day's caption below.
     render(<ScheduleSidebar {...makeProps({ isWide: false })} />);
     for (const tab of screen.getAllByRole("tab")) {
       const cls = tab.className.split(" ");
-      expect(cls).toContain("max-md:min-h-11");
-      expect(cls).not.toContain("min-h-11");
+      expect(cls).toContain("max-md:min-h-lumen-control-narrow");
+      expect(cls).not.toContain("max-md:min-h-11");
+      expect(cls).not.toContain("after:h-11");
     }
   });
 });
@@ -497,20 +498,14 @@ describe("ScheduleSidebar — 「その他の Todo」 (#2990)", () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the heading's button a 44px hit area without growing it (#2010)", () => {
+  it("draws the heading's button at the height it is pressed at on narrow (#3215)", () => {
     render(<ScheduleSidebar {...withTodos()} />);
     const cls = screen
       .getByRole("button", { name: "scheduleScreen.todoAddLink" })
       .className.split(" ");
-    expect(cls).toEqual(
-      expect.arrayContaining([
-        "max-md:relative",
-        "max-md:after:absolute",
-        "max-md:after:h-11",
-      ]),
-    );
-    expect(cls).not.toContain("max-md:min-h-11");
-    expect(cls).not.toContain("after:h-11");
+    expect(cls).toEqual(expect.arrayContaining(CARD_BTN_TAP.split(" ")));
+    // No larger area hung over it (#2010 had one).
+    expect(cls.filter((c) => c.includes("after:"))).toEqual([]);
   });
 
   it("says so when there are no other todos", () => {
@@ -595,13 +590,14 @@ describe("ScheduleSidebar — the day's list", () => {
     expect(screen.queryByText("scheduleScreen.restoreSkipped")).toBeNull();
   });
 
-  it("floors Restore on a skipped row on narrow only (#1832)", () => {
+  it("draws Restore at the one control height on narrow only (#1832, #3215)", () => {
     render(<ScheduleSidebar {...makeProps({ flow: { skipped } })} />);
-    const cls = screen.getByRole("button", {
-      name: "scheduleScreen.restoreSkipped",
-    }).className;
-    expect(cls).toContain("max-md:min-h-11");
-    expect(cls.split(" ")).not.toContain("min-h-11");
+    const cls = screen
+      .getByRole("button", { name: "scheduleScreen.restoreSkipped" })
+      .className.split(" ");
+    expect(cls).toEqual(expect.arrayContaining(CARD_BTN_TAP.split(" ")));
+    expect(cls).not.toContain("max-md:min-h-11");
+    expect(cls).not.toContain("min-h-11");
   });
 });
 

@@ -125,8 +125,8 @@ export function TabBandHeader({
  * with room to spare: flex-1 segments keep an equal share until a label needs
  * more, and only then does the longer one take it — the track's flex-wrap
  * never comes into play. Schedule's longer pair fits only without its glyphs,
- * so that band turns them off here (`narrowIcons`, #3073). The type and the 44px TAP_TARGET_TALL hit area are
- * the "sm" row's as before.
+ * so that band turns them off here (`narrowIcons`, #3073). The type is the "sm"
+ * row's as before.
  */
 export function NarrowTabBand({
   band,
@@ -136,8 +136,8 @@ export function NarrowTabBand({
   return (
     <SegmentedControl
       // The section tab band is the one segmented control whose height every
-      // narrow screen pays for, so it runs a step tighter than the in-panel
-      // ones (#1039). The 44px touch target rides along inside "sm".
+      // narrow screen pays for, so its type and padding run a step tighter than
+      // the in-panel ones (#1039).
       size="sm"
       singleLineLabels
       className="flex-1"
@@ -310,12 +310,17 @@ export function MainScreen({ session }: { session: Session }) {
   // on every narrow section, Trash included, which is why the row itself
   // is now unconditional even for the sections whose own chrome is empty.
   // The pair shows only while either direction has something to run (#3093).
+  //
+  // Its box is as tall as the tab band (a segment and the track's p-0.5), so
+  // the header's line stays put between a section with tabs and one without.
   const detailHamburger = (
-    <RightSidebarToggle
-      variant="hamburger"
-      openLabel={detailOpenLabel}
-      closeLabel={detailCloseLabel}
-    />
+    <span className="flex min-h-[calc(var(--spacing-lumen-control-narrow)+0.25rem)] shrink-0 items-center">
+      <RightSidebarToggle
+        variant="hamburger"
+        openLabel={detailOpenLabel}
+        closeLabel={detailCloseLabel}
+      />
+    </span>
   );
   // `flex-1` on every shape now, not just tabs+hamburger: the band shares the
   // row with the actions at the right end, so it has to claim the space

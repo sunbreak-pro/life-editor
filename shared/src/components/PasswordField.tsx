@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { InputHTMLAttributes } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "./cn";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "./styleTokens";
 
 export interface PasswordFieldLabels {
   /** aria-label of the eye toggle while the value is hidden. */
@@ -26,14 +27,13 @@ export interface PasswordFieldProps extends Omit<
 /*
  * Password input with a built-in show/hide toggle + helper text (Auth
  * design). Visibility is view-only state, so it lives here; the value
- * stays controlled by the host. Touch-first sizes (48px input / the
- * icon-only floor for the toggle) compacting from md up (40px / 28px);
+ * stays controlled by the host. Below md the input and the toggle share
+ * the phone's control height (#3215); from md up they are 40px and 28px.
  * 16px font below md so iOS does not zoom on focus. The toggle is centred
- * on the input rather than offset from its top, because the floor is px
- * and the input's height is rem. The design's focus affordance is the
- * accent border (not a ring), mirroring the Auth field spec. Pure
- * presentation: labels injected already-translated (§6.4), lumen-*
- * tokens only (§5).
+ * on the input rather than offset from its top, so one rule holds at both
+ * sizes. The design's focus affordance is the accent border (not a ring),
+ * mirroring the Auth field spec. Pure presentation: labels injected
+ * already-translated (§6.4), lumen-* tokens only (§5).
  */
 export function PasswordField({
   value,
@@ -64,6 +64,7 @@ export function PasswordField({
             "transition-colors focus:border-lumen-accent focus:outline-none",
             "disabled:cursor-not-allowed disabled:opacity-50",
             "md:h-10 md:pr-10 md:text-sm",
+            CARD_BTN_TAP,
             invalid ? "border-lumen-danger" : "border-lumen-border",
             className,
           )}
@@ -75,12 +76,13 @@ export function PasswordField({
           disabled={disabled}
           onClick={() => setVisible((v) => !v)}
           className={cn(
-            "absolute right-1.5 top-1/2 grid size-lumen-tap-touch -translate-y-1/2 place-items-center",
+            "absolute right-1.5 top-1/2 grid -translate-y-1/2 place-items-center",
             "rounded-lumen-sm text-lumen-text-tertiary transition-colors",
             "hover:bg-lumen-hover hover:text-lumen-text-secondary",
             "focus-visible:outline-none focus-visible:ring-2",
             "focus-visible:ring-lumen-accent disabled:cursor-not-allowed",
             "md:size-7",
+            ICON_TAP_NARROW,
           )}
         >
           <ToggleIcon aria-hidden className="h-4 w-4" />

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import { cn } from "../cn";
 import { TagHeadingIcon } from "../TagHeadingIcon";
-import { FOCUS_RING_TIGHT } from "../styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import type { TagHubTagSummary } from "./types";
 
@@ -171,6 +171,7 @@ export function TagHubTagPickerPopover({
             "w-full rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2.5 py-1.5 text-sm text-lumen-text",
             "placeholder:text-lumen-text-tertiary",
             FOCUS_RING_TIGHT,
+            CARD_BTN_TAP,
           )}
         />
       </div>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { KeyRound, Lock } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING } from "../styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING } from "../styleTokens";
 
 export interface LockedBodyGateProps {
   /** Cover `children` with the unlock CTA. */
@@ -139,7 +139,8 @@ export function LockedBodyGate({
                 }}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-1.5 text-sm font-medium text-lumen-text shadow-lumen-sm hover:bg-lumen-hover",
-                  "max-md:min-h-11 max-md:px-4",
+                  "max-md:px-4",
+                  CARD_BTN_TAP,
                   FOCUS_RING,
                 )}
               >

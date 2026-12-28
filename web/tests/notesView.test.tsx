@@ -8,7 +8,13 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { NoteNode } from "@life-editor/shared";
-import { clearRecentNotes, recordNoteOpened } from "@life-editor/shared";
+import {
+  CARD_BTN_TAP,
+  clearRecentNotes,
+  FRAMED_FIELD_NARROW,
+  ICON_TAP_NARROW,
+  recordNoteOpened,
+} from "@life-editor/shared";
 import { NotesView } from "../src/notes/NotesView";
 import { NarrowHeaderRow } from "../src/NarrowHeaderRow";
 import { showAllTagGroups, stubDataService } from "./helpers";
@@ -578,21 +584,35 @@ describe("NotesView — desktop (wide)", () => {
   });
 
   /*
-   * #1560's floor, carried over from the old pill: `max-md:` is rem-based, so
-   * a window between 768px and 48rem draws the wide sidebar with the search
-   * field at its 44px, and the "+" has to match it there. A media query, so
-   * the class is on the element whatever jsdom's width.
+   * A media query's rem is the browser's default font size, not the app's font
+   * step. With that default raised, a window past 768px draws the wide sidebar
+   * with the search field at the phone's height, and the "+" has to match it
+   * there. The class is on the element whatever jsdom's width.
    */
-  it("grows the + with the search field under md (#1560)", () => {
+  it("keeps the + and the search field at one height under md (#1560)", () => {
     render(<NotesView />);
 
     const add = screen.getByRole("button", {
       name: "materials.notes.addAria",
     });
     expect(add.classList.contains("size-8")).toBe(true);
-    expect(add.classList.contains("max-md:size-11")).toBe(true);
-    // Unprefixed would grow the Desktop sidebar's square too.
-    expect(add.classList.contains("size-11")).toBe(false);
+    expect([...add.classList]).toEqual(
+      expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
+    );
+    expect(add.classList.contains("max-md:size-11")).toBe(false);
+
+    const field = screen.getByRole("textbox", {
+      name: "materials.notes.searchPlaceholder",
+    });
+    const frame = field.parentElement as HTMLElement;
+    expect([...frame.classList]).toEqual(
+      expect.arrayContaining(["h-8", ...CARD_BTN_TAP.split(" ")]),
+    );
+    expect(frame.classList.contains("max-md:h-11")).toBe(false);
+    // The input fills the frame rather than repeating its height.
+    expect([...field.classList]).toEqual(
+      expect.arrayContaining(FRAMED_FIELD_NARROW.split(" ")),
+    );
   });
 
   it("does not offer a trash list of its own (#1286)", () => {
@@ -1843,19 +1863,15 @@ describe("NotesView — the default list (#2061)", () => {
       expect(document.activeElement).toBe(othersButton());
     });
 
-    // #2795 took the panel's two icon buttons to the 40px token with #2673.
-    it("floors its close button on the tap-touch token", () => {
+    it("squares its close button for a phone", () => {
       render(<NotesView />);
       fireEvent.click(othersButton());
 
       const close = within(flyout()).getByRole("button", {
         name: "materials.notes.closeOtherItems",
       });
-      expect(close.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(
-        true,
-      );
-      expect(close.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(
-        true,
+      expect([...close.classList]).toEqual(
+        expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
       );
       expect(close.classList.contains("max-md:min-h-11")).toBe(false);
     });
@@ -1893,7 +1909,7 @@ describe("NotesView — the default list (#2061)", () => {
 
     it("replaces the list with the rest, behind a back button", () => {
       render(<NotesView />);
-      // A thumb-sized entry.
+      // A row under the list, so it keeps a row's height.
       expect(othersButton().classList.contains("max-md:min-h-11")).toBe(true);
 
       fireEvent.click(othersButton());
@@ -1915,13 +1931,8 @@ describe("NotesView — the default list (#2061)", () => {
         name: "materials.notes.backToList",
       });
       expect(document.activeElement).toBe(back);
-      // Icon-only, so the 40px tap-touch floor rather than 2.75rem (#2673,
-      // moved with this test in #2795).
-      expect(back.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(
-        true,
-      );
-      expect(back.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(
-        true,
+      expect([...back.classList]).toEqual(
+        expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
       );
       expect(back.classList.contains("max-md:min-h-11")).toBe(false);
     });

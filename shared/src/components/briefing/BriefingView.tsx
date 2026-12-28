@@ -18,7 +18,9 @@ import {
   CARD_BTN_TAP,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
   TAP_TARGET_TALL,
+  WRAP_BTN_TAP,
 } from "../styleTokens";
 import { TagHeadingIcon } from "../TagHeadingIcon";
 import { TodoStatusCheckbox } from "../TodoStatusCheckbox";
@@ -345,9 +347,9 @@ export interface BriefingViewProps {
  * carries both.
  *
  * Below `md` a heading with an `action` centres instead of sharing a baseline
- * (#2502). The phone's controls carry a 44px box (`max-md:min-h-11`), and a
- * baseline row with one text item and one `self-center` control left the h3
- * pinned to the top of that box — the schedule's「予定 / Todo」switch sat
+ * (#2502). The phone's controls stand taller than the h3, and a baseline row
+ * with one text item and one `self-center` control left the h3 pinned to the
+ * top of that box — the schedule's「予定 / Todo」switch, 44px tall then, sat
  * 11px below its own heading at 390px. Centring puts the kicker on the
  * control's middle; a `hint` row keeps the baseline, since a hint is text that
  * should read on the heading's line. Desktop controls are no taller than the
@@ -404,20 +406,12 @@ export function BlockHead({
  * exactly where `RowActions` puts the row actions below it — the straight
  * column down the right edge was the only thing that margin bought.
  *
- * The touch floor (#1559, the icon-only one since #2673) is bought in two
- * different ways on purpose, because the two directions cost different things:
- *
- *   WIDTH  — `max-md:min-w-lumen-tap-touch` grows the box. A heading is one
- *            short kicker and a control, so the extra comes out of slack the
- *            h3 was never using, and the icon lands in the middle of the same
- *            box the row actions below use, so the straight column the comment
- *            above describes is preserved.
- *   HEIGHT — `TAP_TARGET_TALL` instead of a min-height, so the painted box
- *            stays 26px tall and the rule below it still does not move. The
- *            7px it overhangs at each end on a phone lands in the section's
- *            own `py-5` above and in `BlockHead`'s 12px `mb-3` below, clear of
- *            the first row's own target — the check that token's doc-comment
- *            asks for.
+ * Desktop and the phone reach a pressable size in different ways. Desktop
+ * keeps the 26px box, so the rule below it does not move, and hangs
+ * TAP_TARGET_TALL over it. The phone draws the square it presses (#3215):
+ * ICON_TAP_NARROW grows the box and the extension is taken away, because a
+ * press area past the drawn box is what that height did away with. The extra
+ * width comes out of slack the h3 was never using.
  */
 function BlockHeadAddButton({
   onClick,
@@ -432,7 +426,7 @@ function BlockHeadAddButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`-my-1 flex flex-shrink-0 items-center justify-center self-center rounded-lumen-sm p-1.5 text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-briefing-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-w-lumen-tap-touch ${TAP_TARGET_TALL} max-md:after:h-lumen-tap-touch`}
+      className={`-my-1 flex flex-shrink-0 items-center justify-center self-center rounded-lumen-sm p-1.5 text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-briefing-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${TAP_TARGET_TALL} max-md:after:hidden ${ICON_TAP_NARROW}`}
     >
       <Plus size={14} aria-hidden="true" />
     </button>
@@ -509,9 +503,8 @@ export function RowActions({
  * 320px panel; `RowActions` is what keeps that from squeezing the title,
  * by dropping the button to a line of its own below `@md`.
  *
- * The phone floor is the labelled-button one (`max-md:min-h-11`), not the
- * icon-only token: the words already make the box wider than a finger.
- * `min-h-8` is the Desktop box the prototype drew.
+ * On a phone it is CARD_BTN_TAP rather than the icon-only square: the words
+ * set the width. `min-h-8` is the Desktop box the prototype drew.
  */
 export function EditInTodosButton({
   onClick,
@@ -659,11 +652,7 @@ function AllDayBand({
   const shown =
     folds && !expanded ? items.slice(0, ALL_DAY_SHOWN_WHEN_FOLDED) : items;
   const rest = items.length - shown.length;
-  // The 44px floor grows the BOX below `md` rather than hanging the
-  // invisible ::after of TAP_TARGET_TALL: the chips wrap onto several lines,
-  // where an extension would reach over the chip below.
-  const foldButtonClass =
-    "rounded-lumen-sm px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
+  const foldButtonClass = `rounded-lumen-sm px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`;
   return (
     <div
       data-briefing-allday=""
@@ -682,7 +671,7 @@ function AllDayBand({
             onClick={() => onOpenItem(item.id, "event")}
             style={face}
             // Outside: a tag's own colour fills the chip and can hide the accent.
-            className={`focus-ring-outside flex min-w-0 max-w-full items-center rounded-lumen-sm px-2 py-0.5 text-left text-xs transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 ${
+            className={`focus-ring-outside flex min-w-0 max-w-full items-center rounded-lumen-sm px-2 py-0.5 text-left text-xs transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP} ${
               face === undefined
                 ? "bg-lumen-chip-event-bg text-lumen-chip-event-fg"
                 : ""
@@ -776,7 +765,7 @@ function ColumnSwitch({
             aria-pressed={option.shown}
             disabled={locked}
             onClick={() => onPress(option.column)}
-            className={`flex items-center gap-1 rounded-lumen-sm px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent disabled:cursor-default max-md:min-h-11 ${
+            className={`flex items-center gap-1 rounded-lumen-sm px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent disabled:cursor-default ${CARD_BTN_TAP} ${
               option.shown
                 ? "bg-lumen-bg-secondary font-semibold text-lumen-text"
                 : "text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text"
@@ -900,10 +889,11 @@ function EventCell({
 
 /*
  * Where a todo's title starts: the checkbox's box plus the row's `gap-1`. The
- * box is 2.75rem on Desktop and the icon-only floor on a phone (#2673).
+ * box is 2.75rem on Desktop and the phone's one control height below `md`
+ * (#3215).
  */
 const TODO_TITLE_INDENT =
-  "ml-12 max-md:ml-[calc(var(--spacing-lumen-tap-touch)+var(--spacing))]";
+  "ml-12 max-md:ml-[calc(var(--spacing-lumen-control-narrow)+var(--spacing))]";
 
 /**
  * A todo in its cell. The round mark at the head toggles it done — the same
@@ -923,9 +913,9 @@ function TodoCell({
 }) {
   return (
     <li data-briefing-todo={todo.id} className="py-0.5">
-      {/* The row keeps its 2.75rem on a phone, where the checkbox is the
-          smaller icon-only floor (#2673): the time beside it is centred in a
-          box of that height. */}
+      {/* A list row, so it keeps its 2.75rem on a phone, where the checkbox
+          is smaller (#3215): the time beside it is centred in a box of that
+          height. */}
       <div className="flex items-center gap-1 max-md:min-h-11">
         {/* `itemName` is the row's own title (#1486): a column of checkboxes
             that only say「ステータス: 未着手」cannot be told apart. 朱 rather
@@ -1621,7 +1611,11 @@ function SteppedBody({
           <button
             type="button"
             onClick={() => onGo(prev.id, true)}
-            className={`inline-flex h-10 flex-shrink-0 items-center gap-1 rounded-lumen-md border border-lumen-border-strong bg-transparent px-3.5 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text ${FOCUS_RING_TIGHT} max-md:min-h-11`}
+            // Always one line itself, but a control beside a two-line one is
+            // not shrunk on a phone (#3215). 次へ is two lines and finish wraps
+            // where it runs out of width, so this fills the row and stays level
+            // with either; WRAP_BTN_TAP is what leaves its height free to.
+            className={`inline-flex h-10 flex-shrink-0 items-center gap-1 rounded-lumen-md border border-lumen-border-strong bg-transparent px-3.5 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text ${FOCUS_RING_TIGHT} max-md:self-stretch ${WRAP_BTN_TAP}`}
           >
             <ChevronLeft size={16} aria-hidden="true" />
             {steps.labels.back}
@@ -1653,7 +1647,10 @@ function SteppedBody({
           <button
             type="button"
             onClick={steps.onFinish}
-            className={STEP_FORWARD_BTN}
+            // One line where it fits, while 次へ is always two (its eyebrow and
+            // the step's name), so only this one takes the phone's control
+            // height.
+            className={`${STEP_FORWARD_BTN} ${WRAP_BTN_TAP}`}
           >
             <span className="min-w-0 text-[0.9375rem] font-semibold">
               {steps.labels.finish}

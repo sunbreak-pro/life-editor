@@ -3,7 +3,11 @@ import { Trash2 } from "lucide-react";
 import { Button } from "../Button";
 import { cn } from "../cn";
 import { ITEM_COLOR_PRESETS } from "../colorPresets";
-import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
+} from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { TagIconPicker } from "./TagIconPicker";
 import { type TagRowEdits } from "./tagRowPatch";
@@ -148,8 +152,7 @@ export function TagHubEditBlock({
             }}
             className={cn(
               "min-w-0 rounded-lumen-md border bg-lumen-bg px-2.5 py-1.5 text-sm text-lumen-text",
-              // 44px on a phone (#1561); height only, so the row is no wider.
-              "max-md:min-h-11",
+              CARD_BTN_TAP,
               FOCUS_RING_TIGHT,
               // An unsaved field says so on itself; with no "Unsaved" text in
               // the footer (#2603), this and the save button are the signal.
@@ -190,12 +193,11 @@ export function TagHubEditBlock({
            */}
           <div className="flex flex-wrap items-center gap-4 max-md:items-start">
             {/*
-             * On narrow each swatch is a floor-sized button around the same
-             * 24px dot (#2499, #2673): the dot stays the size it is, the hit
-             * area reaches the touch floor. Six 44px cells were wider than the
-             * sheet's field column at 390px, so the grid drops to four columns
-             * and closes its gap — the cells' own padding is the gap between
-             * the dots.
+             * On narrow each swatch is an icon-sized button around the same
+             * 24px dot (#2499, #2673): the dot stays the size it is and the
+             * cell's own padding is the gap between the dots, so the grid
+             * closes its own. Four columns, because the two buttons beside the
+             * grid need the rest of the sheet's width at 390px.
              */}
             <div
               role="group"
@@ -214,7 +216,7 @@ export function TagHubEditBlock({
                     onClick={() => onEdit({ color: preset })}
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-full",
-                      "max-md:size-lumen-tap-touch",
+                      ICON_TAP_NARROW,
                       // The dot fills the button and would cover an inset ring.
                       // Raised, or the next dot paints over the ring where they touch.
                       "focus-ring-outside focus-visible:relative focus-visible:z-10",
@@ -308,7 +310,7 @@ export function TagHubEditBlock({
           <Button
             variant="secondary"
             size="sm"
-            className={cn("whitespace-nowrap", CARD_BTN_TAP)}
+            className="whitespace-nowrap"
             onClick={onCancel}
           >
             {labels.cancel}
@@ -316,7 +318,7 @@ export function TagHubEditBlock({
           <Button
             variant="primary"
             size="sm"
-            className={cn("whitespace-nowrap", CARD_BTN_TAP)}
+            className="whitespace-nowrap"
             onClick={onSave}
             disabled={!dirty}
           >

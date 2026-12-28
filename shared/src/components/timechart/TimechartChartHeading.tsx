@@ -1,6 +1,7 @@
 import { CalendarRange, ChevronLeft, ListMinus, ListPlus, Target } from "lucide-react";
 import { Button } from "../Button";
 import { cn } from "../cn";
+import { CARD_BTN_TAP } from "../styleTokens";
 
 /*
  * The title row over an open timechart (#3004): 「← 一覧」, the chart's name
@@ -11,7 +12,7 @@ import { cn } from "../cn";
  * 「← 一覧」 is drawn larger and stronger than the toolbar's buttons (the
  * 2026-12-09 comment on the prototype): 36px high with 15px bold words on
  * Desktop, an accent outline on the accent's light ground, filled with the
- * accent on hover. On a phone it is 2.75rem high, the tap floor.
+ * accent on hover. On a phone it stands at the one control height (#3215).
  *
  * On a phone, a goal's chart puts its name on a second line: beside the two
  * buttons, which do not shrink, the name was squeezed to no width at all.
@@ -74,7 +75,8 @@ export function TimechartChartHeading({
         onClick={onBack}
         className={cn(
           "inline-flex shrink-0 items-center gap-1 rounded-full border border-lumen-accent bg-lumen-accent-subtle pl-2 pr-3.5 font-semibold text-lumen-accent transition-colors hover:bg-lumen-accent hover:text-lumen-on-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-          narrow ? "h-11 text-[0.9375rem]" : "h-[36px] text-[15px]",
+          narrow ? "text-[0.9375rem]" : "h-[36px] text-[15px]",
+          CARD_BTN_TAP,
         )}
       >
         <ChevronLeft aria-hidden className="size-5" />
@@ -111,7 +113,7 @@ export function TimechartChartHeading({
               <ListPlus size={14} aria-hidden />
             )
           }
-          className={cn("ml-auto shrink-0", narrow && "min-h-11")}
+          className="ml-auto shrink-0"
         >
           {listing.listed ? labels.listRemove : labels.listAdd}
         </Button>

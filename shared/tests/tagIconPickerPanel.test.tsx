@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TAG_ICON_CHOICES, TagIconPicker } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #2389 — the icon picker is a one-row strip with a centre panel behind
@@ -104,23 +105,28 @@ describe("tag icon picker — it starts as one row", () => {
     expect(panel()).toBeNull();
   });
 
-  it("keeps every tap target at its floor on a phone", () => {
+  it("draws every control at the phone's one height (#3215)", () => {
     renderPicker();
     openPanel();
 
-    // The floor is the caller's job (frontend.md §Gotchas), and these are the
-    // callers: the strip's glyphs, the button under it, and the panel's own
-    // controls.
+    const icon = expect.arrayContaining(ICON_TAP_NARROW.split(" "));
+    const oneLine = expect.arrayContaining(CARD_BTN_TAP.split(" "));
     for (const cell of strip().children) {
-      expect(classesOf(cell)).toContain("max-md:size-lumen-tap-touch");
+      expect(classesOf(cell)).toEqual(icon);
     }
-    expect(classesOf(moreButton())).toContain("max-md:min-h-11");
-    expect(classesOf(searchField())).toContain("max-md:min-h-11");
+    expect(classesOf(moreButton())).toEqual(oneLine);
+    expect(classesOf(searchField())).toEqual(oneLine);
     for (const option of screen.getAllByRole("option")) {
-      expect(classesOf(option)).toContain("max-md:size-lumen-tap-touch");
+      expect(classesOf(option)).toEqual(icon);
     }
-    // The grid's gap closes with them (#2673).
-    expect(classesOf(screen.getByRole("listbox"))).toContain("max-md:gap-0");
+    // The tracks are as wide as the cells, and the gap closes with them
+    // (#2673).
+    const grid = classesOf(screen.getByRole("listbox"));
+    expect(grid).toContain("max-md:gap-0");
+    expect(grid).toContain(
+      "max-md:grid-cols-[repeat(auto-fill,minmax(var(--spacing-lumen-control-narrow),1fr))]",
+    );
+    // A row across the panel with no frame, not a button: it keeps its floor.
     expect(
       classesOf(screen.getByRole("button", { name: LABELS.clearIconLabel })),
     ).toContain("max-md:min-h-11");

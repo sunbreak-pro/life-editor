@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { BottomSheet } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * BottomSheet's full-screen variant (#874).
@@ -93,6 +94,16 @@ describe("BottomSheet — full screen (#874)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, false])(
+    "draws the exit as the phone's icon-only square, full screen or not (#3215)",
+    (fullScreen) => {
+      renderPanel(fullScreen);
+      const exit = screen.getByRole("button", { name: "Close" });
+      expect(exit).toHaveClass(...ICON_TAP_NARROW.split(" "));
+      expect(exit.className).not.toContain("lumen-tap-touch");
+    },
+  );
 
   it("does not answer a swipe down", () => {
     const { onClose, dialog } = renderPanel(true);

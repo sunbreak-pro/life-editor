@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "./cn";
 import { Modal } from "./Modal";
 import {
+  CARD_BTN_TAP,
   DISABLED_FILLED_BTN,
   FOCUS_RING_ON_ACCENT,
   TITLE_LINE_FIELD,
@@ -111,7 +112,7 @@ export function TodoAddDialog({
                 submit();
               }
             }}
-            className={cn(TITLE_LINE_FIELD, "py-1.5 text-sm")}
+            className={cn(TITLE_LINE_FIELD, "py-1.5 text-sm", CARD_BTN_TAP)}
           />
         </label>
 
@@ -122,6 +123,7 @@ export function TodoAddDialog({
             onClick={onClose}
             className={cn(
               "rounded-md border border-lumen-border px-3 py-1.5 text-sm text-lumen-text",
+              CARD_BTN_TAP,
               "transition-colors hover:bg-lumen-hover",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
             )}
@@ -133,6 +135,7 @@ export function TodoAddDialog({
             disabled={!canSubmit}
             className={cn(
               "rounded-md bg-lumen-accent px-3 py-1.5 text-sm text-lumen-on-accent",
+              CARD_BTN_TAP,
               "transition-opacity hover:opacity-90",
               FOCUS_RING_ON_ACCENT,
               // An empty title is this dialog's opening state, so the disabled

@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { ArrowRight, CheckCircle2, Star } from "lucide-react";
 import type { TodoStatus } from "../../types/todoTree";
 import { SkeletonList } from "../SkeletonList";
-import { ICON_TAP_NARROW } from "../styleTokens";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../styleTokens";
 import {
   EveningEventRow,
   EveningTomorrowRow,
@@ -196,16 +196,15 @@ function BlockHead({
  * sit side by side in a centred row, so the floor is bought by growing the
  * BOXES rather than by hanging a `::after` over each — the extensions of two
  * neighbours would overlap and the row would answer the wrong star. On a phone
- * the boxes touch (#2673): five of them come to 200px, well inside the 343px
- * the paper prints on.
+ * the boxes touch (#2673), each the square every icon button is there (#3215).
  *
  * `max-md:` and never a bare min-height: one component draws this row at every
  * width, and the Desktop star is the 34px box #263 chose.
  *
- * `inline-flex` + centring is what makes the floor mean anything — without it
- * the glyph would sit against the box's leading edge once the box is wider
- * than its content. It is a no-op at Desktop size, where the box already hugs
- * the 26px star.
+ * `inline-flex` + centring is what the square relies on — without it the glyph
+ * would sit against the box's leading edge once the box is wider than its
+ * content. It is a no-op at Desktop size, where the box already hugs the 26px
+ * star.
  */
 const MOOD_STAR_BASE = `inline-flex items-center justify-center p-1 transition-transform hover:scale-110 ${ICON_TAP_NARROW}`;
 
@@ -457,7 +456,7 @@ export function EveningView({
             type="button"
             onClick={onOpenDaily}
             aria-label={labels.openDailyLabel}
-            className="rounded-lumen-md border border-lumen-border px-4 py-2 text-sm text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+            className={`rounded-lumen-md border border-lumen-border px-4 py-2 text-sm text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
           >
             {labels.openDaily}
           </button>

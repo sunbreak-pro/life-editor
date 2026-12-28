@@ -12,6 +12,7 @@ import {
   type TagHubSelectionBarLabels,
   type TagHubTagSummary,
 } from "../src/components";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * What the Step 12 browser pass caught (#1732 / #1733).
@@ -156,8 +157,9 @@ describe("TagHubSelectionBar — three writes, one weight (#2601)", () => {
         expect(button.firstElementChild?.tagName).toBe("svg");
         expect(button).toHaveClass("bg-lumen-bg-secondary", "border");
         expect(button).not.toHaveClass("bg-lumen-accent");
-        // The 44px floor (#1561) holds on every one.
-        expect(button).toHaveClass("max-md:min-h-11");
+        // Button's own phone height (#3215), with no second one over it.
+        expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+        expect(button).not.toHaveClass("max-md:h-lumen-control-narrow");
       }
     },
   );
@@ -179,6 +181,9 @@ describe("TagHubSelectionBar — the choosers escape the bar (#1845)", () => {
     expect(dialog).toHaveClass("fixed");
     // Measured from the trigger, so it is placed (not hidden) once open.
     expect(dialog.style.visibility).not.toBe("hidden");
+    expect(within(dialog).getByRole("textbox")).toHaveClass(
+      ...CARD_BTN_TAP.split(" "),
+    );
   });
 
   it("still closes on Esc without clearing the selection", () => {
@@ -219,7 +224,7 @@ describe("ToastViewport — above the Mobile tab bar (#1733)", () => {
     expect(viewport).toHaveClass("bottom-0");
     // …and narrow clears the tab bar plus the safe area.
     expect(viewport.className).toContain(
-      "max-md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))]",
+      "max-md:bottom-[calc(var(--spacing-lumen-control-narrow)+env(safe-area-inset-bottom))]",
     );
   });
 

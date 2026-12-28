@@ -52,6 +52,7 @@ import {
   type DailyListSortMode,
   type DataService,
   type LoadErrorCardProps,
+  CARD_BTN_TAP,
   FOCUS_RING_TIGHT as FOCUS_RING,
   ICON_TAP_NARROW,
   formatDateKey,
@@ -1011,7 +1012,7 @@ export function DailyView({
               "text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
             ),
         "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary disabled:hover:bg-transparent",
-        // Same hit box as the kebab beside it (#1840).
+        // The same square as the kebab beside it (#1840).
         ICON_TAP_NARROW,
         FOCUS_RING,
       )}
@@ -1186,9 +1187,7 @@ export function DailyView({
           : "h-7 border border-transparent",
         "whitespace-nowrap text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
         "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary disabled:hover:bg-transparent",
-        // A labelled button: the narrow floor is height only (mobile-scope
-        // §3); the label already makes it wider than a finger.
-        "max-md:min-h-11",
+        CARD_BTN_TAP,
         FOCUS_RING,
       )}
     >
@@ -1344,6 +1343,7 @@ export function DailyView({
       className={cn(
         "grid h-10 w-10 shrink-0 place-items-center rounded-lumen-md",
         "text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
+        ICON_TAP_NARROW,
         FOCUS_RING,
       )}
     >

@@ -7,7 +7,11 @@ import {
 } from "react";
 import { ArrowUpDown } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING_TIGHT as FOCUS_RING } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_TIGHT as FOCUS_RING,
+  ICON_TAP_NARROW,
+} from "../styleTokens";
 import {
   SidebarFilterField,
   type SidebarFilterConfig,
@@ -39,7 +43,7 @@ import {
  *
  * The search box (Notes passes its own as `search`; Daily's is the `filter`
  * field) sits ABOVE the button on wide and LEFT of it on narrow, where the
- * button shrinks to a 2.75rem square holding only the icon. Both through
+ * button shrinks to the icon-only square (ICON_TAP_NARROW). Both through
  * `max-md:` classes rather than a width prop, so the two layouts cannot
  * disagree with the breakpoint the rest of the drawer uses.
  *
@@ -124,13 +128,8 @@ export function SidebarListControls({
     activeMode?.label ?? sortLabel,
     activeDirection?.label ?? "",
   );
-  // On narrow the field keeps its 2.75rem; the square button beside it is the
-  // smaller icon-only floor (#2673), centred on it.
   const searchSlot =
-    search ??
-    (filter ? (
-      <SidebarFilterField {...filter} className="max-md:h-11" />
-    ) : null);
+    search ?? (filter ? <SidebarFilterField {...filter} /> : null);
 
   // Esc from anywhere in the panel closes it and puts the focus back on the
   // button, so a keyboard user is not left on a chip that just disappeared.
@@ -163,9 +162,10 @@ export function SidebarListControls({
           title={summary}
           className={cn(
             "flex h-8 w-full items-center gap-1.5 rounded-lumen-md border px-2.5 text-[12.5px] max-md:text-sm",
-            // #1975's floor on narrow, as the icon-only square the button
-            // becomes there (#2673); Desktop keeps h-8 for the mouse.
-            "max-md:size-lumen-tap-touch max-md:shrink-0 max-md:justify-center max-md:px-0",
+            // Only the icon is left on narrow (#2673), so the button becomes
+            // the icon-only square there; Desktop keeps h-8 for the mouse.
+            "max-md:shrink-0 max-md:justify-center",
+            ICON_TAP_NARROW,
             "transition-colors",
             open
               ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
@@ -257,7 +257,8 @@ function Chip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "inline-flex h-7 items-center rounded-lumen-full border px-2.5 text-xs transition-colors max-md:min-h-11",
+        "inline-flex h-7 items-center rounded-lumen-full border px-2.5 text-xs transition-colors",
+        CARD_BTN_TAP,
         // The bold weight is the second cue next to the accent border, so the
         // choice does not rest on colour alone.
         pressed

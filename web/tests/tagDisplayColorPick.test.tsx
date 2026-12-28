@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { useState } from "react";
 import type { Mock } from "vitest";
 import {
+  ICON_TAP_NARROW,
   WikiTagsUnifiedProvider,
   type DataService,
   type WikiTagAssignmentUnified,
@@ -199,6 +200,24 @@ describe("#3013 — the chips are the colour choice", () => {
       });
       expect(radioFor(name).contains(remove)).toBe(false);
     }
+  });
+
+  // #3215: a chip is one line high on a phone, so a long name is cut at the
+  // row. The tag list is a child of the same row and keeps its own width.
+  it("caps the chips, and only the chips, at the row on a phone", async () => {
+    await renderChips();
+    const group = screen.getByRole("radiogroup");
+    expect(group.className).toContain("max-md:[&>span]:max-w-full");
+    for (const chip of group.children) expect(chip.tagName).toBe("SPAN");
+    const row = group.parentElement!;
+    expect(row.className).toContain("max-md:max-w-full");
+    expect(row.className).toContain("max-md:[&>span]:max-w-full");
+    fireEvent.click(
+      screen.getByRole("button", { name: "materials.tags.pickerAdd" }),
+    );
+    const list = screen.getByRole("dialog");
+    expect(list.parentElement).toBe(row);
+    expect(list.tagName).not.toBe("SPAN");
   });
 
   it("removing a tag does not count as choosing it", async () => {
@@ -471,10 +490,11 @@ describe("#3013 — the icon button to the tag's colour", () => {
     expect(onOpenTag).toHaveBeenCalledWith("tag-home");
   });
 
-  it("is 1.75rem wide and 44px below the breakpoint", () => {
+  it("is 1.75rem wide, and the phone's icon-only square below the breakpoint", () => {
     render(<TagColorEditButton tagId="tag-home" onOpenTag={vi.fn()} />);
     const cls = screen.getByRole("button").className.split(" ");
     expect(cls).toContain("size-7");
-    expect(cls).toContain("max-md:size-11");
+    expect(cls).toEqual(expect.arrayContaining(ICON_TAP_NARROW.split(" ")));
+    expect(cls).not.toContain("max-md:size-11");
   });
 });

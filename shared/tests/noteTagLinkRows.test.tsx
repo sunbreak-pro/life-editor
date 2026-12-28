@@ -6,6 +6,7 @@ import {
   NoteDetailPanel,
   TagPill,
 } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #2474 — on a phone the note's tag row and link row squeezed each other on
@@ -86,8 +87,7 @@ describe("Tag chip X on narrow (#2474)", () => {
     // The sm pill's right padding is px-2, so -mr-2 cancels it exactly.
     expect(classesOf(x)).toContain("max-md:-mr-2");
     expect(classesOf(x)).not.toContain("max-md:-mr-2.5");
-    expect(classesOf(x)).toContain("max-md:min-h-lumen-tap-touch");
-    expect(classesOf(x)).toContain("max-md:min-w-lumen-tap-touch");
+    expect(x).toHaveClass(...ICON_TAP_NARROW.split(" "));
   });
 
   it("keeps the md pill's margin, which already matches its px-2.5", () => {
@@ -124,7 +124,8 @@ describe("Link chip panel footer on narrow (#2474)", () => {
     for (const button of [open, unlink]) {
       expect(classesOf(button)).toContain("max-md:grow");
       expect(classesOf(button)).toContain("max-md:justify-center");
-      expect(classesOf(button)).toContain("max-md:min-h-11");
+      expect(button).toHaveClass(...CARD_BTN_TAP.split(" "));
+      expect(button).not.toHaveClass("max-md:min-h-11");
     }
     // Desktop keeps "remove" at the right end; narrow does not.
     expect(classesOf(unlink)).toContain("ml-auto");

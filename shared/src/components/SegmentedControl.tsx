@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "./cn";
 import { stepSegmentFocus } from "./segmentedKeyNav";
-import { TAP_TARGET_TALL } from "./styleTokens";
+import { WRAP_BTN_TAP } from "./styleTokens";
 
 export interface SegmentedOption {
   id: string;
@@ -17,72 +17,29 @@ export interface SegmentedOption {
 }
 
 /**
- * How much vertical room a segment takes (#1039).
+ * Which look a segment takes: its type, side padding and Desktop height.
  *
- *  - "md" — the original. Every in-panel use (schedule editors, the sidebar
- *    tab pair) keeps it: those sit in their own boxes where 4px changes
- *    nothing, and shrinking the type there would just make them harder to read.
- *    The sidebar tabs do end up a step smaller since #1343, but not for
- *    density — see `singleLineLabels`, where the type is part of what buys
- *    three long labels a single row.
- *  - "sm" — the mobile SECTION tab band, which is a different problem. It runs
- *    the full width at the very top of every narrow screen, so its height is
- *    subtracted from the content on all seven sections at once ("要素を圧迫
- *    している"). One step down on the type and a slightly tighter gutter take
- *    the band from 36px to 32px.
+ *  - "md" — every in-panel track (schedule editors, the sidebar's kind tabs).
+ *  - "sm" — the phone's SECTION tab band. It runs the full width at the top of
+ *    every narrow screen, so it takes one step less type and a tighter gutter
+ *    (#1039).
+ *  - "compact" — the type tabs of the phone's quick add sheet (#3212). It was
+ *    md with less height; since #3215 the two draw the same on a phone, which
+ *    is the only place it is used.
  *
- * The touch target does NOT follow the box down: "sm" carries TAP_TARGET_TALL,
- * which hangs an invisible 44px hit area over the smaller pill. The band
- * therefore ends up EASIER to hit than it was before this size existed (36px),
- * while reading as less furniture.
- *
- * #1512 re-measured this band at 33px and filed it as an undersized target.
- * It is NOT one, and the size table is deliberately unchanged: the audit read
- * `getBoundingClientRect()` on the button, which cannot see a ::after, and the
- * hit area it missed is the 44px one above. Growing the pill to match the
- * number would put back the very height #1039 was asked to remove ("要素を
- * 圧迫している") — so the fix stayed on the row's ICON buttons, whose targets
- * were short in a way a pseudo-element could not repair (Undo/Redo sit
- * gap-0.5 apart, so widening their hit areas would overlap each other).
- *
- * That change makes this band's overhang free, as a side effect worth knowing:
- * the row is now as tall as the 44px ::after, so the ~6px it used to hang past
- * the track — the part TAP_TARGET_TALL's own doc-comment asks callers to check
- * their surroundings for — no longer reaches past the row at all.
- *
- *  - "compact" — the type tabs of the phone's quick add sheet (#3212). "md"
- *    draws a ~54px track there, taller than the title field above it. This one
- *    keeps md's type and draws the whole track, gutter included, at the 40px
- *    of the phone's icon buttons. "sm" is not it: its track is ~37px and its
- *    type and weight are the section band's. The 44px target stays, on the
- *    same ::after as "sm", so it needs ~5px of empty space above and below.
+ * The size does not decide the height on a phone. There a SEGMENT is one control
+ * high at every size (WRAP_BTN_TAP, #3215): the height "sm" already drew, which
+ * every other control was then matched to. The track is its gutter taller.
+ * Pressing is the same height as drawing. The 44px `::after` that "sm" and
+ * "compact" hung over the pill is gone, because the owner chose 33px for the
+ * press area too (2026-12-28).
  */
 export type SegmentedControlSize = "md" | "sm" | "compact";
 
-/**
- * The 44px floor "md" takes on a phone (#1832).
- *
- * `max-md:` and not a bare `min-h-11`, so Desktop keeps every one of these
- * tracks at the height it is drawn at today — the rule the size table's own
- * note asks for. The BOX grows here rather than a TAP_TARGET_TALL ::after,
- * unlike "sm": that hit area is `inset-x-0` and hangs ~6px past the control,
- * which is safe in the section band (empty padding above and below) and not
- * in a panel, where `singleLineLabels` can wrap the track into two rows whose
- * neighbours sit 2px apart.
- */
-const MD_TAP_FLOOR = "max-md:min-h-11";
-
-/**
- * "compact"'s height (#3212). The 0.25rem taken off is the track's own `p-0.5`
- * above and below, so it is the TRACK that measures 40px. A floor rather than
- * a height, so a label that wraps still grows the segment.
- */
-const COMPACT_BOX = `min-h-[calc(var(--spacing-lumen-tap-touch)-0.25rem)] ${TAP_TARGET_TALL}`;
-
 const SIZE_CLASSES: Record<SegmentedControlSize, string> = {
-  md: `px-3 py-1.5 text-sm ${MD_TAP_FLOOR}`,
-  sm: `px-2.5 py-1.5 text-xs ${TAP_TARGET_TALL}`,
-  compact: `px-3 py-0.5 text-sm ${COMPACT_BOX}`,
+  md: `px-3 py-1.5 text-sm ${WRAP_BTN_TAP}`,
+  sm: `px-2.5 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  compact: `px-3 py-0.5 text-sm ${WRAP_BTN_TAP}`,
 };
 
 /*
@@ -104,9 +61,9 @@ const SIZE_CLASSES: Record<SegmentedControlSize, string> = {
  * three long labels a single row in a 320px panel.
  */
 const SINGLE_LINE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
-  md: `px-1.5 py-1.5 text-xs ${MD_TAP_FLOOR}`,
-  sm: `px-1.5 py-1.5 text-xs ${TAP_TARGET_TALL}`,
-  compact: `px-1.5 py-0.5 text-xs ${COMPACT_BOX}`,
+  md: `px-1.5 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  sm: `px-1.5 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  compact: `px-1.5 py-0.5 text-xs ${WRAP_BTN_TAP}`,
 };
 
 /*
@@ -115,9 +72,9 @@ const SINGLE_LINE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
  * reason as above.
  */
 const TRUNCATE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
-  md: `px-1 py-1.5 text-xs ${MD_TAP_FLOOR}`,
-  sm: `px-1 py-1.5 text-xs ${TAP_TARGET_TALL}`,
-  compact: `px-1 py-0.5 text-xs ${COMPACT_BOX}`,
+  md: `px-1 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  sm: `px-1 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  compact: `px-1 py-0.5 text-xs ${WRAP_BTN_TAP}`,
 };
 
 /*

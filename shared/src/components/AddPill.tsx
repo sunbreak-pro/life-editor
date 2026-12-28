@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "./cn";
-import { FOCUS_RING_ON_ACCENT } from "./styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING_ON_ACCENT } from "./styleTokens";
 
 /**
  * The accent "+ 追加" pill that starts a create flow from a list header (#302).
@@ -27,7 +27,8 @@ import { FOCUS_RING_ON_ACCENT } from "./styleTokens";
  */
 const PILL =
   "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-lumen-accent px-3.5 py-1.5 " +
-  "text-[0.8125rem] font-medium text-lumen-on-accent shadow-lumen-sm transition-opacity hover:opacity-90";
+  "text-[0.8125rem] font-medium text-lumen-on-accent shadow-lumen-sm transition-opacity hover:opacity-90 " +
+  CARD_BTN_TAP;
 
 export interface AddPillProps {
   onClick: () => void;

@@ -12,8 +12,8 @@ import {
  * shell cannot stay on the device past the next time they are asked.
  *
  * `role="status"` for the same reason as OfflineBanner: it must not steal focus.
- * The button is drawn in the message for the 44px narrow tap target, which
- * NoticePanel's `action` cannot add (rules/frontend.md §Gotchas).
+ * The button is drawn in the message so that it sits centred under the copy, as
+ * the banner's text does; NoticePanel's `action` is held to the start edge.
  */
 export function AppUpdateBanner(): React.JSX.Element | null {
   const { t } = useTranslation();
@@ -28,12 +28,7 @@ export function AppUpdateBanner(): React.JSX.Element | null {
         <>
           {t("appUpdate.message")}
           <span className="mt-1.5 block">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="max-md:min-h-11 max-md:min-w-11"
-              onClick={applyAppUpdate}
-            >
+            <Button variant="secondary" size="sm" onClick={applyAppUpdate}>
               {t("appUpdate.reload")}
             </Button>
           </span>

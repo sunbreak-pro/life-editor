@@ -33,32 +33,12 @@ export interface UndoRedoButtonsProps {
 }
 
 /*
- * ICON_TAP_NARROW — the phone's icon-only floor, below the app's single
- * breakpoint only (#1512, #2673).
- *
- * Conditional because this ONE component draws both pairs: the Desktop header
- * row (web/src/HeaderUndoRedo.tsx) and the narrow header row, where the audit
- * measured 36×36. A 2rem mouse target is right on Desktop and too small for a
- * thumb, so the floor has to be the narrow branch's alone.
- *
- * Growing the BOX, not hanging a pseudo-element over it the way
- * TAP_TARGET_TALL does: these two touch on a phone, so a hit area wider than
- * the box would reach across onto its neighbour — and Undo landing on Redo is
- * worse than either being small. That is the surrounding-check the
- * TAP_TARGET_TALL doc-comment asks for, coming out the other way.
- *
- * min-* rather than max-md:size-11 because `cn`/plain strings do not resolve
- * two utilities of one property by call order (#830); min-height/min-width are
- * separate properties and beat `size-8` in the used-value calculation.
- *
- * `max-md:` is the same lever ItemLinkMenu and SlashMenu already use for this
- * exact floor, so it is what this follows. Its one known cost, stated plainly
- * because tokens.css:604 warns about it: the variant is REM-based (48rem =
- * 864px at the default 18px root) while the shell switches layouts on a literal
- * 768px, so between those two widths a Desktop window draws the wide header
- * with the mobile-sized pair. Nothing breaks — the wide header is 3.75rem, so
- * they still fit — and pinning it instead would mean inventing a second
- * breakpoint convention for one button pair.
+ * ICON_TAP_NARROW is `max-md:` because this ONE component draws both pairs: the
+ * Desktop header row (web/src/HeaderUndoRedo.tsx) keeps its 2rem box, and the
+ * narrow header row takes the phone's one control height (#3215). That variant
+ * is `(width < 48rem)`, and a rem in a media query is the browser's default
+ * 16px, not the root font-size of the Settings slider, so it switches at the
+ * same 768px as the shell's own layout.
  *
  * The border is always drawn (#2216), disabled included. A disabled button
  * used to fade as a whole (`opacity-40`), border and all, so a pair with no
@@ -139,7 +119,9 @@ export function UndoRedoButtons({
       // Only a parking spot for focus (see above), never a Tab stop.
       tabIndex={hideWhenEmpty ? -1 : undefined}
       className={cn(
-        "flex items-center gap-0.5 max-md:gap-0",
+        // Wider apart on a phone, where other icon pairs close up: a thumb that
+        // slips from one onto the other undoes the press just made (#3215).
+        "flex items-center gap-0.5 max-md:gap-1.5",
         hideWhenEmpty && "outline-none",
         className,
       )}

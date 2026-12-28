@@ -20,12 +20,15 @@ import {
 import type { GoalLinkState } from "../briefing/goalLinkPreview";
 import { cn } from "../cn";
 import {
+  CARD_BTN_TAP,
   DISABLED_FILLED_BTN,
   FIELD,
   FIELD_LABEL,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
   FORM_TITLE_FIELD,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
 } from "../styleTokens";
 import { SegmentedControl } from "../SegmentedControl";
 import { SegmentedToggle } from "../SegmentedToggle";
@@ -663,8 +666,8 @@ function repeatOnDate(
 // no fill to mislead anyone with, and greying it would invent a box.
 const DISABLED_OUTLINE_BTN = "disabled:cursor-not-allowed disabled:opacity-50";
 //
-// #2406: `max-md:min-h-11` gives all three footer buttons the 44px floor on a
-// phone (rules/frontend.md §Gotchas); Desktop keeps the `py-2` height.
+// On a phone all three footer buttons are WRAP_BTN_TAP; Desktop keeps the
+// `py-2` height.
 // Both submits start from an equal split (`flex-1`, no `max-md:basis-auto`) so
 // the pair reads as one row of the same-size targets (owner's choice
 // 2026-11-21, replacing the width-by-label split of #2427).
@@ -681,14 +684,14 @@ const DISABLED_OUTLINE_BTN = "disabled:cursor-not-allowed disabled:opacity-50";
 // todo tab's primary reads just 「配置」 (#2910): the longer label it had
 // wrapped to two lines there and made the whole footer taller.
 //
-// The buttons grow with a wrapped primary because `min-h-11` is only a floor (a
-// fixed `h-11` would clip the second line), and the footer row stretches its
-// items so the others grow with it (#2814).
-const PRIMARY_BTN = `flex-1 rounded-lumen-md bg-lumen-accent py-2 text-center text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
-const SECONDARY_BTN = `flex-1 whitespace-nowrap rounded-lumen-md border border-lumen-border-strong py-2 text-center text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 ${DISABLED_OUTLINE_BTN}`;
+// The buttons grow with a wrapped primary because that height is only a floor
+// (CARD_BTN_TAP's fixed one would let the second line spill), and the footer row
+// stretches its items so the others grow with it (#2814).
+const PRIMARY_BTN = `flex-1 rounded-lumen-md bg-lumen-accent py-2 text-center text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover ${WRAP_BTN_TAP} ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
+const SECONDARY_BTN = `flex-1 whitespace-nowrap rounded-lumen-md border border-lumen-border-strong py-2 text-center text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${WRAP_BTN_TAP} ${DISABLED_OUTLINE_BTN}`;
 // Cancel writes nothing, so it takes neither the fill nor the outline — only
 // its own width, at the far end from the submit.
-const CANCEL_BTN = `shrink-0 rounded-lumen-md px-3 py-2 text-center text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11 ${FOCUS_RING_TIGHT}`;
+const CANCEL_BTN = `shrink-0 rounded-lumen-md px-3 py-2 text-center text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text ${WRAP_BTN_TAP} ${FOCUS_RING_TIGHT}`;
 const HINT = "py-3 text-center text-xs text-lumen-text-secondary";
 
 /**
@@ -909,7 +912,8 @@ function NotePicker({
           type="button"
           onClick={() => onDone(draft)}
           className={cn(
-            "shrink-0 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11",
+            "shrink-0 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover",
+            CARD_BTN_TAP,
             FOCUS_RING_ON_ACCENT,
           )}
         >
@@ -956,7 +960,8 @@ function NotePicker({
           onClick={onClose}
           aria-label={labels.notePickerClose}
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:size-lumen-tap-touch",
+            "flex size-7 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+            ICON_TAP_NARROW,
             FOCUS_RING_TIGHT,
           )}
         >
@@ -974,7 +979,7 @@ function NotePicker({
  * is a plain join, and an accent class stacked on a grey one lost to the CSS
  * emit order (#3139).
  */
-const NOTE_ROW_BTN = `inline-flex items-center gap-1.5 rounded-lumen-md border px-2.5 py-1 text-xs transition-colors hover:bg-lumen-hover max-md:min-h-11 ${FOCUS_RING_TIGHT}`;
+const NOTE_ROW_BTN = `inline-flex items-center gap-1.5 rounded-lumen-md border px-2.5 py-1 text-xs transition-colors hover:bg-lumen-hover ${CARD_BTN_TAP} ${FOCUS_RING_TIGHT}`;
 const NOTE_ROW_ON = "border-lumen-accent text-lumen-accent";
 const NOTE_ROW_OFF = "border-lumen-border text-lumen-text";
 
@@ -1053,7 +1058,10 @@ function TagField({
         return (
           <span
             key={id}
-            className="inline-flex items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary py-0.5 pl-2 pr-0.5 text-xs text-lumen-text"
+            className={cn(
+              "inline-flex items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary py-0.5 pl-2 pr-0.5 text-xs text-lumen-text max-md:max-w-full",
+              CARD_BTN_TAP,
+            )}
           >
             {tag.color && (
               <span
@@ -1062,13 +1070,15 @@ function TagField({
                 style={{ backgroundColor: tag.color }}
               />
             )}
-            {tag.name}
+            {/* Cut on a phone, where the chip's height leaves no second line. */}
+            <span className="min-w-0 max-md:truncate">{tag.name}</span>
             <button
               type="button"
               aria-label={pool.labels.remove(tag.name)}
               onClick={() => toggle(id)}
               className={cn(
-                "flex size-5 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:size-lumen-tap-touch",
+                "flex size-5 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+                ICON_TAP_NARROW,
                 FOCUS_RING_TIGHT,
               )}
             >
@@ -1083,7 +1093,9 @@ function TagField({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         className={cn(
-          "inline-flex items-center gap-1 rounded-lumen-md px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11",
+          "inline-flex items-center gap-1 rounded-lumen-md px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+          // Beside 「ノートを添付」 the largest type leaves it two lines.
+          WRAP_BTN_TAP,
           FOCUS_RING_TIGHT,
         )}
       >
@@ -1755,7 +1767,8 @@ export function ItemCreatePanel({
                 // prototype draws it. Open shows as the accent outline the
                 // row's own buttons use, since a clip does not turn the way
                 // the old chevron did.
-                "inline-flex min-w-0 items-center gap-1.5 rounded-lumen-md border px-2.5 py-1 text-left text-xs transition-colors hover:bg-lumen-hover max-md:min-h-11",
+                "inline-flex min-w-0 items-center gap-1.5 rounded-lumen-md border px-2.5 py-1 text-left text-xs transition-colors hover:bg-lumen-hover",
+                CARD_BTN_TAP,
                 noteOpen
                   ? "border-lumen-accent text-lumen-accent"
                   : "border-lumen-border text-lumen-text-secondary hover:text-lumen-text",
@@ -1822,7 +1835,8 @@ export function ItemCreatePanel({
                   type="button"
                   onClick={dismissNoteRow}
                   className={cn(
-                    "inline-flex items-center rounded-lumen-md px-2.5 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11",
+                    "inline-flex items-center rounded-lumen-md px-2.5 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+                    CARD_BTN_TAP,
                     FOCUS_RING_TIGHT,
                   )}
                 >
@@ -1852,7 +1866,8 @@ export function ItemCreatePanel({
                     onClick={stageNewNote}
                     disabled={!noteTitle.trim()}
                     className={cn(
-                      "shrink-0 rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11",
+                      "shrink-0 rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm text-lumen-text transition-colors hover:bg-lumen-hover",
+                      CARD_BTN_TAP,
                       FOCUS_RING_TIGHT,
                       DISABLED_OUTLINE_BTN,
                     )}
@@ -1882,7 +1897,10 @@ export function ItemCreatePanel({
               {noteChips.map((chip) => (
                 <span
                   key={chip.key}
-                  className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary py-0.5 pl-2 pr-0.5 text-xs text-lumen-text"
+                  className={cn(
+                    "inline-flex min-w-0 max-w-full items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary py-0.5 pl-2 pr-0.5 text-xs text-lumen-text",
+                    CARD_BTN_TAP,
+                  )}
                 >
                   {chip.locked && (
                     <Lock
@@ -1896,7 +1914,8 @@ export function ItemCreatePanel({
                     aria-label={labels.removeNote(chip.title)}
                     onClick={() => unstageNote(chip.key)}
                     className={cn(
-                      "flex size-5 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:size-lumen-tap-touch",
+                      "flex size-5 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+                      ICON_TAP_NARROW,
                       FOCUS_RING_TIGHT,
                     )}
                   >

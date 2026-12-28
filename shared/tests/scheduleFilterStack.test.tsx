@@ -4,6 +4,7 @@ import {
   ScheduleFilterStack,
   type ScheduleFilterStackProps,
 } from "../src/components/schedule";
+import { CARD_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * #2990 → #3214 — the top of the Schedule's side column. The filters used to
@@ -99,7 +100,14 @@ describe("ScheduleFilterStack — the filter row (#3214)", () => {
     expect(props.onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("is 2.75rem tall on Desktop and 3rem on a phone", () => {
+  it("draws the add button at the one control height on a phone (#3215)", () => {
+    setup();
+    const add = screen.getByRole("button", { name: "予定を追加" });
+    expect(add).toHaveClass("h-9", ...CARD_BTN_TAP.split(" "));
+    expect(add).not.toHaveClass("max-md:min-h-11");
+  });
+
+  it("is 2.75rem tall on Desktop and 3rem on a phone, for its two lines", () => {
     setup();
     const cls = row().className.split(" ");
     expect(cls).toContain("min-h-11");

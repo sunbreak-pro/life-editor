@@ -260,7 +260,7 @@ export function SettingsAiIntegration({
             <Button
               variant="secondary"
               onClick={customize.onOpen}
-              className="border border-lumen-border max-md:min-h-11"
+              className="border border-lumen-border"
             >
               {customize.button}
             </Button>
@@ -286,8 +286,6 @@ export function SettingsAiIntegration({
               "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium",
               "text-lumen-text transition-colors hover:bg-lumen-hover",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-              // #1562: 112x32 on a phone. Height only — the label already
-              // carries it well past 44px wide.
               CARD_BTN_TAP,
             )}
           >

@@ -72,7 +72,9 @@ vi.mock("@life-editor/shared", async (importOriginal) => {
   };
 });
 
-const { i18n } = await import("@life-editor/shared");
+const { i18n, CARD_BTN_TAP, ICON_TAP_NARROW } = await import(
+  "@life-editor/shared"
+);
 const { LinkPanel } = await import("../src/wikitag/LinkPanel");
 
 const TARGETS = [
@@ -650,7 +652,7 @@ describe("LinkPanel — icon-only chips (#2391)", () => {
     expect(glyphOf(chip)).toContain("text-lumen-text-secondary");
   });
 
-  it("sizes the squares 1.5rem, and at the touch floor on narrow", async () => {
+  it("sizes the squares 1.5rem, and as the phone's icon buttons on narrow", async () => {
     const chip = await renderRow();
     const add = screen.getByRole("button", {
       name: i18n.t("materials.links.add"),
@@ -658,7 +660,10 @@ describe("LinkPanel — icon-only chips (#2391)", () => {
 
     for (const square of [chip, add]) {
       expect(square.className).toContain("size-6");
-      expect(square.className).toContain("max-md:size-lumen-tap-touch");
+      expect(square.className.split(" ")).toEqual(
+        expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
+      );
+      expect(square.className).not.toContain("lumen-tap-touch");
       // #2673: the box is the hit area, so touching chips never overlap.
       expect(square.className).not.toContain("after:");
       expect(square.className).toContain("rounded-lumen-sm");
@@ -683,11 +688,15 @@ describe("LinkPanel — icon-only chips (#2391)", () => {
     expect(strip.contains(add)).toBe(false);
   });
 
-  it("gives the popover's rows the 44px floor on narrow", async () => {
+  it("sizes the popover's field as a control and its rows as a list on narrow", async () => {
     // Nothing linked: renderRow links all four kinds, which empties the list.
     render(<LinkPanel itemId="note-1" loadTargets={loadTargets} />);
-    await openPicker();
+    const input = await openPicker();
+    expect(input.className.split(" ")).toEqual(
+      expect.arrayContaining(CARD_BTN_TAP.split(" ")),
+    );
 
+    // Two lines on a phone, so #3215 leaves the row height alone.
     const [option] = await screen.findAllByRole("option");
     expect(option.className).toContain("max-md:min-h-11");
   });

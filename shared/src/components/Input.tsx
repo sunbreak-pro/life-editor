@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 import type { InputHTMLAttributes } from "react";
 import { cn } from "./cn";
-import { FIELD_FOCUS_RING } from "./styleTokens";
+import { CARD_BTN_TAP, FIELD_FOCUS_RING } from "./styleTokens";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   /** When true, draws the danger-colored border (validation error). */
@@ -25,6 +25,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       aria-invalid={invalid || undefined}
       className={cn(
         "h-9 w-full rounded-md border bg-lumen-bg px-3 text-sm",
+        CARD_BTN_TAP,
         "text-lumen-text placeholder:text-lumen-text-secondary",
         "transition-colors",
         FIELD_FOCUS_RING,

@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
+} from "../src/components/styleTokens";
 import { TagQuickEditPopover } from "../src/components/TagHub/TagQuickEditPopover";
 
 /*
  * #2673 — the quick-edit panel's swatches on a phone. The buttons are the
- * icon-only floor and touch, so the colour is a 24px dot inside: painted on the
+ * icon-only square and touch, so the colour is a 24px dot inside: painted on the
  * button, the discs would meet and the selected one's ring would run over its
  * neighbours. jsdom has no layout, so the classes are what is pinned.
  */
@@ -48,19 +53,29 @@ function renderPanel() {
 }
 
 describe("TagQuickEditPopover — swatches on a phone (#2673)", () => {
-  it("gives every swatch the icon-only floor, touching its neighbour", () => {
+  it("gives every swatch the icon-only square, touching its neighbour", () => {
     renderPanel();
     for (const { color } of TAGS) {
-      expect(screen.getByRole("button", { name: color })).toHaveClass(
-        "h-6",
-        "w-6",
-        "max-md:size-lumen-tap-touch",
-      );
+      const swatch = screen.getByRole("button", { name: color });
+      expect(swatch).toHaveClass("h-6", "w-6", ...ICON_TAP_NARROW.split(" "));
+      expect(swatch).not.toHaveClass("max-md:size-lumen-tap-touch");
     }
     expect(screen.getByRole("group", { name: "Color" })).toHaveClass(
       "gap-2",
       "max-md:gap-0",
     );
+  });
+
+  it("draws the name field and the footer at the one control height", () => {
+    renderPanel();
+    const field = screen.getByRole("textbox", { name: "Name" });
+    expect(field).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(field).not.toHaveClass("max-md:min-h-11");
+    for (const name of ["Cancel", "Save"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+      expect(button).not.toHaveClass("max-md:h-lumen-control-narrow");
+    }
   });
 
   it("paints the colour and the selected ring on the dot", () => {

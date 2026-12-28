@@ -11,7 +11,10 @@ import { cn } from "../cn";
 import { EmptyState } from "../EmptyState";
 import { LoadErrorCard } from "../LoadErrorCard";
 import { SkeletonList } from "../SkeletonList";
-import { FOCUS_RING_TIGHT as FOCUS_RING } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_TIGHT as FOCUS_RING,
+} from "../styleTokens";
 import {
   DailyMonthCalendar,
   type DailyMonthCalendarProps,
@@ -128,10 +131,10 @@ const LIST_SKELETON_WIDTHS = [
   "66%",
 ] as const;
 
-// The pair shares one look; the label makes each wide enough for a thumb, so
-// narrow floors the height only (#1840).
+// The pair shares one look.
 const ACTION_BUTTON = cn(
-  "inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lumen-md border px-2.5 text-[12.5px] max-md:min-h-11 max-md:text-sm",
+  "inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lumen-md border px-2.5 text-[12.5px] max-md:text-sm",
+  CARD_BTN_TAP,
   "transition-colors",
   FOCUS_RING,
 );

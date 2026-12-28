@@ -220,7 +220,7 @@ function TimeCombo({
           setOpen(false);
         }}
         onKeyDown={handleKeyDown}
-        className={cn(FIELD, "w-full tabular-nums max-md:min-h-11")}
+        className={cn(FIELD, "w-full tabular-nums")}
       />
       {open && (
         <ul

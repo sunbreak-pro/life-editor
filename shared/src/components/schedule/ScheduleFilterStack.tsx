@@ -1,6 +1,10 @@
 import { ChevronRight, ListFilter, Plus } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING, FOCUS_RING_ON_ACCENT } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING,
+  FOCUS_RING_ON_ACCENT,
+} from "../styleTokens";
 
 /*
  * The top of the Schedule's side column (#2990): the add button, then what the
@@ -60,7 +64,8 @@ export function ScheduleFilterStack({
           type="button"
           onClick={add.onAdd}
           className={cn(
-            "flex h-9 w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11",
+            "flex h-9 w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover",
+            CARD_BTN_TAP,
             FOCUS_RING_ON_ACCENT,
           )}
         >

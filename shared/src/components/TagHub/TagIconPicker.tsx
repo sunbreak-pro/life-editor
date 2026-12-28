@@ -12,6 +12,7 @@ import { cn } from "../cn";
 import { Modal } from "../Modal";
 import { resolveTagIcon } from "../tagIcon";
 import { filterTagIcons } from "../tagIconAliases";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../styleTokens";
 import { TagHeadingIcon } from "../TagHeadingIcon";
 
 /**
@@ -63,8 +64,8 @@ export interface TagIconPickerProps {
  */
 const STRIP_COUNT = 10;
 
-/** Mobile tap floor (frontend.md §Gotchas: it is the caller's job). */
-const CELL = "h-8 w-8 max-md:size-lumen-tap-touch";
+/** One glyph's box, in the strip and in the panel's grid alike. */
+const CELL = `h-8 w-8 ${ICON_TAP_NARROW}`;
 
 /**
  * Icon picker: a one-row strip of glyphs (the current one first) with a "show
@@ -113,7 +114,7 @@ export function TagIconPicker({
         // Narrow: one cell plus the p-0.5 at each end. Only the COLUMN gap
         // closes (#2673): with no row gap the folded second line would start
         // inside the bottom padding, which `overflow-hidden` does not clip.
-        className="flex h-9 flex-wrap gap-1 overflow-hidden p-0.5 max-md:h-[calc(var(--spacing-lumen-tap-touch)+var(--spacing))] max-md:gap-x-0"
+        className="flex h-9 flex-wrap gap-1 overflow-hidden p-0.5 max-md:h-[calc(var(--spacing-lumen-control-narrow)+var(--spacing))] max-md:gap-x-0"
       >
         <div
           role="img"
@@ -156,9 +157,10 @@ export function TagIconPicker({
         className={cn(
           // `whitespace-nowrap` (#2496): squeezed beside a label column the
           // button broke "Show more" over three lines instead of moving.
-          "mt-1 flex items-center gap-1 whitespace-nowrap rounded-lumen-sm px-1.5 py-1 text-sm text-lumen-text-secondary max-md:min-h-11",
+          "mt-1 flex items-center gap-1 whitespace-nowrap rounded-lumen-sm px-1.5 py-1 text-sm text-lumen-text-secondary",
           "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          CARD_BTN_TAP,
         )}
       >
         {labels.moreLabel}
@@ -170,9 +172,8 @@ export function TagIconPicker({
           focus-return all come from Modal; its layer stack is what makes one
           Escape close this panel and leave the sheet or dialog underneath
           standing (#1342's guarantee, kept by a different mechanism).
-          `closeLabel` draws Modal's corner × beside the heading (the touch
-          floor under 768px), outside the scrolling body, so it stays in reach while the
-          grid scrolls (#2500). */}
+          `closeLabel` draws Modal's corner × beside the heading, outside the
+          scrolling body, so it stays in reach while the grid scrolls (#2500). */}
       <Modal
         open={open}
         onClose={() => setOpen(false)}
@@ -310,8 +311,9 @@ function IconPanel({ current, labels, onPick }: IconPanelProps) {
             onKeyDown={onSearchKeyDown}
             className={cn(
               "w-full rounded-lumen-sm border border-lumen-border bg-lumen-bg py-1 pl-7 pr-2 text-[0.8rem] text-lumen-text",
-              "placeholder:text-lumen-text-tertiary max-md:min-h-11 max-md:text-base",
+              "placeholder:text-lumen-text-tertiary max-md:text-base",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+              CARD_BTN_TAP,
             )}
           />
         </div>
@@ -340,8 +342,8 @@ function IconPanel({ current, labels, onPick }: IconPanelProps) {
            fixed `grid-cols-8` is `minmax(0, 1fr)` per track, so a narrower box
            would squeeze the tracks under the buttons and let them spill
            sideways (#1289 in small). The track floor follows the button size:
-           2rem desktop, the icon-only floor under 768px, where the gap closes
-           (#2673). */
+           2rem on Desktop, ICON_TAP_NARROW's width under 768px, where the gap
+           closes (#2673). */
         <div
           id={gridId}
           role="listbox"
@@ -349,7 +351,7 @@ function IconPanel({ current, labels, onPick }: IconPanelProps) {
           className={cn(
             "grid justify-items-center gap-1 max-md:gap-0",
             "grid-cols-[repeat(auto-fill,minmax(2rem,1fr))]",
-            "max-md:grid-cols-[repeat(auto-fill,minmax(var(--spacing-lumen-tap-touch),1fr))]",
+            "max-md:grid-cols-[repeat(auto-fill,minmax(var(--spacing-lumen-control-narrow),1fr))]",
           )}
         >
           {choices.map((choiceName, index) => {
@@ -373,7 +375,8 @@ function IconPanel({ current, labels, onPick }: IconPanelProps) {
                 title={choiceName}
                 onClick={() => onPick(choiceName)}
                 className={cn(
-                  "flex h-8 w-8 items-center justify-center rounded-lumen-sm text-lumen-text-secondary max-md:size-lumen-tap-touch",
+                  CELL,
+                  "flex items-center justify-center rounded-lumen-sm text-lumen-text-secondary",
                   "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
                   isCurrent && "bg-lumen-accent-subtle text-lumen-accent",

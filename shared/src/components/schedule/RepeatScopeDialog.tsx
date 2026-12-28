@@ -157,12 +157,11 @@ function RepeatScopeForm({
           </div>
         ))}
       </div>
-      {/* Same row as ConfirmDialog's, touch floor included. */}
+      {/* Same row as ConfirmDialog's. */}
       <div className="mt-4 flex justify-end gap-2">
         <Button
           variant="secondary"
           size="sm"
-          className="max-md:min-h-11"
           onClick={onClose}
         >
           {labels.cancel}
@@ -170,7 +169,6 @@ function RepeatScopeForm({
         <Button
           variant={mode === "delete" ? "danger" : "primary"}
           size="sm"
-          className="max-md:min-h-11"
           onClick={() => onChoose(selected)}
         >
           {labels.confirm ?? labels.title}

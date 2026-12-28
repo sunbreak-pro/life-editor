@@ -102,7 +102,6 @@ export function OtherNotesList({
             onClick={onDismiss}
             aria-label={dismissLabel}
             className={cn(
-              // Icon-only, so the narrow floor is the tap-touch token (#2673).
               "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lumen-md text-lumen-text-secondary hover:bg-lumen-hover",
               ICON_TAP_NARROW,
               FOCUS_RING,

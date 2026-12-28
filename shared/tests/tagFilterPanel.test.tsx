@@ -6,6 +6,11 @@ import {
   type TagFilterPanelLabels,
   type TagFilterPanelProps,
 } from "../src/components/schedule";
+import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
+} from "../src/components/styleTokens";
 
 /*
  * TagFilterPanel (#1173) — the tags and the saved groups of the Calendar's
@@ -155,7 +160,8 @@ describe("TagFilterPanel — the tag multi-select", () => {
     const close = screen.getByRole("button", { name: "Close" });
     // Narrow only — on wide the frame's corner × is within reach.
     expect(close.className).toContain("md:hidden");
-    expect(close.className).toContain("min-h-11");
+    expect(close).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(close).not.toHaveClass("min-h-11");
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -311,16 +317,49 @@ describe("TagFilterPanel — the saved groups", () => {
     screen.getByText("No groups yet.");
   });
 
-  it("gives every row control its touch floor on narrow (#1512)", () => {
+  it("keeps a group's row at 2.75rem on narrow, with square icons (#1512, #3215)", () => {
     renderPanel({ groups: [group()] });
     expect(row().className).toContain("max-md:min-h-11");
     for (const name of ["Edit Weekdays", "Delete Weekdays"]) {
-      expect(screen.getByRole("button", { name }).className).toContain(
-        "max-md:size-lumen-tap-touch",
-      );
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveClass("shrink-0", ...ICON_TAP_NARROW.split(" "));
+      expect(button).not.toHaveClass("max-md:size-lumen-tap-touch");
     }
     // #2673: the two icons touch on a phone; an opened editor keeps its gap.
     expect(row().closest("li")).toHaveClass("gap-1", "max-md:gap-x-0");
+  });
+});
+
+describe("TagFilterPanel — one control height on a phone (#3215)", () => {
+  const FIXED = CARD_BTN_TAP.split(" ");
+  const WRAPPING = WRAP_BTN_TAP.split(" ");
+
+  it("levels a group's name field with the buttons under it", () => {
+    renderPanel({ groups: [group()] });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Weekdays" }));
+    expect(screen.getByRole("textbox", { name: "Rename group" })).toHaveClass(
+      ...FIXED,
+    );
+    for (const name of ["Cancel", "Save"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass(...WRAPPING);
+    }
+  });
+
+  it("lets the long save label wrap, and keeps Clear on its line", () => {
+    renderPanel({ selectedTagIds: ["tag-work"] });
+    expect(
+      screen.getByRole("button", { name: LABELS.saveCurrent }),
+    ).toHaveClass(...WRAPPING);
+    expect(screen.getByRole("button", { name: "Clear" })).toHaveClass(...FIXED);
+  });
+
+  it("leaves no older floor on any button or field but the rows", () => {
+    renderPanel({ groups: [group()], selectedTagIds: ["tag-work"] });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Weekdays" }));
+    const floored = [...document.querySelectorAll("button, input")].filter(
+      (el) => /min-h-11|tap-touch/.test(el.getAttribute("class") ?? ""),
+    );
+    expect(floored).toEqual([screen.getByRole("button", { name: "Weekdays" })]);
   });
 });
 

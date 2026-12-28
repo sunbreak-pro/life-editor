@@ -9,8 +9,10 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import {
+  CARD_BTN_TAP,
   dateFromKey,
   extractEveningSection,
+  ICON_TAP_NARROW,
   readDailyText,
   writeDailyText,
   ToastProvider,
@@ -2328,81 +2330,95 @@ describe("DailyView — after a refused save (#3084)", () => {
 });
 
 /*
- * #1840 — the three Daily controls the audit read under 44px at 390px: the
- * Today CTA (36), the kebab (36) and the reflection preview (34).
+ * #1840 — the Daily controls the 390px audit singled out. Since #3215 they all
+ * stand at the phone's one control height, the icon-only ones as a square.
  *
  * jsdom has no layout (CLAUDE.md §7.1), so none of that can be re-measured
  * here. What is pinned is the class contract that produces the size, the same
  * shape web/tests/materialsTapTargets.test.tsx uses.
  *
- * `max-md:` and never a bare floor: one component draws both the Desktop
- * header and the narrow one, so an unconditional min-height would grow the
- * mouse layout too.
+ * `max-md:` and never a bare size: one component draws both the Desktop
+ * header and the narrow one, so an unconditional one would change the mouse
+ * layout too.
  */
-describe("#1840 — Daily's controls meet the touch floor", () => {
-  it("floors the Today CTA in height, and leaves its width to the label", () => {
+describe("#1840 — Daily's controls on a phone", () => {
+  /** The phone's size is there, and no older one is left to outrank it. */
+  function expectTap(el: Element, tap: string): void {
+    expect([...el.classList]).toEqual(
+      expect.arrayContaining(tap.split(" ")),
+    );
+    expect(el.className).not.toMatch(
+      /max-md:(min-h|min-w|h|w|size)-(11|lumen-tap-touch)\b/,
+    );
+  }
+
+  it("sizes the Today CTA in height, and leaves its width to the label", () => {
     render(<DailyView />);
     const cta = screen.getByRole("button", { name: "materials.daily.toToday" });
 
-    expect(cta.classList.contains("max-md:min-h-11")).toBe(true);
-    // A labelled button is already wide enough for a thumb; a min-width would
-    // stretch it for no one.
-    expect(cta.classList.contains("max-md:min-w-11")).toBe(false);
-    // Desktop keeps the mouse height (#2589's row under the calendar), with
-    // no unconditional floor.
+    expectTap(cta, CARD_BTN_TAP);
+    // Desktop keeps the mouse height (#2589's row under the calendar).
     expect(cta.classList.contains("h-8")).toBe(true);
-    expect(cta.classList.contains("min-h-11")).toBe(false);
   });
 
-  it("floors the kebab both ways — it is a glyph with no label", () => {
+  it("squares the kebab — it is a glyph with no label", () => {
     render(<DailyView />);
     const kebab = screen.getByRole("button", {
       name: "materials.daily.moreActions",
     });
 
-    expect(kebab.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(true);
-    expect(kebab.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(true);
-    // The drawn box is untouched — the hit box is what grew.
+    expectTap(kebab, ICON_TAP_NARROW);
+    // The Desktop box is untouched.
     expect(kebab.classList.contains("h-7")).toBe(true);
-    expect(kebab.classList.contains("min-h-lumen-tap-touch")).toBe(false);
   });
 
-  it("floors the pin toggle the same way as the kebab beside it (#2596)", () => {
+  it("squares the pin toggle the same way as the kebab beside it (#2596)", () => {
     render(<DailyView />);
     const pin = screen.getByRole("button", {
       name: "materials.daily.pinToggle",
     });
 
-    expect(pin.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(true);
-    expect(pin.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(true);
+    expectTap(pin, ICON_TAP_NARROW);
     expect(pin.classList.contains("h-7")).toBe(true);
-    expect(pin.classList.contains("min-h-lumen-tap-touch")).toBe(false);
   });
 
-  // #2627: a labelled button, so the floor is height only (mobile-scope §3).
-  it("floors the details button in height on both widths", () => {
+  it("squares the two day arrows, which Desktop draws at 2.5rem (#3215)", () => {
+    for (const wide of [true, false]) {
+      state.isWide = wide;
+      const { unmount } = render(<DailyView />);
+      for (const name of ["materials.daily.prevDay", "materials.daily.nextDay"]) {
+        const arrow = screen.getByRole("button", { name });
+        expectTap(arrow, ICON_TAP_NARROW);
+        expect(arrow.classList.contains("h-10")).toBe(true);
+        expect(arrow.classList.contains("place-items-center")).toBe(true);
+      }
+      unmount();
+    }
+  });
+
+  // #2627: a labelled button, so the size is height only.
+  it("sizes the details button in height on both widths", () => {
     for (const wide of [true, false]) {
       state.isWide = wide;
       const { unmount } = render(<DailyView />);
       const open = screen.getByRole("button", {
         name: "materials.daily.details",
       });
-      expect(open.classList.contains("max-md:min-h-11")).toBe(true);
-      expect(open.classList.contains("min-h-11")).toBe(false);
+      expectTap(open, CARD_BTN_TAP);
+      expect(open.classList.contains(wide ? "h-7" : "h-8")).toBe(true);
       unmount();
     }
   });
 
   // The reflection preview the audit also read (34px) went with the evening
-  // card (#2123); the mood stars that replaced it carry the floor.
-  it("floors each mood star both ways", () => {
+  // card (#2123); the mood stars that replaced it carry the size.
+  it("squares each mood star", () => {
     render(<DailyView />);
     openDetails();
     const star = screen.getByRole("button", {
       name: "briefing.evening.moodStar|1",
     });
-    expect(star.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(true);
-    expect(star.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(true);
+    expectTap(star, ICON_TAP_NARROW);
     // #2673: the five touch on a phone.
     expect(star.parentElement?.classList.contains("max-md:gap-0")).toBe(true);
   });

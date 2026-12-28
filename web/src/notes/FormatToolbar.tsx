@@ -156,8 +156,8 @@ function listAction(
 
 /*
  * #2288: a little smaller than the first cut (16 / 28px). Below the
- * breakpoint the box stays at the icon touch floor (#1512, 40px since #2673); only the icon in
- * it shrinks.
+ * breakpoint the box is the square every icon button is there (#3215), so
+ * only the icon in it shrank.
  */
 const ICON_SIZE = 14;
 
@@ -300,8 +300,8 @@ export function FormatToolbar({
       role="toolbar"
       aria-label={labels.label}
       data-format-toolbar=""
-      // #2308: below the breakpoint the seven floor-sized boxes sit edge to
-      // edge; with the gaps the bar ran past a 390px screen. `flex-wrap` takes
+      // #2308: below the breakpoint the seven squares sit edge to edge; with
+      // the gaps the bar ran past a 390px screen. `flex-wrap` takes
       // a larger Settings font step onto a second row instead of off the side.
       className="flex items-center gap-1 max-md:flex-wrap max-md:gap-0"
     >
@@ -342,7 +342,6 @@ export function FormatToolbar({
               }}
               className={cn(
                 "inline-grid h-6 w-6 place-items-center rounded-lumen-sm transition-colors",
-                // The icon-only floor below the app's breakpoint (#1512, #2673).
                 ICON_TAP_NARROW,
                 pressed
                   ? "bg-lumen-accent-subtle text-lumen-accent"

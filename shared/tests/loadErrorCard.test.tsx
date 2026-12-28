@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LoadErrorCard } from "../src/components";
+import { WRAP_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * The shared "could not load" card (#2620): danger surface, normal-text body,
@@ -54,12 +55,12 @@ describe("LoadErrorCard", () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
-  it("carries the 44px touch floor below the breakpoint", () => {
+  it("takes the phone height from Button and adds none of its own (#3215)", () => {
     render(
       <LoadErrorCard message="失敗" retryLabel="再試行" onRetry={() => {}} />,
     );
-    expect(screen.getByRole("button", { name: "再試行" }).className).toContain(
-      "max-md:min-h-11",
-    );
+    const button = screen.getByRole("button", { name: "再試行" });
+    expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "), "h-7");
+    expect(button).not.toHaveClass("max-md:min-h-11");
   });
 });

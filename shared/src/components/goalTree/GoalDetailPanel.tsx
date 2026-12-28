@@ -3,7 +3,11 @@ import type { KeyboardEvent } from "react";
 import { CalendarRange, Link2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "../Button";
-import { ICON_TAP_NARROW, TITLE_LINE_FIELD } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  TITLE_LINE_FIELD,
+} from "../styleTokens";
 import { TodoStatusCheckbox, toggledTodoStatus } from "../TodoStatusCheckbox";
 import type { Goal, GoalKind, GoalPeriodKind } from "../../types/goal";
 import type { TodoStatus } from "../../types/todoTree";
@@ -193,7 +197,7 @@ const SUB_HEADING = "mb-1.5 text-xs font-medium text-lumen-text-tertiary";
 
 /**
  * A linked todo's pencil: on hover or focus on desktop, always on a phone,
- * with the icon-only floor there.
+ * as the square every icon button is there.
  */
 const TODO_ROW_ICON = cn(
   "ml-0.5 grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary transition-[color,background-color,opacity] hover:bg-lumen-hover hover:text-lumen-text",
@@ -255,6 +259,7 @@ export function GoalDetailPanel({
           className={cn(
             TITLE_LINE_FIELD,
             "h-9 text-sm font-medium max-md:text-base",
+            CARD_BTN_TAP,
           )}
         />
         <div className="flex items-center gap-2">
@@ -271,7 +276,7 @@ export function GoalDetailPanel({
             variant="secondary"
             onClick={openChart.onOpen}
             leadingIcon={<CalendarRange size={14} aria-hidden />}
-            className="self-start max-md:min-h-11"
+            className="self-start"
           >
             {openChart.label}
           </Button>
@@ -304,8 +309,9 @@ export function GoalDetailPanel({
                 type="button"
                 onClick={() => onSelectGoal(parentGoal.id)}
                 className={cn(
-                  "min-w-0 max-w-full truncate rounded-lumen-sm text-left text-[13px] text-lumen-accent hover:underline max-md:min-h-11",
+                  "min-w-0 max-w-full truncate rounded-lumen-sm text-left text-[13px] text-lumen-accent hover:underline",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                  CARD_BTN_TAP,
                 )}
               >
                 {parentGoal.title}
@@ -318,7 +324,7 @@ export function GoalDetailPanel({
                   variant="ghost"
                   onClick={() => onChangeParent(null)}
                   aria-label={labels.formatUnlinkParent(parentGoal.title)}
-                  className="shrink-0 max-md:min-h-11"
+                  className="shrink-0"
                 >
                   {labels.unlinkParent}
                 </Button>
@@ -338,7 +344,8 @@ export function GoalDetailPanel({
               onChange={(e) => onChangeParent(e.target.value || null)}
               className={cn(
                 "h-9 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:text-base",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:text-base",
+                CARD_BTN_TAP,
               )}
             >
               <option value="">{labels.parentNone}</option>
@@ -418,7 +425,7 @@ export function GoalDetailPanel({
             variant="secondary"
             onClick={onLinkTodos}
             leadingIcon={<Link2 size={14} aria-hidden />}
-            className="mt-2 max-md:min-h-11"
+            className="mt-2"
           >
             {labels.linkTodos}
           </Button>
@@ -464,7 +471,6 @@ export function GoalDetailPanel({
               onClick={() =>
                 onSetManualAchieved(goal.manualAchievedAt === null)
               }
-              className="max-md:min-h-11"
             >
               {goal.manualAchievedAt === null
                 ? labels.markAchieved
@@ -480,7 +486,7 @@ export function GoalDetailPanel({
           variant="ghost"
           leadingIcon={<Trash2 size={14} aria-hidden />}
           onClick={onDelete}
-          className="text-lumen-danger max-md:min-h-11"
+          className="text-lumen-danger"
         >
           {labels.deleteGoal}
         </Button>
@@ -537,7 +543,8 @@ function GoalKindField({
         aria-describedby={notes.length > 0 ? noteId : undefined}
         className={cn(
           "h-9 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:text-base",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:text-base",
+          CARD_BTN_TAP,
         )}
       >
         {kind.choices.map((choice) => (
@@ -623,7 +630,8 @@ function GoalRangeFields({
 
   const field = cn(
     "h-9 min-w-0 flex-1 rounded-md border bg-lumen-bg px-2 text-sm tabular-nums text-lumen-text",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:text-base",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:text-base",
+    CARD_BTN_TAP,
     problem ? "border-lumen-warning" : "border-lumen-border",
   );
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {

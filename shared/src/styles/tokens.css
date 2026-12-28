@@ -528,15 +528,25 @@
                   icon-only (a glyph plus a label, a custom element). */
   --spacing-lumen-icon-min: 0.9rem;
   --spacing-lumen-tap-min: 1.75rem;
-  /* The phone's floor for an icon-only control, and the only place it is
-     written (#2673): a close ×, a "…", an arrow, a star, a swatch. Rows,
-     labelled buttons, fields and calendar days keep their own 2.75rem.
+  /* The finger-sized floor icon-only controls had on a phone, and the only
+     place it is written (#2673). A one-line control takes control-narrow below
+     instead (#3215), so this is not the size for a new button, tab or field.
        PX, unlike the pair above: a finger does not shrink with the Settings
      font step, no --spacing step is 40px at the default 18px root, and a rem
      would leave 31px at the phone's smallest text. Past a 22.8px root the rem
      floor is the wider of the two and already lifts every icon-only button
      there, so this follows it up. */
   --spacing-lumen-tap-touch: max(40px, var(--spacing-lumen-tap-min));
+  /* The one height of a one-line control on a phone (#3215): a button, a tab,
+     a select, a field, and both sides of an icon-only button. Consumed through
+     the constants in components/styleTokens.ts. It is a line of text-xs
+     (0.8125rem × 1.3333) with 0.375rem above and below, the height the header's
+     tab already had.
+       REM, unlike tap-touch: the owner chose this height for what is drawn and
+     for what can be pressed alike (2026-12-28), so there is no separate finger
+     floor for a px value to hold, and a box around a line of text has to grow
+     with the Settings font step. */
+  --spacing-lumen-control-narrow: 1.8333rem;
   /* Icon size steps (#2036) → `size-lumen-icon-sm / -md / -lg` on the lucide
      element (Tailwind's size-* reads the --spacing-* keys). CSS width/height
      outrank the `size` attribute lucide writes, so the prop can be left off.
@@ -715,9 +725,12 @@
  * 767px = WIDE_BREAKPOINT_PX - 1 (constants/breakpoints.ts), which is exactly
  * the duplication that file's header warns about. It cannot be a token — CSS
  * media queries can't read custom properties — so the pair is pinned by
- * web/tests/fieldFontFloorLockstep.test.ts instead of by hand. Tailwind's `md:`
- * is NOT usable here: `--breakpoint-md` is rem-based, so it would slide with
- * the very font-size setting this rule has to be stable against.
+ * web/tests/fieldFontFloorLockstep.test.ts instead of by hand. Tailwind's
+ * `max-md:` lands on the same line, `(width < 48rem)`: a rem in a media query
+ * is the browser's own default size, 16px, and never the root font-size the
+ * Settings slider writes. The px literal still stays, because the shell's
+ * WIDE_QUERY is in px and a browser whose default size was changed moves the
+ * rem one alone.
  */
 :root {
   --field-font-size-min: 16px;

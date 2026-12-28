@@ -1,5 +1,6 @@
 import { Check, Globe } from "lucide-react";
 import { cn } from "./cn";
+import { CARD_BTN_TAP } from "./styleTokens";
 import type { Language } from "../context/ThemeContextValue";
 
 export interface SettingsLanguageProps {
@@ -65,6 +66,7 @@ export function SettingsLanguage({
                 "relative flex h-12 items-center rounded-lumen-md bg-lumen-bg text-sm",
                 "transition-colors focus-visible:outline-none focus-visible:ring-2",
                 "focus-visible:ring-lumen-accent",
+                CARD_BTN_TAP,
                 stacked ? "justify-between px-3.5" : "justify-center",
                 selected
                   ? "border-2 border-lumen-accent font-medium text-lumen-text"

@@ -193,7 +193,7 @@ describe("the Materials task-list checkbox keeps its size (#1183 / #1368)", () =
  * so the floor moves in one place if it ever moves.
  */
 describe("the Materials task-list checkbox is thumb-sized on narrow (#1523)", () => {
-  /** The touch floor from mobile-scope.md, in px. */
+  /** What a row of a list keeps on a phone, in px (#3215 left the rows). */
   const TOUCH_TARGET_PX = 44;
   const rem = (px: number) => `${px / 16}rem`;
   const AREA =

@@ -96,7 +96,6 @@ export function TimechartChartList({
           onClick={onCreate}
           disabled={loadFailed}
           leadingIcon={<Plus size={14} aria-hidden />}
-          className={narrow ? "min-h-11" : undefined}
         >
           {labels.create}
         </Button>

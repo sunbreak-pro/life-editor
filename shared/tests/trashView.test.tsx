@@ -5,6 +5,7 @@ import {
   type TrashGroup,
   type TrashViewLabels,
 } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * Target-IA TrashView behaviors (ClaudeDesign import 2026-07-05): empty
@@ -390,14 +391,23 @@ describe("TrashView — multi-select (#1294)", () => {
     }
   });
 
-  it("gives every checkbox the phone minimum touch target on narrow", () => {
+  it("puts every checkbox in the phone's icon-only square on narrow (#3215)", () => {
     mockMatchMedia(false);
     renderView();
 
-    // mobile-scope.md: 44px is the floor. The group heading's box keeps the
-    // compact size — it sits in a heading row, not a tappable list row.
-    const rowBox = screen.getByRole("checkbox", { name: 'Select "Buy milk"' });
-    expect(rowBox.parentElement?.className).toContain("min-h-11");
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box.parentElement).toHaveClass(...ICON_TAP_NARROW.split(" "));
+      expect(box.parentElement).not.toHaveClass("min-h-11");
+    }
+  });
+
+  it("holds the restoring marker at the height of the button it replaces (#3215)", () => {
+    mockMatchMedia(false);
+    renderView({ busy: { category: "todos", id: "t1", action: "restore" } });
+
+    expect(screen.getByText("Restoring…")).toHaveClass(
+      ...CARD_BTN_TAP.split(" "),
+    );
   });
 });
 

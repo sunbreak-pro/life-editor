@@ -6,7 +6,10 @@ import { BottomSheet } from "./BottomSheet";
 
 export interface BottomTabSection {
   id: string;
-  /** Already-translated label (§6.4). */
+  /**
+   * Already-translated label (§6.4). A fixed tab draws only its icon (#3215)
+   * and takes this as its accessible name; a "More" sheet row draws it.
+   */
   label: string;
   /** Already-sized icon node. */
   icon: ReactNode;
@@ -130,7 +133,7 @@ export function BottomTabBar({
 
   const tabClass = (isActive: boolean) =>
     cn(
-      "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs transition-colors",
+      "flex h-lumen-control-narrow flex-1 items-center justify-center transition-colors",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
       isActive
         ? "text-lumen-accent"
@@ -140,23 +143,21 @@ export function BottomTabBar({
   return (
     <>
       {/*
-       * The home-indicator strip (#791). The tabs already carry `py-2`, so
-       * 0.5rem of clearance sits under the labels before this padding starts;
-       * reserving the FULL inset here put 0.5rem + 34px between the labels and
-       * the screen edge, and that surplus is the band of dead space the PWA
-       * report called "wider than expected". Adding only the REMAINDER lands
-       * the labels exactly `env(safe-area-inset-bottom)` above the edge — the
-       * clearance iOS actually asks for, no more.
+       * The home-indicator strip (#791). A tab is one control high with its
+       * icon centred, so about 0.375rem of that height is already clear under
+       * the icon before this padding starts. Reserving the FULL inset on top of
+       * it is the band of dead space the PWA report called "wider than
+       * expected"; adding only the REMAINDER lands the icons about
+       * `env(safe-area-inset-bottom)` above the edge, the clearance iOS asks
+       * for.
        *
-       * `max(0px, …)` is what keeps every non-notched target byte-identical to
-       * before: the inset is 0 in a desktop browser and in Chrome-on-iOS with
-       * its toolbar up, so the whole expression collapses to 0 and the bar is
-       * the `py-2` it has always been. The tabs keep their own padding, so no
-       * touch target shrinks either.
+       * `max(0px, …)` because the inset is 0 in a desktop browser and in
+       * Chrome-on-iOS with its toolbar up. The expression then collapses to 0
+       * and the bar is the tabs' own height.
        */}
       <nav
         aria-label={labels.moreTitle}
-        className="flex shrink-0 border-t border-lumen-border bg-lumen-bg pb-[max(0px,calc(env(safe-area-inset-bottom)_-_0.5rem))]"
+        className="flex shrink-0 border-t border-lumen-border bg-lumen-bg pb-[max(0px,calc(env(safe-area-inset-bottom)_-_0.375rem))]"
       >
         {visible.map((s) => {
           const isActive = activeSection === s.id;
@@ -173,14 +174,6 @@ export function BottomTabBar({
                 {s.icon}
                 {s.badge}
               </span>
-              <span
-                className={cn(
-                  "max-w-full truncate px-1",
-                  isActive && "font-medium",
-                )}
-              >
-                {s.label}
-              </span>
             </button>
           );
         })}
@@ -195,7 +188,6 @@ export function BottomTabBar({
             <span aria-hidden="true">
               <MoreHorizontal size={20} />
             </span>
-            <span className="max-w-full truncate px-1">{labels.more}</span>
           </button>
         )}
       </nav>

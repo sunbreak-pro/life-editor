@@ -8,7 +8,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
-import { NOTE_STICKY_HEADER_HEIGHT_VAR } from "@life-editor/shared";
+import {
+  ICON_TAP_NARROW,
+  NOTE_STICKY_HEADER_HEIGHT_VAR,
+} from "@life-editor/shared";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
@@ -118,16 +121,17 @@ describe("FormatToolbar (#2060)", () => {
     // The divider inserts; it has no on / off state to report.
     expect(button("Insert divider").hasAttribute("aria-pressed")).toBe(false);
     // #2288: a 24px box and a 14px icon on Desktop; below the breakpoint the
-    // box keeps the icon-only touch floor (#1512, #2673).
+    // box is the square every icon button is there (#3215).
     for (const b of buttons) {
-      expect(b.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(true);
-      expect(b.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(true);
+      expect([...b.classList]).toEqual(
+        expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
+      );
       expect(b.classList.contains("h-6")).toBe(true);
       expect(b.classList.contains("w-6")).toBe(true);
       expect(b.querySelector("svg")?.getAttribute("width")).toBe("14");
     }
-    // #2308: no gaps below the breakpoint (seven 49.5px boxes at the default
-    // 18px root fit a 390px screen), and a second row for larger font steps.
+    // #2308: no gaps below the breakpoint, so the boxes fit one line of a
+    // phone, and a second row for larger font steps.
     expect(bar.classList.contains("max-md:gap-0")).toBe(true);
     expect(bar.classList.contains("max-md:flex-wrap")).toBe(true);
   });

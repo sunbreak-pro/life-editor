@@ -17,7 +17,11 @@ import { clampToViewport, useFloatingDismiss } from "./floating";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
 import { hasOpenDialogLayer } from "../../hooks/useDialogA11y";
-import { FOCUS_RING_ON_ACCENT, TITLE_LINE_FIELD } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_ON_ACCENT,
+  TITLE_LINE_FIELD,
+} from "../styleTokens";
 
 /*
  * ItemActionPopover (Issue #307) — the generic click bubble for an item.
@@ -156,11 +160,12 @@ export interface ItemActionPopoverProps {
   hostsDialogs?: boolean;
 }
 
-const FIELD =
-  "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+// bg-secondary, not bg: same-color + thin border reads as no input at all
+// (#552's conclusion on this exact pairing).
+const FIELD = `w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`;
 
 /** The in-place form's title: the editors' underline at this size (#3024). */
-const TITLE_FIELD = `${TITLE_LINE_FIELD} py-1 text-xs`;
+const TITLE_FIELD = `${TITLE_LINE_FIELD} py-1 text-xs ${CARD_BTN_TAP}`;
 
 function sameValue(a: ItemQuickEditValue, b: ItemQuickEditValue): boolean {
   return (
@@ -422,14 +427,14 @@ export function ItemActionPopover({
           <button
             type="button"
             onClick={() => setEditDraft(null)}
-            className="rounded-lumen-md px-2 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+            className={`rounded-lumen-md px-2 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
           >
             {quickEdit.labels.cancel}
           </button>
           <button
             type="button"
             onClick={commitQuickEdit}
-            className={`rounded-lumen-md bg-lumen-accent px-2.5 py-1 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 ${FOCUS_RING_ON_ACCENT}`}
+            className={`rounded-lumen-md bg-lumen-accent px-2.5 py-1 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 ${CARD_BTN_TAP} ${FOCUS_RING_ON_ACCENT}`}
           >
             {quickEdit.labels.save}
           </button>
@@ -511,9 +516,7 @@ export function ItemActionPopover({
           }
         }}
         aria-label={inlineAction.inlineInput.ariaLabel}
-        // bg-secondary, not bg: same-color + thin border reads as no
-        // input at all (#552's conclusion on this exact pairing).
-        className="w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+        className={FIELD}
       />
     </div>
   ) : null;
@@ -541,7 +544,7 @@ export function ItemActionPopover({
             onEditDetail();
             onClose();
           }}
-          className={`flex w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 ${FOCUS_RING_ON_ACCENT}`}
+          className={`flex w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 ${CARD_BTN_TAP} ${FOCUS_RING_ON_ACCENT}`}
         >
           {editDetailIcon ? (
             <span aria-hidden className="shrink-0 [&_svg]:size-3.5">

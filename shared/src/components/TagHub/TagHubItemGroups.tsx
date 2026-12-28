@@ -11,7 +11,7 @@ import {
   Repeat,
 } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING_TIGHT } from "../styleTokens";
+import { FOCUS_RING_TIGHT, ICON_TAP_NARROW } from "../styleTokens";
 import {
   ITEM_ROLE_ICON,
   ITEM_ROLE_ICON_CLASS,
@@ -147,8 +147,9 @@ export interface TagHubItemGroupsProps {
   formatDay?: (dayKey: string) => string;
   /**
    * Wide = the Desktop detail column; narrow = the whole phone screen. The
-   * touch targets depend on it (#1561): narrow rows and selection squares get
-   * the 44px floor, wide ones keep their mouse size.
+   * sizes depend on it (#1561): narrow rows get a 44px floor and their icon
+   * buttons the phone's one control size (#3215), wide ones keep their mouse
+   * size.
    */
   wide: boolean;
   labels: TagHubLabels;
@@ -304,10 +305,12 @@ export function TagHubItemGroups({
     <div
       className={cn(
         "flex flex-col gap-3",
-        // #2601 — the narrow selection bar is a card of up to four 44px lines
-        // pinned over the list's end, taller than the room the view leaves for
-        // it. Without this the last rows can never be scrolled clear of it.
-        !wide && hasChecked && "pb-40",
+        // #2601 — the narrow selection bar is a card of up to four lines of
+        // buttons pinned over the list's end, taller than the room the view
+        // leaves for it. Without this the last rows can never be scrolled clear
+        // of it. The two add up to that card at the phone's control height
+        // (#3215): 11.5rem against 10.8rem and its border.
+        !wide && hasChecked && "pb-26",
       )}
     >
       {groups.map((group) => (
@@ -439,7 +442,7 @@ export function TagHubItemGroups({
                   className={cn(
                     "group/row relative flex items-center rounded-lumen-sm",
                     // #2673 — on narrow the select box, the checkbox and the
-                    // "…" touch: each is a finger wide on its own, and the
+                    // "…" touch: each has room around its own glyph, and the
                     // title's own padding keeps it off them. One gap class or
                     // the other — `cn` does not merge.
                     wide ? "gap-1" : "gap-0",
@@ -461,7 +464,7 @@ export function TagHubItemGroups({
                       label={formatSelectItem?.(item.title) ?? item.title}
                       // The box is 16px; the press target is not (#1561).
                       // One size class or the other — `cn` does not merge.
-                      className={wide ? "ml-1 size-7" : "size-lumen-tap-touch"}
+                      className={wide ? "ml-1 size-7" : ICON_TAP_NARROW}
                     />
                   )}
                   {item.role === "task" && onToggleTodoStatus && (
@@ -600,15 +603,16 @@ export function TagHubItemGroups({
                   </button>
                   {onItemMenu && (
                     // M3 — narrow has no hover to reveal anything with, so the
-                    // row's actions sit on a floor-sized button of their own.
+                    // row's actions sit on a button of their own.
                     <button
                       type="button"
                       onClick={() => onItemMenu(item)}
                       aria-label={formatItemMenu?.(item.title) ?? item.title}
                       className={cn(
-                        "grid size-lumen-tap-touch shrink-0 place-items-center rounded-lumen-sm text-lumen-text-secondary",
+                        "grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-secondary",
                         "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
                         FOCUS_RING_TIGHT,
+                        ICON_TAP_NARROW,
                       )}
                     >
                       <MoreHorizontal size={16} aria-hidden />

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../cn";
+import { CARD_BTN_TAP } from "../styleTokens";
 
 export interface StatusFilterChip {
   id: string;
@@ -66,6 +67,7 @@ export function StatusFilterChips({
               compact
                 ? "max-w-full gap-1 px-2 py-0.5 text-xs"
                 : "gap-1.5 px-3 py-1 text-sm",
+              CARD_BTN_TAP,
               "focus-visible:outline-none",
               "focus-visible:ring-2 focus-visible:ring-lumen-accent",
               active

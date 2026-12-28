@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { CalendarDays, Pencil, Repeat } from "lucide-react";
 import { SkeletonList } from "../SkeletonList";
+import { CARD_BTN_TAP } from "../styleTokens";
 import { TodoStatusCheckbox } from "../TodoStatusCheckbox";
 import {
   EditInTodosButton,
@@ -116,13 +117,14 @@ export function BriefingCarryoverPanel({
               {item.daysLabel}
             </span>
             {/* The negative margins (#2992) pull the checkbox's padding toward
-                its neighbours, not its box: the 44px Desktop / 40px phone hit
-                area is TodoStatusCheckbox's, shared with every todo list,
-                and stays as it is. On Desktop the left one is deeper (#3036):
-                the 44px area leaves about 14px of padding before the circle,
-                which with the gap read as a hole after the date. The area
-                now overlaps the date rail's empty right end, which is not a
-                control. The phone's 40px area already sat close enough. */}
+                its neighbours, not its box: the hit area (44px on Desktop,
+                the one control height on a phone) is TodoStatusCheckbox's,
+                shared with every todo list, and stays as it is. On Desktop the
+                left one is deeper (#3036): the 44px area leaves about 14px of
+                padding before the circle, which with the gap read as a hole
+                after the date. The area now overlaps the date rail's empty
+                right end, which is not a control. The phone's smaller area
+                already sits close enough. */}
             <TodoStatusCheckbox
               status={item.completed ? "DONE" : "NOT_STARTED"}
               onChange={() => onToggleTodo(item.id)}
@@ -238,9 +240,7 @@ export interface EveningUpcomingPanelProps {
   onOpenEditor: (entry: EveningScheduleEntry) => void;
 }
 
-// 44px below `md` only: the drawer is a phone's, the wide panel keeps compact rows.
-const UPCOMING_ACTION =
-  "inline-flex items-center gap-1 rounded-lumen-sm border border-lumen-border px-2 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-briefing-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
+const UPCOMING_ACTION = `inline-flex items-center gap-1 rounded-lumen-sm border border-lumen-border px-2 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-briefing-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`;
 
 /**
  * 夕刊's「今後の予定」. Pressing a row opens its actions under it (#2285),

@@ -4,7 +4,6 @@ import { UserRound } from "lucide-react";
 import { Input } from "./Input";
 import { Button } from "./Button";
 import { NoticePanel } from "./NoticePanel";
-import { CARD_BTN_TAP } from "./styleTokens";
 import { isImeComposing } from "../utils/imeGuard";
 import { DISPLAY_NAME_MAX_LENGTH } from "../utils/profile";
 
@@ -109,9 +108,6 @@ export function SettingsProfile({
             maxLength={maxLength}
             disabled={busy}
             aria-describedby={helperId}
-            // Input's own h-9 serves every Desktop form; min-height outranks
-            // height, so the floor applies here without touching it (#2517).
-            className={CARD_BTN_TAP}
             onChange={(e) => onDisplayNameChange(e.target.value)}
             onKeyDown={handleKeyDown}
           />
@@ -128,12 +124,7 @@ export function SettingsProfile({
         ) : null}
 
         <div>
-          <Button
-            type="submit"
-            busy={busy}
-            busyLabel={labels.busy}
-            className={CARD_BTN_TAP}
-          >
+          <Button type="submit" busy={busy} busyLabel={labels.busy}>
             {labels.submit}
           </Button>
         </div>

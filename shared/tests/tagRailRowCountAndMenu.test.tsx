@@ -7,6 +7,7 @@ import {
   fireEvent,
 } from "@testing-library/react";
 import { TagHubTagRail, type TagHubTagSummary } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 import { TAG_HUB_LABELS, formatCount, formatUnusedTags } from "./tagHubLabels";
 
 /*
@@ -91,9 +92,10 @@ describe("TagHubTagRail — the row's count and menu (#2409)", () => {
     expect(menuButton().classList.contains("opacity-0")).toBe(false);
   });
 
-  it("keeps the narrow menu at the touch floor", () => {
+  it("draws the narrow menu as the phone's icon square (#3215)", () => {
     renderRail(false);
-    expect(menuButton().classList.contains("h-lumen-tap-touch")).toBe(true);
+    expect(menuButton()).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    expect(menuButton()).not.toHaveClass("h-lumen-tap-touch");
   });
 
   it("gives the untagged bucket no menu, since there is nothing to edit", () => {

@@ -7,6 +7,7 @@ import {
   type EveningScheduleEntry,
   type EveningUpcomingLabels,
 } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 import { EVENING_LABELS } from "./helpers/eveningFixtures";
 
 /*
@@ -137,12 +138,11 @@ describe("持ち越し in the panel (#2285)", () => {
     expect(box).toHaveClass("-mr-0.5", "-ml-2", "max-md:-ml-0.5");
     expect(box).not.toHaveClass("-mx-0.5");
     // The press area is the shared control's, untouched: 44px on Desktop,
-    // the 40px token on a phone.
+    // the one control height on a phone.
     expect(box).toHaveClass(
       "min-h-11",
       "min-w-11",
-      "max-md:min-h-lumen-tap-touch",
-      "max-md:min-w-lumen-tap-touch",
+      ...ICON_TAP_NARROW.split(" "),
     );
   });
 
@@ -291,16 +291,19 @@ describe("今後の予定 in the panel, with row actions (#2285)", () => {
     expect(screen.queryByRole("group")).toBeNull();
   });
 
-  it("floors the row and its actions at 44px below md only", () => {
+  it("sizes the row and its actions below md only", () => {
     renderUpcoming();
     fireEvent.click(rowButton("Dentist"));
-    const targets = [
-      rowButton("Dentist"),
-      ...within(screen.getByRole("group")).getAllByRole("button"),
-    ];
-    for (const el of targets) {
-      expect(el).toHaveClass("max-md:min-h-11");
-      expect(el).not.toHaveClass("min-h-11");
+    // A row of a list keeps its 2.75rem (#3215).
+    const row = rowButton("Dentist");
+    expect(row).toHaveClass("max-md:min-h-11");
+    expect(row).not.toHaveClass("min-h-11");
+
+    const actions = within(screen.getByRole("group")).getAllByRole("button");
+    expect(actions.length).toBeGreaterThan(0);
+    for (const el of actions) {
+      expect(el).toHaveClass("py-1", ...CARD_BTN_TAP.split(" "));
+      expect(el).not.toHaveClass("max-md:min-h-11");
     }
   });
 });

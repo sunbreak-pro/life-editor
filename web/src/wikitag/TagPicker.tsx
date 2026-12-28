@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Plus, Tag as TagIcon } from "lucide-react";
 import {
+  CARD_BTN_TAP,
   cn,
   ICON_TAP_NARROW,
   isImeComposing,
@@ -165,11 +166,10 @@ function ChipFrame({
       className={cn(
         // The pill inside paints to the edge and would cover an inset ring.
         "focus-ring-outside inline-flex rounded-lumen-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent",
-        // The whole chip is the hold's target, at the 44px touch floor, and the
-        // hold must not select the label or raise iOS's callout (as #2032 found
-        // on the sidebar rows).
+        // The whole chip is the hold's target, and the hold must not select the
+        // label or raise iOS's callout (as #2032 found on the sidebar rows).
         longPress &&
-          "items-center select-none [-webkit-touch-callout:none] max-md:min-h-11",
+          `items-center select-none [-webkit-touch-callout:none] ${CARD_BTN_TAP}`,
       )}
       data-tag-id={tagId}
       {...longPress}
@@ -477,8 +477,8 @@ export function TagPicker({
             size={size}
             removeLabel={t("materials.tags.pickerRemove", { name: tag.name })}
             onRemove={() => void handleUnassign(a.id)}
-            // #2291: the X was 32px and 14px from the "+", and it removes
-            // without asking. A touch-floor square below the breakpoint.
+            // #2291: the X removes without asking and sits near the "+", so
+            // below the breakpoint it is the phone's full icon square.
             touch="narrow"
             swatch={colorMode === "swatch"}
             choice={
@@ -529,11 +529,13 @@ export function TagPicker({
       data-tag-row={onTagContextMenu || onTagLongPress ? "" : undefined}
       className={cn(
         "relative inline-flex flex-wrap items-center gap-1",
-        // A chip's X is taller than the chip, so wrapped lines sit far enough
-        // apart on a phone that two of them never overlap (#2673).
+        // The X removes the tag without asking, so wrapped lines sit apart on a
+        // phone: a press meant for one X should not land on the next line's.
         singleRow
           ? "max-md:flex max-md:min-w-0 max-md:flex-nowrap"
-          : "max-md:gap-y-3",
+          : // A chip stops at the row and cuts its name (TagPill). Only the
+            // spans: the tag list is a child too, wider than a short row.
+            "max-md:min-w-0 max-md:max-w-full max-md:gap-y-3 max-md:[&>span]:max-w-full",
       )}
     >
       {showLabel &&
@@ -549,14 +551,14 @@ export function TagPicker({
       {singleRow ? (
         <span
           {...group}
-          className="contents max-md:flex max-md:min-h-11 max-md:min-w-0 max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:whitespace-nowrap max-md:[&>*]:shrink-0"
+          className="contents max-md:flex max-md:min-w-0 max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:whitespace-nowrap max-md:[&>*]:shrink-0"
         >
           {pills}
         </span>
       ) : group ? (
         <span
           {...group}
-          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 max-md:gap-y-3"
+          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 max-md:gap-y-3 max-md:[&>span]:max-w-full"
         >
           {pills}
         </span>
@@ -569,12 +571,9 @@ export function TagPicker({
         onClick={() => setPickerOpen((v) => !v)}
         aria-label={addLabel ?? t("materials.tags.pickerAdd")}
         aria-expanded={pickerOpen}
-        // TAP_TARGET is 1.75rem, which is 31.5px — the app's icon floor, not
-        // a thumb's (#1840). The narrow-width floor is added here rather than
-        // to TAP_TARGET itself, which every icon button in the app shares. The
-        // bare "+" takes the icon-only floor; with its name showing it is a
-        // labelled button and keeps 2.75rem (#2673).
-        className={`${TAP_TARGET} ${bareAdd ? ICON_TAP_NARROW : "max-md:min-h-11 max-md:min-w-11"} gap-1 rounded-md border border-dashed border-lumen-border px-2 py-1 text-xs text-lumen-text-secondary hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent`}
+        // The bare "+" is a square; with its name showing it is a labelled
+        // button of the same height, as wide as its words.
+        className={`${TAP_TARGET} ${bareAdd ? ICON_TAP_NARROW : CARD_BTN_TAP} gap-1 rounded-md border border-dashed border-lumen-border px-2 py-1 text-xs text-lumen-text-secondary hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent`}
       >
         <Plus size={14} aria-hidden />
         {addLabel ? (
@@ -612,7 +611,7 @@ export function TagPicker({
               }
             }}
             placeholder={t("materials.tags.pickerSearch")}
-            className="w-full rounded-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-sm text-lumen-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent"
+            className={`w-full rounded-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-sm text-lumen-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
           />
           <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto">
             {candidates.length === 0 && !query.trim() && (
@@ -631,7 +630,7 @@ export function TagPicker({
                   // closes anything. Same guard TimeRangeField's list uses.
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => void handleAssign(tag.id)}
-                  // #2291: the 44px touch floor below the breakpoint (#1512).
+                  // A row of a list, which keeps the phone's row height (#2291).
                   className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm text-lumen-text hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11"
                 >
                   {/* The same glyph the chip above will draw once this tag is

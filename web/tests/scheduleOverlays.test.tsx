@@ -5,6 +5,7 @@ import type {
   ScheduleItem,
   TodoCalendarChip,
 } from "@life-editor/shared";
+import { ICON_TAP_NARROW } from "@life-editor/shared";
 import { ScheduleOverlays } from "../src/schedule/ScheduleOverlays";
 import { SCHEDULE_ITEM_PANEL_WIDTH } from "../src/schedule/todoChipPanel";
 import { AGENDA_ROW_PANEL_WIDTH } from "../src/schedule/useScheduleSelection";
@@ -1501,8 +1502,9 @@ describe("ScheduleOverlays — the filter screen's frame (#2142 / #3214)", () =>
     const dialog = filterScreen()!;
     expect(dialog.className).toContain("h-full");
     const back = within(dialog).getByRole("button", { name: "common.back" });
-    // The icon-only floor of a phone (#1512, #2673).
-    expect(back.className).toContain("size-lumen-tap-touch");
+    expect(back.className.split(" ")).toEqual(
+      expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
+    );
     fireEvent.click(back);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

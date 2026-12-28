@@ -109,14 +109,6 @@ describe("SegmentedControl", () => {
     expect(onChange).toHaveBeenCalledWith("tags");
   });
 
-  /*
-   * #1039 — the mobile section tab band shrinks, the touch target does not.
-   *
-   * jsdom has no layout (CLAUDE.md §7.1), so "the band is 4px shorter" is not
-   * measurable here; what IS pinnable is the contract that produces it — which
-   * size the classes come from, and that the smaller one still carries the
-   * invisible 44px hit area rather than dropping to its painted height.
-   */
   it("keeps the roomier type and padding at the default size", () => {
     renderControl();
     for (const tab of screen.getAllByRole("tab")) {
@@ -157,54 +149,60 @@ describe("SegmentedControl", () => {
     expect(active).not.toHaveClass("font-semibold");
   });
 
-  it('hangs a 44px hit area over the smaller pill at size="sm"', () => {
-    renderControl({ size: "sm" });
-    for (const tab of screen.getAllByRole("tab")) {
-      // TAP_TARGET_TALL: a transparent ::after, the control's own width,
-      // centred on it at h-11 (44px). `relative` is what it hangs from.
-      expect(tab).toHaveClass("relative");
-      expect(tab).toHaveClass("after:h-11");
-      expect(tab).toHaveClass("after:inset-x-0");
-    }
-  });
-
   /*
-   * #3212 — the type tabs of the quick add sheet. The track is 40px with its
-   * gutter, which jsdom cannot measure, so the class that sets it is pinned,
-   * in every label mode: a size missing from one table would render "undefined".
+   * #3215 — on a phone a SEGMENT is one control high, at every size and in
+   * every label mode. The header's tab is the height the owner matched the
+   * other controls to, so the gutter is added outside it. jsdom has no layout,
+   * so the classes are pinned. All nine rows, because a size missing from one
+   * table would render "undefined".
    */
-  it.each([
-    ["wrapping labels", {}, "px-3", "text-sm"],
-    ["singleLineLabels", { singleLineLabels: true }, "px-1.5", "text-xs"],
-    ["truncateLabels", { truncateLabels: true }, "px-1", "text-xs"],
-  ])(
-    'draws a 40px track over a 44px target at size="compact" (%s)',
-    (_mode, props, padding, type) => {
-      renderControl({ size: "compact", ...props });
+  const SIZES = ["md", "sm", "compact"] as const;
+  const MODES = [
+    ["wrapping labels", {}],
+    ["singleLineLabels", { singleLineLabels: true }],
+    ["truncateLabels", { truncateLabels: true }],
+  ] as const;
+
+  describe.each(SIZES)('the phone height at size="%s" (#3215)', (size) => {
+    it.each(MODES)("makes a segment one control high (%s)", (_mode, props) => {
+      renderControl({ size, ...props });
       expect(screen.getByRole("tablist")).toHaveClass("p-0.5");
       for (const tab of screen.getAllByRole("tab")) {
-        expect(tab).toHaveClass(
-          "min-h-[calc(var(--spacing-lumen-tap-touch)-0.25rem)]",
-          "relative",
-          "after:h-11",
-        );
-        expect(tab).not.toHaveClass("max-md:min-h-11");
         const classes = tab.className.split(/\s+/);
         expect(classes).not.toContain("undefined");
         // One of each: `cn` cannot settle two (#830).
-        expect(classes.filter((c) => /^px-/.test(c))).toEqual([padding]);
-        expect(classes.filter((c) => /^text-(xs|sm)$/.test(c))).toEqual([type]);
+        expect(classes.filter((c) => /^max-md:(min-)?h-/.test(c))).toEqual([
+          "max-md:h-auto",
+          "max-md:min-h-lumen-control-narrow",
+        ]);
+        expect(classes.filter((c) => /^px-/.test(c))).toHaveLength(1);
+        expect(classes.filter((c) => /^text-(xs|sm)$/.test(c))).toHaveLength(1);
       }
-      expect(screen.getByRole("tab", { name: "Todos" })).toHaveClass(
-        "font-medium",
-      );
-    },
-  );
+    });
 
-  it("leaves the default size without the overlay (it has no row to shrink)", () => {
-    renderControl();
+    it("is pressed at the height it is drawn at", () => {
+      renderControl({ size });
+      for (const tab of screen.getAllByRole("tab")) {
+        expect(tab.className).not.toContain("after:");
+      }
+    });
+
+    it("lets a label that wraps grow the segment", () => {
+      renderControl({ size });
+      for (const tab of screen.getAllByRole("tab")) {
+        expect(tab).not.toHaveClass("max-md:h-lumen-control-narrow");
+        expect(tab).not.toHaveClass("whitespace-nowrap");
+      }
+    });
+  });
+
+  it("keeps the Desktop padding of an in-panel track", () => {
+    renderControl({ singleLineLabels: true });
     for (const tab of screen.getAllByRole("tab")) {
-      expect(tab).not.toHaveClass("after:h-11");
+      expect(tab).toHaveClass("py-1.5");
+      expect(tab.className.split(/\s+/).some((c) => /^(min-)?h-/.test(c))).toBe(
+        false,
+      );
     }
   });
 

@@ -7,7 +7,7 @@ import { FOCUS_RING_TIGHT } from "../styleTokens";
  * The narrow layout's row menu (#1646 / M1–M3): the same actions the Desktop
  * "…" drops down, as a bottom sheet.
  *
- * A dropdown anchored to a 44px button at the right edge of a 390px screen
+ * A dropdown anchored to a small button at the right edge of a 390px screen
  * opens over the row it belongs to and is a thumb-stretch away; the sheet
  * comes up from the edge the thumb is already at. The actions themselves are
  * passed in, so the tag rail's and the item row's use one component and

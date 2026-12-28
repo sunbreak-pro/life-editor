@@ -10,6 +10,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { Editor, Range } from "@tiptap/core";
 import {
+  CARD_BTN_TAP,
   cn,
   FOCUS_RING,
   isImeComposing,
@@ -210,7 +211,8 @@ export const ItemLinkMenu = forwardRef<ItemLinkMenuHandle, ItemLinkMenuProps>(
               className={[
                 "flex w-full items-center gap-2.5 rounded-lumen-sm px-2.5 py-1.5 text-left text-sm",
                 // Touch sizing below the app's single 768px breakpoint: a 36px
-                // row is a mouse target, not a thumb target (44px floor).
+                // row is a mouse target, not a thumb target (44px floor). A
+                // row of a list, so it stays off the one control height.
                 "max-md:min-h-11 max-md:px-3 max-md:text-sm",
                 // Same highlight and bare icon as SlashMenu (#2586): the two
                 // pickers are one system, so the "/" menu's look is not
@@ -319,7 +321,7 @@ export function ItemLinkSearchMenu({
         }}
         className={cn(
           "mb-1 w-full rounded-lumen-sm border border-lumen-border bg-lumen-bg-secondary px-2.5 py-1.5 text-sm text-lumen-text placeholder:text-lumen-text-tertiary",
-          "max-md:min-h-11",
+          CARD_BTN_TAP,
           FOCUS_RING,
         )}
       />

@@ -108,8 +108,9 @@ export function TodoStatusCheckbox({
       aria-label={name}
       title={statusText}
       className={cn(
-        // Desktop keeps its 2.75rem box. The phone takes the icon-only floor
-        // (#2673): a max-md: rule is emitted after the base one, so it wins.
+        // Desktop keeps its 2.75rem box. The phone takes the square of its
+        // other icon-only buttons: a max-md: rule is emitted after the base
+        // one, so it wins.
         "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lumen-md transition-colors",
         ICON_TAP_NARROW,
         FOCUS_RING_TIGHT,

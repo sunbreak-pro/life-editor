@@ -30,10 +30,10 @@ import { CARD_BTN_TAP, ICON_TAP_NARROW } from "./styleTokens";
  * spinner while every action stays disabled (no double submit).
  *
  * Narrow rows STACK (#1527). One line could not hold both the name and the
- * two controls: at 390px the 44px checkbox, the labelled restore button and
- * the delete button left the name 111px, so everything past the first 6-8
- * characters was an ellipsis — and thirty rows of one repeating routine read
- * as thirty identical rows. A trash list exists to be READ (you have to
+ * two controls: at 390px the checkbox, the labelled restore button and the
+ * delete button, each 44px then, left the name 111px, so everything past the
+ * first 6-8 characters was an ellipsis — and thirty rows of one repeating
+ * routine read as thirty identical rows. A trash list exists to be READ (you have to
  * recognise what you are about to restore or destroy), so the name takes the
  * first line alone and the controls drop to a second, right-aligned one.
  *
@@ -172,9 +172,8 @@ type PendingDelete =
  *
  * The shared square <SelectCheckbox> (#2217) — a `role="checkbox"`, so it is
  * announced as a checkbox and not as a third button beside the row's two.
- * The <label> around it is what gives it the icon-only floor on narrow
- * (mobile-scope) without inflating the row's own height: a click anywhere in
- * the label is forwarded to the control.
+ * The <label> around it is what gives it the icon-only square on narrow
+ * (mobile-scope): a click anywhere in the label is forwarded to the control.
  */
 function SelectBox({
   checked,
@@ -194,7 +193,7 @@ function SelectBox({
       className={cn(
         "flex shrink-0 cursor-pointer items-center justify-center",
         disabled && "cursor-not-allowed opacity-60",
-        wide ? "h-6 w-6" : cn("min-h-11 min-w-11", ICON_TAP_NARROW),
+        wide ? "h-6 w-6" : ICON_TAP_NARROW,
       )}
     >
       <SelectCheckbox
@@ -405,7 +404,6 @@ export function TrashView({
             <Button
               variant="secondary"
               size={wide ? "sm" : "md"}
-              className={CARD_BTN_TAP}
               disabled={anyBusy}
               leadingIcon={<RotateCcw size={14} aria-hidden="true" />}
               onClick={restoreSelected}
@@ -415,7 +413,6 @@ export function TrashView({
             <Button
               variant="danger"
               size={wide ? "sm" : "md"}
-              className={CARD_BTN_TAP}
               disabled={anyBusy}
               leadingIcon={<Trash2 size={14} aria-hidden="true" />}
               onClick={() =>
@@ -436,7 +433,7 @@ export function TrashView({
         </>
       ) : (
         <Button
-          className={cn("ml-auto", CARD_BTN_TAP)}
+          className="ml-auto"
           variant="ghost"
           size={wide ? "sm" : "md"}
           disabled={anyBusy}
@@ -480,9 +477,9 @@ export function TrashView({
           >
             <div className="flex items-center gap-2 px-0.5 max-md:min-h-11">
               {/* #1562: this was pinned `wide`, so the bulk checkbox stayed a
-                  24px box on a phone while the ROW checkboxes below it were
-                  already 44. Same control, same list — the header one just
-                  never got the narrow branch. */}
+                  24px box on a phone while the ROW checkboxes below it had the
+                  phone's own size. Same control, same list — the header one
+                  just never got the narrow branch. */}
               <SelectBox
                 checked={groupAllSelected}
                 onChange={() => toggleGroup(group, groupAllSelected)}
@@ -548,7 +545,9 @@ export function TrashView({
                       "inline-flex items-center gap-1.5 rounded-lumen-sm",
                       "bg-lumen-bg-secondary px-2.5 text-xs font-medium",
                       "text-lumen-text-secondary",
-                      wide ? "h-7" : "h-9",
+                      // The height of the button it stands in for, or the row
+                      // would jump while the restore runs.
+                      wide ? "h-7" : CARD_BTN_TAP,
                     )}
                   >
                     <RowSpinner />
@@ -560,7 +559,6 @@ export function TrashView({
                   <Button
                     variant="secondary"
                     size={wide ? "sm" : "md"}
-                    className={CARD_BTN_TAP}
                     disabled={anyBusy}
                     leadingIcon={<RotateCcw size={14} aria-hidden="true" />}
                     onClick={() => onRestore(group.category, item.id)}

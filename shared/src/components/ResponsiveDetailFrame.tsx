@@ -15,8 +15,10 @@ import { BottomSheet } from "./BottomSheet";
 import { cn } from "./cn";
 import { ITEM_ROLE_ICON } from "./items/itemRole";
 import {
+  CARD_BTN_TAP,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
   TITLE_LINE_FIELD,
 } from "./styleTokens";
 
@@ -192,7 +194,8 @@ export function DetailKindBand({
         // would land here instead of on the item's name field.
         {...DIALOG_AUTOFOCUS_SKIP}
         className={cn(
-          "-ml-2 grid size-lumen-tap-touch shrink-0 place-items-center rounded-full",
+          "-ml-1.5 grid shrink-0 place-items-center rounded-full",
+          ICON_TAP_NARROW,
           "text-lumen-text-secondary transition-colors",
           "hover:bg-lumen-hover hover:text-lumen-text",
           FOCUS_RING_TIGHT,
@@ -211,7 +214,7 @@ export function DetailKindBand({
  * under it so it reads as the name. A rule under the text rather than a box
  * (#3024), so the name reads apart from the boxed fields below it.
  */
-export const DETAIL_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-base font-semibold max-md:min-h-11`;
+export const DETAIL_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-base font-semibold ${CARD_BTN_TAP}`;
 
 /*
  * The footer row both editors share (#2936): Delete and the convert action at
@@ -252,9 +255,8 @@ export function DetailFooterCommit({
 /*
  * #3166: a phone's buttons are 0.75rem in from each side rather than 1rem —
  * the row is the width of the screen, and the wider pad was most of why the
- * pair could not sit on one line. The 44px floor (`max-md:min-h-11`) stays.
- * `max-md:px-3` beats `px-4` because Tailwind emits variants after the base
- * utilities, not by its place in this string.
+ * pair could not sit on one line. `max-md:px-3` beats `px-4` because Tailwind
+ * emits variants after the base utilities, not by its place in this string.
  */
 const NARROW_COMMIT_PAD = "max-md:px-3";
 
@@ -263,21 +265,21 @@ const NARROW_COMMIT_PAD = "max-md:px-3";
  * — the CSS `:has()` rule that applies it for free only reaches icon-ONLY
  * buttons, and this one carries a label too.
  */
-export const DETAIL_FOOTER_DELETE_BTN = `flex min-h-lumen-tap-min items-center gap-1.5 rounded-sm text-sm font-medium text-lumen-danger max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+export const DETAIL_FOOTER_DELETE_BTN = `flex min-h-lumen-tap-min items-center gap-1.5 rounded-sm text-sm font-medium text-lumen-danger ${CARD_BTN_TAP} ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
 
 /**
  * The convert action: text, not the full-width outlined row it was, beside
  * Delete. Grey since #3167 — in accent it read as a second commit next to
  * Save; the underline is what still marks it as an action.
  */
-export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-text-secondary underline underline-offset-2 transition-colors hover:text-lumen-text max-md:min-h-11 ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+export const DETAIL_FOOTER_TEXT_BTN = `rounded-sm text-sm font-medium text-lumen-text-secondary underline underline-offset-2 transition-colors hover:text-lumen-text ${CARD_BTN_TAP} ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
 
 /**
  * No outline since #3167: the outlined Cancel and the recessed disabled Save
  * (a grey fill inside a ring) read as the same kind of button. Grey text with a
  * hover fill keeps Save the only boxed control in the row.
  */
-export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md px-4 py-2 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
+export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md px-4 py-2 text-sm font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text ${CARD_BTN_TAP} ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_TIGHT}`;
 
 /**
  * Always an accent fill, a paler one while there is nothing to save (#3167).
@@ -296,7 +298,7 @@ export const DETAIL_FOOTER_CANCEL_BTN = `rounded-lumen-md px-4 py-2 text-sm font
  * matches a disabled button and ties with `:disabled` on specificity, so
  * without it a hover would repaint the dead Save in the hover shade.
  */
-export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} disabled:cursor-not-allowed disabled:bg-lumen-accent-disabled disabled:text-lumen-text disabled:hover:bg-lumen-accent-disabled`;
+export const DETAIL_FOOTER_SAVE_BTN = `rounded-lumen-md bg-lumen-accent px-4 py-2 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover ${CARD_BTN_TAP} ${NARROW_COMMIT_PAD} ${NARROW_NO_FOLD} ${FOCUS_RING_ON_ACCENT} disabled:cursor-not-allowed disabled:bg-lumen-accent-disabled disabled:text-lumen-text disabled:hover:bg-lumen-accent-disabled`;
 
 export interface ResponsiveDetailFrameProps {
   /** True on Desktop widths: the overlay. False: the sheet. */

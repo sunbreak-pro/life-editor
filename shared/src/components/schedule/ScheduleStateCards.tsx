@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { LoadErrorCard } from "../LoadErrorCard";
 import { SkeletonList } from "../SkeletonList";
+import { CARD_BTN_TAP } from "../styleTokens";
 
 /*
  * The calendar's three status surfaces (#296) — "loading", "could not load",
@@ -162,7 +163,9 @@ export function ScheduleRangeErrorBanner({
       <button
         type="button"
         onClick={onRetry}
-        className="rounded-lumen-md border border-lumen-border-strong px-2.5 py-1 text-xs font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+        // On a phone the message wraps and the button does not: its fixed
+        // height would let a second line spill.
+        className={`rounded-lumen-md border border-lumen-border-strong px-2.5 py-1 text-xs font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:shrink-0 ${CARD_BTN_TAP}`}
       >
         {labels.retry}
       </button>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING } from "../styleTokens";
+import { FOCUS_RING, ICON_TAP_NARROW } from "../styleTokens";
 
 /*
  * The Daily panel's month calendar (#2588). It replaced the hidden native date
@@ -75,8 +75,7 @@ export function DailyMonthCalendar({
     setShown({ year: d.getFullYear(), month: d.getMonth() + 1 });
   };
 
-  const navButton =
-    "inline-flex size-8 shrink-0 items-center justify-center rounded-lumen-sm text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text max-md:size-lumen-tap-touch";
+  const navButton = `inline-flex size-8 shrink-0 items-center justify-center rounded-lumen-sm text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text ${ICON_TAP_NARROW}`;
 
   return (
     <section aria-label={label} className={cn("flex flex-col", className)}>

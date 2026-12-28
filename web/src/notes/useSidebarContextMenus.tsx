@@ -11,6 +11,7 @@ import {
   useTagEditDrafts,
   useTranslation,
   useWikiTagsUnifiedContext,
+  CARD_BTN_TAP,
   cn,
   FOCUS_RING,
   type NoteNode,
@@ -403,7 +404,8 @@ export function useSidebarContextMenus({
                 onDeleteNote(id);
               }}
               className={cn(
-                "flex min-h-11 items-center gap-2 self-start rounded-lumen-md px-3 text-sm text-lumen-danger hover:bg-lumen-hover",
+                "flex items-center gap-2 self-start rounded-lumen-md px-3 text-sm text-lumen-danger hover:bg-lumen-hover",
+                CARD_BTN_TAP,
                 FOCUS_RING,
               )}
             >

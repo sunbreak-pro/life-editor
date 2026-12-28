@@ -6,7 +6,7 @@ import { cn } from "../cn";
 import { Modal } from "../Modal";
 import { SegmentedControl } from "../SegmentedControl";
 import { SelectCheckboxMark } from "../SelectCheckbox";
-import { FOCUS_RING } from "../styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING } from "../styleTokens";
 import type { ScheduleKindFilter } from "../../utils/scheduleGridFilter";
 import { TagFilterPanel, type TagFilterPanelProps } from "./TagFilterPanel";
 
@@ -213,7 +213,8 @@ export function ScheduleFilterScreen({
           aria-disabled={!anyHidden || undefined}
           onClick={anyHidden ? conditions.onShowAll : undefined}
           className={cn(
-            "min-h-9 rounded-lumen-sm px-2 text-sm font-medium transition-colors max-md:min-h-11",
+            "min-h-9 rounded-lumen-sm px-2 text-sm font-medium transition-colors",
+            CARD_BTN_TAP,
             anyHidden
               ? "text-lumen-accent hover:bg-lumen-hover"
               : "cursor-not-allowed text-lumen-text-tertiary",

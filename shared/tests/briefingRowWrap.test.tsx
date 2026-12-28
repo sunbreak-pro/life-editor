@@ -6,6 +6,7 @@ import {
   type BriefingData,
   type BriefingLabels,
 } from "../src/components";
+import { CARD_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * #1820 — the narrow paper gives「今日のスケジュール」its title column back.
@@ -13,8 +14,8 @@ import {
  * The 390px audit measured a 343px row spent as 時刻 63 + タイトル 69 +
  * Routine タグ 69 + 操作 101 + gap 40. Only the title carries `min-w-0`, so it
  * is the only thing that shrinks: a five-character event title broke over two
- * lines and a 22-character todo over three. The 101px belongs to the touch
- * touch floor #1559 bought, which this change keeps — it moves the cluster to
+ * lines and a 22-character todo over three. The 101px belongs to the 44px
+ * boxes the two actions had then, which this change kept — it moves the cluster to
  * its own line below `md` instead of shrinking it back.
  *
  * jsdom has no layout (CLAUDE.md §7.1), so nothing here re-measures anything.
@@ -210,17 +211,17 @@ describe("#2182 — the narrow carryover row wraps its action too", () => {
       .closest("button");
     if (title === null) throw new Error("no title button");
     const cluster = clusterOf(LABELS.editInTodosFor(LONG_TITLE));
-    // Layout answers the container. Only what is for a finger, not for a narrow
-    // panel, stays a viewport rule: the button's touch floor, and the gap that
-    // closes between two of them (#2673).
+    // Layout answers the container. Only what belongs to the phone, not to a
+    // narrow panel, stays a viewport rule: the button's one control height
+    // (#3215), and the gap that closes between two of them (#2673).
     expect(viewportGated(row)).toEqual([]);
     expect(viewportGated(title)).toEqual([]);
     expect(viewportGated(cluster)).toEqual(["max-md:gap-0"]);
     const button = screen.getByRole("button", {
       name: LABELS.editInTodosFor(LONG_TITLE),
     });
-    // #2992: a labelled button, so the labelled floor (height only) rather
-    // than the icon-only token that also set a width.
-    expect(viewportGated(button)).toEqual(["max-md:min-h-11"]);
+    // #2992: a labelled button, so the height alone rather than the icon-only
+    // square that also sets a width.
+    expect(viewportGated(button)).toEqual(CARD_BTN_TAP.split(" "));
   });
 });

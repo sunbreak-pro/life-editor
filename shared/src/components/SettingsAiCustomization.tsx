@@ -132,7 +132,6 @@ export function SettingsAiCustomization({
             size="sm"
             onClick={onBack}
             leadingIcon={<ArrowLeft size={14} aria-hidden="true" />}
-            className="max-md:min-h-11"
           >
             {labels.back}
           </Button>
@@ -405,7 +404,6 @@ function RulesPane({
           disabled={!dirty || issue !== null}
           busy={write.busy}
           busyLabel={labels.saving}
-          className="max-md:min-h-11"
         >
           {labels.save}
         </Button>
@@ -501,7 +499,6 @@ function MemoriesPane({
             busy={add.busy}
             busyLabel={labels.saving}
             leadingIcon={<Plus size={14} aria-hidden="true" />}
-            className="max-md:min-h-11"
           >
             {labels.addMemory}
           </Button>
@@ -535,7 +532,6 @@ function MemoryRow({
           size="sm"
           onClick={onEdit}
           leadingIcon={<Pencil size={14} aria-hidden="true" />}
-          className="max-md:min-h-11"
         >
           {labels.edit}
         </Button>
@@ -545,7 +541,6 @@ function MemoryRow({
           onClick={() => void write.run(onDelete)}
           busy={write.busy}
           leadingIcon={<Trash2 size={14} aria-hidden="true" />}
-          className="max-md:min-h-11"
         >
           {labels.delete}
         </Button>
@@ -590,11 +585,10 @@ function MemoryEditor({
           disabled={issue !== null || draft === memory.body}
           busy={write.busy}
           busyLabel={labels.saving}
-          className="max-md:min-h-11"
         >
           {labels.save}
         </Button>
-        <Button variant="ghost" onClick={onClose} className="max-md:min-h-11">
+        <Button variant="ghost" onClick={onClose}>
           {labels.cancel}
         </Button>
         {write.message?.failed && <Status message={write.message} />}
@@ -652,7 +646,6 @@ function SkillsPane({
         <Button
           onClick={() => setEditing("new")}
           leadingIcon={<Plus size={14} aria-hidden="true" />}
-          className="max-md:min-h-11"
         >
           {labels.newSkill}
         </Button>
@@ -705,7 +698,6 @@ function SkillRow({
           onClick={onEdit}
           aria-label={`${labels.edit}: ${skill.slug}`}
           leadingIcon={<Pencil size={14} aria-hidden="true" />}
-          className="max-md:min-h-11"
         >
           {labels.edit}
         </Button>
@@ -716,7 +708,6 @@ function SkillRow({
           busy={write.busy}
           aria-label={`${labels.delete}: ${skill.slug}`}
           leadingIcon={<Trash2 size={14} aria-hidden="true" />}
-          className="max-md:min-h-11"
         >
           {labels.delete}
         </Button>
@@ -831,11 +822,10 @@ function SkillEditor({
           disabled={!valid || !dirty}
           busy={write.busy}
           busyLabel={labels.saving}
-          className="max-md:min-h-11"
         >
           {labels.save}
         </Button>
-        <Button variant="ghost" onClick={onClose} className="max-md:min-h-11">
+        <Button variant="ghost" onClick={onClose}>
           {labels.cancel}
         </Button>
         {write.message?.failed && <Status message={write.message} />}

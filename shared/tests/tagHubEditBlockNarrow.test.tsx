@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { TagHubEditBlock, type TagHubTagSummary } from "../src/components";
 import { ITEM_COLOR_PRESETS } from "../src/components/colorPresets";
+import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
+} from "../src/components/styleTokens";
 import { TAG_HUB_LABELS } from "./tagHubLabels";
 
 /*
@@ -49,13 +54,15 @@ const swatches = (): HTMLElement[] =>
 
 beforeEach(cleanup);
 
-describe("tag edit block — touch floor on narrow (#2499)", () => {
-  it("gives every swatch the icon-only floor around the same 24px dot", () => {
+describe("tag edit block — sizes on narrow (#2499, #3215)", () => {
+  it("gives every swatch the icon-only square around the same 24px dot", () => {
     renderBlock();
 
     for (const swatch of swatches()) {
       // Desktop size kept; the phone size is a max-md: override.
-      expect(swatch).toHaveClass("h-6", "w-6", "max-md:size-lumen-tap-touch");
+      expect(swatch).toHaveClass("h-6", "w-6", ...ICON_TAP_NARROW.split(" "));
+      // It is emitted after the square above and would win over it.
+      expect(swatch).not.toHaveClass("max-md:size-lumen-tap-touch");
       const dot = swatch.querySelector("[data-swatch-dot]") as HTMLElement;
       expect(dot).not.toBeNull();
       expect(dot).toHaveClass("h-6", "w-6", "rounded-full");
@@ -89,12 +96,22 @@ describe("tag edit block — touch floor on narrow (#2499)", () => {
     );
   });
 
-  it("floors the name field at 44px on narrow", () => {
+  it("draws the name field at the one control height on narrow", () => {
     renderBlock();
 
-    expect(screen.getByLabelText(LABELS.nameLabel)).toHaveClass(
-      "max-md:min-h-11",
-    );
+    const field = screen.getByLabelText(LABELS.nameLabel);
+    expect(field).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(field).not.toHaveClass("max-md:min-h-11");
+  });
+
+  it("leaves Cancel and Save to Button's own height", () => {
+    renderBlock();
+    for (const name of [LABELS.cancel, LABELS.save]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+      // The fixed height would let a folded label spill over the border.
+      expect(button).not.toHaveClass("max-md:h-lumen-control-narrow");
+    }
   });
 });
 
@@ -162,12 +179,12 @@ describe("tag edit block — each caption on top of its field (#2603)", () => {
     expect((save as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("keeps the icon strip one floor-sized row on narrow (#2673)", () => {
+  it("keeps the icon strip one row of icon squares on narrow (#2673)", () => {
     renderBlock();
     const strip = screen.getByRole("group", { name: LABELS.iconLabel });
 
     expect(strip).toHaveClass(
-      "max-md:h-[calc(var(--spacing-lumen-tap-touch)+var(--spacing))]",
+      "max-md:h-[calc(var(--spacing-lumen-control-narrow)+var(--spacing))]",
     );
     // The column gap alone: a row gap keeps the folded line out of the padding.
     expect(strip).toHaveClass("gap-1", "max-md:gap-x-0");

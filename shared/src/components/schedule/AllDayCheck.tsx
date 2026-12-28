@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { Check } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING_TIGHT } from "../styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
 
 /*
  * The "all day" round check of the creation panel (#2406).
@@ -54,9 +54,10 @@ export function AllDayCheck({
       onKeyUp={onKeyUp}
       data-all-day-check=""
       className={cn(
-        // `py-2` lines the box up with the FIELD inputs beside it; on a phone
-        // the 44px floor takes over (rules/frontend.md §Gotchas).
-        "flex shrink-0 items-center gap-1.5 rounded-lumen-md px-1.5 py-2 text-sm text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11",
+        // `py-2` lines the box up with the FIELD inputs beside it on Desktop;
+        // on a phone both stand at the one control height (#3215).
+        "flex shrink-0 items-center gap-1.5 rounded-lumen-md px-1.5 py-2 text-sm text-lumen-text transition-colors hover:bg-lumen-hover",
+        CARD_BTN_TAP,
         FOCUS_RING_TIGHT,
       )}
     >

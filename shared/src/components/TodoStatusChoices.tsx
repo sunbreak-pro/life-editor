@@ -1,6 +1,6 @@
 import type { TodoStatus } from "../types/todoTree";
 import { cn } from "./cn";
-import { FOCUS_RING_TIGHT } from "./styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "./styleTokens";
 import {
   STATUS_ICON,
   STATUS_ORDER,
@@ -55,8 +55,8 @@ export function TodoStatusChoices({
             onClick={() => onChange(status)}
             aria-pressed={active}
             className={cn(
-              // min-h-11 = 44px, the touch-target floor.
               "flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs",
+              CARD_BTN_TAP,
               "transition-colors",
               FOCUS_RING_TIGHT,
               active

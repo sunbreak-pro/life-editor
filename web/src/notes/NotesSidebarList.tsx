@@ -27,11 +27,14 @@ import {
   tagGroupKey as groupKey,
   UNTAGGED_GROUP_KEY,
   BUSY_STALE,
+  CARD_BTN_TAP,
   cn,
   type NoteNode,
   type NoteTagGroup,
   FOCUS_RING,
   FOCUS_RING_ON_ACCENT,
+  FRAMED_FIELD_NARROW,
+  ICON_TAP_NARROW,
   useTranslation,
 } from "@life-editor/shared";
 import {
@@ -516,10 +519,13 @@ export function NotesSidebarList({
           ),
   }));
 
-  // Floored to the sort button's 44px square on narrow so the two sit on one
-  // line at one height.
   const searchField = (
-    <div className="flex h-8 items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-surface-sunken px-2.5 max-md:h-11">
+    <div
+      className={cn(
+        "flex h-8 items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-surface-sunken px-2.5",
+        CARD_BTN_TAP,
+      )}
+    >
       <Search
         size={13}
         aria-hidden
@@ -530,7 +536,10 @@ export function NotesSidebarList({
         onChange={(e) => handleSearchChange(e.target.value)}
         placeholder={labels.searchPlaceholder}
         aria-label={labels.searchPlaceholder}
-        className="min-w-0 flex-1 bg-transparent text-[12.5px] max-md:text-sm text-lumen-text placeholder:text-lumen-text-tertiary focus:outline-none"
+        className={cn(
+          "min-w-0 flex-1 bg-transparent text-[12.5px] max-md:text-sm text-lumen-text placeholder:text-lumen-text-tertiary focus:outline-none",
+          FRAMED_FIELD_NARROW,
+        )}
       />
     </div>
   );
@@ -544,9 +553,11 @@ export function NotesSidebarList({
           #2926: without the narrow drawer's pinned bar, create is a "+" on the
           search box's own line. It used to be a pill at the main column's top
           right (#302), apart from the list it adds to. The square takes the
-          field's height at both of its sizes: `max-md:` is rem-based, so a
-          window between 768px and 48rem draws the wide sidebar at the field's
-          44px. Filled, so it reads as the list's one primary action. */}
+          field's height at both of its sizes: a media query's rem is the
+          browser's default font size, not the app's font step, so with that
+          default raised a window past 768px still draws this wide sidebar at
+          the phone's heights. Filled, so it reads as the list's one primary
+          action. */}
       <SidebarListControls
         search={
           pinnedCreate ? (
@@ -560,7 +571,8 @@ export function NotesSidebarList({
                 aria-label={labels.addAria}
                 title={labels.addAria}
                 className={cn(
-                  "inline-flex size-8 shrink-0 items-center justify-center rounded-lumen-md bg-lumen-accent text-lumen-on-accent transition-opacity hover:opacity-90 max-md:size-11",
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-lumen-md bg-lumen-accent text-lumen-on-accent transition-opacity hover:opacity-90",
+                  ICON_TAP_NARROW,
                   FOCUS_RING_ON_ACCENT,
                 )}
               >

@@ -1,6 +1,6 @@
 import { Rocket } from "lucide-react";
 import { cn } from "./cn";
-import { FIELD_FOCUS_RING } from "./styleTokens";
+import { CARD_BTN_TAP, FIELD_FOCUS_RING } from "./styleTokens";
 
 export interface SettingsGeneralOption {
   /** "last" or a SectionId. */
@@ -57,6 +57,7 @@ export function SettingsGeneral({
           className={cn(
             "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-2 text-sm text-lumen-text",
             FIELD_FOCUS_RING,
+            CARD_BTN_TAP,
           )}
         >
           {options.map((option) => (

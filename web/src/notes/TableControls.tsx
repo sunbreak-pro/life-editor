@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  CARD_BTN_TAP,
   cn,
   FOCUS_RING,
   isImeComposing,
@@ -42,8 +43,9 @@ import { tableNameOf } from "./tableNodes";
  * merged cells and cell colour stay out of scope, so nothing here needs to
  * know where anything is on screen.
  *
- * Every button is 44px tall below the app's breakpoint (#1512). The groups
- * wrap onto their own lines there rather than squeezing.
+ * Below the app's breakpoint every button stands at the phone's one control
+ * height (#3215), and the groups wrap onto their own lines rather than
+ * squeezing.
  *
  * Copy is injected (§6.4). lumen-* only.
  */
@@ -184,7 +186,8 @@ function TableNameField({
       data-table-name-field=""
       className={cn(
         "h-7 min-w-0 flex-1 basis-40 rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
-        "placeholder:text-lumen-text-tertiary max-md:min-h-11",
+        "placeholder:text-lumen-text-tertiary",
+        CARD_BTN_TAP,
         FOCUS_RING,
       )}
     />
@@ -250,8 +253,7 @@ export function TableControls({
       {...run(apply)}
       className={cn(
         "inline-flex h-7 items-center gap-1 rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 text-xs",
-        // The 44px touch floor below the app's breakpoint (#1512).
-        "max-md:min-h-11 max-md:min-w-11",
+        CARD_BTN_TAP,
         danger
           ? "text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-danger"
           : "text-lumen-text hover:bg-lumen-hover",

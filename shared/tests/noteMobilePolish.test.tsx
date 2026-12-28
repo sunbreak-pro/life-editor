@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { NoteDetailPanel, TagPill } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #2291 — the Mobile note screen, items 2, 6 and 7 of the 2026-10-19 sweep.
@@ -9,7 +10,7 @@ import { NoteDetailPanel, TagPill } from "../src/components";
  * jsdom has no layout, so what is pinned is what the browser is asked for:
  * the narrow title field is a textarea capped at two lines, the stuck header
  * reports itself (an IntersectionObserver stub stands in for the scroll), and
- * a tag chip's X takes the touch-floor square below the breakpoint.
+ * a tag chip's X takes the icon-only square below the breakpoint.
  */
 
 const LABELS = {
@@ -155,7 +156,7 @@ describe("Stuck note header edge (#2291 item 6)", () => {
 });
 
 describe("Tag chip remove X on narrow (#2291 item 2)", () => {
-  it('takes the touch-floor square below the breakpoint only with touch="narrow"', () => {
+  it('takes the icon-only square below the breakpoint only with touch="narrow"', () => {
     render(
       <TagPill
         name="Work"
@@ -166,10 +167,9 @@ describe("Tag chip remove X on narrow (#2291 item 2)", () => {
       />,
     );
     const x = screen.getByRole("button", { name: "Remove Work" });
-    expect(x.className).toContain("max-md:min-h-lumen-tap-touch");
-    expect(x.className).toContain("max-md:min-w-lumen-tap-touch");
-    // Not the always-on square, so Desktop chips keep their size.
-    expect(x.className.split(" ")).not.toContain("min-h-lumen-tap-touch");
+    expect(x).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    // Nothing unprefixed sizes it, so Desktop chips keep their size.
+    expect(x.className).not.toMatch(/(^|\s)(min-[hw]|size|h|w)-/);
   });
 });
 
@@ -239,22 +239,20 @@ describe("Narrow note title as a heading (#2584)", () => {
 });
 
 /*
- * #2595 — the pin toggle takes the same touch floor as the kebab beside it
- * (40px, ICON_TAP_NARROW since #2673), below the breakpoint only, and the two
- * boxes meet with no gap so the pair does not grow wider than it needs to.
+ * #2595 — the pin toggle takes the same square as the kebab beside it
+ * (ICON_TAP_NARROW), below the breakpoint only, and the two boxes meet with no
+ * gap so the pair does not grow wider than it needs to.
  */
-describe("Pin toggle touch floor (#2595)", () => {
+describe("Pin toggle on a phone (#2595)", () => {
   it.each([
     ["pinned", true, "Unpin note"],
     ["not pinned", false, "Pin note"],
-  ])("takes the touch-floor square below the breakpoint when %s", (_, isPinned, name) => {
+  ])("takes the icon-only square below the breakpoint when %s", (_, isPinned, name) => {
     renderPanel({ isPinned });
     const toggle = screen.getByRole("button", { name });
-    const classes = toggle.className.split(/\s+/);
-    expect(classes).toContain("max-md:min-h-lumen-tap-touch");
-    expect(classes).toContain("max-md:min-w-lumen-tap-touch");
-    // Not the always-on square, so the Desktop header keeps its shape.
-    expect(classes).not.toContain("min-h-lumen-tap-touch");
+    expect(toggle).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    // The Desktop header keeps its shape.
+    expect(toggle).toHaveClass("h-[26px]", "w-[26px]");
     expect(
       screen.getByTestId("note-detail-actions").className.split(/\s+/),
     ).toContain("max-md:gap-0");

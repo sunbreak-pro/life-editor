@@ -4,10 +4,11 @@ import {
   TodayTodoTray,
   type TodayTodoTrayLabels,
 } from "../src/components/schedule/TodayTodoTray";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
- * #1515 + #1558 — the schedule drawer's Todo row: its 44px touch floor and the
- * overflow that floor would otherwise make worse.
+ * #1515 + #1558 — the schedule drawer's Todo row: the size of its buttons on a
+ * phone and the overflow that size would otherwise make worse.
  *
  * jsdom has no layout (CLAUDE.md §7.1), so nothing here can re-measure the
  * `getBoundingClientRect()` figures the audit reported, nor the `scrollWidth >
@@ -47,6 +48,8 @@ const rows = {
 
 const noop = () => {};
 
+const SQUARE = ICON_TAP_NARROW.split(" ");
+
 function renderTray() {
   return render(
     <TodayTodoTray
@@ -61,17 +64,17 @@ function renderTray() {
   );
 }
 
-describe("#1558 — the tray's row buttons meet the touch floor on narrow only", () => {
+describe("#1558 — the tray's row buttons take the icon square on narrow only", () => {
   it.each([
     ["delete todo"],
     ["move out of today"],
     ["add to today"],
-  ])("floors %s in both directions", (name) => {
+  ])("squares %s", (name) => {
     renderTray();
     const btn = screen.getByLabelText(name);
-    expect(btn).toHaveClass("max-md:min-h-lumen-tap-touch", "max-md:min-w-lumen-tap-touch");
-    // Unprefixed floors would grow the Desktop sidebar's rows too.
-    expect(btn).not.toHaveClass("min-h-lumen-tap-touch");
+    expect(btn).toHaveClass(...SQUARE);
+    // An unprefixed size would grow the Desktop sidebar's rows too.
+    expect(btn).not.toHaveClass("size-lumen-control-narrow");
     // The painted mouse-size box is unchanged.
     expect(btn).toHaveClass("size-6");
     // #2673: side by side they touch on a phone, and only there.
@@ -92,15 +95,15 @@ describe("#1558 — the tray's row buttons meet the touch floor on narrow only",
     for (const extra of screen.getAllByTestId("extra")) {
       expect(extra.parentElement).toHaveClass(
         "pl-13",
-        "max-md:pl-[calc(var(--spacing-lumen-tap-touch)+var(--spacing)*2)]",
+        "max-md:pl-[calc(var(--spacing-lumen-control-narrow)+var(--spacing)*2)]",
       );
     }
   });
 });
 
-describe("#2408 — the Desktop cluster's buttons carry the same floor", () => {
+describe("#2408 — the Desktop cluster's buttons carry the same square", () => {
   it.each([["delete todo"], ["move out of today"], ["edit todo"]])(
-    "floors %s in both directions",
+    "squares %s",
     (name) => {
       render(
         <TodayTodoTray
@@ -121,8 +124,8 @@ describe("#2408 — the Desktop cluster's buttons carry the same floor", () => {
         />,
       );
       const btn = screen.getByLabelText(name);
-      expect(btn).toHaveClass("max-md:min-h-lumen-tap-touch", "max-md:min-w-lumen-tap-touch", "size-6");
-      expect(btn).not.toHaveClass("min-h-lumen-tap-touch");
+      expect(btn).toHaveClass("size-6", ...SQUARE);
+      expect(btn).not.toHaveClass("size-lumen-control-narrow");
       expect(btn.parentElement).toHaveClass("gap-0.5", "max-md:gap-0");
     },
   );
@@ -136,7 +139,7 @@ describe("#1515 — the title button is allowed to shrink", () => {
      * min-width:auto, so without this the title button refuses to shrink below
      * its content and pushes the two trailing buttons past the panel — which
      * is the 8px of horizontal scrollbar #1515 measured, and which grows by
-     * exactly the width the floor above adds.
+     * exactly the width the square above adds.
      */
     const title = screen.getByTitle("open in todos");
     expect(title).toHaveClass("min-w-0", "flex-1");
@@ -146,14 +149,14 @@ describe("#1515 — the title button is allowed to shrink", () => {
 /*
  * #2477 — the drawer's titles read 1 to 5 characters before the ellipsis.
  *
- * The checkbox and the two trailing buttons are all at the touch floor, so the
+ * The checkbox and the two trailing buttons are all at the icon square, so the
  * title cannot be given more width on the title's line. It gets a second line
- * on narrow instead, its button reaches 44px, and an "other" row's
+ * on narrow instead, its button is the row's 2.75rem, and an "other" row's
  * "9/5 14:00" moves under the title rather than taking the line from it. The
  * real widths need a browser; what is pinned here is which box each piece
  * sits in and that every new class stays behind `max-md:`.
  */
-describe("#2477 — the title gets two lines and a 44px button on narrow only", () => {
+describe("#2477 — the title gets two lines and a 2.75rem button on narrow only", () => {
   const withMeta = {
     ...rows,
     addable: [{ id: "task-4", title: "Parked", meta: "9/5 14:00" }],

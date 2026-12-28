@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   COUNT_BADGE,
+  ICON_TAP_NARROW,
   TOOLBAR_TOGGLE_OFF,
   TOOLBAR_TOGGLE_ON,
 } from "@life-editor/shared";
@@ -16,7 +17,7 @@ import type {
  * to open the tag panel; it opens the screen with every filter on it now. This
  * file pins the button's own contract: it calls the host's opener,
  * lights while a filter is on (by its name, not a pressed state — #3054),
- * carries the count, meets the touch floor, and stands 0.375rem apart from
+ * carries the count, is the phone's icon square, and stands 0.375rem apart from
  * the steppers (#3211). What the host's opener opens is pinned in
  * scheduleNarrowHost.test.tsx.
  *
@@ -77,11 +78,13 @@ describe("narrow's filter button (#2079 / #3041)", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("meets the touch floor", () => {
+  it("is the phone's icon square (#3215)", () => {
     renderWith();
     const filter = screen.getByRole("button", { name: "Filters" });
-    expect(filter.className).toContain("min-h-lumen-tap-touch");
-    expect(filter.className).toContain("min-w-lumen-tap-touch");
+    expect(classesOf(filter)).toEqual(
+      expect.arrayContaining(split(ICON_TAP_NARROW)),
+    );
+    expect(filter.className).not.toContain("tap-touch");
   });
 
   it("shares one evenly spaced box with the steppers (#3211)", () => {

@@ -9,6 +9,7 @@ import {
   type BriefingData,
   type BriefingLabels,
 } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 import { EVENING_LABELS, emptyEveningBlocks } from "./helpers/eveningFixtures";
 
 /*
@@ -206,8 +207,8 @@ describe("BriefingView carryover date column (#1368)", () => {
     expect(checkboxIn("One digit").getAttribute("aria-checked")).toBe("false");
     expect(checkboxIn("Two digits").getAttribute("aria-checked")).toBe("true");
     for (const title of ["One digit", "Two digits"]) {
-      // mobile-scope.md: 44px is the floor. The 16px box it replaced was the
-      // other half of「小さくて見づらい」.
+      // The shared control's 44px Desktop box. The 16px one it replaced was
+      // the other half of「小さくて見づらい」.
       expect(checkboxIn(title).className).toContain("min-h-11");
     }
   });
@@ -221,8 +222,8 @@ describe("BriefingView carryover date column (#1368)", () => {
 
 /*
  * #1442 — one page, one kind of checkbox. The todo cells of「今日のスケジュール」
- * and the carryover rows both draw the shared <TodoStatusCheckbox>, at its 44px
- * touch floor. Since #2223 the checkbox is the ONLY way a todo cell toggles:
+ * and the carryover rows both draw the shared <TodoStatusCheckbox>, at its own
+ * size. Since #2223 the checkbox is the ONLY way a todo cell toggles:
  * the title opens the editor instead (see the time-table suite below).
  */
 describe("One checkbox on the whole paper (#1442)", () => {
@@ -248,7 +249,7 @@ describe("One checkbox on the whole paper (#1442)", () => {
   it("gives the todo row and the carryover row the same control", () => {
     renderView();
     // Identical class lists: the same component with the same props, not a
-    // lookalike that happens to measure 44px today. Both are NOT_STARTED in
+    // lookalike that happens to measure the same today. Both are NOT_STARTED in
     // the fixture, so any difference is the styling, not the status. The one
     // difference allowed is the carryover row's margins (#2992, #3036): they
     // tuck the box toward its date, leaving the box itself alone.
@@ -1202,11 +1203,10 @@ describe("Remaining todos, status control (#796 / #873)", () => {
     );
   });
 
-  it("gives every control the phone minimum touch target", () => {
+  it("gives every control the shared checkbox's box, not a bare 16px one", () => {
     renderEvening({ todos: TODOS });
     for (const el of screen.getAllByRole("checkbox")) {
-      // mobile-scope.md: 44px is the floor, and a 16px box cannot meet it.
-      expect(el.className).toContain("min-h-11");
+      expect(el).toHaveClass("min-h-11", ...ICON_TAP_NARROW.split(" "));
     }
   });
 });

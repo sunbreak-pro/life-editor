@@ -7,6 +7,7 @@ import {
   TagIconPicker,
   type TagHubTagSummary,
 } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 import { TAG_HUB_LABELS } from "./tagHubLabels";
 
 /*
@@ -18,7 +19,7 @@ import { TAG_HUB_LABELS } from "./tagHubLabels";
  * jsdom has no layout (CLAUDE.md §7.1), so where the button lands is checked in
  * a real browser. What is pinned here is structure: the button exists, it sits
  * on the panel itself (outside the scrolling body, beside the heading), it is
- * the touch floor under 768px by class, and it closes only the panel.
+ * the phone's icon square under 768px by class, and it closes only the panel.
  */
 
 const LABELS = {
@@ -76,12 +77,14 @@ describe("TagIconPicker — the panel has a close button (#2500)", () => {
     expect(dialog.querySelector("h2")?.textContent).toBe(LABELS.iconLabel);
   });
 
-  it("is a floor-sized target under 768px and 32px on Desktop", () => {
+  it("is the phone's icon square under 768px and 32px on Desktop", () => {
     render(<Picker />);
     openPanel();
 
     const classes = classesOf(closeButton());
-    expect(classes).toContain("max-md:size-lumen-tap-touch");
+    expect(classes).toEqual(
+      expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
+    );
     expect(classes).toContain("size-8");
   });
 

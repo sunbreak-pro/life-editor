@@ -21,6 +21,7 @@ import { cn } from "../cn";
 import { EmptyState } from "../EmptyState";
 import { LoadErrorCard } from "../LoadErrorCard";
 import { SegmentedControl } from "../SegmentedControl";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../styleTokens";
 import {
   buildTimechartRows,
   type TimechartBarState,
@@ -463,8 +464,6 @@ export function TimechartView({
     });
   };
 
-  const tapHeight = narrow ? "h-11" : "h-[2.0833rem]";
-
   return (
     <div
       className={cn(
@@ -490,13 +489,14 @@ export function TimechartView({
             }}
             className={cn(
               TOOL_BTN,
-              tapHeight,
-              "px-3 text-sm font-medium text-lumen-text",
+              CARD_BTN_TAP,
+              // One line on a phone at any type size: the range beside it gives.
+              "h-[2.0833rem] px-3 text-sm font-medium text-lumen-text max-md:shrink-0 max-md:whitespace-nowrap",
             )}
           >
             {labels.today}
           </button>
-          <div className="flex gap-1">
+          <div className="flex gap-1 max-md:shrink-0">
             <button
               type="button"
               aria-label={labels.prev}
@@ -506,9 +506,8 @@ export function TimechartView({
               }}
               className={cn(
                 TOOL_BTN,
-                tapHeight,
-                "text-lumen-text-secondary",
-                narrow ? "w-10" : "w-[2.0833rem]",
+                ICON_TAP_NARROW,
+                "size-[2.0833rem] text-lumen-text-secondary",
               )}
             >
               <ChevronLeft aria-hidden className="size-5" />
@@ -522,9 +521,8 @@ export function TimechartView({
               }}
               className={cn(
                 TOOL_BTN,
-                tapHeight,
-                "text-lumen-text-secondary",
-                narrow ? "w-10" : "w-[2.0833rem]",
+                ICON_TAP_NARROW,
+                "size-[2.0833rem] text-lumen-text-secondary",
               )}
             >
               <ChevronRight aria-hidden className="size-5" />
@@ -877,7 +875,9 @@ function TimechartSkeleton({
           aria-hidden
           className={cn(
             "flex border-b border-lumen-border",
-            narrow ? "h-[4.5rem] flex-col" : "h-9",
+            narrow
+              ? "h-[calc(2.75rem+var(--spacing-lumen-control-narrow))] flex-col"
+              : "h-9",
           )}
         >
           <div
@@ -1060,7 +1060,10 @@ function TimechartRowItem({
           className={cn(
             "relative shrink-0 overflow-hidden",
             head && "bg-lumen-bg-secondary",
-            narrow ? "h-7" : "border-b border-lumen-border",
+            // It clips, so on a phone it is as tall as the ◆'s square.
+            narrow
+              ? "h-lumen-control-narrow"
+              : "border-b border-lumen-border",
             held && "opacity-35",
           )}
           style={{
@@ -1170,8 +1173,8 @@ function KindBadge({
 }): React.JSX.Element {
   const kind = labels.kinds[goalKindOf(row.goal.periodKind)];
   const box = cn(
-    "grid min-w-6 shrink-0 place-items-center whitespace-nowrap rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary",
-    narrow ? "h-8" : "h-[1.375rem]",
+    "grid h-[1.375rem] min-w-6 shrink-0 place-items-center whitespace-nowrap rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary",
+    CARD_BTN_TAP,
   );
   if (!grip) return <span className={box}>{kind}</span>;
   return (
@@ -1215,7 +1218,6 @@ function GoalLabel({
   labels: TimechartLabels;
 }): React.JSX.Element {
   const achieved = row.state === "done";
-  const chevronBox = narrow ? "h-11 w-7" : "size-6";
   return (
     <>
       {row.hasChildren ? (
@@ -1231,8 +1233,8 @@ function GoalLabel({
             onToggle(row.goal.id);
           }}
           className={cn(
-            "grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-            chevronBox,
+            "grid size-6 shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            ICON_TAP_NARROW,
           )}
         >
           {row.collapsed ? (
@@ -1242,7 +1244,10 @@ function GoalLabel({
           )}
         </button>
       ) : (
-        <span aria-hidden className={cn("block shrink-0", narrow ? "w-7" : "w-6")} />
+        <span
+          aria-hidden
+          className="block w-6 shrink-0 max-md:w-lumen-control-narrow"
+        />
       )}
       <KindBadge
         row={row}
@@ -1276,12 +1281,12 @@ function GoalLabel({
             openGoalChart.onOpen(row.goal.id);
           }}
           className={cn(
-            "grid shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary transition-opacity hover:bg-lumen-hover hover:text-lumen-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            "grid size-7 shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary transition-opacity hover:bg-lumen-hover hover:text-lumen-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            ICON_TAP_NARROW,
             // Wide, on the row's hover or focus as the prototype draws it; a
-            // phone has no hover, so it is always there, at the tap floor.
-            narrow
-              ? "size-11"
-              : "size-7 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+            // phone has no hover, so it is always there.
+            !narrow &&
+              "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
           )}
         >
           <CalendarRange aria-hidden className="size-4" />
@@ -1303,7 +1308,7 @@ function TodoLabel({
   labels: TimechartLabels;
 }): React.JSX.Element {
   const done = row.status === "DONE";
-  const gripBox = cn("shrink-0", narrow ? "h-11 w-6" : "h-6 w-[1.125rem]");
+  const gripBox = cn("h-6 w-[1.125rem] shrink-0", ICON_TAP_NARROW);
   return (
     <>
       {arrange?.grip ? (
@@ -1357,7 +1362,7 @@ const EDGE_GRIP_PX: Readonly<Record<"wide" | "narrow", number>> = {
 
 /**
  * A bar's height, and its ghost's. Taller on a phone, where a finger has to
- * find it (#3076, the prototype's 1.25rem); the narrow track is h-7, so the
+ * find it (#3076, the prototype's 1.25rem); the narrow track is taller, so the
  * bar still sits clear of the row's lines.
  */
 const BAR_HEIGHT: Readonly<Record<"wide" | "narrow", string>> = {
@@ -1557,6 +1562,9 @@ function TodoMark({
         aria-pressed={selected}
         onClick={() => onPick(row)}
         className={cn(
+          // A mark on the chart, like the bar, so it keeps its height on a
+          // phone (#3215): at the control height it would fill the track and
+          // outweigh the goals' bars. The title above it picks the row too.
           "absolute top-1/2 z-[1] h-[1.375rem] -translate-y-1/2 whitespace-nowrap rounded-full border border-dashed px-2 text-xs leading-[1.25rem] text-lumen-text-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
           selected
             ? "border-lumen-accent bg-lumen-accent-subtle"
@@ -1583,6 +1591,7 @@ function TodoMark({
       onClick={() => onPick(row)}
       className={cn(
         "absolute top-1/2 z-[1] grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+        ICON_TAP_NARROW,
         selected && "bg-lumen-accent-subtle",
       )}
       style={{ left: pct(center) }}

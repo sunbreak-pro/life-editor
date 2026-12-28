@@ -6,7 +6,7 @@ import { useSoftKeyboard } from "../hooks/useSoftKeyboard";
 import { useSwipeToDismiss } from "../hooks/useSwipeToDismiss";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { cn } from "./cn";
-import { FOCUS_RING_TIGHT } from "./styleTokens";
+import { FOCUS_RING_TIGHT, ICON_TAP_NARROW } from "./styleTokens";
 
 export interface BottomSheetProps {
   open: boolean;
@@ -179,8 +179,11 @@ export function BottomSheet({
       aria-label={closeLabel}
       {...DIALOG_AUTOFOCUS_SKIP}
       className={cn(
-        "-my-1.5 grid size-lumen-tap-touch shrink-0 place-items-center rounded-full",
-        backArrow ? "-ml-2" : "-mr-2",
+        "-my-1.5 grid shrink-0 place-items-center rounded-full",
+        ICON_TAP_NARROW,
+        // As wide as the glyph's own inset in that square, so the glyph and
+        // not the empty box lines up with the panel's padding.
+        backArrow ? "-ml-1.5" : "-mr-1.5",
         "text-lumen-text-secondary transition-colors",
         "hover:bg-lumen-hover hover:text-lumen-text",
         FOCUS_RING_TIGHT,
@@ -325,7 +328,7 @@ export function BottomSheet({
              * with its own Cancel, #2660) removes the button, and with
              * `hideTitle` the row.
              *
-             * The button carries the phone's icon-only floor (mobile-scope) but
+             * The button is the phone's icon-only square (mobile-scope) but
              * pulls it back into the panel's own padding with negative margins, so
              * the row keeps the ~24px height every sheet had before and no header
              * shifts. `truncate` on the heading is what keeps a long title from

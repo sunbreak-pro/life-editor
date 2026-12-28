@@ -5,6 +5,7 @@ import {
   cn,
   AgendaList,
   Button,
+  CARD_BTN_TAP,
   ScheduleFilterStack,
   ScheduleSidebarTabs,
   TodayTodoTray,
@@ -161,15 +162,6 @@ export interface ScheduleSidebarProps {
 }
 
 /*
- * #2010: the heading button's 44px hit area on narrow, from a transparent
- * ::after above and below only (TAP_TARGET_TALL behind `max-md:`), so the
- * painted button keeps its size. Nothing pressable sits directly above or
- * below a heading button.
- */
-const HEADING_PILL_TAP =
-  "max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:top-1/2 max-md:after:h-11 max-md:after:-translate-y-1/2 max-md:after:content-['']";
-
-/*
  * #2568: the heading's add action is quiet text rather than the accent pill, so
  * it does not compete with the rows — and since #2990 with the column's own
  * 「予定を追加」.
@@ -188,7 +180,7 @@ function HeadingAddButton({
       className={cn(
         "inline-flex shrink-0 items-center rounded-lumen-md px-1.5 py-0.5 text-xs font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-        HEADING_PILL_TAP,
+        CARD_BTN_TAP,
       )}
     >
       {label}
@@ -230,10 +222,11 @@ export function ScheduleSidebar({
     <div
       className={cn(
         "flex flex-col gap-3",
-        // The pinned bar below is 4.25rem and a hairline tall, and the browser
-        // counts a row under it as already in view. This keeps a focused row
-        // clear of it (#3176).
-        !isWide && "pb-3 [&_*]:scroll-mb-[4.5rem]",
+        // The pinned bar below is its button, 1.5rem of padding and a hairline
+        // tall, and the browser counts a row under it as already in view. This
+        // keeps a focused row clear of it (#3176).
+        !isWide &&
+          "pb-3 [&_*]:scroll-mb-[calc(var(--spacing-lumen-control-narrow)+1.75rem)]",
       )}
     >
       <ScheduleFilterStack
@@ -311,10 +304,11 @@ export function ScheduleSidebar({
                     <button
                       type="button"
                       onClick={() => flow.onRestoreSkipped(i.id)}
-                      // #1832: 25px tall on a phone. `max-md:min-h-11` only —
-                      // the label is already wider than the floor, and Desktop
-                      // keeps the small pill it was drawn as.
-                      className="shrink-0 rounded-lumen-md border border-lumen-border-strong px-2 py-0.5 text-xs font-medium text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+                      className={cn(
+                        "shrink-0 rounded-lumen-md border border-lumen-border-strong px-2 py-0.5 text-xs font-medium text-lumen-text transition-colors hover:bg-lumen-hover",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                        CARD_BTN_TAP,
+                      )}
                     >
                       {t("scheduleScreen.restoreSkipped")}
                     </button>

@@ -177,8 +177,6 @@ export function SettingsSchedule({
             onChange={(e) => onDefaultLeadMinutesChange(Number(e.target.value))}
             className={cn(
               "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 py-2 text-sm text-lumen-text",
-              // 2.25rem + border lands a hair under 44px at the larger
-              // Settings font step, so it gets the same floor as the input.
               CARD_BTN_TAP,
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
               !remindersEnabled && "opacity-55",

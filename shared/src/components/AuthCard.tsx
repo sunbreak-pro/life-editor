@@ -6,6 +6,7 @@ import { NoticePanel } from "./NoticePanel";
 import { AuthBrandHeader } from "./AuthBrandHeader";
 import { Button } from "./Button";
 import { PasswordField, type PasswordFieldLabels } from "./PasswordField";
+import { CARD_BTN_TAP } from "./styleTokens";
 
 export interface AuthCardLabels {
   /** Brand name next to the logo mark ("Life Editor"). */
@@ -106,7 +107,12 @@ export function AuthCard({
             value={email}
             disabled={busy}
             onChange={(e) => onEmailChange(e.target.value)}
-            className="h-12 w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 text-base text-lumen-text placeholder:text-lumen-text-tertiary transition-colors focus:border-lumen-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:text-sm"
+            className={cn(
+              "h-12 w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 text-base text-lumen-text",
+              "placeholder:text-lumen-text-tertiary transition-colors focus:border-lumen-accent focus:outline-none",
+              "disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:text-sm",
+              CARD_BTN_TAP,
+            )}
           />
         </label>
 
@@ -138,7 +144,12 @@ export function AuthCard({
           type="button"
           onClick={onForgotPassword}
           disabled={busy}
-          className="self-start rounded-lumen-sm text-sm text-lumen-text-secondary underline-offset-2 transition-colors hover:text-lumen-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent disabled:cursor-not-allowed"
+          className={cn(
+            "self-start rounded-lumen-sm text-sm text-lumen-text-secondary underline-offset-2 transition-colors",
+            "hover:text-lumen-text hover:underline disabled:cursor-not-allowed",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            CARD_BTN_TAP,
+          )}
         >
           {labels.forgotPassword}
         </button>
