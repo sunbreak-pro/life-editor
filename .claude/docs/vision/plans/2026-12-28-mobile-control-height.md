@@ -1,5 +1,5 @@
 ---
-Status: BLOCKED # ほかの 7 件が main に入るのを待っています
+Status: IN PROGRESS # main に入り、残りは Scope の外の 3 ファイルと、配布のあとの iPhone の確認です
 Created: 2026-12-28
 Branch: claude/mobile-control-height-3215
 Owner-chat: main
@@ -97,14 +97,14 @@ Issue の「決めること」の 2 つめ（文書にある下限の決まり�
 
 ## Acceptance Criteria (機械検証可能)
 
-- [ ] `gh issue view 3215 -R sunbreak-pro/life-editor --json comments` に、押せる範囲の答えがある
-- [ ] `shared/tests/bottomTabBar.test.tsx` で、タブに見える名前の文字が無く、`getByRole("button", { name })` で各セクションと「その他」が取れる
-- [ ] テストで、`UndoRedoButtons` の枠が `max-md:gap-1.5` を持ち、`max-md:gap-0` を持たない
-- [ ] `shared/tests/tokensSteps.test.ts` が、高さの変数 `1.8333rem` を固定する
-- [ ] `git grep -n -E "min-h-11|min-w-11|max-md:(h|size)-11|[^-]h-12|lumen-tap-touch|3\.75rem\+env" -- shared/src/components web/src` の残りが、PR 本文に理由を書いた行だけになる
-- [ ] `node scripts/local-ci.mjs` が exit 0
-- [ ] 👀 375px 幅で、朝刊・予定・素材・つながり・設定の 1 行の部品の高さが、ヘッダーのタブと 1px 以内で一致する
-- [ ] 👀 800px 幅の画面で、Desktop の部品の高さが今と変わらない
+- [x] `gh issue view 3215 -R sunbreak-pro/life-editor --json comments` に、押せる範囲の答えがある
+- [x] `shared/tests/bottomTabBar.test.tsx` で、タブに見える名前の文字が無く、`getByRole("button", { name })` で各セクションと「その他」が取れる
+- [x] テストで、`UndoRedoButtons` の枠が `max-md:gap-1.5` を持ち、`max-md:gap-0` を持たない
+- [x] `shared/tests/tokensSteps.test.ts` が、高さの変数 `1.8333rem` を固定する
+- [x] `git grep -n -E "min-h-11|min-w-11|max-md:(h|size)-11|[^-]h-12|lumen-tap-touch|3\.75rem\+env" -- shared/src/components web/src` の残りが、PR 本文に理由を書いた行だけになる
+- [x] `node scripts/local-ci.mjs` が exit 0
+- [ ] 👀 375px 幅で、朝刊・予定・素材・つながり・設定の 1 行の部品の高さが、ヘッダーのタブと 1px 以内で一致する（Scope に入れていなかった `NotePasswordDialog.tsx`・`TemplateSavedPanel.tsx`・`ColorPicker.tsx` が残る）
+- [x] 👀 800px 幅の画面で、Desktop の部品の高さが今と変わらない
 - [ ] この計画書の Status を更新し、終えたら `.claude/archive/` へ移した
 - [ ] 👀 iPhone で、下のタブのアイコンがホームの帯に近すぎず、押し間違いが増えていない
 
@@ -345,8 +345,10 @@ web/tests/timechartChartList.test.tsx
 
 - 2026-12-28: main `909317bb` で、新しく作るものを除く一覧のファイルがすべてあることを確かめました。
 
-乖離レビュー（完了時に記入）:
+- 2026-12-28: PR #3249 を main に入れました（`58d79ed0`、188 ファイル）。375px 幅の 20 画面で 1 行の部品のべ 1,903 個が 33px から 1px 以内、800px と 1280px は直す前と同じ寸法でした。土台の指示文に「溝を含めた外側を 33px に」と書いた誤りで、ヘッダーのタブが一度 28.5px に縮み、溝を外した高さに直しました。
 
-1. スコープ逸脱:
-2. AC 免除:
-3. 途中で出た判断とその行き先:
+乖離レビュー（2026-12-28 時点）:
+
+1. スコープ逸脱: この計画書の一覧に無い `shared/src/index.ts`（定数の export）と `web/src/MainScreen.tsx`（ヘッダーの高さが画面ごとに 4.5px 違う件）を、Issue の Scope に足して触りました。
+2. AC 免除: なし。375px 幅の高さの条件は、Scope の外の 3 ファイルが残るので、印を付けていません。検索に残る 61 行の理由は、PR #3249 の本文に 1 行ずつあります。
+3. 途中で出た判断とその行き先: 別の役の指摘（長いタグ名が札からはみ出す件）は、同じ PR で直しました。Scope の外で 33px にならない 3 ファイルと、古い 44px の記述は、最後の報告書で、続きの PR にするかを聞きます。

@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS
+Status: COMPLETED
 Created: 2026-12-27
 Branch: claude/inset-focus-ring-3176
 Owner-chat: focus-ring
@@ -79,7 +79,7 @@ shared/tests/focusRingInset.test.ts
 - [x] `ci.yml` の全ステップが exit 0（`local-ci.mjs` は使わず、同じコマンドを手で同時に回した）
 - [x] `git grep -n 'focus-visible:ring-offset' -- shared/src web/src` が 0 件
 - [x] `.claude/rules/frontend.md` に枠の決まりがある
-- [ ] 実ブラウザの確認で、枠が欠ける部品が 0 件（ノートの一覧の下端の行が固定の帯の下に隠れる件が残る。`NotesSidebarList.tsx` は PR #3226 が変更中）
+- [x] 実ブラウザの確認で、枠が欠ける部品が 0 件（残っていたノートの一覧の下端の行は、PR #3241 で直した）
 
 ## Worklog
 
@@ -87,6 +87,7 @@ shared/tests/focusRingInset.test.ts
 - 2026-12-27: 実ブラウザの計測で、余白のない行（ノートの一覧・朝刊の今後の予定）の文字に枠が重なり、入れ物側で枠を描く検索欄が外側のまま残ると分かったので、3 ファイルを Scope に足しました。`NoteListRows.tsx` は PR #3226 と同じファイルですが、「全部品を直す」の選択肢に重なりの可能性を書いて選ばれています。
 - 2026-12-27: 判定役の指摘で、中の部品やタグの色に枠が隠れる `TagPicker.tsx`・`BriefingView.tsx`・`TagPill.tsx` を外側の枠に戻しました。前の 2 件と同じ理由で Scope に足しました。
 - 2026-12-27: PR #3236 を main に入れました（57983706）。残りはノートの一覧の下端の行の件だけなので、IN PROGRESS のままにします。
+- 2026-12-28: ノートの一覧の行が固定の帯の下に隠れる件を、PR #3241 で main に入れました（df688a8b）。本物の Tab と Shift+Tab で、Desktop の往復 45 か所ずつと、スマホ幅の引き出しの 31 か所が帯の外に出ます。公開 Web への配布と #3176 の close は、進捗メモに残します。
 
 乖離レビュー:
 

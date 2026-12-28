@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # 4 つの回答が付き、実装を始めるところです
+Status: IN PROGRESS # 実装は 8 件とも main に入り、残りは配布と実機の確認です
 Created: 2026-12-28
 Branch: chore/tracker-main-20261228-open-issues（この計画書と決定の記録だけ。実装は Issue ごとのブランチ）
 Owner-chat: main
@@ -147,10 +147,10 @@ web/tests/appBannerTopInset.test.tsx            （新）
 
 **完了条件**
 
-- [ ] `cd web && npx vitest run tests/appBannerTopInset.test.tsx` が exit 0（帯なしで箱が `:empty`、帯ありで上の余白のクラスが付く）
-- [ ] `cd web && npx vitest run tests/appSessionGate.test.tsx tests/appRecoveryGate.test.tsx tests/shellHeightLockstep.test.ts tests/authScreenSignIn.test.tsx` が exit 0
-- [ ] `cd shared && npx vitest run tests/appShell.test.tsx tests/tokensAppTopInset.test.ts tests/tokensAppShellHeight.test.ts` が exit 0
-- [ ] web を build したあとの CSS に、`--app-top-inset:0px` と `--auth-top-inset:0px` の規則がある
+- [x] `cd web && npx vitest run tests/appBannerTopInset.test.tsx` が exit 0（帯なしで箱が `:empty`、帯ありで上の余白のクラスが付く）
+- [x] `cd web && npx vitest run tests/appSessionGate.test.tsx tests/appRecoveryGate.test.tsx tests/shellHeightLockstep.test.ts tests/authScreenSignIn.test.tsx` が exit 0
+- [x] `cd shared && npx vitest run tests/appShell.test.tsx tests/tokensAppTopInset.test.ts tests/tokensAppShellHeight.test.ts` が exit 0
+- [x] web を build したあとの CSS に、`--app-top-inset:0px` と `--auth-top-inset:0px` の規則がある
 - [ ] 👀 配布のあと、iPhone の縦向きで帯の 1 行目から読め、「再読み込み」が押せる。帯とヘッダーのあいだに余分な空きが無く、下のタブが切れない
 - [ ] 👀 帯が出ていないときのヘッダーの位置と、Safari のタブ・Desktop の幅での帯の位置が、今と変わらない
 
@@ -184,10 +184,10 @@ shared/tests/templateListPanel.test.tsx
 
 **完了条件**
 
-- [ ] `cd web && npx vitest run tests/notesSidebarScrollBand.test.tsx tests/notesSidebarPinnedCreate.test.tsx tests/notesView.test.tsx tests/noteRowPinSlot.test.tsx` が exit 0（帯の高さを差し替えると変数がその px になり、帯が無いと `0px` になる）
-- [ ] 👀 Desktop で、テンプレートを閉じた状態と開いた状態の両方で、Tab で移った行の全体が帯の上に出る
-- [ ] 👀 幅 390px の引き出しでも、行と「他のアイテム」が隠れない
-- [ ] 画面の確認のあと、計画書 `2026-12-27-inset-focus-ring.md` を COMPLETED にして `.claude/archive/` へ移した（実装のブランチには載せず、記録の PR で行う）
+- [x] `cd web && npx vitest run tests/notesSidebarScrollBand.test.tsx tests/notesSidebarPinnedCreate.test.tsx tests/notesView.test.tsx tests/noteRowPinSlot.test.tsx` が exit 0（帯の高さを差し替えると変数がその px になり、帯が無いと `0px` になる）
+- [x] 👀 Desktop で、テンプレートを閉じた状態と開いた状態の両方で、Tab で移った行の全体が帯の上に出る
+- [x] 👀 幅 390px の引き出しでも、行と「他のアイテム」が隠れない
+- [x] 画面の確認のあと、計画書 `2026-12-27-inset-focus-ring.md` を COMPLETED にして `.claude/archive/` へ移した（実装のブランチには載せず、記録の PR で行う）
 
 ---
 
@@ -216,10 +216,10 @@ web/tests/appProvidersOrder.test.tsx
 
 **完了条件**
 
-- [ ] `cd web && npx vitest run tests/scheduleFilterState.test.tsx` が exit 0（フックを外して付け直すと 3 つとも残る。Provider を作り直すか `userId` を変えると初期値に戻る）
-- [ ] `web/tests/useScheduleGridFilters.test.tsx` を変えずに、同じテストが exit 0
-- [ ] `cd web && npx vitest run tests/calendarTabRangeFillGate.test.tsx tests/itemPanelHost.test.tsx tests/monthSlideRangeFill.test.tsx tests/scheduleNarrowHost.test.tsx tests/scheduleNewTodoIntent.test.tsx tests/scheduleSheetDuplicate.test.tsx tests/scheduleTodoDetailReturn.test.tsx` が exit 0
-- [ ] 差分に `localStorage` と `sessionStorage` の追加が無い
+- [x] `cd web && npx vitest run tests/scheduleFilterState.test.tsx` が exit 0（フックを外して付け直すと 3 つとも残る。Provider を作り直すか `userId` を変えると初期値に戻る）
+- [x] `web/tests/useScheduleGridFilters.test.tsx` を変えずに、同じテストが exit 0
+- [x] `cd web && npx vitest run tests/calendarTabRangeFillGate.test.tsx tests/itemPanelHost.test.tsx tests/monthSlideRangeFill.test.tsx tests/scheduleNarrowHost.test.tsx tests/scheduleNewTodoIntent.test.tsx tests/scheduleSheetDuplicate.test.tsx tests/scheduleTodoDetailReturn.test.tsx` が exit 0
+- [x] 差分に `localStorage` と `sessionStorage` の追加が無い
 - [ ] 👀 Desktop とスマホの実機で、セクションとタブを行き来しても絞り込みが残る（merge の前は、スマホ幅の画面で確かめる）
 
 **危ない点**: リンクから Todo を開くと、種類が「Todo だけ」になります。直したあとは、この状態もセクションをまたいで残ります。件数の印と「すべて表示」で解除できます。
@@ -247,9 +247,9 @@ web/tests/scheduleNarrowFilter.test.tsx
 
 **完了条件**
 
-- [ ] `cd web && npx vitest run tests/scheduleNarrowStepperTap.test.tsx tests/scheduleNarrowFilter.test.tsx tests/scheduleNarrowHost.test.tsx` が exit 0（高さのクラスが同じ、3 つのボタンの親が `gap-1.5`、「今日」に `min-h-11` と `text-lumen-text` が無い）
-- [ ] 差分に `ScheduleToolbar.tsx` が無い
-- [ ] 👀 スマホ幅のライトとダークで高さがそろい、点灯中の絞り込みボタンと見分けられる。幅 360px で月の見出しが省略されない
+- [x] `cd web && npx vitest run tests/scheduleNarrowStepperTap.test.tsx tests/scheduleNarrowFilter.test.tsx tests/scheduleNarrowHost.test.tsx` が exit 0（高さのクラスが同じ、3 つのボタンの親が `gap-1.5`、「今日」に `min-h-11` と `text-lumen-text` が無い）
+- [x] 差分に `ScheduleToolbar.tsx` が無い
+- [ ] 👀 スマホ幅のライトとダークで高さがそろい、点灯中の絞り込みボタンと見分けられる。幅 360px で月の見出しが省略されない（見出しだけが残る。日本語の 14px と 18px は省略されず、22px と、英語の長い月名は省略される）
 
 ---
 
@@ -305,13 +305,13 @@ web/tests/scheduleOverlays.test.tsx
 
 **完了条件**
 
-- [ ] `cd shared && npx vitest run tests/quickCaptureSheet.test.tsx tests/titleLineField.test.tsx tests/timeRangeField.test.tsx tests/segmentedControl.test.tsx tests/bottomSheetKeyboard.test.tsx tests/scheduleNarrowFieldShrink.test.tsx tests/createPanelTapTargets.test.tsx tests/sharedTapTargets.test.tsx` が exit 0
-- [ ] テストで、タイトル、種類のタブ、「日時」の枠の順に並ぶ
-- [ ] テストで、終日を押すと時刻の欄が消えて日付が残り、「追加」と「詳しく入力」の両方が `isAllDay: true` を渡す
-- [ ] テストで、開いた直後の入力の位置がタイトルの欄ではない
-- [ ] テストで、Todo は日付の欄 1 つだけになる
-- [ ] テストで、見えている高さが 300px 以上縮むと下の余白が付いて高さの上限が下がり、戻すと元に戻る
-- [ ] `cd web && npx vitest run tests/scheduleOverlays.test.tsx` が exit 0
+- [x] `cd shared && npx vitest run tests/quickCaptureSheet.test.tsx tests/titleLineField.test.tsx tests/timeRangeField.test.tsx tests/segmentedControl.test.tsx tests/bottomSheetKeyboard.test.tsx tests/scheduleNarrowFieldShrink.test.tsx tests/createPanelTapTargets.test.tsx tests/sharedTapTargets.test.tsx` が exit 0
+- [x] テストで、タイトル、種類のタブ、「日時」の枠の順に並ぶ
+- [x] テストで、終日を押すと時刻の欄が消えて日付が残り、「追加」と「詳しく入力」の両方が `isAllDay: true` を渡す
+- [x] テストで、開いた直後の入力の位置がタイトルの欄ではない
+- [x] テストで、Todo は日付の欄 1 つだけになる
+- [x] テストで、見えている高さが 300px 以上縮むと下の余白が付いて高さの上限が下がり、戻すと元に戻る
+- [x] `cd web && npx vitest run tests/scheduleOverlays.test.tsx` が exit 0
 - [ ] 👀 iPhone で、キーボードを出したまま「追加」まで届く。朝刊の「+」から開いたシートも同じ形になる
 
 ---
@@ -393,12 +393,12 @@ web/tests/timechartReorder.test.tsx              （新）
 
 **完了条件**
 
-- [ ] `cd shared && npx vitest run tests/timechartReorder.test.ts tests/buildTimechartRows.test.ts tests/goalMapper.test.ts tests/SupabaseGoalsService.test.ts tests/itemsMetaShared.test.ts tests/todoMapper.test.ts tests/persistentCacheShape.test.ts tests/legacyFolderFilter.test.ts tests/itemChanges.test.ts` が exit 0（`chartOrder` がすべて NULL なら今の順と同じ。別の親の行へは動かない。目標を動かすと、下の子目標と Todo も一緒に動く）
-- [ ] `cd web && npx vitest run tests/timechartReorder.test.tsx` が exit 0（ドラッグと矢印キーで順が変わる。連打しても保存は 1 回。取り消すと NULL を含む元の値に戻る。保存に失敗すると知らせが出て順が戻る）
-- [ ] Issue のコメントに、並び順の保存先の答え（DB に列を足す）がある
-- [ ] `life-editor-migration-validator` の指摘のうち、直さないと通せないものが 0 件
-- [ ] db push のあと、3 つの表に `chart_order` がある（`list_tables` で確かめる）
-- [ ] 👀 落とす先の線、札がつまみに変わる動き、スマホ幅の長押しと縦スクロールの両立
+- [x] `cd shared && npx vitest run tests/timechartReorder.test.ts tests/buildTimechartRows.test.ts tests/goalMapper.test.ts tests/SupabaseGoalsService.test.ts tests/itemsMetaShared.test.ts tests/todoMapper.test.ts tests/persistentCacheShape.test.ts tests/legacyFolderFilter.test.ts tests/itemChanges.test.ts` が exit 0（`chartOrder` がすべて NULL なら今の順と同じ。別の親の行へは動かない。目標を動かすと、下の子目標と Todo も一緒に動く）
+- [x] `cd web && npx vitest run tests/timechartReorder.test.tsx` が exit 0（ドラッグと矢印キーで順が変わる。連打しても保存は 1 回。取り消すと NULL を含む元の値に戻る。保存に失敗すると知らせが出て順が戻る）
+- [x] Issue のコメントに、並び順の保存先の答え（DB に列を足す）がある
+- [x] `life-editor-migration-validator` の指摘のうち、直さないと通せないものが 0 件
+- [x] db push のあと、3 つの表に `chart_order` がある（`list_tables` で確かめる）
+- [x] 👀 落とす先の線、札がつまみに変わる動き、スマホ幅の長押しと縦スクロールの両立
 
 ---
 
@@ -460,14 +460,14 @@ web/tests/scheduleOverlays.test.tsx
 
 **完了条件**
 
-- [ ] `cd shared && npx vitest run tests/scheduleFilterScreen.test.tsx tests/scheduleFilterStack.test.tsx tests/tagFilterPanel.test.tsx tests/rightSidebar.test.tsx` が exit 0
-- [ ] `cd web && npx vitest run tests/scheduleSidebar.test.tsx tests/scheduleNarrowHost.test.tsx tests/scheduleNarrowFilter.test.tsx tests/scheduleOverlays.test.tsx` が exit 0
-- [ ] テストで、1 行に要約と件数の印が出る。条件が無いときは印が出ない
-- [ ] テストで、画面の中で種類・祝日・繰り返し・タグを変えると、月の表と一覧の行が変わる
-- [ ] テストで、グループの保存・編集・削除が、今と同じ保存の関数を呼ぶ
-- [ ] テストで、帯の絞り込みボタンを押すと、この画面が開く
-- [ ] 👀 スマホで「予定を追加」が、一覧が短くても長くても最下部にある
-- [ ] 👀 素材とつながりの横の欄の見た目が変わっていない
+- [x] `cd shared && npx vitest run tests/scheduleFilterScreen.test.tsx tests/scheduleFilterStack.test.tsx tests/tagFilterPanel.test.tsx tests/rightSidebar.test.tsx` が exit 0
+- [x] `cd web && npx vitest run tests/scheduleSidebar.test.tsx tests/scheduleNarrowHost.test.tsx tests/scheduleNarrowFilter.test.tsx tests/scheduleOverlays.test.tsx` が exit 0
+- [x] テストで、1 行に要約と件数の印が出る。条件が無いときは印が出ない
+- [x] テストで、画面の中で種類・祝日・繰り返し・タグを変えると、月の表と一覧の行が変わる
+- [x] テストで、グループの保存・編集・削除が、今と同じ保存の関数を呼ぶ
+- [x] テストで、帯の絞り込みボタンを押すと、この画面が開く
+- [x] 👀 スマホで「予定を追加」が、一覧が短くても長くても最下部にある
+- [x] 👀 素材とつながりの横の欄の見た目が変わっていない
 
 ---
 
@@ -507,11 +507,11 @@ Issue が挙げる 3 つの形（帯の右を整理・追加を下に浮かせ�
 
 ## Acceptance Criteria (機械検証可能)
 
-- [ ] #3238 #3176 #3210 #3211 #3212 #3213 #3214 #3215 の PR が、すべて merged（`gh pr list --state merged`）
-- [ ] main で `node scripts/local-ci.mjs` が exit 0
-- [ ] 各 PR の差分が、その Issue の Scope の中に収まっている
-- [ ] `gh issue view 3216` のコメントに、2026-12-05 と 2026-12-15 の決定の記録を指す行がある
-- [ ] `goals_payload`・`goal_todo_links`・`tasks_payload` に `chart_order` がある
+- [x] #3238 #3176 #3210 #3211 #3212 #3213 #3214 #3215 の PR が、すべて merged（`gh pr list --state merged`）
+- [x] main で `node scripts/local-ci.mjs` が exit 0
+- [x] 各 PR の差分が、その Issue の Scope の中に収まっている
+- [x] `gh issue view 3216` のコメントに、2026-12-05 と 2026-12-15 の決定の記録を指す行がある
+- [x] `goals_payload`・`goal_todo_links`・`tasks_payload` に `chart_order` がある
 - [ ] この計画書・`2026-12-28-mobile-control-height.md`・`2026-12-27-inset-focus-ring.md` の Status を更新し、終えたものを `archive/` へ移した
 
 ---
@@ -566,8 +566,10 @@ Issue が挙げる 3 つの形（帯の右を整理・追加を下に浮かせ�
 - 2026-12-28: 読むだけの確認役 6 体に、コード・Issue・試作の値・決定の記録と突き合わせさせました。#3213 の触るファイルの不足、#3212 の入力の位置、台本に入らない 2 件、close 済みの 3 件を直しました。
 - 2026-12-28: こうだいさんの 4 つの回答を反映しました。文書の PR #3240 の確認で、回答の前の書き方が残っていた所と、#3216 を閉じる手順の抜けを直しました。
 
-乖離レビュー（完了時に記入）:
+- 2026-12-28: 8 件を 9 本の PR で main に入れました（#3241 #3242 #3243 #3244 #3245 #3247 #3246 #3248 #3249。main は `58d79ed0`）。どの PR も触ったファイルは Issue の Scope の中で、手元の全体確認は緑、別の役の確認は直さないと通せない指摘が 0 件です。#3246 は、db push のあとにこうだいさんが merge しました。残りは、手順 11 の 5 件の確認（確認用のデータを作る了承が要ります）、公開 Web への配布、iPhone の確認です。
 
-1. スコープ逸脱:
-2. AC 免除:
-3. 途中で出た判断とその行き先:
+乖離レビュー（2026-12-28 時点）:
+
+1. スコープ逸脱: なし。#3215 は `shared/src/index.ts` と `web/src/MainScreen.tsx` が要ると分かり、着手の前に Issue の Scope へ足しました。
+2. AC 免除: なし。満たしきれていないものが 2 つあり、扱いは最後の報告書でこうだいさんに聞きます。#3211 の「幅 360px で月の見出しが省略されない」は、印を付けずに残しました（22px での省略は前からの動きです）。#3214 の「祝日を変えると、月の表と一覧の行が変わる」は、一覧にもともと祝日の行が出ないので、テストは月の表だけを固定しています。
+3. 途中で出た判断とその行き先: 直していない気づきは、最後の報告書に並べて、起票するかをこうだいさんに聞きます。

@@ -10,7 +10,7 @@ topics: [mobile, layout, a11y]
 refs: ["#3215", "docs/vision/plans/2026-12-28-mobile-control-height.md", "https://claude.ai/artifact/5MgWBVJL57LKpU2VDUApLu"]
 supersedes: ["2026-11-22-icon-buttons-40px"]
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3249"]
 promoted-to: null
 ---
 
