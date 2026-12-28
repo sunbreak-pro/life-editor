@@ -9,7 +9,10 @@ import {
   resetMaterialsSelection,
   setNotesSelection,
 } from "../src/state/materialsSelectionStore";
-import { clearDomainSnapshots } from "../src/state/domainSnapshotStore";
+import {
+  clearDomainSnapshots,
+  forgetDomainSnapshots,
+} from "../src/state/domainSnapshotStore";
 import {
   clearNoteBodies,
   readNoteBody,
@@ -135,6 +138,13 @@ describe("note body cache store (#1407)", () => {
     expect(readNoteBody(ds, "note-0", T1)).toBe("body-0"); // rescued by the read
     expect(readNoteBody(ds, "note-1", T1)).toBeNull(); // now the oldest
     expect(readNoteBody(ds, "overflow", T1)).toBe("new");
+  });
+
+  it("drops every body at sign-out, so the next account cannot read them", async () => {
+    const ds = {};
+    rememberNoteBody(ds, "note-1", T1, "body");
+    await forgetDomainSnapshots("user-1");
+    expect(readNoteBody(ds, "note-1", T1)).toBeNull();
   });
 });
 

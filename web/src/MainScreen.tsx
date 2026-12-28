@@ -13,7 +13,6 @@ import {
   useFirstAppearance,
   useTranslation,
   useUnsavedGuardOptional,
-  PinnedNotesReadAhead,
   SECTION_ICONS,
   type SectionId,
   type Session,
@@ -495,8 +494,6 @@ export function MainScreen({ session }: { session: Session }) {
 
       {/* This component sits above the ToastProvider, so its child shows the notice. */}
       <SignOutFailureNotice />
-      {/* #2334: pinned notes open offline even if the Notes tab never opened here. */}
-      <PinnedNotesReadAhead dataService={ds} />
     </AppProviders>
   );
 }

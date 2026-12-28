@@ -5,7 +5,6 @@ import {
   OWED_READ_DELAY_MS,
   useDomainLoad,
 } from "../src/hooks/useDomainLoad";
-import { setSessionUnreachable } from "../src/state/connectivity";
 import {
   clearDomainSnapshots,
   writeDomainSnapshot,
@@ -60,11 +59,9 @@ beforeEach(() => {
   clearDomainSnapshots();
   resetFullReadPolicy();
   localStorage.clear();
-  setSessionUnreachable(false);
 });
 
 afterEach(() => {
-  setSessionUnreachable(false);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -153,21 +150,6 @@ describe("useDomainLoad offline (#2334)", () => {
     rerender({ version: 1 });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(OWED_READ_DELAY_MS * 2);
-    });
-    expect(load).toHaveBeenCalledTimes(1);
-  });
-
-  it("waits for the session gate when the browser says online but the session cannot refresh", async () => {
-    setSessionUnreachable(true);
-    const { result, load } = mount();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(OWED_READ_DELAY_MS * 2);
-    });
-    expect(load).not.toHaveBeenCalled();
-    expect(result.current.isLoading).toBe(false);
-    act(() => setSessionUnreachable(false));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(OWED_READ_DELAY_MS);
     });
     expect(load).toHaveBeenCalledTimes(1);
   });

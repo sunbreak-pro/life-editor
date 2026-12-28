@@ -356,17 +356,4 @@ describe("ConnectItemMenu — delete (#2998)", () => {
       expect(ds.restoreScheduleItem).toHaveBeenCalledWith("event-1"),
     );
   });
-
-  it("refuses a note's delete while offline, and says why", async () => {
-    const { ds } = await renderWork();
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    askDelete("note-1", "Delete note");
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await screen.findByText(/^You are offline, so renaming/);
-    expect(ds.softDeleteNoteUnified).not.toHaveBeenCalled();
-    error.mockRestore();
-    warn.mockRestore();
-  });
 });

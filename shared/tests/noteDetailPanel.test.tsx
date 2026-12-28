@@ -21,32 +21,6 @@ const LABELS = {
   moreActionsLabel: "More actions",
 };
 
-// #2337: a host that asked for the focus keeps asking until it hears back, and
-// the title would then take the focus when the note is reopened online.
-describe("NoteDetailPanel asked to focus a read-only title", () => {
-  it("leaves the focus alone and still reports back", () => {
-    const onTitleAutoFocused = vi.fn();
-    render(
-      <NoteDetailPanel
-        noteId="note-a"
-        title="Held"
-        isPinned={false}
-        onTitleCommit={() => {}}
-        onTogglePin={() => {}}
-        onDelete={() => {}}
-        autoFocusTitle
-        onTitleAutoFocused={onTitleAutoFocused}
-        offlineReason="offline"
-        {...LABELS}
-      />,
-    );
-    expect(document.activeElement).not.toBe(
-      screen.getByLabelText("Note title"),
-    );
-    expect(onTitleAutoFocused).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("NoteDetailPanel", () => {
   it("renders the title, tag slot and content editor", () => {
     render(
@@ -220,26 +194,6 @@ describe("NoteDetailPanel", () => {
         .getByRole("button", { name: "Unpin note" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
-  });
-
-  it("disables the toggle while the note is held offline", () => {
-    const onTogglePin = vi.fn();
-    render(
-      <NoteDetailPanel
-        noteId="note-a"
-        title="t"
-        isPinned={false}
-        onTitleCommit={() => {}}
-        onTogglePin={onTogglePin}
-        onDelete={() => {}}
-        offlineReason="offline"
-        {...LABELS}
-      />,
-    );
-    const toggle = screen.getByRole("button", { name: "Pin note" });
-    expect(toggle).toBeDisabled();
-    fireEvent.click(toggle);
-    expect(onTogglePin).not.toHaveBeenCalled();
   });
 
   it("commits a title edit on blur", () => {

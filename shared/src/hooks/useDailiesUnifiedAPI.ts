@@ -12,7 +12,6 @@ import {
   mergeDailySummaries,
   rowsWithoutHead,
 } from "./dailyListMerge";
-import { subscribeDailyMerges, type DailyMerge } from "../state/dailyMerges";
 import {
   getDailySelection,
   setDailySelection,
@@ -352,35 +351,6 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
       });
   }, [ds, selectedDate, dailies, bodyRetry]);
 
-  /*
-   * #2336 — a send merged this day with what the server held. The merged body
-   * is the day now, so it is taken at once, and a body read already out is
-   * older than it. `lastMerge` tells the editor to start from it.
-   */
-  const [lastMerge, setLastMerge] = useState<DailyMerge | null>(null);
-  useEffect(
-    () =>
-      subscribeDailyMerges((merge) => {
-        const { date, body, updatedAt } = merge;
-        writeGenRef.current.set(date, (writeGenRef.current.get(date) ?? 0) + 1);
-        staleDatesRef.current.delete(date);
-        // The merged body is on the server: nothing of the day is unsaved.
-        serverRowsRef.current.delete(date);
-        if (refusedRef.current.has(date)) {
-          updateRefused((next) => next.delete(date));
-        }
-        setDailies((prev) =>
-          prev.map((d) =>
-            d.date === date
-              ? { ...d, content: body, updatedAt, bodyLoaded: true }
-              : d,
-          ),
-        );
-        setLastMerge(merge);
-      }),
-    [updateRefused],
-  );
-
   // Soft-delete by date. The retired Bridge resolved date → existing row →
   // softDeleteDailyUnified(id); a missing row is a silent no-op. Inlined
   // verbatim so the date-keyed surface stays identical.
@@ -434,8 +404,7 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
   /**
    * Optimistic write. The local state update is synchronous; the returned
    * promise resolves with the PERSISTED node once the row actually exists
-   * (or null if the write failed — it is already logged). A node with `queued`
-   * went into the send-later box instead (#2336), so the row is not proven yet.
+   * (or null if the write failed — it is already logged).
    *
    * Callers may keep ignoring the promise (fire-and-forget is still the
    * default shape). It exists for work that must not run before the row is
@@ -709,7 +678,6 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
       selectedDate,
       setSelectedDate,
       selectedDaily,
-      lastMerge,
       upsertDaily,
       deleteDaily,
       togglePin,
@@ -728,7 +696,6 @@ export function useDailiesUnifiedAPI(options: UseDailiesUnifiedAPIOptions) {
       selectedDate,
       setSelectedDate,
       selectedDaily,
-      lastMerge,
       upsertDaily,
       deleteDaily,
       togglePin,

@@ -1,10 +1,8 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { CalendarDays, FileText, type LucideIcon } from "lucide-react";
 import { BRIEFING_TAB_ICON, SCHEDULE_TAB_ICON } from "./shellTabIcons";
 import {
-  getOutboxCounts,
-  subscribeOutbox,
   useTranslation,
   MAIN_SECTIONS,
   MOBILE_SECTIONS,
@@ -38,10 +36,6 @@ function tabGlyph(Icon: LucideIcon): ReactElement {
 
 export function useShellChrome() {
   const { t } = useTranslation();
-  const outboxPending = useSyncExternalStore(
-    subscribeOutbox,
-    () => getOutboxCounts().pending,
-  );
 
   // Materials tab count badges, fed by the headless MaterialsCountsBridge
   // (mounted inside SyncProvider so it can refetch on Realtime changes).
@@ -146,16 +140,12 @@ export function useShellChrome() {
       // Profile category of Settings.
       profile: t("nav.profile"),
       // Wide only (#2278): the sidebar's sign-out asks first in a small panel.
-      // #2335: and says what is still waiting to be sent.
-      signOutPrompt:
-        outboxPending > 0
-          ? t("nav.signOutPromptPending", { n: outboxPending })
-          : t("nav.signOutPrompt"),
+      signOutPrompt: t("nav.signOutPrompt"),
       cancel: t("common.cancel"),
       // Narrow-only: names the action group in the bottom bar's More sheet (#472).
       bottomBarActionsTitle: t("nav.quickActions"),
     }),
-    [t, outboxPending],
+    [t],
   );
 
   return {

@@ -1,12 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   useTodoTreeHistory,
   createNoopUndoRedo,
   type UndoRedoLike,
 } from "../src/hooks/useTodoTreeHistory";
 import { useTodoTreeCRUD } from "../src/hooks/useTodoTreeCRUD";
+import { useTodoTreeAPI } from "../src/hooks/useTodoTreeAPI";
+import { SyncContext } from "../src/context/SyncContextValue";
+import { uniformDomainVersions } from "../src/context/syncDomains";
 import type { TodoNode } from "../src/types/todoTree";
+import { stubDataService } from "./helpers/dataServiceStub";
 
 /*
  * The "did it actually land?" signal (#376).
@@ -246,5 +251,85 @@ describe("useTodoTreeCRUD.addNode — onSaved reports the row, not the draft", (
       result.current.addNode("task", null, "Plain add");
     });
     expect(persistCreateWithHistory.mock.calls[0][3]).toBeUndefined();
+  });
+});
+
+/*
+ * #2762: a tree write the network fails is a failed write. Nothing holds it on
+ * the device, so the caller hears the failure, the undo that re-runs it fails
+ * too, and the next write sends the rows again.
+ */
+describe("useTodoTreeAPI — a tree write the network fails (#2762)", () => {
+  function syncWrapper({ children }: { children: ReactNode }) {
+    return createElement(
+      SyncContext.Provider,
+      {
+        value: {
+          syncVersion: 0,
+          domainVersions: uniformDomainVersions(0),
+          triggerSync: async () => {},
+        },
+      },
+      children,
+    );
+  }
+
+  it("reports it, fails the undo, and sends the rows again next time", async () => {
+    const sent: TodoNode[][] = [];
+    const syncTodoTree = vi.fn<(nodes: TodoNode[]) => Promise<void>>(
+      async (nodes) => {
+        sent.push(nodes);
+        throw new TypeError("Failed to fetch");
+      },
+    );
+    const ds = stubDataService({
+      fetchTodoTree: async () => [todo("kept")],
+      syncTodoTree,
+      softDeleteTodo: async () => {},
+    });
+    const commands: UndoLike[] = [];
+    const undoRedo: UndoRedoLike = {
+      ...createNoopUndoRedo(),
+      push: (_domain, command) => {
+        commands.push(command);
+      },
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(
+      () => useTodoTreeAPI({ dataService: ds, undoRedo }),
+      { wrapper: syncWrapper },
+    );
+    await waitFor(() => expect(result.current.nodes).toHaveLength(1));
+
+    const quiet = vi.fn();
+    const undoable = vi.fn();
+    act(() => {
+      result.current.addNode("task", null, "quiet", {
+        skipUndo: true,
+        onSaved: quiet,
+      });
+    });
+    await waitFor(() => expect(quiet).toHaveBeenCalledWith(null));
+    act(() => {
+      result.current.addNode("task", null, "undoable", { onSaved: undoable });
+    });
+    await waitFor(() => expect(undoable).toHaveBeenCalledWith(null));
+    await act(async () => {
+      await expect(commands[0]!.undo()).rejects.toThrow("Failed to fetch");
+    });
+
+    syncTodoTree.mockImplementation(async (nodes: TodoNode[]) => {
+      sent.push(nodes);
+    });
+    act(() => result.current.updateNode("kept", { title: "edited" }));
+    await waitFor(() =>
+      expect(sent.at(-1)?.map((n) => n.title).sort()).toEqual([
+        "edited",
+        "quiet",
+      ]),
+    );
+    errors.mockRestore();
+    warns.mockRestore();
   });
 });

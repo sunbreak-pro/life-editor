@@ -7,14 +7,12 @@ import {
   tagGroupKey as groupKey,
   filterTagGroups,
   filterNotesBySearch,
-  isNoteKeptOffline,
   sortNotesForList,
   buildDefaultNoteList,
   DEFAULT_NOTE_LIST_LIMIT,
   useFrozenNoteSortKey,
   TagHeadingIcon,
 } from "@life-editor/shared";
-import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 
 /*
  * List half of the Notes host (extracted from NotesView.tsx — hooks split,
@@ -95,17 +93,7 @@ export function useNoteListState() {
     });
   }, []);
 
-  /*
-   * #2334: offline the list holds what can actually be opened: pinned notes,
-   * whose bodies are stored on the device, and notes created offline (#2337).
-   * Everything downstream reads this, so every list and count agrees. The
-   * Provider keeps the whole list, and a reconnect brings the rest back.
-   */
-  const offline = !useOnlineStatus();
-  const listNotes = useMemo(
-    () => (offline ? notes.notes.filter(isNoteKeptOffline) : notes.notes),
-    [offline, notes.notes],
-  );
+  const listNotes = notes.notes;
 
   /*
    * The search filter, applied before grouping so a query narrows every tag
@@ -383,7 +371,6 @@ export function useNoteListState() {
     handleSearchChange,
     hasNotes,
     listNotes,
-    offline,
     searchActive,
     searchEmpty,
     /*

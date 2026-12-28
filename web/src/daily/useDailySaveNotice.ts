@@ -10,15 +10,11 @@ import { useToastOptional, useTranslation } from "@life-editor/shared";
  * needs its own words, so the toast is raised here with the same tone and
  * duration rather than through it.
  *
- * A held save (`queued`, a network failure that went into the send-later box)
- * is NOT a failure here: the connection band already counts it, and a toast
- * on top would say the same thing twice.
- *
  * One toast per failing streak OF A DAY. The editor saves on every debounce,
  * so a server that keeps refusing would otherwise stack a toast per pause in
  * the typing — the toast stack does not merge repeats. The streak is per day
  * because the text at risk is: a refusal on another day is another text the
- * reader has not been told about. A save of the day that lands (or is held)
+ * reader has not been told about. A save of the day that lands
  * ends its streak for both kinds: a body save carries the mood line too, so it
  * has saved the stars as well.
  *
@@ -43,7 +39,7 @@ export type DailySaveKind = "body" | "mood";
 export interface DailySaveNotice {
   /**
    * Call as a save of `date` starts, and call what it returns with whether
-   * that save landed (a held one counts as landed).
+   * that save landed.
    */
   track: (
     kind: DailySaveKind,

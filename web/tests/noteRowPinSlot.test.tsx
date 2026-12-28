@@ -141,8 +141,6 @@ const LIST_LABELS: NotesSidebarListLabels = {
   otherItems: (n) => `Other items (${n})`,
   closeOtherItems: "Close",
   backToList: "Back",
-  createdOffline: "Offline",
-  unsentLocked: "Unsent",
   pinnedHeading: "Pinned",
   allHeading: "All",
   updatedToday: (time) => `Updated today ${time}`,

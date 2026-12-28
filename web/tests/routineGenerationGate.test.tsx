@@ -4,7 +4,6 @@ import {
   RoutineProvider,
   addDaysKey,
   clearDomainSnapshots,
-  setSessionUnreachable,
   todayDateKey,
   useRoutineContext,
   useScheduleItemsRoutineSync,
@@ -147,12 +146,10 @@ async function settle(): Promise<void> {
 
 beforeEach(() => {
   clearDomainSnapshots();
-  setSessionUnreachable(false);
   ctx.date = TODAY;
 });
 
 afterEach(() => {
-  setSessionUnreachable(false);
   vi.restoreAllMocks();
 });
 
@@ -205,7 +202,7 @@ describe("occurrence generation waits for the server's routine list (#2951)", ()
   });
 
   it("writes nothing on an offline boot, where the refetch never lands", async () => {
-    setSessionUnreachable(true);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const t = setup([makeRoutine("routine-a")]);
     await settle();
     await act(async () => {

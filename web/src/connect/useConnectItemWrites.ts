@@ -8,7 +8,6 @@ import {
 import {
   afterSettled,
   logServiceError,
-  NoteWriteBlockedError,
   useToastOptional,
   useTranslation,
   useUndoRedoOptional,
@@ -62,22 +61,6 @@ export function canDeleteItem(item: TagHubItem): boolean {
     item.role === "daily" ||
     (item.role === "event" && !item.repeats)
   );
-}
-
-/*
- * Why a note's rename or delete cannot run now (#2337) — the rule
- * useNotesUnifiedCRUD applies through `noteWriteBlock`, which the shared
- * package does not export.
- */
-function notesOffline(): boolean {
-  return typeof navigator !== "undefined" && navigator.onLine === false;
-}
-
-function noteBlock(note: NoteNode | undefined): NoteWriteBlockedError | null {
-  if (notesOffline()) return new NoteWriteBlockedError("offline");
-  return note?.createdOffline === true
-    ? new NoteWriteBlockedError("unsent")
-    : null;
 }
 
 /** Same rule as notesUnifiedHelpers' `collectNoteSubtree`: the note and every
@@ -135,33 +118,20 @@ export function useConnectItemWrites<S extends ConnectWritableSources>({
   const fail = useCallback((operation: string, error: unknown) => {
     const { toast: notify, t: tr, reload: reread } = live.current;
     logServiceError("Connect item menu", operation, error);
-    notify?.showToast(
-      "danger",
-      error instanceof NoteWriteBlockedError
-        ? tr(
-            error.block === "offline"
-              ? "materials.notes.offlineLocked"
-              : "materials.notes.unsentLocked",
-          )
-        : tr("connect.itemMenu.writeFailed"),
-    );
+    notify?.showToast("danger", tr("connect.itemMenu.writeFailed"));
     // The row was already changed on screen; the read puts back what is true.
     reread();
   }, []);
 
-  /** One command on the global stack; `needsConnection` for a note's (#2337). */
+  /** One command on the global stack. */
   const record = useCallback(
     (
       domain: "note" | "daily" | "scheduleItem",
       label: string,
       undo: () => Promise<unknown>,
       redo: () => Promise<unknown>,
-      needsConnection = false,
     ) => {
       const run = (write: () => Promise<unknown>) => async (): Promise<void> => {
-        if (needsConnection && notesOffline()) {
-          throw new NoteWriteBlockedError("offline");
-        }
         try {
           await write();
         } finally {
@@ -183,11 +153,6 @@ export function useConnectItemWrites<S extends ConnectWritableSources>({
       const { id } = item;
       if (item.role === "note") {
         const note = live.current.sources.notes.find((n) => n.id === id);
-        const blocked = noteBlock(note);
-        if (blocked) {
-          fail("renameNote", blocked);
-          return;
-        }
         const before = note?.title ?? "";
         if (before === title) return;
         setSources((prev) => ({
@@ -204,7 +169,6 @@ export function useConnectItemWrites<S extends ConnectWritableSources>({
             await dataService.updateNoteUnified(id, { title: before });
           },
           () => dataService.updateNoteUnified(id, { title }),
-          true,
         );
         return;
       }
@@ -236,11 +200,6 @@ export function useConnectItemWrites<S extends ConnectWritableSources>({
       const { id } = item;
       if (item.role === "note") {
         const all = live.current.sources.notes;
-        const blocked = noteBlock(all.find((n) => n.id === id));
-        if (blocked) {
-          fail("deleteNote", blocked);
-          return;
-        }
         const ids = noteSubtreeIds(all, id);
         const gone = new Set(ids);
         setSources((prev) => ({
@@ -263,7 +222,6 @@ export function useConnectItemWrites<S extends ConnectWritableSources>({
             );
           },
           trash,
-          true,
         );
         return;
       }

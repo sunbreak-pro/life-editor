@@ -78,22 +78,6 @@ describe("useDailiesUnifiedAPI.upsertDaily (#371)", () => {
     warn.mockRestore();
   });
 
-  it("resolves with the held node, not null, for a save the outbox took", async () => {
-    // #3071: the screen tells a refusal (null) from a network failure that went
-    // into the send-later box. The box answers the write with a `queued` node,
-    // and that has to reach the caller as it is.
-    const held: DailyNode = { ...SAVED, queued: true };
-    const ds = makeDS(() => Promise.resolve(held));
-    const { result } = renderHook(
-      () => useDailiesUnifiedAPI({ dataService: ds }),
-      { wrapper },
-    );
-
-    await expect(
-      result.current.upsertDaily("2026-07-26", "hello"),
-    ).resolves.toEqual(held);
-  });
-
   it("still updates local state before the write lands", async () => {
     let release: ((node: DailyNode) => void) | undefined;
     const ds = makeDS(

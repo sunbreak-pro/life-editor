@@ -109,8 +109,6 @@ export interface NoteDetailSurfaceProps {
   onTagContextMenu?: (tagId: string, event: MouseEvent) => void;
   /** The same panel from a hold on the chip (#2395). Narrow only. */
   onTagLongPress?: (tagId: string, chip: HTMLElement) => void;
-  /** While offline: why the title, pin and delete are off (#2337). */
-  offlineReason?: string;
   /**
    * Narrow: the title shows at most two lines cut with "…" until it is pressed
    * (#2986). Ignored with `variant="main"`.
@@ -138,7 +136,6 @@ export function NoteDetailSurface({
   onTitleAutoFocused,
   onTagContextMenu,
   onTagLongPress,
-  offlineReason,
   clampTitleWhenIdle,
 }: NoteDetailSurfaceProps) {
   const hasPassword = note.hasPassword === true;
@@ -158,7 +155,6 @@ export function NoteDetailSurface({
       onTitleCommit={onTitleCommit}
       onTogglePin={onTogglePin}
       onDelete={onDelete}
-      offlineReason={offlineReason}
       titleLabel={labels.title}
       titlePlaceholder={labels.titlePlaceholder}
       pinLabel={labels.pin}

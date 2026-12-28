@@ -9,7 +9,6 @@ import {
   type WebSyncContextValue,
 } from "../src/context/SyncContextValue";
 import { SYNC_DOMAINS } from "../src/context/syncDomains";
-import { setSessionUnreachable } from "../src/state/connectivity";
 import {
   clearDomainSnapshots,
   forgetDomainSnapshots,
@@ -93,11 +92,9 @@ beforeEach(async () => {
   await forgetDomainSnapshots(USER);
   globalThis.indexedDB = new IDBFactory();
   clearDomainSnapshots();
-  setSessionUnreachable(false);
 });
 
 afterEach(() => {
-  setSessionUnreachable(false);
   vi.restoreAllMocks();
 });
 
@@ -129,7 +126,7 @@ describe("useDomainLoad confirmed (#2951)", () => {
   });
 
   it("stays false offline, where no read starts", async () => {
-    setSessionUnreachable(true);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const ds = stubDataService();
     writeDomainSnapshot("notes", ds, undefined, ["replayed"]);
     const load = vi.fn().mockResolvedValue(["read"]);
@@ -228,7 +225,7 @@ describe("useRoutinesAPI routinesConfirmed (#2951)", () => {
     ]);
     clearDomainSnapshots();
     await hydrateDomainSnapshots(USER);
-    setSessionUnreachable(true);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
 
     const fetchAllRoutines = vi.fn().mockResolvedValue([routine("routine-a")]);
     const ds = stubDataService({ fetchAllRoutines });

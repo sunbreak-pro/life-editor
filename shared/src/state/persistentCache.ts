@@ -41,21 +41,13 @@ const DB_PREFIX = "life-editor-cache:";
  * still running an older build closes its connection when a newer one opens this
  * (`onversionchange`), then fails to reopen with a VersionError. That tab loses
  * its stored writes until it reloads, and the update band is already asking it to.
+ * That cost is why a database created at 2 keeps its unread `noteBodies` store
+ * (#2334, removed by #2762) instead of a bump that drops it; sign-out deletes it.
  */
 const IDB_VERSION = 2;
 const META_STORE = "meta";
 const SNAPSHOT_STORE = "snapshots";
-/** Pinned notes' bodies (#2334, `noteBodyStore.ts`). */
-const NOTE_BODY_STORE = "noteBodies";
 const SCHEMA_KEY = "schemaVersion";
-
-/**
- * How long a read of this database may take while offline (#2334). Online a slow
- * one is covered by the network read that follows. Offline this is the only
- * source, and giving up shows empty lists or the sign-in screen, so it gets far
- * longer than the online limit. A cold open on a phone has not been measured.
- */
-export const OFFLINE_READ_TIMEOUT_MS = 5_000;
 
 /** One stored slot. `key` is a `DomainSnapshotKey`. */
 export interface PersistedSnapshot {
@@ -66,18 +58,11 @@ export interface PersistedSnapshot {
   cursor?: ChangeCursor;
 }
 
-/** One pinned note's body, under the list stamp it was read for. */
-export interface PersistedNoteBody {
-  id: string;
-  updatedAt: string;
-  content: string;
-}
-
 export function cacheDbName(userId: string): string {
   return `${DB_PREFIX}${userId}`;
 }
 
-export function factory(): IDBFactory | null {
+function factory(): IDBFactory | null {
   try {
     return typeof indexedDB === "undefined" ? null : indexedDB;
   } catch {
@@ -86,14 +71,14 @@ export function factory(): IDBFactory | null {
   }
 }
 
-export function settle<T>(req: IDBRequest<T>): Promise<T> {
+function settle<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-export function committed(tx: IDBTransaction): Promise<void> {
+function committed(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
@@ -115,8 +100,6 @@ async function openFresh(userId: string): Promise<IDBDatabase> {
         upgrading.createObjectStore(META_STORE);
       if (!upgrading.objectStoreNames.contains(SNAPSHOT_STORE))
         upgrading.createObjectStore(SNAPSHOT_STORE, { keyPath: "key" });
-      if (!upgrading.objectStoreNames.contains(NOTE_BODY_STORE))
-        upgrading.createObjectStore(NOTE_BODY_STORE, { keyPath: "id" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -130,15 +113,11 @@ async function openFresh(userId: string): Promise<IDBDatabase> {
   };
 
   // Written under another shape: empty it before anyone reads it.
-  const tx = db.transaction(
-    [META_STORE, SNAPSHOT_STORE, NOTE_BODY_STORE],
-    "readwrite",
-  );
+  const tx = db.transaction([META_STORE, SNAPSHOT_STORE], "readwrite");
   const done = committed(tx);
   const version = await settle(tx.objectStore(META_STORE).get(SCHEMA_KEY));
   if (version !== CACHE_SCHEMA_VERSION) {
     tx.objectStore(SNAPSHOT_STORE).clear();
-    tx.objectStore(NOTE_BODY_STORE).clear();
     tx.objectStore(META_STORE).put(CACHE_SCHEMA_VERSION, SCHEMA_KEY);
   }
   await done;
@@ -190,69 +169,6 @@ export async function deletePersistedSnapshot(
   const done = committed(tx);
   tx.objectStore(SNAPSHOT_STORE).delete(key);
   await done;
-}
-
-/** Is any list stored for `userId`? Decides the offline entry (#2334). */
-export async function hasPersistedSnapshots(userId: string): Promise<boolean> {
-  const db = await open(userId);
-  const tx = db.transaction(SNAPSHOT_STORE, "readonly");
-  return (await settle(tx.objectStore(SNAPSHOT_STORE).count())) > 0;
-}
-
-/** Every pinned body stored for `userId`. */
-export async function readPersistedNoteBodies(
-  userId: string,
-): Promise<PersistedNoteBody[]> {
-  const db = await open(userId);
-  const tx = db.transaction(NOTE_BODY_STORE, "readonly");
-  const rows = await settle(tx.objectStore(NOTE_BODY_STORE).getAll());
-  return rows as PersistedNoteBody[];
-}
-
-/** The ids stored, without their bodies: a sync's clean-up needs no more. */
-export async function readPersistedNoteBodyIds(
-  userId: string,
-): Promise<string[]> {
-  const db = await open(userId);
-  const tx = db.transaction(NOTE_BODY_STORE, "readonly");
-  const keys = await settle(tx.objectStore(NOTE_BODY_STORE).getAllKeys());
-  return keys as string[];
-}
-
-export async function writePersistedNoteBody(
-  userId: string,
-  body: PersistedNoteBody,
-): Promise<void> {
-  const db = await open(userId);
-  const tx = db.transaction(NOTE_BODY_STORE, "readwrite");
-  const done = committed(tx);
-  tx.objectStore(NOTE_BODY_STORE).put(body);
-  await done;
-}
-
-export async function deletePersistedNoteBodies(
-  userId: string,
-  ids: readonly string[],
-): Promise<void> {
-  if (ids.length === 0) return;
-  const db = await open(userId);
-  const tx = db.transaction(NOTE_BODY_STORE, "readwrite");
-  const done = committed(tx);
-  const store = tx.objectStore(NOTE_BODY_STORE);
-  for (const id of ids) store.delete(id);
-  await done;
-}
-
-/**
- * Ask the browser not to evict this site's storage under pressure (#2334). The
- * browser may refuse, and then nothing changes.
- */
-export async function requestPersistentStorage(): Promise<void> {
-  try {
-    await navigator.storage?.persist?.();
-  } catch {
-    // Refused or unavailable: the copy is still there until the browser needs it.
-  }
 }
 
 /** Delete the user's whole database (sign-out). */

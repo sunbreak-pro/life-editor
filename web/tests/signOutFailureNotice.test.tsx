@@ -87,10 +87,3 @@ describe("a refused sign-out", () => {
     expect(main).toContain("<SignOutFailureNotice />");
   });
 });
-
-describe("the read ahead of pinned notes", () => {
-  it("is mounted for the whole session, not with the Notes tab", () => {
-    const main = readFileSync(join(srcRoot, "MainScreen.tsx"), "utf8");
-    expect(main).toContain("<PinnedNotesReadAhead dataService={ds} />");
-  });
-});
