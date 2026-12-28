@@ -151,6 +151,7 @@ function todoShape(): object {
     completed_at: UPDATED,
     original_parent_id: "task-0",
     sort_order: 1,
+    chart_order: 1,
   };
   return rowsToTodoNode(meta, payload);
 }
@@ -465,6 +466,11 @@ SHAPES_BY_VERSION[2] = {
   ...SHAPES_BY_VERSION[1],
   cursor: ["at", "readAt", "seen", "settling"],
   "cursor.settling": ["changedAt", "firstAt"],
+};
+// #3213: a todo gained its place on the timechart.
+SHAPES_BY_VERSION[3] = {
+  ...SHAPES_BY_VERSION[2],
+  todoTree: ["chartOrder", ...SHAPES_BY_VERSION[2].todoTree],
 };
 
 describe("persistent cache — stored node shapes (#2331)", () => {

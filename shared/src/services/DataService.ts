@@ -878,6 +878,12 @@ export interface GoalsDataService {
   /** Idempotent — an already-linked pair returns its live link. */
   linkGoalTodo(goalId: string, todoId: string): Promise<GoalTodoLink>;
   unlinkGoalTodo(goalId: string, todoId: string): Promise<void>;
+  /** The todo's place under this goal on the timechart; null = not arranged. */
+  setGoalTodoLinkOrder(
+    goalId: string,
+    todoId: string,
+    chartOrder: number | null,
+  ): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------

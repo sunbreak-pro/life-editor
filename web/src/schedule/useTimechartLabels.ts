@@ -134,6 +134,13 @@ export function useTimechartLabels(): TimechartCopy {
         date: row.date ? formatShortDate(language, row.date) : "",
         state: markStates[row.state],
       });
+    const gripName = (row: TimechartGoalRow | TimechartTodoRow): string =>
+      row.kind === "goal"
+        ? t("timechart.gripGoal", {
+            kind: kindNames[goalKindOf(row.goal.periodKind)],
+            title: row.title,
+          })
+        : t("timechart.gripTodo", { title: row.title });
     const legend = {
       now: t("timechart.legend.now"),
       future: t("timechart.legend.future"),
@@ -187,6 +194,9 @@ export function useTimechartLabels(): TimechartCopy {
           end: formatShortDate(language, end),
         }),
       markName,
+      gripName,
+      rowPlaced: (title, place, total) =>
+        t("timechart.rowPlaced", { title, place, total }),
     };
 
     const filter: TimechartFilterPanelLabels = {

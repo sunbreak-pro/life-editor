@@ -99,6 +99,11 @@ export interface TimechartGoalWrites {
    * the ticks still being written laid over it.
    */
   applyRead: (next: TimechartSources, fence: number) => void;
+  /**
+   * Drop the reads already on their way, for a write made outside this hook
+   * whose old value they may hold (`useTimechartReorder`, #3213).
+   */
+  moveReadFence: () => void;
   renameGoal: (goalId: string, title: string) => void;
   changeParent: (goalId: string, parentGoalId: string | null) => void;
   /**
@@ -194,6 +199,9 @@ export function useTimechartGoalWrites({
 
   const linkWriteFence = useRef(0);
   const readFence = useCallback(() => linkWriteFence.current, []);
+  const moveReadFence = useCallback(() => {
+    linkWriteFence.current += 1;
+  }, []);
   const applyRead = useCallback(
     (next: TimechartSources, fence: number) => {
       if (fence === linkWriteFence.current) setSources(overlayTicks(next));
@@ -687,6 +695,7 @@ export function useTimechartGoalWrites({
   return {
     readFence,
     applyRead,
+    moveReadFence,
     saveLinks,
     renameGoal,
     changeParent,

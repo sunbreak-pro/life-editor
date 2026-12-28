@@ -391,6 +391,28 @@ export class SupabaseGoalsService implements GoalsDataService {
     if (error) throw new Error(`unlinkGoalTodo: ${error.message}`);
   }
 
+  /**
+   * A linked todo's place among its goal's todos on the timechart (#3213);
+   * null takes it back to not arranged. A pair no longer linked is a no-op, as
+   * in unlinkGoalTodo: there is no place left to hold.
+   */
+  async setGoalTodoLinkOrder(
+    goalId: string,
+    todoId: string,
+    chartOrder: number | null,
+  ): Promise<void> {
+    const { error } = await this.client
+      .from("goal_todo_links")
+      .update({
+        chart_order: chartOrder,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("goal_id", goalId)
+      .eq("todo_id", todoId)
+      .eq("is_deleted", false);
+    if (error) throw new Error(`setGoalTodoLinkOrder: ${error.message}`);
+  }
+
   private async findLiveLink(
     goalId: string,
     todoId: string,
@@ -420,6 +442,7 @@ export const PHASE2_GOALS_METHOD_NAMES = [
   "fetchGoalTodoLinks",
   "linkGoalTodo",
   "unlinkGoalTodo",
+  "setGoalTodoLinkOrder",
 ] as const;
 
 export type GoalsMethodName = (typeof PHASE2_GOALS_METHOD_NAMES)[number];

@@ -25,7 +25,8 @@ import { useUndoRedoOptional } from "@life-editor/shared";
  * tree's own label ("todoTreeChange" also covers adding one), so the same act
  * reads the same in every section. "changeGoalDates" is a goal bar dragged or
  * moved with the arrow keys (#3067); "changeGoalKind" is a goal's kind
- * picked on its panel (#3123).
+ * picked on its panel (#3123); "reorderTimechart" is a goal or a todo put in
+ * another place by hand on the timechart (#3213).
  */
 export const GOALS_UNDO_LABELS = [
   "createGoal",
@@ -36,6 +37,7 @@ export const GOALS_UNDO_LABELS = [
   "toggleGoalAchieved",
   "deleteGoal",
   "linkGoalTodos",
+  "reorderTimechart",
   "todoTreeChange",
 ] as const;
 

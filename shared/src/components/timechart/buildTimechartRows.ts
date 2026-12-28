@@ -35,6 +35,11 @@ import { overlapsRange, type TimechartRange } from "./timechartScale";
  * standard order, the most progress first, or by name. A tie keeps the
  * standard order, so a sort never shuffles goals it cannot tell apart.
  *
+ * The order given by hand (#3213, `chartOrder`) comes before all of the
+ * standard order: the arranged rows first, by their number, then the others as
+ * they always were. Goals under one parent, one goal's todos, and the todos
+ * linked to no goal are each arranged on their own (`timechartReorder`).
+ *
  * Pure: no React, no clock (the host passes `todayKey`), no I/O.
  */
 
@@ -66,6 +71,8 @@ export interface TimechartGoalRow {
   ownRange: boolean;
   state: TimechartBarState;
   progress: { done: number; total: number };
+  /** The goal it is nested under as drawn (`timechartParentGoalId`). */
+  parentId: string | null;
   hasChildren: boolean;
   collapsed: boolean;
 }
@@ -99,9 +106,15 @@ export type TimechartRow =
   | TimechartTodoRow
   | TimechartLooseHeadRow;
 
+/** What the chart reads of a goal ↔ todo link. */
+export type TimechartLink = Pick<
+  GoalTodoLink,
+  "goalId" | "todoId" | "isDeleted" | "chartOrder"
+>;
+
 export interface BuildTimechartRowsInput {
   goals: readonly Goal[];
-  links: readonly Pick<GoalTodoLink, "goalId" | "todoId" | "isDeleted">[];
+  links: readonly TimechartLink[];
   todos: readonly TodoNode[];
   /** `YYYY-MM-DD` — the day the states are judged against. */
   todayKey: string;
@@ -119,9 +132,10 @@ export interface BuildTimechartRowsInput {
 }
 
 /**
- * The goal orders (#3005): "standard" is by period, then the first day, then
- * the goal's own order; "progress" puts the furthest along first; "name" is
- * by title, with the numbers in it read as numbers.
+ * The goal orders (#3005): "standard" is the order given by hand (#3213),
+ * then by period, then the first day, then the goal's own order; "progress"
+ * puts the furthest along first; "name" is by title, with the numbers in it
+ * read as numbers.
  */
 export type TimechartGoalSort = "standard" | "progress" | "name";
 
@@ -159,6 +173,21 @@ export function timechartGoalSpan(goal: Goal): {
   const span = goalDaySpan(goal);
   if (!span) return null;
   return { ...span, ownRange: !!(goal.startDate && goal.endDate) };
+}
+
+/**
+ * The goal `goal` is nested under: its parent while that one is live and may
+ * hold goals. A week never has children (the hierarchy stops there —
+ * judgeGoals), so a goal under one is drawn at the top.
+ */
+export function timechartParentGoalId(
+  goal: Goal,
+  liveGoalById: ReadonlyMap<string, Goal>,
+): string | null {
+  const parent = goal.parentGoalId
+    ? liveGoalById.get(goal.parentGoalId)
+    : undefined;
+  return parent && parent.periodKind !== "week" ? parent.id : null;
 }
 
 /**
@@ -209,16 +238,32 @@ export function timechartMarkState(
   return date < todayKey ? "late" : "scheduled";
 }
 
+/** Rows arranged by hand by their number, the rest after them (#3213). */
+export function compareChartOrder(
+  a: number | null | undefined,
+  b: number | null | undefined,
+): number {
+  if (a == null || b == null) return (a == null ? 1 : 0) - (b == null ? 1 : 0);
+  return a - b;
+}
+
 interface TodoEntry {
   id: string;
   title: string;
   status: TodoStatus;
   date: string | null;
+  /** Its place in the list it is in: the link's, or the todo's own. */
+  chartOrder: number | null;
   index: number;
 }
 
-/** By day, undated last; ties keep the todo list's own order. */
+/**
+ * The order given by hand, then by day, undated last; ties keep the todo
+ * list's own order.
+ */
 function compareTodos(a: TodoEntry, b: TodoEntry): number {
+  const arranged = compareChartOrder(a.chartOrder, b.chartOrder);
+  if (arranged !== 0) return arranged;
   if (a.date !== b.date) {
     if (a.date === null) return 1;
     if (b.date === null) return -1;
@@ -280,6 +325,7 @@ export function buildTimechartRows({
       title: t.title || untitled,
       status: t.status ?? "NOT_STARTED",
       date: todoScheduleSlot(t)?.date ?? null,
+      chartOrder: t.chartOrder ?? null,
       index,
     });
   });
@@ -295,7 +341,9 @@ export function buildTimechartRows({
     // otherwise be on no row at all, even with its day inside the range.
     if (shown.has(link.goalId)) linkedTodoIds.add(todo.id);
     const list = todosByGoal.get(link.goalId) ?? [];
-    if (!list.some((t) => t.id === todo.id)) list.push(todo);
+    if (!list.some((t) => t.id === todo.id)) {
+      list.push({ ...todo, chartOrder: link.chartOrder ?? null });
+    }
     todosByGoal.set(link.goalId, list);
   }
 
@@ -303,6 +351,7 @@ export function buildTimechartRows({
     const sa = spans.get(a.id)?.start ?? "";
     const sb = spans.get(b.id)?.start ?? "";
     return (
+      compareChartOrder(a.chartOrder, b.chartOrder) ||
       KIND_RANK[goalKindOf(a.periodKind)] -
         KIND_RANK[goalKindOf(b.periodKind)] ||
       (sa === sb ? 0 : sa < sb ? -1 : 1) ||
@@ -329,14 +378,11 @@ export function buildTimechartRows({
   const roots: Goal[] = [];
   for (const goal of liveGoals) {
     if (!shown.has(goal.id)) continue;
-    const parent = goal.parentGoalId
-      ? goalById.get(goal.parentGoalId)
-      : undefined;
-    // A week never has children (the hierarchy stops there — judgeGoals).
-    if (parent && shown.has(parent.id) && parent.periodKind !== "week") {
-      const list = childrenOf.get(parent.id) ?? [];
+    const parentId = timechartParentGoalId(goal, goalById);
+    if (parentId !== null && shown.has(parentId)) {
+      const list = childrenOf.get(parentId) ?? [];
       list.push(goal);
-      childrenOf.set(parent.id, list);
+      childrenOf.set(parentId, list);
     } else {
       roots.push(goal);
     }
@@ -360,7 +406,7 @@ export function buildTimechartRows({
 
   const rows: TimechartRow[] = [];
   const visiting = new Set<string>();
-  const walk = (goal: Goal, depth: number): void => {
+  const walk = (goal: Goal, depth: number, parentId: string | null): void => {
     if (visiting.has(goal.id)) return;
     visiting.add(goal.id);
     const judged = achievement[goal.id];
@@ -380,14 +426,15 @@ export function buildTimechartRows({
       ownRange: span.ownRange,
       state: timechartBarState(span, judged.achieved, todayKey),
       progress: goalProgress(judged),
+      parentId,
       hasChildren: childGoals.length + ownTodos.length > 0,
       collapsed: isCollapsed,
     });
     if (isCollapsed) return;
-    for (const child of childGoals) walk(child, depth + 1);
+    for (const child of childGoals) walk(child, depth + 1, goal.id);
     for (const todo of ownTodos) rows.push(todoRow(todo, depth + 1, goal.id));
   };
-  for (const root of roots.sort(compareShown)) walk(root, 0);
+  for (const root of roots.sort(compareShown)) walk(root, 0, null);
   // A goal's own chart lists only what hangs under that goal.
   if (subtree) return rows;
 

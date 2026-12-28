@@ -44,4 +44,10 @@ export interface TodoNode {
   priority?: 1 | 2 | 3 | 4 | null;
   reminderEnabled?: boolean;
   reminderOffset?: number;
+  /**
+   * Its place among the todos linked to no goal on the timechart (#3213,
+   * 0048), given by hand; absent when never arranged, and null in an update
+   * that takes it back. `order` stays the todo list's own.
+   */
+  chartOrder?: number | null;
 }

@@ -161,6 +161,10 @@ describe("every role bumps items_meta.updated_at on a payload-only update", () =
       run: () => todoUpdatesToPatches({ isExpanded: true }, "u1", NOW),
     },
     {
+      role: "task, its place on the timechart (#3213)",
+      run: () => todoUpdatesToPatches({ chartOrder: 2 }, "u1", NOW),
+    },
+    {
       role: "note",
       run: () => noteUpdatesToPatches({ isPinned: true }, "u1", NOW),
     },

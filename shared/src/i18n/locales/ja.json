@@ -892,6 +892,10 @@
     "barHint": "押すと詳しい内容が出ます。ドラッグで期間ごと動かし、端をドラッグするとその日だけが動きます。フォーカスがあるときは ← / → で 1 日ずつ動き、Shift + ← / → で終了日だけが動きます。Esc で元に戻ります。",
     "barRange": "{{start}} – {{end}}",
     "markName": "Todo「{{title}}」 {{date}}、{{state}}",
+    "gripGoal": "並べ替え: {{kind}} 「{{title}}」。上下の矢印キーで動かせます",
+    "gripTodo": "並べ替え: Todo「{{title}}」。上下の矢印キーで動かせます",
+    "rowPlaced": "「{{title}}」を {{total}} 件中 {{place}} 番目に動かしました",
+    "reorderFailed": "並べ替えを保存できませんでした。通信を確認して、もう一度操作してください。",
     "scrollLabel": "タイムチャートの表示（横に動かせます）",
     "sort": {
       "heading": "並び替え",
@@ -1024,6 +1028,7 @@
       "toggleGoalAchieved": "目標の達成切替",
       "deleteGoal": "目標の削除",
       "linkGoalTodos": "つなぐ Todo の変更",
+      "reorderTimechart": "タイムチャートの並べ替え",
       "createScheduleItem": "予定の作成",
       "updateScheduleItem": "予定の変更",
       "toggleScheduleItemComplete": "予定の完了切替",

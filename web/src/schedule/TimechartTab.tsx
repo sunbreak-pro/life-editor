@@ -68,13 +68,16 @@ import {
   type TimechartSources,
 } from "./useTimechartGoalWrites";
 import { useTimechartLabels } from "./useTimechartLabels";
+import { useTimechartReorder } from "./useTimechartReorder";
 
 /*
  * Schedule's Timechart tab host (#3003): the one place every goal is laid
  * out and edited since Connect's goal tab went (#3005). Reads every live goal,
  * the todo list and the links between them, and hands them to the pure
  * shared `TimechartView`, with the copy resolved here (§6.4). A goal's range
- * is written when its bar is moved (#3067, `useTimechartGoalMoves`).
+ * is written when its bar is moved (#3067, `useTimechartGoalMoves`), and the
+ * order of the rows when one is moved by its grip (#3213,
+ * `useTimechartReorder`).
  *
  * The side of the chart (#3068). Pressing a row picks it:
  *   - a goal's details are the shared `GoalDetailPanel`, with the goal's first
@@ -229,9 +232,18 @@ function TimechartChart({
       })),
     [],
   );
+  // The sources with the orders still being saved drawn over them. Only the
+  // chart reads the order, so everything else here keeps to `sources`.
+  const { sources: arranged, moveRow } = useTimechartReorder({
+    dataService,
+    sources,
+    setSources,
+    moveReadFence: writes.moveReadFence,
+    reload,
+  });
   const { goals, moveGoal, saveRange } = useTimechartGoalMoves({
     dataService,
-    goals: sources.goals,
+    goals: arranged.goals,
     patchGoal,
     reload,
   });
@@ -823,8 +835,8 @@ function TimechartChart({
       <TimechartView
         key={`${open.seq}:${openGoalId === null || openGoal !== null}`}
         goals={goals}
-        links={sources.links}
-        todos={sources.todos}
+        links={arranged.links}
+        todos={arranged.todos}
         todayKey={todayKey}
         narrow={narrow}
         // A goal's chart waits for its goal, as one just made may still be
@@ -835,6 +847,7 @@ function TimechartChart({
         retrying={isLoading}
         labels={copy.chart}
         onMoveGoal={moveGoal}
+        onMoveRow={moveRow}
         filter={shownFilter}
         sort={sort}
         tagMembers={tagMembers}

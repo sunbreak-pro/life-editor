@@ -53,13 +53,19 @@ function reattachMetaServerCols(
 /**
  * Re-attach the generated `parent_item_role` column to a write-row, as
  * PG exposes it on SELECT (always 'task' for tasks_payload, 0009
- * generated stored), plus `work_duration_minutes`, which no write carries
- * since #2718 and which a fresh row therefore reads back as NULL.
+ * generated stored), plus the two columns the write-row leaves out and which a
+ * fresh row therefore reads back as NULL: `work_duration_minutes` (#2718) and
+ * `chart_order` (#3213).
  */
 function reattachPayloadGeneratedCols(
   writeRow: TasksPayloadWriteRow,
 ): TasksPayloadRow {
-  return { ...writeRow, parent_item_role: "task", work_duration_minutes: null };
+  return {
+    ...writeRow,
+    parent_item_role: "task",
+    work_duration_minutes: null,
+    chart_order: null,
+  };
 }
 
 function roundtrip(node: TodoNode): TodoNode {
@@ -392,6 +398,7 @@ describe("order ↔ sort_order rename", () => {
       completed_at: null,
       original_parent_id: null,
       sort_order: 7,
+      chart_order: null,
     };
     const node = rowsToTodoNode(meta, payload);
     expect(node.order).toBe(7);
@@ -437,6 +444,7 @@ describe("work_duration_minutes (retired by #2718)", () => {
       ...payload,
       parent_item_role: "task",
       work_duration_minutes: 90,
+      chart_order: null,
     });
     expect(read).not.toHaveProperty("workDurationMinutes");
   });
@@ -452,5 +460,47 @@ describe("work_duration_minutes (retired by #2718)", () => {
       NOW,
     );
     expect(payloadPatch).not.toHaveProperty("work_duration_minutes");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #3213: chart_order, the todo's place on the timechart
+// ---------------------------------------------------------------------------
+
+describe("chart_order (#3213)", () => {
+  const node: TodoNode = {
+    id: "task-10",
+    type: "task",
+    title: "arranged",
+    parentId: null,
+    order: 0,
+    createdAt: "2026-05-23T10:00:00.000Z",
+    chartOrder: 4,
+  };
+
+  it("reads the number, and leaves the key off a todo never arranged", () => {
+    const { meta, payload } = todoNodeToRows(node, TEST_USER_ID);
+    const read = (chart_order: number | null): TodoNode =>
+      rowsToTodoNode(reattachMetaServerCols(meta, node), {
+        ...reattachPayloadGeneratedCols(payload),
+        chart_order,
+      });
+    expect(read(0).chartOrder).toBe(0);
+    expect(read(null)).not.toHaveProperty("chartOrder");
+  });
+
+  // syncTodoTree upserts whole rows from a tree that may be older than the
+  // last arrangement: the column in the row would put the old order back.
+  it("leaves the column out of the whole-row write", () => {
+    const { payload } = todoNodeToRows(node, TEST_USER_ID);
+    expect(payload).not.toHaveProperty("chart_order");
+  });
+
+  it("writes a number, clears on an explicit null, and skips a patch without it", () => {
+    const patch = (updates: Partial<TodoNode>): object =>
+      todoUpdatesToPatches(updates, TEST_USER_ID, NOW).payloadPatch;
+    expect(patch({ chartOrder: 0 })).toEqual({ chart_order: 0 });
+    expect(patch({ chartOrder: null })).toEqual({ chart_order: null });
+    expect(patch({ order: 2 })).not.toHaveProperty("chart_order");
   });
 });

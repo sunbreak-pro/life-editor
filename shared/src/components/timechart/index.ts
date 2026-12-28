@@ -1,8 +1,8 @@
 /*
  * Timechart sub-barrel (#3003) — the Schedule section's second tab: goals as
  * bars and todos as marks on a time axis, with its side panel, filter, sort
- * (#3005) and add box (#3068), opened from a list of charts (#3004). Pure and
- * injection-only; the host is
+ * (#3005) and add box (#3068), opened from a list of charts (#3004), and its
+ * rows put in an order by hand (#3213). Pure and injection-only; the host is
  * web/src/schedule/TimechartTab.tsx.
  */
 export {
@@ -16,6 +16,7 @@ export {
   type TimechartBarState,
   type TimechartGoalRow,
   type TimechartGoalSort,
+  type TimechartLink,
   type TimechartLooseHeadRow,
   type TimechartMarkState,
   type TimechartRow,
@@ -31,6 +32,19 @@ export {
   type TimechartDaySpan,
   type TimechartDragMode,
 } from "./timechartDrag";
+export {
+  moveTimechartRow,
+  planTimechartOrder,
+  timechartDropIndex,
+  timechartDropLine,
+  timechartRowMove,
+  timechartSiblings,
+  type TimechartDropLine,
+  type TimechartOrderSources,
+  type TimechartOrderWrite,
+  type TimechartRowGroup,
+  type TimechartRowMove,
+} from "./timechartReorder";
 export {
   TIMECHART_KEY_COMMIT_DELAY_MS,
   type TimechartGoalMove,

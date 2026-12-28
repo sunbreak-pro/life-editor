@@ -316,6 +316,96 @@ describe("buildTimechartRows", () => {
   });
 });
 
+describe("buildTimechartRows — the order given by hand (#3213)", () => {
+  const keys = (
+    over: Partial<Parameters<typeof buildTimechartRows>[0]> = {},
+  ): string[] =>
+    buildTimechartRows({
+      goals: GOALS,
+      links: LINKS,
+      todos: TODOS,
+      todayKey: TODAY,
+      range: RANGE,
+      untitled: "Untitled",
+      ...over,
+    }).map((r) => r.key);
+  const arranged = <T extends { id: string }>(
+    list: readonly T[],
+    orders: Record<string, number>,
+  ): T[] =>
+    list.map((n) => (n.id in orders ? { ...n, chartOrder: orders[n.id] } : n));
+
+  it("draws today's order when every number is null", () => {
+    const nulled = <T extends object>(list: readonly T[]): T[] =>
+      list.map((n) => ({ ...n, chartOrder: null }));
+    expect(
+      keys({
+        goals: nulled(GOALS),
+        links: nulled(LINKS),
+        todos: nulled(TODOS),
+      }),
+    ).toEqual(keys());
+  });
+
+  it("puts it before the kind and the days, with the unarranged rows after", () => {
+    // wNext (a week) over the year; own was never arranged.
+    const goals = arranged(GOALS, { wNext: 0, y1: 1, m1: 0 });
+    expect(keys({ goals })).toEqual([
+      "g:wNext",
+      "g:y1",
+      "g:m1",
+      "g:wDone",
+      "g:wDone:t:t3",
+      "g:m1:t:t2",
+      "g:m1:t:t1",
+      "g:m11",
+      "g:wLate",
+      "g:own",
+      ...keys().slice(keys().indexOf("head:loose")),
+    ]);
+  });
+
+  it("reads a goal's todos from their links and the loose ones from themselves", () => {
+    const rows = keys({
+      links: LINKS.map((l) => ({
+        ...l,
+        chartOrder: l.todoId === "t1" ? 0 : null,
+      })),
+      // t2's own number is for the loose list; under its goal it says nothing.
+      todos: arranged(TODOS, { t2: 0, t4: 0 }),
+    });
+    expect(rows.filter((k) => k.startsWith("g:m1:t:"))).toEqual([
+      "g:m1:t:t1",
+      "g:m1:t:t2",
+    ]);
+    expect(rows.slice(rows.indexOf("head:loose") + 1)).toEqual([
+      "loose:t:t4",
+      "loose:t:t8",
+      "loose:t:t7",
+      "loose:t:t5",
+    ]);
+  });
+
+  it("names the goal a row is drawn under", () => {
+    const rows = build();
+    expect(goalRow(rows, "y1").parentId).toBeNull();
+    expect(goalRow(rows, "wDone").parentId).toBe("m1");
+    // A week holds no goals, so one under it is drawn at the top.
+    const orphan = buildTimechartRows({
+      goals: [
+        goal({ id: "week" }),
+        goal({ id: "w", parentGoalId: "week" }),
+      ],
+      links: [],
+      todos: [],
+      todayKey: TODAY,
+      range: RANGE,
+      untitled: "Untitled",
+    });
+    expect(goalRow(orphan, "w").parentId).toBeNull();
+  });
+});
+
 /*
  * The goal order (#3005). Under the year, four December goals in this
  * standard order: "Goal 10" half done (1/2), "Goal 9" achieved (1/1), "Goal b"
@@ -401,6 +491,23 @@ describe("buildTimechartRows — the goal order (#3005)", () => {
       "Goal a",
       "Goal b",
     ]);
+  });
+
+  it("lets the asked sort win over the order given by hand (#3213)", () => {
+    const byHand = buildTimechartRows({
+      goals: sortGoals.map((g) =>
+        g.id === "m3" ? { ...g, chartOrder: 0 } : g,
+      ),
+      links: sortLinks,
+      todos: sortTodos,
+      todayKey: TODAY,
+      range: RANGE,
+      sort: "name",
+      untitled: "Untitled",
+    });
+    expect(
+      byHand.flatMap((r) => (r.kind === "goal" ? [r.title] : [])),
+    ).toEqual(order("name"));
   });
 
   it("keeps the standard order between goals the sort cannot tell apart", () => {
