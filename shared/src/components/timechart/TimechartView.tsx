@@ -1014,7 +1014,7 @@ function TimechartRowItem({
             ? "min-h-11 w-[calc(100vw-2.5rem)]"
             : "border-b border-r border-lumen-border",
           held &&
-            "after:absolute after:inset-0 after:bg-lumen-bg after:opacity-65",
+            "after:pointer-events-none after:absolute after:inset-0 after:bg-lumen-bg after:opacity-65",
           // A held finger lifts the row; it must not select its words or
           // raise the system's callout.
           arrange &&
