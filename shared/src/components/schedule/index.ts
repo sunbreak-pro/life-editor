@@ -160,8 +160,8 @@ export {
   type CalendarLensRowProps,
   type CalendarLensRowLabels,
 } from "./CalendarLensRow";
-// #1173: the tag-filter panel behind the toolbar's filter button — the
-// multi-select + saved-group surface that replaced the calendars ledger.
+// #1173: the tags and the saved groups of the filter screen — the
+// multi-select surface that replaced the calendars ledger.
 export {
   TagFilterPanel,
   type TagFilterPanelProps,
@@ -169,12 +169,20 @@ export {
   type TagFilterPanelTag,
   type TagFilterPanelGroup,
 } from "./TagFilterPanel";
-// #2990: the side column's add button and what the calendar shows.
+// #2990: the side column's add button and the row that opens the filters.
 export {
   ScheduleFilterStack,
   type ScheduleFilterStackProps,
   type ScheduleFilterStackLabels,
 } from "./ScheduleFilterStack";
+// #3214: every filter of the Calendar on one screen.
+export {
+  ScheduleFilterScreen,
+  type ScheduleFilterScreenProps,
+  type ScheduleFilterScreenLabels,
+  type ScheduleFilterConditions,
+  type ScheduleFilterKind,
+} from "./ScheduleFilterScreen";
 // #2393: the todo a link pointed at, above "その他の Todo".
 export {
   TodoFocusCard,

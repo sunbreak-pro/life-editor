@@ -12,13 +12,13 @@ import type {
 } from "../src/schedule/CalendarNarrowLayout";
 
 /*
- * #2079 → #3041 — the filter button in narrow's month header. #2079 added it
- * to open the tag panel; #3041 points it at the drawer, where every filter
- * lives. This file pins the button's own contract: it calls the host's opener,
+ * #2079 → #3214 — the filter button in narrow's month header. #2079 added it
+ * to open the tag panel; it opens the screen with every filter on it now. This
+ * file pins the button's own contract: it calls the host's opener,
  * lights while a filter is on (by its name, not a pressed state — #3054),
  * carries the count, meets the touch floor, and stands 0.375rem apart from
- * the steppers (#3211). Which opener the host hands it (the drawer, not the
- * tag dialog) is pinned in scheduleNarrowHost.test.tsx.
+ * the steppers (#3211). What the host's opener opens is pinned in
+ * scheduleNarrowHost.test.tsx.
  *
  * jsdom has no layout, so the 0.375rem is pinned as the class that makes it;
  * the measured gap is checked in a real browser.
@@ -71,7 +71,9 @@ function renderWith(filter?: Partial<CalendarNarrowFilter>) {
 describe("narrow's filter button (#2079 / #3041)", () => {
   it("calls the host's opener", () => {
     const { onOpen } = renderWith();
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const filter = screen.getByRole("button", { name: "Filters" });
+    expect(filter.getAttribute("aria-haspopup")).toBe("dialog");
+    fireEvent.click(filter);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 

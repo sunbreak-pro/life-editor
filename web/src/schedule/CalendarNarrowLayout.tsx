@@ -106,12 +106,12 @@ const ICON_BTN = `${ICON_BTN_SHAPE} ${TOOLBAR_TOGGLE_OFF}`;
 
 /**
  * The filters' entry on narrow. #2079 put a tag-filter button here, because
- * narrow had no way to apply or clear the lens; #3041 points it at the drawer
- * instead, which carries every filter (the same run as Desktop's side column)
- * and opens the tag dialog from its own 「タグで絞り込む」.
+ * narrow had no way to apply or clear the lens. #3041 pointed it at the
+ * drawer, where the filters were; #3214 gave them a screen of their own, which
+ * this opens without going through the drawer.
  */
 export interface CalendarNarrowFilter {
-  /** Opens the drawer — not the tag dialog (#3041). */
+  /** Opens the filter screen. */
   onOpen: () => void;
   /** Whether any filter is narrowing the month (lights the button). */
   active: boolean;
@@ -226,10 +226,11 @@ export function CalendarNarrowLayout({
                 type="button"
                 // The count rides the NAME, as on Desktop's toolbar: the badge
                 // is aria-hidden, so a screen reader hears the sentence once.
-                // No aria-pressed: the button only opens the drawer, and a
+                // No aria-pressed: the button only opens a screen, and a
                 // pressed state on top of "filtering (N)" said the state twice
                 // (#3054).
                 aria-label={header.filter.label}
+                aria-haspopup="dialog"
                 onClick={header.filter.onOpen}
                 className={cn(
                   ICON_BTN_SHAPE,

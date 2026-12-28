@@ -8,8 +8,8 @@ import {
 } from "../src/components/schedule";
 
 /*
- * TagFilterPanel (#1173) — the surface behind the Calendar toolbar's filter
- * button, and the ONLY place the Issue's multi-select contract is machine-
+ * TagFilterPanel (#1173) — the tags and the saved groups of the Calendar's
+ * filter screen (#3214), and the ONLY place the Issue's multi-select contract is machine-
  * checked: CalendarTab needs the whole Provider stack plus real layout, and
  * jsdom has neither.
  *
@@ -158,6 +158,24 @@ describe("TagFilterPanel — the tag multi-select", () => {
     expect(close.className).toContain("min-h-11");
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Clear and Close to a host that draws its own (#3214)", () => {
+    const { onSaveGroup } = renderPanel({
+      selectedTagIds: ["tag-work"],
+      onClose: vi.fn(),
+      hideActions: true,
+    });
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    // Only that row goes: the ticks and the groups are all still there.
+    expect(isChecked(checkbox("Work"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: LABELS.saveCurrent }));
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Weekdays" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: LABELS.save }));
+    expect(onSaveGroup).toHaveBeenCalledWith("Weekdays");
   });
 
   it("says the list is loading rather than 'you have no tags'", () => {
