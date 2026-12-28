@@ -7,7 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   act,
   cleanup,
@@ -164,6 +164,33 @@ function liveDS(seed: { goals?: Goal[] } = {}) {
   return { ds, service, updateGoal, setGoalTodoLinkOrder, updateTodo };
 }
 
+/** Stops every order at the service, to be let through one at a time. */
+function holdOrders(service: ReturnType<typeof liveDS>["service"]) {
+  const held: { resolve: () => void; reject: (err: Error) => void }[] = [];
+  service.gate = () =>
+    new Promise<void>((resolve, reject) => held.push({ resolve, reject }));
+  const arrives = () => waitFor(() => expect(held.length).toBeGreaterThan(0));
+  return {
+    /** How many are at the service now. */
+    count: () => held.length,
+    arrives,
+    /** Let the oldest one through. */
+    pass: async () => {
+      await arrives();
+      await act(async () => held.shift()?.resolve());
+    },
+    refuse: async () => {
+      await arrives();
+      await act(async () => held.shift()?.reject(new Error("offline")));
+    },
+    /** Let through what is here, and hold nothing from now on. */
+    open: async () => {
+      service.gate = async () => {};
+      await act(async () => held.splice(0).forEach((one) => one.resolve()));
+    },
+  };
+}
+
 /** The header's two buttons, and what each would do next. */
 function HistoryButtons() {
   const { undo, redo, canUndo, canRedo } = useUndoRedoContext();
@@ -203,6 +230,25 @@ function OpenPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The section, which takes the tab down while another one is shown. */
+function Section({ ds }: { ds: DataService }) {
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setShown((s) => !s)}>
+        Switch tab
+      </button>
+      {shown && <TimechartTab dataService={ds} />}
+    </>
+  );
+}
+const switchTab = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Switch tab" }));
+async function openChart(): Promise<void> {
+  await openAllChart();
+  await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
+}
+
 async function mount(ds: DataService, onClosePanel?: () => void) {
   const { wrapper: SyncWrapper, sync } = createBumpableSync();
   render(
@@ -210,7 +256,7 @@ async function mount(ds: DataService, onClosePanel?: () => void) {
       <SyncWrapper>
         <UndoRedoHost>
           <RightSidebarProvider>
-            <TimechartTab dataService={ds} />
+            <Section ds={ds} />
             <PanelWell />
           </RightSidebarProvider>
           <HistoryButtons />
@@ -219,8 +265,7 @@ async function mount(ds: DataService, onClosePanel?: () => void) {
       </SyncWrapper>
     </ToastProvider>,
   );
-  await openAllChart();
-  await screen.findByRole("list", { name: i18n.t("timechart.chartLabel") });
+  await openChart();
   return sync;
 }
 
@@ -455,6 +500,16 @@ describe("the arrow keys (#3213)", () => {
     expect(updateGoal).not.toHaveBeenCalled();
   });
 
+  it("does not open the row's details on Enter or Space", async () => {
+    await mount(liveDS().ds);
+    for (const key of ["g:ga", "g:ga:t:a1", "loose:t:l1"]) {
+      // What the browser sends for either key on a button.
+      fireEvent.click(grip(key), { detail: 0 });
+      expect(rowEl(key).getAttribute("data-selected")).toBeNull();
+    }
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("drops the move when a re-read changes the siblings while it waits", async () => {
     const { ds, service, updateGoal } = liveDS();
     const sync = await mount(ds);
@@ -496,12 +551,14 @@ describe("dragging a grip with the mouse (#3213)", () => {
     expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]);
     expect(heldRow()).toBeNull();
     expect(line()).toBeNull();
-    await waitFor(() => expect(history()).toBe("undo -"));
-    expect(updateGoal.mock.calls).toEqual([
-      ["gb", { chartOrder: 0 }],
-      ["gc", { chartOrder: 1 }],
-      ["ga", { chartOrder: 2 }],
-    ]);
+    expect(history()).toBe("undo -");
+    await waitFor(() =>
+      expect(updateGoal.mock.calls).toEqual([
+        ["gb", { chartOrder: 0 }],
+        ["gc", { chartOrder: 1 }],
+        ["ga", { chartOrder: 2 }],
+      ]),
+    );
     expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]);
   });
 
@@ -678,11 +735,12 @@ describe("undoing a move (#3213)", () => {
     await mount(ds);
     expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
     drop("g:gb", "g:gc");
-    await waitFor(() => expect(history()).toBe("undo -"));
-    expect(updateGoal.mock.calls).toEqual([
-      ["gb", { chartOrder: 0 }],
-      ["gc", { chartOrder: 1 }],
-    ]);
+    await waitFor(() =>
+      expect(updateGoal.mock.calls).toEqual([
+        ["gb", { chartOrder: 0 }],
+        ["gc", { chartOrder: 1 }],
+      ]),
+    );
 
     updateGoal.mockClear();
     headerUndo();
@@ -700,6 +758,347 @@ describe("undoing a move (#3213)", () => {
     await waitFor(() =>
       expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]),
     );
+  });
+});
+
+describe("undoing while something is still being written (#3213)", () => {
+  /** gb put first, saved, and on the history. */
+  async function withGbFirst() {
+    const live = liveDS();
+    const sync = await mount(live.ds);
+    drop("g:gb", "g:ga");
+    await waitFor(() => expect(live.updateGoal).toHaveBeenCalledTimes(1));
+    await wait(30);
+    live.updateGoal.mockClear();
+    /** What a fresh read draws: the numbers the service was left with. */
+    const stored = async () => {
+      await wait(30);
+      act(() => sync.bump("goals"));
+      await wait(30);
+      return drawnOf(TOP);
+    };
+    return { ...live, stored };
+  }
+
+  it("takes back the move being saved, not the one before it", async () => {
+    const { service, updateGoal, stored } = await withGbFirst();
+    const orders = holdOrders(service);
+    drop("g:gc", "g:gb");
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await orders.arrives();
+
+    headerUndo();
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:ga", "g:gc"]);
+    await orders.open();
+    await waitFor(() => expect(history()).toBe("undo redo"));
+    expect(updateGoal.mock.calls).toEqual([
+      ["gc", { chartOrder: 0 }],
+      ["gb", { chartOrder: 1 }],
+      ["gc", { chartOrder: null }],
+      ["gb", { chartOrder: 0 }],
+    ]);
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+  });
+
+  it("counts the next move from the order an undo is putting back", async () => {
+    const { service, stored } = await withGbFirst();
+    const orders = holdOrders(service);
+    headerUndo();
+    expect(drawnOf(TOP)).toEqual(["g:ga", "g:gb", "g:gc"]);
+    await orders.arrives();
+
+    drop("g:gc", "g:ga");
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gc", "g:ga", "g:gb"]);
+
+    headerUndo();
+    expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+  });
+
+  it("counts the next move from the order a redo is putting back", async () => {
+    const { service, stored } = await withGbFirst();
+    headerUndo();
+    await waitFor(() => expect(history()).toBe("- redo"));
+    const orders = holdOrders(service);
+    headerRedo();
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:ga", "g:gc"]);
+    await orders.arrives();
+
+    drop("g:gc", "g:gb");
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gc", "g:gb", "g:ga"]);
+
+    headerUndo();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+  });
+
+  it.each([
+    // The header's button keeps the focus where it is, so the grip never
+    // hears a blur.
+    ["the header's button", headerUndo],
+    [
+      "Ctrl + Z on the grip",
+      () => {
+        const onKey = (e: KeyboardEvent) => {
+          if (e.key === "z" && e.ctrlKey) headerUndo();
+        };
+        window.addEventListener("keydown", onKey);
+        fireEvent.keyDown(grip("g:gc"), { key: "z", ctrlKey: true });
+        window.removeEventListener("keydown", onKey);
+      },
+    ],
+  ])(
+    "takes back the arrow keys' move before their pause is over: %s",
+    async (_, undo) => {
+      const { stored } = await withGbFirst();
+      press(grip("g:gc"), "ArrowUp");
+      expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]);
+      undo();
+      expect(drawnOf(TOP)).toEqual(["g:gb", "g:ga", "g:gc"]);
+      await waitFor(() => expect(history()).toBe("undo redo"));
+      await wait(TIMECHART_KEY_COMMIT_DELAY_MS + 100);
+      expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+      // The move before it is still there to take back.
+      headerUndo();
+      expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+    },
+  );
+
+  it("puts the arrow keys' move on the history at the press of a dead undo button", async () => {
+    const { ds, updateGoal } = liveDS();
+    await mount(ds);
+    press(grip("g:gc"), "ArrowUp");
+    expect(history()).toBe("- -");
+    pointer(screen.getByLabelText("History"), "pointerdown");
+    expect(history()).toBe("undo -");
+    await waitFor(() =>
+      expect(updateGoal.mock.calls).toEqual([
+        ["ga", { chartOrder: 0 }],
+        ["gc", { chartOrder: 1 }],
+      ]),
+    );
+  });
+
+  it("writes nothing for the undo of a refused move, and keeps the one before", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { service, updateGoal, stored } = await withGbFirst();
+    const orders = holdOrders(service);
+    drop("g:gc", "g:gb");
+    await orders.arrives();
+    headerUndo();
+    await orders.refuse();
+    await screen.findByText(i18n.t("timechart.reorderFailed"));
+    await orders.open();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    expect(updateGoal.mock.calls).toEqual([["gc", { chartOrder: 0 }]]);
+    // The refused move is on neither side of the history.
+    await waitFor(() => expect(history()).toBe("undo -"));
+
+    headerUndo();
+    expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+    expect(history()).toBe("- redo");
+  });
+
+  it("still takes back the move before when both undos were asked for early", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { service, updateGoal, stored } = await withGbFirst();
+    const orders = holdOrders(service);
+    drop("g:gc", "g:gb");
+    await orders.arrives();
+    headerUndo();
+    headerUndo();
+    expect(drawnOf(TOP)).toEqual(["g:ga", "g:gb", "g:gc"]);
+    // On top of both, so it does not hang on the refused one.
+    drop("g:ga", "g:gb");
+    await orders.refuse();
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:ga", "g:gc"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    expect(updateGoal.mock.calls).toEqual([
+      ["gc", { chartOrder: 0 }],
+      ["gb", { chartOrder: null }],
+      ["gb", { chartOrder: 0 }],
+      ["ga", { chartOrder: 1 }],
+    ]);
+  });
+
+  it("makes again the move an undo is still taking back", async () => {
+    const { service, stored } = await withGbFirst();
+    drop("g:gc", "g:gb");
+    await wait(30);
+    headerUndo();
+    await waitFor(() => expect(history()).toBe("undo redo"));
+    const orders = holdOrders(service);
+    headerUndo();
+    expect(drawnOf(TOP)).toEqual(["g:ga", "g:gb", "g:gc"]);
+    // The history still offers the later move alone, whose place is gone.
+    headerRedo();
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:ga", "g:gc"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    headerRedo();
+    expect(await stored()).toEqual(["g:gc", "g:gb", "g:ga"]);
+    headerUndo();
+    headerUndo();
+    expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+  });
+
+  it("keeps both moves to take back when two undos are refused together", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { service, stored } = await withGbFirst();
+    drop("g:gc", "g:gb");
+    await wait(30);
+    const orders = holdOrders(service);
+    headerUndo();
+    headerUndo();
+    expect(drawnOf(TOP)).toEqual(["g:ga", "g:gb", "g:gc"]);
+    await orders.refuse();
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gc", "g:gb", "g:ga"]);
+    headerUndo();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    headerUndo();
+    expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+  });
+
+  it("puts the order back when an undo is refused, and can take it back again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ds, service, updateGoal } = liveDS();
+    await mount(ds);
+    drop("g:ga", "g:gc");
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(3));
+    await wait(30);
+    updateGoal.mockClear();
+
+    const orders = holdOrders(service);
+    headerUndo();
+    expect(drawn()).toEqual(DRAWN);
+    await orders.pass();
+    // Counted from the order the undo did not bring back.
+    drop("g:gc", "g:ga");
+    await orders.refuse();
+    await screen.findByText(
+      i18n.t("undoRedo.undoFailed", {
+        label: i18n.t("undoRedo.labels.reorderTimechart"),
+      }),
+    );
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]);
+    await orders.open();
+    await wait(30);
+    expect(updateGoal.mock.calls).toEqual([
+      ["gb", { chartOrder: null }],
+      ["gc", { chartOrder: null }],
+      ["gb", { chartOrder: 0 }],
+    ]);
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]);
+
+    await waitFor(() => expect(history()).toBe("undo -"));
+    headerUndo();
+    await waitFor(() => expect(history()).toBe("- redo"));
+    expect(drawn()).toEqual(DRAWN);
+  });
+});
+
+describe("leaving the tab while an order is being saved (#3213)", () => {
+  it("draws that order on the way back, and saves the next move after it", async () => {
+    const { ds, service, updateGoal } = liveDS();
+    const sync = await mount(ds);
+    const orders = holdOrders(service);
+    drop("g:ga", "g:gc");
+    // One of its three numbers is in; the read on the way back finds it so.
+    await orders.pass();
+    switchTab();
+    switchTab();
+    await openChart();
+    expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]);
+
+    drop("g:gc", "g:gb");
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await wait(30);
+    expect(orders.count()).toBe(1);
+    await orders.open();
+    await waitFor(() =>
+      expect(updateGoal.mock.calls).toEqual([
+        ["gb", { chartOrder: 0 }],
+        ["gc", { chartOrder: 1 }],
+        ["ga", { chartOrder: 2 }],
+        ["gc", { chartOrder: 0 }],
+        ["gb", { chartOrder: 1 }],
+      ]),
+    );
+    act(() => sync.bump("goals"));
+    await wait(30);
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+  });
+
+  it("puts the order back on the new chart when that save is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ds, service } = liveDS();
+    await mount(ds);
+    const orders = holdOrders(service);
+    drop("g:ga", "g:gc");
+    await orders.pass();
+    switchTab();
+    switchTab();
+    await openChart();
+    await orders.refuse();
+    expect(drawn()).toEqual(DRAWN);
+    await screen.findByText(i18n.t("timechart.reorderFailed"));
+    await orders.open();
+    await wait(30);
+    expect(drawn()).toEqual(DRAWN);
+  });
+
+  it("draws the undo of a move made before leaving at once", async () => {
+    const { ds, service, updateGoal } = liveDS();
+    await mount(ds);
+    drop("g:gc", "g:ga");
+    await waitFor(() => expect(updateGoal).toHaveBeenCalledTimes(1));
+    switchTab();
+    switchTab();
+    await openChart();
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
+    const orders = holdOrders(service);
+    headerUndo();
+    expect(drawn()).toEqual(DRAWN);
+    await orders.open();
+    await waitFor(() => expect(history()).toBe("- redo"));
+    expect(drawn()).toEqual(DRAWN);
+  });
+
+  it("keeps the skeleton when the first read is overtaken by the end of a save", async () => {
+    const { ds, service } = liveDS();
+    await mount(ds);
+    const orders = holdOrders(service);
+    drop("g:gc", "g:ga");
+    await orders.arrives();
+    switchTab();
+    const reads: (() => void)[] = [];
+    const fetchGoals = vi.mocked(ds.fetchGoals);
+    const read = fetchGoals.getMockImplementation()!;
+    fetchGoals.mockImplementation(async () => {
+      await new Promise<void>((resolve) => reads.push(resolve));
+      return read();
+    });
+    switchTab();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    // In one task, so the save's own re-read has not replaced this one yet.
+    await act(async () => {
+      await orders.open();
+      reads.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    await waitFor(() => expect(reads).toHaveLength(1));
+    // The list of charts, which would say there is nothing in any of them.
+    expect(
+      screen.getByLabelText(i18n.t("timechart.charts.loading")),
+    ).toBeTruthy();
+    await act(async () => reads.shift()?.());
+    await openChart();
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
   });
 });
 
@@ -723,7 +1122,7 @@ describe("the saves (#3213)", () => {
     await wait(30);
     expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
     await release();
-    await waitFor(() => expect(history()).toBe("undo -"));
+    await wait(30);
     expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
   });
 
@@ -767,12 +1166,17 @@ describe("the saves (#3213)", () => {
         ["gb", { chartOrder: null }],
       ]),
     );
-    expect(history()).toBe("- -");
+    await waitFor(() => expect(history()).toBe("- -"));
     // Once the service answers again, so does the chart.
     service.gate = async () => {};
+    updateGoal.mockClear();
     drop("g:gc", "g:ga");
-    await waitFor(() => expect(history()).toBe("undo -"));
+    await waitFor(() =>
+      expect(updateGoal.mock.calls).toEqual([["gc", { chartOrder: 0 }]]),
+    );
+    await wait(30);
     expect(drawnOf(TOP)).toEqual(["g:gc", "g:ga", "g:gb"]);
+    expect(history()).toBe("undo -");
   });
 
   it("drops the moves that waited behind a refused one", async () => {
@@ -792,6 +1196,6 @@ describe("the saves (#3213)", () => {
     await waitFor(() => expect(drawn()).toEqual(DRAWN));
     await wait(50);
     expect(updateTodo).not.toHaveBeenCalled();
-    expect(history()).toBe("- -");
+    await waitFor(() => expect(history()).toBe("- -"));
   });
 });

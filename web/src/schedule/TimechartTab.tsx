@@ -213,8 +213,10 @@ function TimechartChart({
       return { sources: { goals, links, todos }, fence };
     },
     apply: ({ sources: next, fence }) => {
-      writes.applyRead(next, fence);
-      setHasLoaded(true);
+      // A read dropped by the fence brought nothing, and another is on its way:
+      // calling the chart loaded would show it empty until then. An order saved
+      // from before the tab was left can end under this mount's first read.
+      if (writes.applyRead(next, fence)) setHasLoaded(true);
     },
     fallbackMessage: "Failed to load the timechart",
   });

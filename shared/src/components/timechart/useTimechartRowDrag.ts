@@ -52,11 +52,16 @@ import { TIMECHART_KEY_COMMIT_DELAY_MS } from "./useGoalBarMove";
  * The keys move the row at once and save when they have been still for
  * TIMECHART_KEY_COMMIT_DELAY_MS, when the grip loses focus, or when the chart
  * goes away: one save and one undo for a run of presses, as the bars do
- * (useGoalBarMove). A re-read that changes the siblings in the meantime drops
- * the draft, since its place was counted among the old ones.
+ * (useGoalBarMove). A press anywhere and any other key save it too. Either may
+ * be an Undo, which has to find this move on the history: the header's button
+ * does not take the focus, and Ctrl + Z is pressed on the grip itself. A
+ * re-read that changes the siblings in the meantime drops the draft, since its
+ * place was counted among the old ones.
  *
  * Escape and a cancelled pointer put the row back and save nothing. The click
- * the browser sends after a drag is swallowed, so a drop picks no row.
+ * the browser sends after a drag is swallowed, so a drop picks no row. So is
+ * the click Enter and Space send on the grip, whose name says it arranges the
+ * row; a press with the mouse or a finger still picks it.
  */
 
 export interface UseTimechartRowDragOptions {
@@ -77,6 +82,7 @@ export interface TimechartRowLabelHandlers {
 }
 
 export interface TimechartGripHandlers {
+  onClick: (e: ReactMouseEvent<HTMLElement>) => void;
   onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
   onBlur: () => void;
 }
@@ -265,6 +271,10 @@ export function useTimechartRowDrag({
       if (dragRef.current?.touch) e.preventDefault();
     };
 
+    // Capture, so the keys' move is saved before what was pressed acts. The
+    // click is for a press that sends no pointer, as assistive tech may.
+    window.addEventListener("pointerdown", commitKeys, true);
+    window.addEventListener("click", commitKeys, true);
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
@@ -272,6 +282,8 @@ export function useTimechartRowDrag({
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("contextmenu", onContextMenu);
     return () => {
+      window.removeEventListener("pointerdown", commitKeys, true);
+      window.removeEventListener("click", commitKeys, true);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
@@ -280,7 +292,7 @@ export function useTimechartRowDrag({
       window.removeEventListener("contextmenu", onContextMenu);
       endDrag();
     };
-  }, [endDrag, lift]);
+  }, [commitKeys, endDrag, lift]);
 
   // A row the keys carry off the edge of the chart is brought back into view.
   useLayoutEffect(() => {
@@ -300,8 +312,6 @@ export function useTimechartRowDrag({
       const touch = e.pointerType === "touch" || e.pointerType === "pen";
       const target = e.target as Element;
       if (!touch && !target.closest("[data-timechart-grip]")) return;
-      // The keys' move goes first; this drag starts from where it left the row.
-      commitKeys();
       dragRef.current = {
         pointerId: e.pointerId,
         key,
@@ -327,6 +337,9 @@ export function useTimechartRowDrag({
   });
 
   const gripHandlers = (key: string): TimechartGripHandlers => ({
+    onClick: (e) => {
+      if (e.detail === 0) e.stopPropagation();
+    },
     onKeyDown: (e) => {
       if (isImeComposing(e)) return;
       const { siblings: now, onKeyMove: announce } = latest.current;
@@ -346,7 +359,10 @@ export function useTimechartRowDrag({
         e.stopPropagation();
         return;
       }
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") {
+        commitKeys();
+        return;
+      }
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       // The arrows would otherwise scroll the chart under the row.
       e.preventDefault();
