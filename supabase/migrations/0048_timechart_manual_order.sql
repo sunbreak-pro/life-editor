@@ -33,8 +33,8 @@
 --   途中で一時的に重なるので UNIQUE は張らない。重なった行は、画面が今までの順
 --   で並べる（shared/src/components/timechart/buildTimechartRows.ts）。
 --
--- RLS は列単位ではないので、3 つの表の既存の owner-only ポリシー（0008 / 0034）
--- が新しい列も覆う。Realtime も 3 つの表は加入済み。どちらもここでは重ねて
+-- RLS は列単位ではないので、3 つの表の既存の owner-only ポリシー（0008〜0010 /
+-- 0034）が新しい列も覆う。Realtime も 3 つの表は加入済み。どちらもここでは重ねて
 -- 書かない。
 --
 -- 同期（CLAUDE.md §3.3）: 2 つの payload は updated_at を持たない。順番だけの
@@ -49,10 +49,12 @@
 --
 -- ⚠️ MERGE ORDER: shared の GOALS_PAYLOAD_COLUMNS / GOAL_TODO_LINK_COLUMNS /
 -- TASKS_PAYLOAD_COLUMNS は列名を明示した select で、同じ PR で chart_order を
--- 読むようになる。本番に列が無い状態でコードだけ入ると、目標と Todo の読み込み・
--- 作成・更新がすべて 42703 で失敗する。**push が merge より先**であること。
--- MCP（goalHandlers / todoHandlers）は chart_order を読まないので、Worker の
--- deploy の順は問わない。
+-- 読むようになる。本番に列が無い状態でコードだけ入ると、目標と Todo の読み込みと
+-- 作成が 42703 で失敗する。更新は、書き込みが済んだあとの読み直しで失敗するので、
+-- 画面はエラーなのに DB は変わっている。**push が merge より先**であること。
+-- MCP は、goalHandlers / todoHandlers が chart_order を読まない。
+-- verificationHandlers は select("*") で読むが、返す項目が 1 つ増えるだけである。
+-- Worker の deploy の順は問わない。
 -- ─────────────────────────────────────────────────────────────────────────
 --
 -- ATOMICITY: begin/commit でアトミック化。add column if not exists なので、
