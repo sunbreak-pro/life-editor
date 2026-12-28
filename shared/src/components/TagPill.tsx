@@ -106,6 +106,9 @@ export function TagPill({
   // stands level with the buttons in the same row (#3215).
   const pressable =
     choice !== undefined || (touch !== false && onRemove !== undefined);
+  // That height leaves no second line, so a name longer than the row is cut.
+  // It needs a host that caps the pill at the row's width (TagPicker).
+  const cut = pressable && "max-md:min-w-0 max-md:truncate";
 
   const lead =
     swatch || choice ? (
@@ -152,15 +155,16 @@ export function TagPill({
           className={cn(
             "focus-ring-outside inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent",
             FRAMED_FIELD_NARROW,
+            "max-md:min-w-0",
           )}
         >
           {lead}
-          <span className={cn(checked && "font-semibold")}>{name}</span>
+          <span className={cn(checked && "font-semibold", cut)}>{name}</span>
         </button>
       ) : (
         <>
           {lead}
-          <span>{name}</span>
+          <span className={cn(cut)}>{name}</span>
         </>
       )}
       {onRemove && (

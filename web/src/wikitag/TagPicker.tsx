@@ -533,7 +533,9 @@ export function TagPicker({
         // phone: a press meant for one X should not land on the next line's.
         singleRow
           ? "max-md:flex max-md:min-w-0 max-md:flex-nowrap"
-          : "max-md:gap-y-3",
+          : // A chip stops at the row and cuts its name (TagPill). Only the
+            // spans: the tag list is a child too, wider than a short row.
+            "max-md:min-w-0 max-md:max-w-full max-md:gap-y-3 max-md:[&>span]:max-w-full",
       )}
     >
       {showLabel &&
@@ -556,7 +558,7 @@ export function TagPicker({
       ) : group ? (
         <span
           {...group}
-          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 max-md:gap-y-3"
+          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 max-md:gap-y-3 max-md:[&>span]:max-w-full"
         >
           {pills}
         </span>

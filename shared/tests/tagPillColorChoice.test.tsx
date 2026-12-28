@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { TagPill } from "../src/components";
 import {
   CARD_BTN_TAP,
@@ -142,6 +142,29 @@ describe("TagPill — a choice among two or more tags (#3013)", () => {
       expect(el.className).not.toContain("min-h-11");
       expect(el.className).not.toContain("lumen-tap-touch");
     }
+  });
+
+  // #3215: at a fixed height a folded name would spill out of the chip.
+  it("cuts a long name on a phone in every chip that can be pressed", () => {
+    const { container: choosing } = renderChoice();
+    const radio = screen.getByRole("radio");
+    expect(radio).toHaveClass("max-md:min-w-0");
+    expect(radio.lastElementChild).toHaveClass(
+      "max-md:min-w-0",
+      "max-md:truncate",
+    );
+    expect(choosing.firstElementChild).toHaveClass("max-md:h-lumen-control-narrow");
+
+    const { container: removable } = render(
+      <TagPill name="home" color={null} onRemove={vi.fn()} touch="narrow" />,
+    );
+    expect(within(removable).getByText("home")).toHaveClass("max-md:truncate");
+
+    // Read-only, it has no fixed height, so its name still folds.
+    const { container: readOnly } = render(<TagPill name="play" color={null} />);
+    expect(within(readOnly).getByText("play")).not.toHaveClass(
+      "max-md:truncate",
+    );
   });
 
   it("hands the radio the host's tab stop and arrow keys", () => {

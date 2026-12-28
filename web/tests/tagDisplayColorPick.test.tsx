@@ -202,6 +202,24 @@ describe("#3013 — the chips are the colour choice", () => {
     }
   });
 
+  // #3215: a chip is one line high on a phone, so a long name is cut at the
+  // row. The tag list is a child of the same row and keeps its own width.
+  it("caps the chips, and only the chips, at the row on a phone", async () => {
+    await renderChips();
+    const group = screen.getByRole("radiogroup");
+    expect(group.className).toContain("max-md:[&>span]:max-w-full");
+    for (const chip of group.children) expect(chip.tagName).toBe("SPAN");
+    const row = group.parentElement!;
+    expect(row.className).toContain("max-md:max-w-full");
+    expect(row.className).toContain("max-md:[&>span]:max-w-full");
+    fireEvent.click(
+      screen.getByRole("button", { name: "materials.tags.pickerAdd" }),
+    );
+    const list = screen.getByRole("dialog");
+    expect(list.parentElement).toBe(row);
+    expect(list.tagName).not.toBe("SPAN");
+  });
+
   it("removing a tag does not count as choosing it", async () => {
     const { fns } = await renderChips();
     fireEvent.click(
