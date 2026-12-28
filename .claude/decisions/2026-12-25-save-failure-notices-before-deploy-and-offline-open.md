@@ -10,7 +10,7 @@ topics: [feature-removal, offline, deploy, notes, todo]
 refs: ["#2762", "#3226", "#3227", "#3228", "decisions/2026-11-16-remove-offline-read-write.md", "decisions/2026-12-25-offline-removal-scope-and-offline-entry.md"]
 supersedes: []
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3226", "#3231", "#3232"]
 promoted-to: null
 ---
 

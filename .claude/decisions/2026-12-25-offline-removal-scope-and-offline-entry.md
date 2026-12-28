@@ -10,7 +10,7 @@ topics: [feature-removal, offline, notes, daily, scope]
 refs: ["#2762", "#2716", "#2929", "decisions/2026-11-16-remove-offline-read-write.md", "decisions/2026-12-25-defer-features-remove-offline-and-stop-report-prs.md"]
 supersedes: []
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3226"]
 promoted-to: null
 ---
 
@@ -18,7 +18,7 @@ promoted-to: null
 
 ## 背景
 
-- **何が起きているか。** #2762（圏外で読み書きする機能を消す）の計画書を 2026-12-25 に書きました。計画書は `.claude/docs/vision/plans/2026-12-25-remove-offline-read-write.md` で、いまはブランチ `claude/remove-offline-rw-2762` にあります。洗い出しで、Issue の Scope に無いファイルにも、送信待ちの箱（通信に失敗した書き込みを端末にためる仕組み）と圏外の判定を読む場所が見つかりました。圏外でアプリを開く入口と、圏外のあいだノートの操作を先回りで断る仕組みも、消す層の部品を使っています。
+- **何が起きているか。** #2762（圏外で読み書きする機能を消す）の計画書を 2026-12-25 に書きました。計画書は `.claude/archive/2026-12-25-remove-offline-read-write.md` で、いまはブランチ `claude/remove-offline-rw-2762` にあります。洗い出しで、Issue の Scope に無いファイルにも、送信待ちの箱（通信に失敗した書き込みを端末にためる仕組み）と圏外の判定を読む場所が見つかりました。圏外でアプリを開く入口と、圏外のあいだノートの操作を先回りで断る仕組みも、消す層の部品を使っています。
 - **なぜ決める必要があるか。** 範囲を広げないと型が通らず、実装を始められません。入口と先回りの断りは、消すか残すかで消す範囲が変わります。期日は 2026-12-30 です。
 - **材料。** Issue #2762 の 2026-12-25 のコメントに 3 点を書き、同じ日にチャットの選択式の質問で聞きました。こうだいさんは 3 点とも推奨の選択肢を選びました。
 
