@@ -2,14 +2,24 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   AttachmentCleanupPanel,
+  AuthCard,
   ColorPicker,
+  ItemActionPopover,
+  ItemLinkPreviewCard,
+  PasswordResetRequestCard,
   PasswordUpdateForm,
+  SegmentedToggle,
   SettingsAccount,
+  SettingsDayStart,
+  SettingsGeneral,
+  SettingsLanguage,
   SettingsProfile,
   SettingsReset,
   SettingsSchedule,
   SettingsTabsNav,
   TagHubView,
+  TodoAddDialog,
+  TodoStatusChoices,
   TrashView,
   buildTagHubModel,
   type SettingsAccountLabels,
@@ -17,28 +27,29 @@ import {
   type TrashViewLabels,
 } from "../src/components";
 import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
+} from "../src/components/styleTokens";
+import {
   TAG_HUB_LABELS,
   formatCount,
   formatUnusedTags,
 } from "./tagHubLabels";
 
 /*
- * #1562 — the 44px touch floor on the SETTINGS lane (the #1512 remainder).
+ * The phone's control heights on the SETTINGS lane (#1562, #3215).
  *
- * The audit measured `getBoundingClientRect()` at 390px width. jsdom has no
- * layout (CLAUDE.md §7.1), so nothing here can re-measure that: every
- * assertion pins the CLASS CONTRACT that produces the size, which is what the
- * rest of the repo's sizing guards do (sharedTapTargets.test.tsx says so in as
- * many words).
+ * jsdom has no layout (CLAUDE.md §7.1), so nothing here can measure a height:
+ * every assertion pins the CLASS CONTRACT that produces the size, which is
+ * what the rest of the repo's sizing guards do (sharedTapTargets.test.tsx says
+ * so in as many words).
  *
  * Two halves to every case, and the second is the point:
- *   - the narrow floor is there (`max-md:min-h-11`), and
- *   - the DESKTOP size did not move (`h-9` / `h-7` still painted, no
- *     unprefixed `min-h-11`).
- * The `md:` prefix is load-bearing rather than decorative — <Button size="md">
- * feeds 15 Desktop call sites, so an unconditional floor would grow all of
- * them. 768px is also exactly WIDE_BREAKPOINT_PX, so `max-md:` and the
- * components' own `wide` flag flip on the same pixel.
+ *   - a phone takes the one height of its one-line controls, and
+ *   - the DESKTOP size did not move (`h-9` / `h-7` still painted).
+ * The constants are `max-md:`, and 768px is exactly WIDE_BREAKPOINT_PX, so they
+ * and the components' own `wide` flag flip on the same pixel.
  */
 
 function mockMatchMedia(matches: boolean) {
@@ -56,15 +67,22 @@ afterEach(() => {
   delete window.matchMedia;
 });
 
-/** Both halves of the contract in one place. */
-function expectNarrowFloor(el: HTMLElement, paintedHeight: string) {
-  expect(el).toHaveClass("max-md:min-h-11");
-  expect(el).not.toHaveClass("min-h-11");
-  expect(el).toHaveClass(paintedHeight);
+/**
+ * Both halves of the contract in one place. The old floors must be gone too:
+ * `cn` is a plain join, so one left behind would be settled by emit order.
+ */
+function expectPhoneHeight(
+  el: HTMLElement,
+  constant: string,
+  desktopHeight: string,
+) {
+  expect(el).toHaveClass(...constant.split(" "), desktopHeight);
+  expect(el).not.toHaveClass("max-md:min-h-11");
+  expect(el.className).not.toContain("max-md:min-h-lumen-tap-touch");
 }
 
 describe("#1562 — the settings category list", () => {
-  it("floors the rows on narrow and leaves the Desktop row at 36px", () => {
+  it("keeps the rows at the phone's row height, and at 36px on Desktop", () => {
     render(
       <SettingsTabsNav
         tabs={[
@@ -78,9 +96,12 @@ describe("#1562 — the settings category list", () => {
     );
 
     for (const name of ["General", "Tips"]) {
-      // NavItem also draws the Desktop sidebar, where 36px is the density the
-      // rail was designed at — hence the conditional floor.
-      expectNarrowFloor(screen.getByRole("button", { name }), "h-9");
+      // Rows of a list, which #3215 leaves out. NavItem also draws the Desktop
+      // sidebar, where 36px is the density the rail was designed at — hence
+      // the conditional floor.
+      const row = screen.getByRole("button", { name });
+      expect(row).toHaveClass("max-md:min-h-11", "h-9");
+      expect(row).not.toHaveClass("min-h-11");
     }
   });
 });
@@ -120,11 +141,15 @@ describe("#1562 — the general cards", () => {
     );
   }
 
-  it("floors sign-out and the password submit", () => {
+  it("sizes sign-out and the password submit", () => {
     renderAccount();
 
     for (const name of ["Sign out", "Change password"]) {
-      expectNarrowFloor(screen.getByRole("button", { name }), "h-9");
+      expectPhoneHeight(
+        screen.getByRole("button", { name }),
+        WRAP_BTN_TAP,
+        "h-9",
+      );
     }
   });
 
@@ -137,7 +162,7 @@ describe("#1562 — the general cards", () => {
     expect(screen.queryByText(/delete/i)).toBeNull();
   });
 
-  it("leaves the full-width auth submit alone — it is already 44px", () => {
+  it("keeps the full-width auth submit wide, at the same phone height", () => {
     render(
       <PasswordUpdateForm
         password=""
@@ -153,13 +178,11 @@ describe("#1562 — the general cards", () => {
     );
 
     const submit = screen.getByRole("button", { name: "Change password" });
-    // size="lg" is h-11 on every width, so the floor would be noise here — and
-    // `w-full` is the class this call site actually needs to keep.
-    expect(submit).toHaveClass("h-11", "w-full");
-    expect(submit).not.toHaveClass("max-md:min-h-11");
+    expect(submit).toHaveClass("w-full");
+    expectPhoneHeight(submit, WRAP_BTN_TAP, "h-11");
   });
 
-  it("floors the reset button", () => {
+  it("sizes the reset button", () => {
     render(
       <SettingsReset
         onReset={() => {}}
@@ -171,8 +194,9 @@ describe("#1562 — the general cards", () => {
       />,
     );
 
-    expectNarrowFloor(
+    expectPhoneHeight(
       screen.getByRole("button", { name: "Reset preferences" }),
+      WRAP_BTN_TAP,
       "h-9",
     );
   });
@@ -220,37 +244,41 @@ describe("#1562 — the trash controls", () => {
     );
   }
 
-  it("floors the empty-trash and per-row restore buttons", () => {
+  it("sizes the empty-trash and per-row restore buttons", () => {
     renderTrash();
 
-    expectNarrowFloor(
-      screen.getByRole("button", { name: "Empty the trash" }),
-      "h-7",
-    );
-    expectNarrowFloor(screen.getByRole("button", { name: "Restore" }), "h-7");
+    for (const name of ["Empty the trash", "Restore"]) {
+      expectPhoneHeight(
+        screen.getByRole("button", { name }),
+        WRAP_BTN_TAP,
+        "h-7",
+      );
+    }
   });
 
-  it("floors the bulk actions once something is selected", () => {
+  it("sizes the bulk actions once something is selected", () => {
     renderTrash();
     fireEvent.click(screen.getByRole("checkbox", { name: 'Select "Milk"' }));
 
     for (const name of ["Restore selected", "Delete selected"]) {
-      expectNarrowFloor(screen.getByRole("button", { name }), "h-7");
+      expectPhoneHeight(
+        screen.getByRole("button", { name }),
+        WRAP_BTN_TAP,
+        "h-7",
+      );
     }
   });
 
   it("gives the group checkbox the same box the row checkboxes already had", () => {
     // It was pinned `wide`, so it stayed a 24px box on a phone while the row
-    // checkboxes beside it were 44 — the same control, two different sizes.
+    // checkboxes beside it were larger — the same control, two different sizes.
     mockMatchMedia(false);
     renderTrash();
 
     const group = screen
       .getByRole("checkbox", { name: "Select all Todos" })
       .closest("label");
-    expect(group).toHaveClass("min-h-11", "min-w-11");
-    // A phone takes the icon-only floor over it (#2673).
-    expect(group).toHaveClass("max-md:min-h-lumen-tap-touch", "max-md:min-w-lumen-tap-touch");
+    expect(group).toHaveClass(...ICON_TAP_NARROW.split(" "));
     expect(group).not.toHaveClass("h-6");
   });
 
@@ -262,7 +290,7 @@ describe("#1562 — the trash controls", () => {
       .getByRole("checkbox", { name: "Select all Todos" })
       .closest("label");
     expect(group).toHaveClass("h-6", "w-6");
-    expect(group).not.toHaveClass("min-h-11");
+    expect(group).not.toHaveClass(...ICON_TAP_NARROW.split(" "));
   });
 });
 
@@ -322,66 +350,60 @@ describe("#1562 — the tag editor, now inside the Connect hub (#1643)", () => {
     );
   }
 
-  it("floors the rail's add button", () => {
+  it("sizes the rail's add button", () => {
     renderHub();
-    expectNarrowFloor(
+    expectPhoneHeight(
       screen.getByRole("button", { name: TAG_HUB_LABELS.addButton }),
+      CARD_BTN_TAP,
       "h-7",
     );
   });
 
-  it("floors save, delete and the two colour buttons in the edit block", () => {
+  it("sizes save, delete and the two colour buttons in the edit block", () => {
     renderHub();
 
-    expectNarrowFloor(
+    expectPhoneHeight(
       screen.getByRole("button", { name: TAG_HUB_LABELS.edit.save }),
+      WRAP_BTN_TAP,
       "h-7",
     );
-    expect(
+    for (const control of [
       screen.getByRole("button", { name: TAG_HUB_LABELS.deleteTag }),
-    ).toHaveClass("max-md:min-h-11");
-    // The two 28px buttons beside the swatch grid are the shortest controls in
-    // the block, so they carry the floor explicitly rather than inheriting one.
-    expect(
       screen.getByRole("button", { name: TAG_HUB_LABELS.edit.colorDefault }),
-    ).toHaveClass("max-md:min-h-11");
-    expect(
       screen.getByLabelText(TAG_HUB_LABELS.edit.colorCustom).closest("label"),
-    ).toHaveClass("max-md:min-h-11");
+    ]) {
+      expect(control).toHaveClass(...CARD_BTN_TAP.split(" "));
+      expect(control).not.toHaveClass("max-md:min-h-11");
+    }
   });
 
-  it("floors the icon strip's glyphs and the Show more button (#2389)", () => {
+  it("sizes the icon strip's glyphs and the Show more button (#2389)", () => {
     renderHub();
-    // The strip's glyphs are 32px boxes and the button under them is a text
-    // row, so both carry the floor explicitly (the old single trigger did too).
     const strip = screen.getByRole("group", {
       name: TAG_HUB_LABELS.edit.iconLabel,
     });
     for (const cell of strip.children) {
-      expect(cell).toHaveClass("max-md:size-lumen-tap-touch");
+      expect(cell).toHaveClass("h-8", "w-8", ...ICON_TAP_NARROW.split(" "));
     }
     expect(
       screen.getByRole("button", { name: TAG_HUB_LABELS.edit.iconMore }),
-    ).toHaveClass("max-md:min-h-11");
+    ).toHaveClass(...CARD_BTN_TAP.split(" "));
   });
 
-  it("floors the row menu on BOTH axes on narrow — it is icon-only", () => {
+  it("makes the row menu a square on narrow — it is icon-only", () => {
     renderHub({ wide: false, selectedTagId: null });
     const menu = screen.getByRole("button", {
       name: `work: ${TAG_HUB_LABELS.rowMenu}`,
     });
-    // Painted at the floor rather than floored: on narrow there is no hover to
-    // reveal it with, so the control is full size from the start (M2).
-    expect(menu).toHaveClass("h-lumen-tap-touch", "w-full");
+    expect(menu).toHaveClass(...ICON_TAP_NARROW.split(" "));
   });
 
-  it("floors the narrow-only back link", () => {
+  it("sizes the narrow-only back link", () => {
     mockMatchMedia(false);
     renderHub({ wide: false });
 
     expect(screen.getByRole("button", { name: TAG_HUB_LABELS.back })).toHaveClass(
-      "min-h-lumen-tap-touch",
-      "min-w-lumen-tap-touch",
+      ...ICON_TAP_NARROW.split(" "),
     );
   });
 
@@ -396,7 +418,7 @@ describe("#1562 — the tag editor, now inside the Connect hub (#1643)", () => {
     );
 
     expect(screen.getByRole("button", { name: "Color" })).not.toHaveClass(
-      "max-md:min-h-11",
+      ...CARD_BTN_TAP.split(" "),
     );
   });
 });
@@ -467,23 +489,21 @@ describe("#2517 — the Schedule, Profile and attachment-cleanup cards", () => {
     }
   });
 
-  it("floors the holiday colour trigger and the lead-time select", () => {
+  it("sizes the holiday colour trigger and the lead-time select", () => {
     renderSchedule();
 
     const trigger = screen.getByRole("button", {
       name: SCHEDULE_LABELS.holidayColorLabel,
     });
-    expect(trigger).toHaveClass("max-md:min-h-11", "py-0.5");
-    expect(trigger).not.toHaveClass("min-h-11");
+    expectPhoneHeight(trigger, CARD_BTN_TAP, "py-0.5");
 
     const select = screen.getByRole("combobox", {
       name: SCHEDULE_LABELS.reminderDefaultLabel,
     });
-    expect(select).toHaveClass("max-md:min-h-11", "py-2");
-    expect(select).not.toHaveClass("min-h-11");
+    expectPhoneHeight(select, CARD_BTN_TAP, "py-2");
   });
 
-  it("floors the display-name field and leaves its Desktop height", () => {
+  it("sizes the display-name field and its save button", () => {
     render(
       <SettingsProfile
         displayName=""
@@ -505,10 +525,19 @@ describe("#2517 — the Schedule, Profile and attachment-cleanup cards", () => {
       />,
     );
 
-    expectNarrowFloor(screen.getByLabelText("Display name"), "h-9");
+    expectPhoneHeight(
+      screen.getByLabelText("Display name"),
+      CARD_BTN_TAP,
+      "h-9",
+    );
+    expectPhoneHeight(
+      screen.getByRole("button", { name: "Save" }),
+      WRAP_BTN_TAP,
+      "h-9",
+    );
   });
 
-  it("floors the scan and delete-all buttons of the attachment sweep", () => {
+  it("sizes the scan and delete-all buttons of the attachment sweep", () => {
     render(
       <AttachmentCleanupPanel
         labels={{
@@ -541,7 +570,264 @@ describe("#2517 — the Schedule, Profile and attachment-cleanup cards", () => {
     );
 
     for (const name of ["Scan again", "Delete 1 file"]) {
-      expectNarrowFloor(screen.getByRole("button", { name }), "h-7");
+      expectPhoneHeight(
+        screen.getByRole("button", { name }),
+        WRAP_BTN_TAP,
+        "h-7",
+      );
+    }
+  });
+});
+
+/*
+ * Their height came from their padding or from a class of their own, so no
+ * search for an old floor would have found them (#3215).
+ */
+describe("#3215 — the fields and choices that carried no floor before", () => {
+  it("sizes the startup and day-start selects", () => {
+    render(
+      <>
+        <SettingsGeneral
+          value="last"
+          onChange={vi.fn()}
+          options={[{ value: "last", label: "Last section" }]}
+          labels={{
+            heading: "Startup",
+            description: "What opens first.",
+            sectionLabel: "Opens on",
+          }}
+        />
+        <SettingsDayStart
+          value={0}
+          onChange={vi.fn()}
+          labels={{
+            heading: "Day start",
+            description: "When a day begins.",
+            hourLabel: "Hour",
+            hint: "Applies from the next day.",
+          }}
+        />
+      </>,
+    );
+
+    for (const name of ["Opens on", "Hour"]) {
+      expectPhoneHeight(
+        screen.getByRole("combobox", { name }),
+        CARD_BTN_TAP,
+        "py-2",
+      );
+    }
+  });
+
+  it("sizes the language options and the two status choices", () => {
+    render(
+      <>
+        <SettingsLanguage
+          language="en"
+          onLanguageChange={vi.fn()}
+          stacked
+          labels={{
+            heading: "Language",
+            description: "Of the app.",
+            english: "English",
+            japanese: "Japanese",
+          }}
+        />
+        <TodoStatusChoices
+          value="NOT_STARTED"
+          onChange={vi.fn()}
+          labels={{ statusNotStarted: "Not started", statusDone: "Done" }}
+          label="Status"
+        />
+      </>,
+    );
+
+    for (const name of ["English", "Japanese"]) {
+      expectPhoneHeight(screen.getByRole("radio", { name }), CARD_BTN_TAP, "h-12");
+    }
+    for (const name of ["Not started", "Done"]) {
+      expectPhoneHeight(
+        screen.getByRole("button", { name }),
+        CARD_BTN_TAP,
+        "min-h-11",
+      );
+    }
+  });
+
+  it("sizes the segments and lets the track be its gutter taller", () => {
+    render(
+      <SegmentedToggle
+        options={[{ value: "a", label: "Event" }]}
+        value="a"
+        onChange={vi.fn()}
+        label="Kind"
+      />,
+    );
+
+    expectPhoneHeight(
+      screen.getByRole("radio", { name: "Event" }),
+      WRAP_BTN_TAP,
+      "md:h-8",
+    );
+    const track = screen.getByRole("radiogroup", { name: "Kind" });
+    expect(track).toHaveClass("p-0.5");
+    expect(track.className).not.toContain("lumen-control-narrow");
+  });
+
+  it("sizes the todo dialog's name field and its two buttons", () => {
+    render(
+      <TodoAddDialog
+        open
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        labels={{
+          title: "New todo",
+          titleLabel: "Name",
+          cancel: "Cancel",
+          submit: "Add",
+          close: "Close",
+        }}
+      />,
+    );
+
+    for (const control of [
+      screen.getByLabelText("Name"),
+      screen.getByRole("button", { name: "Cancel" }),
+      screen.getByRole("button", { name: "Add" }),
+    ]) {
+      expectPhoneHeight(control, CARD_BTN_TAP, "py-1.5");
+    }
+    expectPhoneHeight(
+      screen.getByRole("button", { name: "Close" }),
+      ICON_TAP_NARROW,
+      "size-8",
+    );
+  });
+
+  it("sizes the item panel's edit form and its edit-detail button", () => {
+    render(
+      <ItemActionPopover
+        position={{ x: 10, y: 10 }}
+        summary={<p>Gym</p>}
+        label="Item actions"
+        onClose={vi.fn()}
+        onEditDetail={vi.fn()}
+        editDetailLabel="Edit detail"
+        quickEdit={{
+          value: { title: "Gym", date: "2026-08-20", start: "09:00" },
+          labels: {
+            hint: "Double-click to edit",
+            title: "Title",
+            date: "Date",
+            start: "Start",
+            end: "End",
+            save: "Save",
+            cancel: "Cancel",
+          },
+          onCommit: vi.fn(),
+        }}
+      />,
+    );
+
+    expectPhoneHeight(
+      screen.getByRole("button", { name: "Edit detail" }),
+      CARD_BTN_TAP,
+      "py-1.5",
+    );
+    fireEvent.doubleClick(screen.getByText("Gym"));
+    for (const control of [
+      screen.getByLabelText("Title"),
+      screen.getByLabelText("Date"),
+      screen.getByLabelText("Start"),
+      screen.getByRole("button", { name: "Cancel" }),
+      screen.getByRole("button", { name: "Save" }),
+    ]) {
+      expectPhoneHeight(control, CARD_BTN_TAP, "py-1");
+    }
+  });
+
+  it("sizes the two buttons under a link's preview", () => {
+    render(
+      <ItemLinkPreviewCard
+        dialogLabel="Link"
+        kindLabel="Event"
+        kindIcon={null}
+        title="Dentist"
+        unlinkLabel="Remove link"
+        onUnlink={vi.fn()}
+        openAction={{ label: "Open", icon: null, onPress: vi.fn() }}
+      />,
+    );
+
+    for (const name of ["Open", "Remove link"]) {
+      expectPhoneHeight(
+        screen.getByRole("button", { name }),
+        CARD_BTN_TAP,
+        "py-1",
+      );
+    }
+  });
+
+  it("sizes the sign-in fields, the eye toggle and the text links", () => {
+    render(
+      <>
+        <AuthCard
+          email=""
+          onEmailChange={vi.fn()}
+          password=""
+          onPasswordChange={vi.fn()}
+          error={null}
+          busy={false}
+          onSubmit={vi.fn()}
+          onForgotPassword={vi.fn()}
+          labels={{
+            productName: "Life Editor",
+            tagline: "A personal tool.",
+            signIn: "Sign in",
+            email: "Email",
+            emailPlaceholder: "",
+            password: "Password",
+            showPassword: "Show the password",
+            hidePassword: "Hide the password",
+            busy: "Signing in…",
+            forgotPassword: "Forgot it?",
+          }}
+        />
+        <PasswordResetRequestCard
+          email=""
+          onEmailChange={vi.fn()}
+          error={null}
+          notice={null}
+          busy={false}
+          onSubmit={vi.fn()}
+          onBack={vi.fn()}
+          labels={{
+            productName: "Life Editor",
+            tagline: "A personal tool.",
+            heading: "Reset",
+            description: "We send a link.",
+            email: "Reset email",
+            emailPlaceholder: "",
+            submit: "Send",
+            busy: "Sending…",
+            back: "Back to sign-in",
+          }}
+        />
+      </>,
+    );
+
+    for (const name of ["Email", "Password", "Reset email"]) {
+      expectPhoneHeight(screen.getByLabelText(name), CARD_BTN_TAP, "md:h-10");
+    }
+    expectPhoneHeight(
+      screen.getByRole("button", { name: "Show the password" }),
+      ICON_TAP_NARROW,
+      "md:size-7",
+    );
+    for (const name of ["Forgot it?", "Back to sign-in"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass(
+        ...CARD_BTN_TAP.split(" "),
+      );
     }
   });
 });

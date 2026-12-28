@@ -9,6 +9,7 @@ import {
   CARD_BTN_TAP,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
 } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { Pencil, Trash2 } from "lucide-react";
@@ -212,15 +213,6 @@ export function TagHubTagRail({
             placeholder={labels.filterPlaceholder}
             ariaLabel={labels.filterLabel}
             size="sm"
-            // #1561 — the 44px touch floor on narrow. The "sm" preset is a
-            // fixed `h-8`; `min-h-*` is a different property so it wins
-            // outright, and the field's own `items-center` re-centres the
-            // input in the taller box. The box is a <label> (#1578), so a tap
-            // on the extra padding still focuses the input rather than only
-            // painting a taller frame. Keyed on the `wide` prop rather than a
-            // `max-md:` prefix because this component already knows which
-            // layout it is in, and the prop is the shell's own breakpoint.
-            className={cn(!wide && "min-h-11")}
           />
         </div>
       )}
@@ -321,7 +313,7 @@ export function TagHubTagRail({
                 "min-w-0 flex-1 rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2.5 py-1.5 text-sm text-lumen-text",
                 "placeholder:text-lumen-text-tertiary",
                 FOCUS_RING_TIGHT,
-                !wide && "min-h-11",
+                CARD_BTN_TAP,
               )}
             />
             {/* A plain button, not <Button variant="primary"> (#2600): the
@@ -500,7 +492,12 @@ function TagHubRailRow({
 
         {/* The slot is reserved on a row with no "…" too (the untagged
             bucket), so its count lines up with the others. */}
-        <div className={cn("relative flex shrink-0", wide ? "w-7" : "w-lumen-tap-touch")}>
+        <div
+          className={cn(
+            "relative flex shrink-0",
+            wide ? "w-7" : "w-lumen-control-narrow",
+          )}
+        >
           {hasMenu && (
             <>
               <button
@@ -515,7 +512,7 @@ function TagHubRailRow({
                   "transition-colors hover:text-lumen-text",
                   FOCUS_RING_TIGHT,
                   // Always painted (#2409, which retired D2's reveal on hover).
-                  wide ? "h-7" : "h-lumen-tap-touch",
+                  wide ? "h-7" : ICON_TAP_NARROW,
                 )}
               >
                 <MoreHorizontal size={16} aria-hidden />

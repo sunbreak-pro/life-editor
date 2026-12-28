@@ -37,8 +37,9 @@ import { isImeComposing } from "../../utils/imeGuard";
  */
 
 /*
- * #1560 — the 44px touch floor for THIS menu's rows below `md`, where the
- * audit read them at 36.
+ * #1560 — a 44px floor for THIS menu's rows below `md`, where the audit read
+ * them at 36. They are rows of a list, so the one control height of a phone
+ * (#3215) does not apply to them.
  *
  * It rides on the four call sites rather than on `MenuItem`'s own recipe
  * because that part is also the Daily view's row menu, the "[[" item picker,
@@ -61,7 +62,7 @@ const MENU_ITEM_TAP_FLOOR = "max-md:min-h-11";
  * border off. The header row aligns to the top from md up, so the actions
  * centre on the title's first line even when the tags wrap under it. Keep
  * these in step with the title classes. It is a floor, not a height: below the
- * breakpoint the kebab's hit box (#1840) is taller and wins.
+ * breakpoint the kebab's own square is taller and wins.
  */
 const ACTIONS_LINE_BOX = {
   main: "min-h-[calc(1.5625rem+0.25rem)]",
@@ -712,8 +713,8 @@ export function NoteDetailPanel({
           <div
             data-testid="note-detail-actions"
             className={cn(
-              // Two icon-only touch boxes side by side: each is already a
-              // finger wide below md, so the gap closes (ICON_TAP_NARROW).
+              // Two icon-only squares side by side: below md each has room
+              // around its glyph, so the gap closes (ICON_TAP_NARROW).
               "flex shrink-0 items-center gap-1.5 max-md:gap-0",
               ACTIONS_LINE_BOX[variant],
             )}
@@ -751,9 +752,8 @@ export function NoteDetailPanel({
                 className={cn(
                   "grid h-[26px] w-[26px] shrink-0 place-items-center rounded-lumen-md text-lumen-text-secondary",
                   "hover:bg-lumen-hover hover:text-lumen-text",
-                  // #1840: 26px draws at 32 with the icon-only floor, which is a
-                  // mouse target. The drawn box stays as it is and the HIT box
-                  // grows, so the header does not change shape on Desktop.
+                  // Below md only, so the header keeps its shape on Desktop,
+                  // where the icon-only floor draws this 26px box at 32.
                   ICON_TAP_NARROW,
                   FOCUS_RING,
                 )}

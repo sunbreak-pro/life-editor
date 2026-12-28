@@ -5,7 +5,6 @@ import { NoticePanel } from "./NoticePanel";
 import { Button } from "./Button";
 import { PasswordField, type PasswordFieldLabels } from "./PasswordField";
 import { PASSWORD_MIN_LENGTH } from "../constants/password";
-import { CARD_BTN_TAP } from "./styleTokens";
 
 export interface PasswordUpdateFormLabels {
   newPassword: string;
@@ -172,7 +171,7 @@ export function PasswordUpdateForm({
           size={fullWidthSubmit ? "lg" : "md"}
           busy={busy}
           busyLabel={labels.busy}
-          className={fullWidthSubmit ? "w-full" : CARD_BTN_TAP}
+          className={fullWidthSubmit ? "w-full" : undefined}
         >
           {labels.submit}
         </Button>

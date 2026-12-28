@@ -69,9 +69,7 @@ export function LoadErrorCard({
       <Button
         variant="secondary"
         size="sm"
-        // 44px touch floor below the single breakpoint; the Button size table
-        // is left alone because Desktop relies on its h-7 (rules/frontend.md).
-        className="shrink-0 max-md:min-h-11"
+        className="shrink-0"
         busy={retrying}
         busyLabel={retryingLabel}
         onClick={onRetry}

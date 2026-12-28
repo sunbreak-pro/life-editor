@@ -9,7 +9,7 @@ import { Button } from "../Button";
 import { cn } from "../cn";
 import { Modal } from "../Modal";
 import { SelectCheckboxMark } from "../SelectCheckbox";
-import { FOCUS_RING_TIGHT } from "../styleTokens";
+import { FOCUS_RING_TIGHT, ICON_TAP_NARROW } from "../styleTokens";
 import {
   goalDeleteTreeIsEmpty,
   type GoalDeleteGoalRow,
@@ -285,7 +285,10 @@ export function GoalDeleteDialog({
         onClick={onCancel}
         disabled={busy}
         aria-label={labels.close}
-        className="absolute right-2 top-2 flex size-8 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent disabled:cursor-not-allowed disabled:opacity-60 max-md:size-lumen-tap-touch"
+        className={cn(
+          "absolute right-2 top-2 flex size-8 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent disabled:cursor-not-allowed disabled:opacity-60",
+          ICON_TAP_NARROW,
+        )}
       >
         <X aria-hidden className="size-4" />
       </button>
@@ -308,7 +311,6 @@ export function GoalDeleteDialog({
               variant="ghost"
               size="sm"
               {...DIALOG_AUTOFOCUS_SKIP}
-              className="max-md:min-h-11"
               disabled={busy}
               onClick={() => setKeptIds(allKept ? new Set() : new Set(allIds))}
             >
@@ -351,12 +353,10 @@ export function GoalDeleteDialog({
           </p>
         </>
       )}
-      {/* `max-md:min-h-11`: the 44px touch floor, as on ConfirmDialog. */}
       <div className="mt-4 flex shrink-0 justify-end gap-2">
         <Button
           variant="secondary"
           size="sm"
-          className="max-md:min-h-11"
           disabled={busy}
           onClick={onCancel}
         >
@@ -365,7 +365,6 @@ export function GoalDeleteDialog({
         <Button
           variant="danger"
           size="sm"
-          className="max-md:min-h-11"
           busy={busy}
           busyLabel={labels.deleting}
           onClick={() => onConfirm(keptIds)}

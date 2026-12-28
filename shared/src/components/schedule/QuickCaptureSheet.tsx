@@ -9,6 +9,7 @@ import {
   FIELD_LABEL,
   FOCUS_RING_ON_ACCENT,
   FORM_TITLE_FIELD,
+  WRAP_BTN_TAP,
 } from "../styleTokens";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
@@ -95,11 +96,10 @@ export interface QuickCaptureSheetProps extends ItemCreatePanelProps {
   closeLabel: string;
 }
 
-// The footer pair of the full panel, at the same 44px floor on a phone
-// (rules/frontend.md §Gotchas). Equal halves, so the two read as one row.
-const SUBMIT_BTN = `flex-1 rounded-lumen-md bg-lumen-accent py-2 text-center text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11 ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
-const DETAIL_BTN =
-  "flex-1 rounded-lumen-md border border-lumen-border-strong py-2 text-center text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
+// The footer pair of the full panel, at the same phone height. Equal halves, so
+// the two read as one row.
+const SUBMIT_BTN = `flex-1 rounded-lumen-md bg-lumen-accent py-2 text-center text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover ${WRAP_BTN_TAP} ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`;
+const DETAIL_BTN = `flex-1 rounded-lumen-md border border-lumen-border-strong py-2 text-center text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${WRAP_BTN_TAP}`;
 
 /**
  * The short sheet's fields (#2624): the title first, then the type tabs, then
@@ -205,14 +205,16 @@ function QuickCaptureFields({
         aria-labelledby={whenId}
         className="flex flex-wrap items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary p-2.5"
       >
-        <div className="flex min-h-7 basis-full items-center justify-between">
+        {/* The check's height with or without the check, so the fields below
+            do not move when the type tab changes. */}
+        <div className="flex min-h-lumen-control-narrow basis-full items-center justify-between">
           <span id={whenId} className={FIELD_LABEL}>
             {whenLabel}
           </span>
           {!isTodo && (
-            // The margins lend the check's 44px target the frame's padding and
-            // the row gap, so the heading row stays as low as its text needs.
-            <div className="-my-2 -mr-1.5">
+            // The margin takes back the check's own side padding, so its label
+            // ends in line with the fields below.
+            <div className="-mr-1.5">
               <AllDayCheck
                 checked={allDay}
                 onToggle={() => setAllDay((v) => !v)}

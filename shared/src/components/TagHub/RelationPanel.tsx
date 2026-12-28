@@ -12,7 +12,11 @@ import {
   resolveItemRole,
   type ItemRoleLabels,
 } from "../items/itemRole";
-import { FOCUS_RING_TIGHT } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
+} from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import type { TagHubItem } from "./types";
 
@@ -183,9 +187,10 @@ export function RelationPanel({
               onClick={() => onRemoveLink(link.linkIds)}
               aria-label={labels.formatRemoveLink(link.item.title)}
               className={cn(
-                "shrink-0 rounded-lumen-sm p-1 text-lumen-text-secondary",
+                "inline-flex shrink-0 items-center justify-center rounded-lumen-sm p-1 text-lumen-text-secondary",
                 "opacity-0 transition-opacity hover:text-lumen-danger group-hover:opacity-100 focus-visible:opacity-100",
                 FOCUS_RING_TIGHT,
+                ICON_TAP_NARROW,
               )}
             >
               <X size={13} aria-hidden />
@@ -220,8 +225,9 @@ export function RelationPanel({
           onClick={() => onOpenItem(item)}
           className={cn(
             "flex items-center gap-1.5 rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-3 py-1.5 text-xs font-medium text-lumen-text",
-            "transition-colors hover:bg-lumen-hover max-md:min-h-11",
+            "transition-colors hover:bg-lumen-hover",
             FOCUS_RING_TIGHT,
+            CARD_BTN_TAP,
           )}
         >
           <ExternalLink size={13} aria-hidden />
@@ -232,8 +238,9 @@ export function RelationPanel({
           onClick={onBack}
           className={cn(
             "flex items-center gap-1.5 rounded-lumen-md px-2 py-1.5 text-xs text-lumen-text-secondary",
-            "transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11",
+            "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
             FOCUS_RING_TIGHT,
+            CARD_BTN_TAP,
           )}
         >
           <ArrowLeft size={13} aria-hidden />
@@ -324,8 +331,9 @@ function AddLinkButton({
         aria-haspopup="dialog"
         className={cn(
           "flex items-center gap-1.5 rounded-lumen-sm px-2 py-1 text-xs text-lumen-text-secondary",
-          "transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11",
+          "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
           FOCUS_RING_TIGHT,
+          CARD_BTN_TAP,
         )}
       >
         <Plus size={14} aria-hidden />
@@ -358,6 +366,7 @@ function AddLinkButton({
               "w-full rounded-lumen-sm border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs text-lumen-text",
               "placeholder:text-lumen-text-tertiary",
               FOCUS_RING_TIGHT,
+              CARD_BTN_TAP,
             )}
           />
           {/*

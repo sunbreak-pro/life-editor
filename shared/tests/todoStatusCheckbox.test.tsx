@@ -5,6 +5,7 @@ import {
   toggledTodoStatus,
   TODO_CHECKBOX_ICON_PX,
 } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #873 — the list-row status control after the three-value cycle was retired.
@@ -79,14 +80,12 @@ describe("TodoStatusCheckbox", () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith("NOT_STARTED");
   });
 
-  it("keeps the phone minimum touch target", () => {
+  it("is the phone's icon-only square, and 2.75rem on Desktop", () => {
     renderCheckbox("NOT_STARTED");
-    // mobile-scope.md: the icon-only floor below `md` (#2673), 2.75rem above.
     expect(screen.getByRole("checkbox")).toHaveClass(
       "min-h-11",
       "min-w-11",
-      "max-md:min-h-lumen-tap-touch",
-      "max-md:min-w-lumen-tap-touch",
+      ...ICON_TAP_NARROW.split(" "),
     );
   });
 

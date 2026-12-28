@@ -1,7 +1,11 @@
 import type { KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "./cn";
-import { ICON_TAP_NARROW } from "./styleTokens";
+import {
+  CARD_BTN_TAP,
+  FRAMED_FIELD_NARROW,
+  ICON_TAP_NARROW,
+} from "./styleTokens";
 import { TagHeadingIcon } from "./TagHeadingIcon";
 
 /*
@@ -42,11 +46,12 @@ export interface TagPillProps {
   removeLabel?: string;
   size?: "sm" | "md";
   /**
-   * Give the remove X the narrow icon touch square (#2054, 40px since #2673). Only the narrow Work tag row
-   * passes it: the default stays the icon-only floor so Desktop pills keep
-   * their size. The negative margins let the square overhang the pill instead
-   * of making the pill itself 44px tall. `"narrow"` (#2291) gives it the same
-   * square below the app's breakpoint only, for a host drawn at both widths.
+   * On a phone, give the remove X the square of the other icon-only buttons
+   * and draw the pill at that same height (#3215). The default stays the
+   * icon-only floor, so a read-only or Desktop pill keeps its size. The
+   * negative margins keep the square from pushing the pill's border out.
+   * `"narrow"` (#2291) is for a host drawn at both widths; `true` pulls the
+   * margins in at every width, so it is for a phone-only host.
    */
   touch?: boolean | "narrow";
   /**
@@ -96,6 +101,11 @@ export function TagPill({
   // than as a second control.
   const glyphSize = size === "sm" ? 12 : 14;
   const checked = choice?.checked === true;
+  // A chip that can be pressed is one of the phone's one-line controls. The
+  // pill carries the height and its choice button fills it, so the border
+  // stands level with the buttons in the same row (#3215).
+  const pressable =
+    choice !== undefined || (touch !== false && onRemove !== undefined);
 
   const lead =
     swatch || choice ? (
@@ -126,6 +136,7 @@ export function TagPill({
         padding,
         fontSize,
         "text-lumen-text",
+        pressable && CARD_BTN_TAP,
       )}
     >
       {choice ? (
@@ -138,7 +149,10 @@ export function TagPill({
           onClick={choice.onChoose}
           onKeyDown={choice.onKeyDown}
           // Outside: it has no padding, so an inset ring would cross the dot.
-          className="focus-ring-outside inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11"
+          className={cn(
+            "focus-ring-outside inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent",
+            FRAMED_FIELD_NARROW,
+          )}
         >
           {lead}
           <span className={cn(checked && "font-semibold")}>{name}</span>
@@ -157,7 +171,10 @@ export function TagPill({
           className={cn(
             "rounded-lumen-sm text-lumen-text-secondary hover:text-lumen-danger focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent",
             touch === true &&
-              "-my-2 -mr-2.5 inline-flex min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center",
+              cn(
+                "-my-2 -mr-2.5 inline-flex items-center justify-center",
+                ICON_TAP_NARROW,
+              ),
             // #2474: the right margin cancels the pill's own right padding
             // and no more, so the square ends inside the pill's border. At
             // `-mr-2.5` an sm pill's square ran past it, into the gap before
@@ -165,16 +182,9 @@ export function TagPill({
             touch === "narrow" &&
               cn(
                 "max-md:-my-2 max-md:inline-flex max-md:items-center max-md:justify-center",
-                // #3013: beside a 44px choice button, the X takes the same
-                // height so neither of the two presses is the smaller target.
-                // Its own height class only: next to the icon floor's, the
-                // floor came later in the CSS and won at 40px.
-                choice
-                  ? "max-md:min-h-11 max-md:min-w-lumen-tap-touch"
-                  : ICON_TAP_NARROW,
+                ICON_TAP_NARROW,
                 size === "sm" ? "max-md:-mr-2" : "max-md:-mr-2.5",
               ),
-            choice && touch !== "narrow" && "max-md:min-h-11",
           )}
         >
           <X size={iconSize} aria-hidden />

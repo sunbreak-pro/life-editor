@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { isImeComposing } from "@life-editor/shared";
+import { CARD_BTN_TAP, cn, isImeComposing } from "@life-editor/shared";
 
 /**
  * The sheet's title field (#2032). Commits on Enter and on blur — the sheet
@@ -42,7 +42,10 @@ export function NoteRenameField({
           }
         }}
         // bg-secondary, not bg: the #552 pairing, same as the popover's field.
-        className="min-h-11 w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-3 text-base text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+        className={cn(
+          "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-3 text-base text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          CARD_BTN_TAP,
+        )}
       />
     </label>
   );

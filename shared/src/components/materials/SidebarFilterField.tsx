@@ -1,5 +1,6 @@
 import { Search } from "lucide-react";
 import { cn } from "../cn";
+import { CARD_BTN_TAP, FRAMED_FIELD_NARROW } from "../styleTokens";
 
 /*
  * Name-filter field (#283, extracted from SidebarListControls in #368).
@@ -15,12 +16,14 @@ import { cn } from "../cn";
  * onChange (NO keydown/Enter — IME safety, §Gotchas) with already-translated
  * copy as props (§6.4). lumen-* tokens only, opaque surfaces (§5).
  *
- * The outer box is a <label> wrapping the input (#1578). A caller can grow the
- * box past the input (the tag hub floors it at 44px on narrow, #1561) and a
- * tap on that padding must still land in the field; a `label` forwards the
- * click to its control natively, so there is no focus handler to keep in step
- * with the input and the a11y name stays the input's own aria-label (the icon
- * is aria-hidden and the label has no text of its own).
+ * The outer box is a <label> wrapping the input (#1578). The box is larger
+ * than the input — the icon and the padding sit in it — and a press there must
+ * still land in the field; a `label` forwards the click to its control
+ * natively, so there is no focus handler to keep in step with the input and the
+ * a11y name stays the input's own aria-label (the icon is aria-hidden and the
+ * label has no text of its own).
+ *
+ * It carries the phone's control height itself (#3215), so no caller adds one.
  *
  * `size` is a preset for the surrounding surface rather than a free knob, since
  * `cn` is a plain joiner (no tailwind-merge) and a caller's className cannot
@@ -68,6 +71,7 @@ export function SidebarFilterField({
         // `ring-inset` by hand: the label is not what matches :focus-visible.
         md &&
           "focus-within:ring-2 focus-within:ring-inset focus-within:ring-lumen-accent",
+        CARD_BTN_TAP,
         className,
       )}
     >
@@ -84,6 +88,7 @@ export function SidebarFilterField({
         className={cn(
           "min-w-0 flex-1 bg-transparent text-lumen-text placeholder:text-lumen-text-tertiary focus:outline-none",
           md ? "text-sm" : "text-[12.5px]",
+          FRAMED_FIELD_NARROW,
         )}
       />
     </label>

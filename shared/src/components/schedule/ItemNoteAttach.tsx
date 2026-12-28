@@ -2,7 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import { cn } from "../cn";
 import { SegmentedToggle } from "../SegmentedToggle";
-import { FOCUS_RING_ON_ACCENT, FOCUS_RING_TIGHT } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_ON_ACCENT,
+  FOCUS_RING_TIGHT,
+} from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import type { ItemCreateNoteDraft, ItemCreateOption } from "./ItemCreatePanel";
 
@@ -57,6 +61,7 @@ export interface ItemNoteAttachProps {
 
 const FIELD = cn(
   "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-sm text-lumen-text",
+  CARD_BTN_TAP,
   FOCUS_RING_TIGHT,
 );
 
@@ -154,7 +159,8 @@ export function ItemNoteAttach({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         className={cn(
-          "inline-flex items-center gap-1 rounded-lumen-md px-1.5 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11",
+          "inline-flex items-center gap-1 rounded-lumen-md px-1.5 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+          CARD_BTN_TAP,
           FOCUS_RING_TIGHT,
         )}
       >
@@ -247,6 +253,7 @@ export function ItemNoteAttach({
             disabled={!canAttach}
             className={cn(
               "self-end rounded-lumen-md bg-lumen-accent px-2.5 py-1 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
+              CARD_BTN_TAP,
               FOCUS_RING_ON_ACCENT,
             )}
           >

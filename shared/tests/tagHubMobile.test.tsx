@@ -8,9 +8,11 @@ import {
 } from "@testing-library/react";
 import {
   buildTagHubModel,
+  RelationPanel,
   TagHubView,
   type TagHubItem,
 } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 import type { WikiTag, WikiTagAssignment } from "../src/types/wikiTagUnified";
 import {
   TAG_HUB_LABELS as LABELS,
@@ -116,23 +118,33 @@ describe("TagHub narrow — the tag list (M1 / M2)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps the tag rows and the “…” at their touch floors", () => {
+  it("keeps the tag rows at their floor and draws the “…” as a square", () => {
     renderNarrow();
     const row = screen.getByRole("button", { name: "Work: 1 items" });
     expect(row).toHaveClass("min-h-11");
-    expect(
-      screen.getByRole("button", { name: "Work: Tag actions" }),
-    ).toHaveClass("h-lumen-tap-touch");
+    const menu = screen.getByRole("button", { name: "Work: Tag actions" });
+    expect(menu).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    expect(menu).not.toHaveClass("h-lumen-tap-touch");
+    // A row with no "…" keeps the same slot, so the counts line up.
+    expect(menu.parentElement).toHaveClass("w-lumen-control-narrow");
+  });
+
+  it("draws the add field at the one control height", () => {
+    renderNarrow({ onCreateTag: vi.fn() });
+    const field = screen.getByLabelText("Enter a tag name");
+    expect(field).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(field).not.toHaveClass("min-h-11");
   });
 });
 
 describe("TagHub narrow — a tag's items (M3)", () => {
-  it("gives each row its own floor-sized actions button", () => {
+  it("gives each row its own icon-sized actions button", () => {
     const { onItemMenu } = renderNarrow({ selectedTagId: "t-work" });
     const menu = screen.getByRole("button", {
       name: "Draft the PR: Item actions",
     });
-    expect(menu).toHaveClass("size-lumen-tap-touch");
+    expect(menu).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    expect(menu).not.toHaveClass("size-lumen-tap-touch");
     // #2673: the row's icon buttons touch on a phone.
     expect(menu.closest("li")).toHaveClass("gap-0");
 
@@ -190,6 +202,72 @@ describe("TagHub narrow — a long title stays inside the row (#1749)", () => {
     // button takes, instead of the row widening to hold both.
     expect(menu.parentElement?.tagName).toBe("LI");
     expect(menu.parentElement).toBe(title.parentElement);
+  });
+});
+
+/*
+ * #3215 — the relations sheet's one-line controls. Its rows of items are rows
+ * of a list and keep the height of their own text.
+ */
+describe("RelationPanel — control heights on a phone (#3215)", () => {
+  function renderPanel() {
+    render(
+      <RelationPanel
+        item={ITEMS[1]}
+        linked={[{ item: ITEMS[0], linkIds: ["link-1"] }]}
+        sharedTagItems={[]}
+        sameDayDaily={null}
+        candidates={[]}
+        onBack={vi.fn()}
+        onOpenItem={vi.fn()}
+        onRemoveLink={vi.fn()}
+        onAddLink={vi.fn()}
+        labels={{
+          back: "Back to this tag",
+          openItem: "Open in its section",
+          links: "Links",
+          sharedTags: "Shared tags",
+          sameDayDaily: "Same day",
+          formatSection: (label, count) => `${label} (${count})`,
+          sectionEmpty: "Nothing",
+          formatRemoveLink: (title) => `Remove ${title}`,
+          addLink: "Add a link",
+          addLinkDialog: "Link to an item",
+          searchPlaceholder: "Search",
+          candidates: "Candidates",
+          noCandidates: "No candidates",
+          roles: LABELS.roles,
+        }}
+      />,
+    );
+  }
+
+  it("draws every labelled button and the search field at one height", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    for (const control of [
+      screen.getByRole("button", { name: "Open in its section" }),
+      screen.getByRole("button", { name: "Back to this tag" }),
+      screen.getByRole("button", { name: "Add a link" }),
+      screen.getByRole("textbox", { name: "Search" }),
+    ]) {
+      expect(control).toHaveClass(...CARD_BTN_TAP.split(" "));
+      expect(control).not.toHaveClass("max-md:min-h-11");
+    }
+  });
+
+  it("draws the remove × as a square and leaves the item row alone", () => {
+    renderPanel();
+    expect(
+      screen.getByRole("button", { name: "Remove Draft the PR" }),
+    ).toHaveClass(
+      "inline-flex",
+      "items-center",
+      "justify-center",
+      ...ICON_TAP_NARROW.split(" "),
+    );
+    const row = screen.getByTitle("Draft the PR").closest("button");
+    expect(row?.className).not.toMatch(/max-md:/);
   });
 });
 

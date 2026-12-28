@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRightLeft, Tag, X } from "lucide-react";
 import { Button } from "../Button";
 import { cn } from "../cn";
-import { CARD_BTN_TAP } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import {
   TagHubTagPickerPopover,
@@ -89,11 +88,7 @@ const NO_SHRINK = "shrink-0 whitespace-nowrap";
  * The writes' frame (#2601): `secondary` is the same surface the bar is
  * painted in, so without a border they read as text, not as buttons.
  */
-const WRITE_BTN = cn(
-  CARD_BTN_TAP,
-  NO_SHRINK,
-  "border border-lumen-border-strong",
-);
+const WRITE_BTN = cn(NO_SHRINK, "border border-lumen-border-strong");
 
 export function TagHubSelectionBar({
   count,
@@ -208,12 +203,7 @@ export function TagHubSelectionBar({
   );
 
   const clearButton = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cn(CARD_BTN_TAP, NO_SHRINK)}
-      onClick={onClear}
-    >
+    <Button variant="ghost" size="sm" className={NO_SHRINK} onClick={onClear}>
       {labels.clear}
     </Button>
   );

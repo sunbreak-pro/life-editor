@@ -327,7 +327,6 @@ export function GoalTodoLinkScreen({
             type="button"
             variant="secondary"
             onClick={onClose}
-            className="max-md:min-h-11"
           >
             {labels.cancel}
           </Button>
@@ -339,7 +338,6 @@ export function GoalTodoLinkScreen({
           busy={saving}
           busyLabel={labels.saving}
           onClick={() => void save()}
-          className="max-md:min-h-11"
         >
           {labels.save}
         </Button>

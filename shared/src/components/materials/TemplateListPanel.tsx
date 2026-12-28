@@ -6,7 +6,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { cn } from "../cn";
-import { FOCUS_RING } from "../styleTokens";
+import { FOCUS_RING, ICON_TAP_NARROW } from "../styleTokens";
 
 /*
  * The saved note templates, as a disclosure in the Notes rightSidebar (#1180).
@@ -210,13 +210,14 @@ export function TemplateListPanel({
                           </span>
                         </>
                       )}
-                      <span className="flex shrink-0 gap-2">
+                      <span className="flex shrink-0 gap-2 max-md:gap-0">
                         <button
                           type="button"
                           onClick={() => onEdit(tpl.id)}
                           aria-label={`${labels.edit}: ${title}`}
                           className={cn(
                             "text-lumen-text-secondary hover:text-lumen-accent",
+                            ICON_TAP_NARROW,
                             FOCUS_RING,
                           )}
                         >
@@ -228,6 +229,7 @@ export function TemplateListPanel({
                           aria-label={`${labels.delete}: ${title}`}
                           className={cn(
                             "text-lumen-text-secondary hover:text-lumen-danger",
+                            ICON_TAP_NARROW,
                             FOCUS_RING,
                           )}
                         >

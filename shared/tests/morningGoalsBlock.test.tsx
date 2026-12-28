@@ -14,6 +14,7 @@ import {
 } from "../src/components/briefing/MorningGoalsBlock";
 import { MorningGoalsPanel } from "../src/components/briefing/MorningGoalsPanel";
 import { GOAL_CHIP_UNACHIEVED } from "../src/components/briefing/GoalProgressDelta";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 import type {
   MorningGoalLine,
   MorningGoals,
@@ -218,11 +219,9 @@ describe("MorningGoalsBlock", () => {
   it("opens the panel from the「目標」button, which never wraps", () => {
     const { onOpen } = renderBlock(goalsOf());
     const open = screen.getByRole("button", { name: LABELS.open });
-    expect(open).toHaveClass(
-      "shrink-0",
-      "whitespace-nowrap",
-      "max-md:min-h-11",
-    );
+    expect(open).toHaveClass("shrink-0", "whitespace-nowrap");
+    expect(open).toHaveClass(...WRAP_BTN_TAP.split(" "));
+    expect(open).not.toHaveClass("max-md:min-h-11");
     fireEvent.click(open);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
@@ -235,6 +234,8 @@ describe("MorningGoalsBlock", () => {
       name: "終わった期間の目標が 2 件あります",
     });
     expect(follows(notice, screen.getByRole("list"))).toBe(true);
+    expect(notice).toHaveClass("py-1.5", ...CARD_BTN_TAP.split(" "));
+    expect(notice).not.toHaveClass("max-md:min-h-11");
     fireEvent.click(notice);
     expect(onOpen).toHaveBeenCalledTimes(1);
 
@@ -446,19 +447,21 @@ describe("MorningGoalsPanel", () => {
     expect(onOpenGoals).toHaveBeenCalledTimes(1);
   });
 
-  it("gives every control the 44px floor below md", () => {
+  it("stands every one-line control at the phone's height below md", () => {
     renderPanel(goalsOf({ week: [OPEN] }), { onOpenGoals: vi.fn() });
-    for (const name of [
-      "企画書を通す を開く",
-      "Todo をつなぐ: 企画書を通す",
-      LABELS.add,
-      LABELS.openInTimechart,
-    ]) {
-      expect(screen.getByRole("button", { name }).className).toContain(
-        "max-md:min-h-11",
-      );
+    const button = (name: string) => screen.getByRole("button", { name });
+    for (const [el, tap] of [
+      [button("Todo をつなぐ: 企画書を通す"), CARD_BTN_TAP],
+      [button(LABELS.openInTimechart), CARD_BTN_TAP],
+      [field(), CARD_BTN_TAP],
+      // <Button> carries its own, for a label that may wrap.
+      [button(LABELS.add), WRAP_BTN_TAP],
+    ] as const) {
+      expect(el).toHaveClass(...tap.split(" "));
+      expect(el.className).not.toMatch(/max-md:min-[hw]-11\b/);
     }
-    expect(field().className).toContain("max-md:min-h-11");
+    // The goal's title is the row itself and may run to a second line (#3215).
+    expect(button("企画書を通す を開く")).toHaveClass("max-md:min-h-11");
   });
 
   // #2310 — beside the status and the link, the title had about 72px of a
@@ -476,7 +479,7 @@ describe("MorningGoalsPanel", () => {
       within(actions).getByRole("button", {
         name: "Todo をつなぐ: 企画書を通す",
       }),
-    ).toHaveClass("whitespace-nowrap", "max-md:min-h-11");
+    ).toHaveClass("whitespace-nowrap");
   });
 
   // #2213 — the field took the row and squeezed the button until「追加」
@@ -484,7 +487,7 @@ describe("MorningGoalsPanel", () => {
   it("keeps the add button from shrinking or wrapping its label", () => {
     renderPanel(goalsOf());
     const add = screen.getByRole("button", { name: LABELS.add });
-    expect(add).toHaveClass("shrink-0", "whitespace-nowrap", "max-md:min-h-11");
+    expect(add).toHaveClass("shrink-0", "whitespace-nowrap");
   });
 });
 const REVIEW_LABELS: PeriodEndReviewLabels = {
@@ -588,10 +591,11 @@ describe("PeriodEndReviewCard", () => {
     expect(screen.queryByText(REVIEW_LABELS.saving)).toBeNull();
   });
 
-  it("gives every answer the 44px floor below md", () => {
+  it("leaves every answer at the height <Button> has below md", () => {
     renderCard();
     for (const button of screen.getAllByRole("button")) {
-      expect(button.className).toContain("max-md:min-h-11");
+      expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+      expect(button).not.toHaveClass("max-md:min-h-11");
     }
   });
 });

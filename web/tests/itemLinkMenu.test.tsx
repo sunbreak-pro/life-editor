@@ -8,7 +8,7 @@ import {
   createItemLinkSuggestion,
   type ItemLinkSuggestionDeps,
 } from "../src/notes/itemLinkSuggestion";
-import { i18n } from "@life-editor/shared";
+import { CARD_BTN_TAP, i18n } from "@life-editor/shared";
 import {
   ItemLinkMenu,
   ItemLinkSearchMenu,
@@ -266,6 +266,26 @@ describe("ItemLinkMenu heading (#2586)", () => {
     );
     expect(heading()?.textContent).toContain("リンク");
     screen.getByText("No matches");
+  });
+
+  it("stands the search field at the phone's control height, not its rows (#3215)", () => {
+    render(
+      <ItemLinkSearchMenu
+        itemsFor={() => [row("note-1", "Roof repair")]}
+        command={vi.fn()}
+        onClose={vi.fn()}
+        emptyLabel="No matches"
+        searchLabel="Search"
+      />,
+    );
+    const field = screen.getByRole("searchbox", { name: "Search" });
+    expect([...field.classList]).toEqual(
+      expect.arrayContaining(["py-1.5", ...CARD_BTN_TAP.split(" ")]),
+    );
+    expect(field.classList.contains("max-md:min-h-11")).toBe(false);
+    expect(
+      screen.getByRole("option").classList.contains("max-md:min-h-11"),
+    ).toBe(true);
   });
 
   it("leaves the heading out of the search form under the floating bar", () => {

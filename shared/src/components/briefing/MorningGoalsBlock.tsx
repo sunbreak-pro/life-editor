@@ -2,6 +2,7 @@ import { ChevronRight, Target } from "lucide-react";
 import type { GoalPeriodKind } from "../../types/goal";
 import { Button } from "../Button";
 import { cn } from "../cn";
+import { CARD_BTN_TAP } from "../styleTokens";
 import { BlockHead } from "./BriefingView";
 import { BRIEFING_HINT_CLASS } from "./briefingStyles";
 import {
@@ -78,12 +79,7 @@ export interface MorningGoalsBlockProps {
 
 const KINDS: readonly GoalPeriodKind[] = ["year", "month", "week"];
 
-/*
- * The 44px floor below `md` (#1559) on every control here, grown on the box:
- * these rows have no ruled rhythm a taller box would break.
- */
-export const QUIET_ACTION =
-  "inline-flex items-center gap-1 rounded-lumen-sm px-1.5 py-1 text-xs text-lumen-text-secondary transition-colors hover:text-lumen-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:min-w-11";
+export const QUIET_ACTION = `inline-flex items-center gap-1 rounded-lumen-sm px-1.5 py-1 text-xs text-lumen-text-secondary transition-colors hover:text-lumen-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`;
 
 const OUTLINE_CHIP =
   "inline-flex items-center rounded-full border border-lumen-border px-2 py-0.5 text-xs text-lumen-text-tertiary";
@@ -243,7 +239,7 @@ export function MorningGoalsBlock({
             variant="secondary"
             onClick={onOpen}
             leadingIcon={<Target size={14} aria-hidden />}
-            className="shrink-0 whitespace-nowrap max-md:min-h-11"
+            className="shrink-0 whitespace-nowrap"
           >
             {labels.open}
           </Button>
@@ -253,7 +249,7 @@ export function MorningGoalsBlock({
         <button
           type="button"
           onClick={onOpen}
-          className="mb-2 flex w-full items-center gap-2 rounded-lumen-sm border border-lumen-border bg-lumen-bg-secondary px-3 py-1.5 text-left text-sm text-lumen-text hover:text-lumen-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+          className={`mb-2 flex w-full items-center gap-2 rounded-lumen-sm border border-lumen-border bg-lumen-bg-secondary px-3 py-1.5 text-left text-sm text-lumen-text hover:text-lumen-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
         >
           <span className="min-w-0 flex-1 truncate">
             {labels.reviewNotice(reviewCount)}
@@ -314,7 +310,7 @@ export interface PeriodEndReviewCardProps {
 /*
  * One unanswered goal from an ended period, asked at the top of the goals
  * panel (on the paper itself until #2286). Two by two below `md` so each
- * answer keeps a 44px target on a phone; one row from `md` up.
+ * answer is half the card wide on a phone; one row from `md` up.
  */
 export function PeriodEndReviewCard({
   goalTitle,
@@ -335,7 +331,6 @@ export function PeriodEndReviewCard({
       busy={busy === choice}
       busyLabel={labels.saving}
       onClick={() => onDecide(choice)}
-      className="max-md:min-h-11"
     >
       {text}
     </Button>
@@ -368,7 +363,6 @@ export function PeriodEndReviewCard({
             size="sm"
             disabled={writing}
             onClick={onLater}
-            className="max-md:min-h-11"
           >
             {labels.later}
           </Button>

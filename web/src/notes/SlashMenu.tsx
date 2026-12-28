@@ -211,7 +211,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(
               }}
               className={[
                 "flex w-full items-center gap-2.5 whitespace-nowrap rounded-lumen-sm px-2.5 py-1.5 text-left text-sm",
-                // Touch sizing below 768px — same 44px floor as ItemLinkMenu.
+                // Touch sizing below 768px — the same 44px row as ItemLinkMenu.
                 "max-md:min-h-11 max-md:px-3 max-md:text-sm",
                 // #2586: the highlight is the hover fill. The pointer moves the
                 // highlight (onMouseEnter above), so a second colour for "under

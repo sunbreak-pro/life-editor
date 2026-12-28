@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { CARD_BTN_TAP } from "@life-editor/shared";
 import { TableControls } from "../src/notes/TableControls";
 import { createTableNodes } from "../src/notes/tableNodes";
 
@@ -132,7 +133,7 @@ describe("TableControls (#1903)", () => {
     }
   });
 
-  it("groups the actions under Row and Column, each a 44px target on narrow", () => {
+  it("groups the actions under Row and Column, each at the phone's height on narrow", () => {
     const editor = makeEditor(true);
     try {
       render(<TableControls editor={editor} labels={LABELS} />);
@@ -160,17 +161,15 @@ describe("TableControls (#1903)", () => {
           .getAllByRole("button")
           .map((b) => b.textContent),
       ).toEqual(["Left", "Right", "Delete"]);
-      expect(
-        screen
-          .getByRole("textbox", { name: "Table name" })
-          .classList.contains("max-md:min-h-11"),
-      ).toBe(true);
-      for (const button of buttons) {
-        expect(button.classList.contains("max-md:min-h-11")).toBe(true);
-        expect(button.classList.contains("max-md:min-w-11")).toBe(true);
+      for (const control of [
+        screen.getByRole("textbox", { name: "Table name" }),
+        ...buttons,
+      ]) {
         // Desktop keeps the drawn height it had.
-        expect(button.classList.contains("h-7")).toBe(true);
-        expect(button.classList.contains("min-h-11")).toBe(false);
+        expect([...control.classList]).toEqual(
+          expect.arrayContaining(["h-7", ...CARD_BTN_TAP.split(" ")]),
+        );
+        expect(control.className).not.toMatch(/min-[hw]-11\b/);
       }
     } finally {
       editor.destroy();

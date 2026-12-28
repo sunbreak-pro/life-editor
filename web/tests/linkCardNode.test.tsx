@@ -433,13 +433,77 @@ describe("#1607 — the card's width and its 44px live in index.css", () => {
     expect(card).toContain("min-height: 2.75rem");
   });
 
-  it("floors the delete button at 44x44 and parks it at the right edge", () => {
+  it("draws the delete button at 44x44 on Desktop and parks it at the right edge", () => {
     const button = block(".note-editor .ProseMirror .note-link-card__delete");
-    // 2.75rem = 44px, the touch floor from mobile-scope.md.
     expect(button).toContain("width: 2.75rem");
     expect(button).toContain("height: 2.75rem");
     expect(button).toContain("position: absolute");
     expect(button).toContain("right: 0");
+  });
+
+  /*
+   * #3215 — on a phone the × of the card and of the file chip takes the one
+   * control height, the room kept for it goes with it, and the chip, which is
+   * one line in a border, stands at that height too.
+   */
+  describe("the phone's sizes", () => {
+    const HEIGHT = "var(--spacing-lumen-control-narrow)";
+    const phone =
+      indexCss
+        .split("@media (max-width: 767px) {")
+        .slice(1)
+        .map((rest) => rest.slice(0, rest.indexOf("\n}")))
+        .find((rules) => rules.includes(".note-link-card__delete")) ?? "";
+
+    /** Every declaration the phone's block gives one selector. */
+    function phoneRule(name: string): string {
+      return phone
+        .split("}")
+        .map((rule) => rule.split("{"))
+        .filter(([selectors]) =>
+          (selectors ?? "")
+            .split(",")
+            .some((s) => s.replace(/\s+/g, " ").trim().endsWith(name)),
+        )
+        .map(([, body]) => body ?? "")
+        .join("");
+    }
+
+    it("squares both delete buttons, and keeps that much room for them", () => {
+      for (const name of [
+        " .note-attachment__delete",
+        " .note-link-card__delete",
+      ]) {
+        expect(phoneRule(name)).toContain(`width: ${HEIGHT}`);
+        expect(phoneRule(name)).toContain(`height: ${HEIGHT}`);
+      }
+      for (const name of [
+        " .note-attachment--removable .note-attachment__file",
+        " .note-attachment--removable.note-attachment--unavailable",
+        " .note-link-card--removable .note-link-card__link",
+      ]) {
+        expect(phoneRule(name)).toContain(`padding-right: ${HEIGHT}`);
+      }
+    });
+
+    it("stands the one-line chip at that height, and leaves the two-line card", () => {
+      const chip = phoneRule(".ProseMirror .note-attachment__file");
+      expect(chip).toContain(`min-height: ${HEIGHT}`);
+      expect(chip).toContain("padding-block: 0");
+      expect(phoneRule(" .note-link-card__link")).not.toContain("min-height");
+    });
+
+    it("comes after the rules it overrides at equal specificity", () => {
+      const start = indexCss.indexOf(phone);
+      expect(phone).not.toBe("");
+      for (const selector of [
+        ".note-editor .ProseMirror .note-attachment__file",
+        ".note-editor .ProseMirror .note-attachment__delete",
+        ".note-editor .ProseMirror .note-link-card__delete",
+      ]) {
+        expect(indexCss.indexOf(selector + " {")).toBeLessThan(start);
+      }
+    });
   });
 
   it("colours everything it draws from lumen tokens", () => {

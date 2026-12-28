@@ -4,6 +4,7 @@ import { AUTH_SURFACE_CLASS } from "./authSurface";
 import { NoticePanel } from "./NoticePanel";
 import { AuthBrandHeader } from "./AuthBrandHeader";
 import { Button } from "./Button";
+import { CARD_BTN_TAP } from "./styleTokens";
 
 export interface PasswordResetRequestCardLabels {
   productName: string;
@@ -97,7 +98,12 @@ export function PasswordResetRequestCard({
           value={email}
           disabled={busy}
           onChange={(e) => onEmailChange(e.target.value)}
-          className="h-12 w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 text-base text-lumen-text placeholder:text-lumen-text-tertiary transition-colors focus:border-lumen-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:text-sm"
+          className={cn(
+            "h-12 w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-3 text-base text-lumen-text",
+            "placeholder:text-lumen-text-tertiary transition-colors focus:border-lumen-accent focus:outline-none",
+            "disabled:cursor-not-allowed disabled:opacity-50 md:h-10 md:text-sm",
+            CARD_BTN_TAP,
+          )}
         />
       </label>
 
@@ -117,7 +123,12 @@ export function PasswordResetRequestCard({
       <button
         type="button"
         onClick={onBack}
-        className="rounded-lumen-sm text-center text-sm text-lumen-text-secondary underline-offset-2 transition-colors hover:text-lumen-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+        className={cn(
+          "rounded-lumen-sm text-center text-sm text-lumen-text-secondary underline-offset-2 transition-colors",
+          "hover:text-lumen-text hover:underline",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          CARD_BTN_TAP,
+        )}
       >
         {labels.back}
       </button>

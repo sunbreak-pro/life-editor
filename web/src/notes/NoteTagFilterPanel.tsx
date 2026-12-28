@@ -9,7 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import { Filter, X } from "lucide-react";
-import { cn, FOCUS_RING, ICON_TAP_NARROW } from "@life-editor/shared";
+import {
+  CARD_BTN_TAP,
+  cn,
+  FOCUS_RING,
+  ICON_TAP_NARROW,
+} from "@life-editor/shared";
 
 /*
  * The Notes tag filter (#2059) — a button that opens a tag panel, replacing the
@@ -179,9 +184,8 @@ export function NoteTagFilterPanel({
           aria-label={count > 0 ? labels.buttonSelected(count) : undefined}
           title={labels.heading}
           className={cn(
-            // #1560's narrow floor, the same `max-md:` contract the chips had:
-            // Desktop keeps its mouse size.
-            "inline-flex h-7 items-center gap-1.5 rounded-lumen-md border px-2 text-xs transition-colors max-md:min-h-11",
+            "inline-flex h-7 items-center gap-1.5 rounded-lumen-md border px-2 text-xs transition-colors",
+            CARD_BTN_TAP,
             count > 0
               ? "border-lumen-accent bg-lumen-accent-subtle font-semibold text-lumen-accent"
               : "border-lumen-border bg-lumen-bg text-lumen-text-secondary hover:bg-lumen-hover",
@@ -212,8 +216,6 @@ export function NoteTagFilterPanel({
             title={labels.clear}
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
-              // Icon-only, so the narrow floor is the tap-touch token on both
-              // sides (#2673).
               ICON_TAP_NARROW,
               FOCUS_RING,
             )}
@@ -253,9 +255,9 @@ export function NoteTagFilterPanel({
             // the button already owns `labels.clear` (#2847).
             className={cn(
               "inline-flex h-7 items-center gap-1 self-start rounded-lumen-md px-1.5 text-xs text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text",
-              // The narrow floor in both directions (#1560), on the tap-touch
-              // token the icon-only controls share (#2673).
-              ICON_TAP_NARROW,
+              // Not the icon-only square, although it has an ×: the words
+              // beside it need the width.
+              CARD_BTN_TAP,
               FOCUS_RING,
             )}
           >
@@ -288,7 +290,8 @@ function TagChip({
       onClick={onClick}
       onContextMenu={onContextMenu}
       className={cn(
-        "inline-flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-lumen-full border px-2.5 text-xs transition-colors max-md:min-h-11",
+        "inline-flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-lumen-full border px-2.5 text-xs transition-colors",
+        CARD_BTN_TAP,
         // The bold weight is the second cue next to the accent border, so the
         // state does not rest on colour alone (as the sort chips, #2577).
         pressed

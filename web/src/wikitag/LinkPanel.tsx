@@ -10,6 +10,8 @@ import { Link2, Network, Plus, Trash2 } from "lucide-react";
 import {
   balanceByRole,
   buildItemRelations,
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
   isImeComposing,
   itemLinkVisual,
   NoticePanel,
@@ -91,9 +93,9 @@ import { useLinkChipPopover } from "./useLinkChipPopover";
  *     #2392's panel adds a second way out from the chip itself, and #2630 made
  *     it the only one: the prototype's "+" popover only adds, so the "linked"
  *     list under the candidates went away.
- *   - The row reaches Mobile. Below the breakpoint the chips are 2.25rem with a
- *     40px box (the tap-touch token) that is its own hit area, and they scroll sideways
- *     so the row stays one line, as the tag chips do. The popover hangs from the
+ *   - The row reaches Mobile. Below the breakpoint each chip is the square of
+ *     the phone's icon-only buttons (#3215), and they scroll sideways so the
+ *     row stays one line, as the tag chips do. The popover hangs from the
  *     header row there, because right-aligned to the "+" it could run off the
  *     left edge. Related stays Desktop only, as it was: the phone row has no
  *     room for a third control the design does not have.
@@ -179,15 +181,14 @@ const DELETED_LINK_VISUAL = {
 };
 
 /*
- * The square both the chips and the "+" are drawn on: 1.5rem, or the icon-only
- * floor below the breakpoint (#2673), where a row of them closes its gap. The
+ * The square both the chips and the "+" are drawn on: 1.5rem, or the phone's
+ * icon-only square below the breakpoint, where a row of them closes its gap. The
  * box is the hit area, so touching neighbours never overlap.
  *
  * `min-h-0 min-w-0` undo the 1.75rem floor tokens.css gives
  * every icon-only button, which would otherwise win over the 1.5rem here.
  */
-const LINK_CHIP_BOX =
-  "relative inline-flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-lumen-sm max-md:size-lumen-tap-touch";
+const LINK_CHIP_BOX = `relative inline-flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-lumen-sm ${ICON_TAP_NARROW}`;
 
 const LINK_CHIP_ICON = "size-lumen-icon-sm max-md:size-lumen-icon-md";
 
@@ -730,7 +731,7 @@ export function LinkPanel({
       {/* Same strip as the tag chips (TagPicker `singleRow`): nothing of its
           own at Desktop, one sideways-scrolling line below the breakpoint. The
           popovers stay outside it, where its overflow cannot clip them. */}
-      <span className="contents max-md:flex max-md:min-h-11 max-md:min-w-0 max-md:items-center max-md:gap-0 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-1">
+      <span className="contents max-md:flex max-md:min-w-0 max-md:items-center max-md:gap-0 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-1">
         {!loading && linked.map(renderChip)}
       </span>
 
@@ -783,7 +784,7 @@ export function LinkPanel({
               }}
               onKeyDown={handlePickerKeyDown}
               placeholder={t("materials.links.searchPlaceholder")}
-              className="w-full rounded-lumen-sm border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs font-normal text-lumen-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent"
+              className={`w-full rounded-lumen-sm border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-xs font-normal text-lumen-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
             />
             {candidates.length === 0 ? (
               <p className="mt-2 px-1 py-1 text-xs font-normal text-lumen-text-tertiary">

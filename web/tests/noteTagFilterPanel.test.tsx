@@ -7,6 +7,7 @@ import {
   cleanup,
   within,
 } from "@testing-library/react";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "@life-editor/shared";
 import {
   NoteTagFilterPanel,
   type NoteTagFilterOption,
@@ -62,6 +63,14 @@ function renderPanel(
     />,
   );
   return { onToggle, onClear, ...result };
+}
+
+/** The phone's size is there, and no older one is left to outrank it. */
+function expectTap(el: Element, tap: string): void {
+  expect([...el.classList]).toEqual(expect.arrayContaining(tap.split(" ")));
+  expect(el.className).not.toMatch(
+    /max-md:(min-h|min-w|h|w|size)-(11|lumen-tap-touch)\b/,
+  );
 }
 
 const toggleButton = () =>
@@ -395,25 +404,25 @@ describe("NoteTagFilterPanel — the narrow row (#2578)", () => {
     expect(pressedLabels()).toEqual(["All"]);
   });
 
-  it("floors every chip at the narrow touch size only", () => {
+  it("sizes every chip for the phone only", () => {
     render(<Harness layout="row" />);
 
     for (const chip of screen.getAllByRole("button")) {
-      expect(chip.classList.contains("max-md:min-h-11")).toBe(true);
-      expect(chip.classList.contains("min-h-11")).toBe(false);
+      expectTap(chip, CARD_BTN_TAP);
+      expect(chip.classList.contains("h-7")).toBe(true);
     }
   });
 });
 
 /*
- * #1560's touch floor, carried over from the chips: every control here is drawn
- * in the narrow drawer too. `max-md:` and never a bare floor, so the Desktop
+ * Every control here is drawn in the narrow drawer too, at the phone's one
+ * control height (#3215). `max-md:` and never a bare size, so the Desktop
  * sidebar keeps its mouse sizes.
  */
-describe("NoteTagFilterPanel — narrow touch targets (#2059 / #1560)", () => {
+describe("NoteTagFilterPanel — sizes on a phone (#2059 / #3215)", () => {
   beforeEach(cleanup);
 
-  it("floors the button, every option and the clears on narrow only", () => {
+  it("sizes the button, every option and the clears on narrow only", () => {
     renderPanel(optionsOf(2), ["t-a"]);
     fireEvent.click(toggleButton());
 
@@ -421,27 +430,17 @@ describe("NoteTagFilterPanel — narrow touch targets (#2059 / #1560)", () => {
       .getAllByRole("button")
       .filter((b) => b.hasAttribute("aria-pressed"));
     const panel = screen.getByRole("group", { name: "Tags to show" });
-    const clears = [
-      // The panel's clear and the × beside the button (#2847).
-      within(panel).getByRole("button", { name: "Clear" }),
-      screen
-        .getAllByRole("button", { name: "Clear" })
-        .find((b) => !panel.contains(b))!,
-    ];
-    for (const el of [toggleButton(), ...options]) {
-      expect(el.classList.contains("max-md:min-h-11")).toBe(true);
-      expect(el.classList.contains("min-h-11")).toBe(false);
+    // The panel's clear has words beside its ×, so its width is theirs; the ×
+    // beside the button (#2847) is the bare glyph and becomes the square.
+    const worded = within(panel).getByRole("button", { name: "Clear" });
+    const bare = screen
+      .getAllByRole("button", { name: "Clear" })
+      .find((b) => !panel.contains(b))!;
+    for (const el of [toggleButton(), ...options, worded]) {
+      expectTap(el, CARD_BTN_TAP);
+      expect(el.classList.contains("h-7")).toBe(true);
     }
-    // The clears are icons — too NARROW to aim at as well, so they take the
-    // icon-only floor (#2673).
-    for (const clear of clears) {
-      expect(clear.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(
-        true,
-      );
-      expect(clear.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(
-        true,
-      );
-      expect(clear.classList.contains("min-h-lumen-tap-touch")).toBe(false);
-    }
+    expect(worded.className).not.toMatch(/max-md:(size|min-w)-/);
+    expectTap(bare, ICON_TAP_NARROW);
   });
 });

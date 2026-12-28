@@ -8,7 +8,12 @@ import {
 } from "../../utils/goalAchievement";
 import { cn } from "../cn";
 import { SelectCheckboxMark } from "../SelectCheckbox";
-import { FIELD_LABEL, FOCUS_RING_TIGHT, ICON_TAP_NARROW } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FIELD_LABEL,
+  FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
+} from "../styleTokens";
 import {
   applyGoalLinkEdit,
   goalProgressOf,
@@ -188,8 +193,8 @@ export function GoalPickerField({
         titles={lostTitles}
       />
       {chips && (
-        // The × is taller than its chip, so on a phone the lines sit far enough
-        // apart that two chips' × never overlap (#2673).
+        // On a phone the lines sit further apart (#2673): each × is as tall as
+        // its chip there, and a slip between two lines would drop a goal.
         <div className="flex flex-wrap items-center gap-1.5 max-md:gap-y-3">
           {goals
             .filter((goal) => selected.has(goal.id))
@@ -197,7 +202,11 @@ export function GoalPickerField({
               <span
                 key={goal.id}
                 data-goal-chip={goal.id}
-                className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg px-2 py-0.5 text-xs text-lumen-text"
+                className={cn(
+                  "inline-flex min-w-0 max-w-full items-center gap-1 rounded-lumen-md border border-lumen-border bg-lumen-bg px-2 py-0.5 text-xs text-lumen-text",
+                  // Level with the add button on the same line, as TagPill's.
+                  CARD_BTN_TAP,
+                )}
               >
                 <span className="min-w-0 truncate">
                   {chips.formatChip(goalKindOf(goal.periodKind), goal.title)}
@@ -226,7 +235,8 @@ export function GoalPickerField({
             onClick={() => setRowsOpen((open) => !open)}
             aria-expanded={rowsOpen}
             className={cn(
-              "inline-flex items-center gap-1 rounded-lumen-md border border-dashed border-lumen-border px-2 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover max-md:min-h-11",
+              "inline-flex items-center gap-1 rounded-lumen-md border border-dashed border-lumen-border px-2 py-1 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover",
+              CARD_BTN_TAP,
               FOCUS_RING_TIGHT,
             )}
           >
@@ -259,7 +269,8 @@ export function GoalPickerField({
                         aria-checked={checked}
                         onClick={() => toggle(goal.id)}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-lumen-md border px-2 py-1.5 text-left text-sm transition-colors max-md:min-h-11",
+                          "flex w-full items-center gap-2 rounded-lumen-md border px-2 py-1.5 text-left text-sm transition-colors",
+                          CARD_BTN_TAP,
                           checked
                             ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-text"
                             : "border-lumen-border bg-lumen-bg text-lumen-text hover:bg-lumen-hover",

@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { ICON_TAP_NARROW } from "../styleTokens";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../styleTokens";
 
 /*
  * TodoFocusCard (#2393) — the todo a link pointed at, at the top of the Schedule
@@ -75,7 +75,7 @@ export function TodoFocusCard({
       <button
         type="button"
         onClick={onOpen}
-        className="self-start rounded-lumen-md border border-lumen-border-strong px-2 py-1 text-xs font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+        className={`self-start rounded-lumen-md border border-lumen-border-strong px-2 py-1 text-xs font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
       >
         {labels.open}
       </button>

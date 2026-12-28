@@ -125,8 +125,8 @@ export function TabBandHeader({
  * with room to spare: flex-1 segments keep an equal share until a label needs
  * more, and only then does the longer one take it — the track's flex-wrap
  * never comes into play. Schedule's longer pair fits only without its glyphs,
- * so that band turns them off here (`narrowIcons`, #3073). The type and the 44px TAP_TARGET_TALL hit area are
- * the "sm" row's as before.
+ * so that band turns them off here (`narrowIcons`, #3073). The type is the "sm"
+ * row's as before.
  */
 export function NarrowTabBand({
   band,
@@ -136,8 +136,8 @@ export function NarrowTabBand({
   return (
     <SegmentedControl
       // The section tab band is the one segmented control whose height every
-      // narrow screen pays for, so it runs a step tighter than the in-panel
-      // ones (#1039). The 44px touch target rides along inside "sm".
+      // narrow screen pays for, so its type and padding run a step tighter than
+      // the in-panel ones (#1039).
       size="sm"
       singleLineLabels
       className="flex-1"

@@ -4,6 +4,7 @@ import { BottomSheet } from "../BottomSheet";
 import { Button } from "../Button";
 import { cn } from "../cn";
 import { Modal } from "../Modal";
+import { CARD_BTN_TAP } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { addDaysKey } from "../../utils/scheduleGridLayout";
 import {
@@ -152,7 +153,8 @@ export function TimechartCreateDialog({
 
   const field = cn(
     "h-9 w-full rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:text-base",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:text-base",
+    CARD_BTN_TAP,
   );
   const fieldLabel = "text-xs font-medium text-lumen-text-tertiary";
   const note = "text-xs leading-relaxed text-lumen-text-secondary";
@@ -277,7 +279,6 @@ export function TimechartCreateDialog({
           variant="ghost"
           onClick={close}
           disabled={busy}
-          className="max-md:min-h-11"
         >
           {labels.cancel}
         </Button>
@@ -288,7 +289,6 @@ export function TimechartCreateDialog({
           disabled={cannot}
           busy={busy}
           busyLabel={labels.submitting}
-          className="max-md:min-h-11"
         >
           {labels.submit}
         </Button>

@@ -7,6 +7,7 @@ import {
   type McpToolCatalogEntry,
   type SettingsAiIntegrationLauncher,
 } from "../src";
+import { CARD_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * AI integration card (#1210).
@@ -114,14 +115,12 @@ describe("SettingsAiIntegration", () => {
     expect(screen.queryByText("list_todos")).not.toBeInTheDocument();
   });
 
-  it("gives the disclosure a 44px touch floor on narrow only (#1562)", () => {
+  it("gives the disclosure the phone's control height (#1562, #3215)", () => {
     renderCard();
-    // 112x32 at 390px width. Height only — the label already carries the box
-    // well past 44px wide. jsdom has no layout, so the size is pinned as the
-    // class that produces it (CLAUDE.md §7.1).
+    // jsdom has no layout, so the size is pinned as the class that produces
+    // it (CLAUDE.md §7.1).
     const toggle = screen.getByRole("button", { name: /Show the list/ });
-    expect(toggle).toHaveClass("max-md:min-h-11");
-    expect(toggle).not.toHaveClass("min-h-11");
+    expect(toggle).toHaveClass(...CARD_BTN_TAP.split(" "), "py-1");
   });
 });
 

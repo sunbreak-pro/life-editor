@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
+  CARD_BTN_TAP,
   clearRecentNotes,
   TagQuickEditPopover,
   type NoteNode,
@@ -733,17 +734,19 @@ describe("Note title tags — a hold on narrow (#2395)", () => {
     elapse(LONG_PRESS_MS);
   }
 
-  it("opens the panel, on a chip with the 44px floor", () => {
+  it("opens the panel, on a chip at the phone's control height", () => {
     render(<NotesView />);
     const chip = titleChip("Work");
 
-    expect(chip.className).toContain("max-md:min-h-11");
+    expect([...chip.classList]).toEqual(
+      expect.arrayContaining(CARD_BTN_TAP.split(" ")),
+    );
     hold(chip);
 
     screen.getByRole("dialog", { name: PANEL });
   });
 
-  it("gives every control the 44px floor", () => {
+  it("stands every one-line control at the phone's control height", () => {
     render(<NotesView onOpenTag={vi.fn()} />);
     hold(titleChip("Work"));
 
@@ -754,11 +757,15 @@ describe("Note title tags — a hold on narrow (#2395)", () => {
       "connect.edit.save",
       "connect.edit.colorDefault",
     ]) {
-      expect(screen.getByRole("button", { name }).className).toContain(
-        "max-md:min-h-11",
+      const button = screen.getByRole("button", { name });
+      expect([...button.classList]).toContain(
+        "max-md:min-h-lumen-control-narrow",
       );
+      expect(button.classList.contains("max-md:min-h-11")).toBe(false);
     }
-    expect(nameField().className).toContain("max-md:min-h-11");
+    expect([...nameField().classList]).toEqual(
+      expect.arrayContaining(CARD_BTN_TAP.split(" ")),
+    );
   });
 
   it("opens nothing on a short tap", () => {

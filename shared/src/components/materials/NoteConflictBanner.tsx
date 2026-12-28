@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "../Button";
 import { cn } from "../cn";
-import { FOCUS_RING } from "../styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING } from "../styleTokens";
 import { blockText, type MergeHunk } from "../../utils/blockMerge";
 
 /*
@@ -47,8 +47,6 @@ export interface NoteConflictBannerProps {
   onKeepBoth: () => void;
 }
 
-/** Narrow screens: every control reaches the 44px touch target (#1512). */
-const TAP = "max-md:min-h-11";
 
 export function NoteConflictBanner({
   hunks,
@@ -88,28 +86,13 @@ export function NoteConflictBanner({
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          className={TAP}
-          onClick={onKeepMine}
-        >
+        <Button variant="secondary" size="sm" onClick={onKeepMine}>
           {labels.keepMine}
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className={TAP}
-          onClick={onTakeTheirs}
-        >
+        <Button variant="secondary" size="sm" onClick={onTakeTheirs}>
           {labels.takeTheirs}
         </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          className={TAP}
-          onClick={onKeepBoth}
-        >
+        <Button variant="primary" size="sm" onClick={onKeepBoth}>
           {labels.keepBoth}
         </Button>
         <button
@@ -119,7 +102,7 @@ export function NoteConflictBanner({
           onClick={() => setOpen((v) => !v)}
           className={cn(
             "ml-auto rounded-lumen-sm px-2 text-lumen-accent underline-offset-2 hover:underline",
-            TAP,
+            CARD_BTN_TAP,
             FOCUS_RING,
           )}
         >

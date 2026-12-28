@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { isImeComposing } from "../../utils/imeGuard";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../styleTokens";
 import type { EveningEvent, EveningTomorrowCandidate } from "./eveningDay";
 
 /*
@@ -8,8 +9,9 @@ import type { EveningEvent, EveningTomorrowCandidate } from "./eveningDay";
  * with its optional time. EveningView keeps only the section frames.
  *
  * Pure presentation (§6.4): the host owns the writes, the copy comes in as
- * labels. Every control floors at 44px below `md` only — one component draws
- * these rows at every width, and Desktop keeps its compact boxes.
+ * labels. Every control stands at the phone's one control height below `md`
+ * only (#3215) — one component draws these rows at every width, and Desktop
+ * keeps its compact boxes.
  */
 
 /** A「今日の出来事」row plus the note already saved on it. */
@@ -30,12 +32,10 @@ export interface EveningRowLabels {
   placedTomorrow: (time: string) => string;
 }
 
-const ROW_BUTTON =
-  "inline-flex flex-shrink-0 items-center justify-center rounded-lumen-sm px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-briefing-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:min-w-11";
+const ROW_BUTTON = `inline-flex flex-shrink-0 items-center justify-center rounded-lumen-sm px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-briefing-shu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`;
 
 // 16px below `md` so iOS does not zoom the page on focus.
-const ROW_INPUT =
-  "rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 py-1 text-base text-lumen-text outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 md:text-sm";
+const ROW_INPUT = `rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 py-1 text-base text-lumen-text outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent md:text-sm ${CARD_BTN_TAP}`;
 
 function eventTime(entry: EveningEvent, allDay: string): string {
   return entry.startTime ?? allDay;
@@ -141,7 +141,10 @@ export function EveningEventRow({
               type="button"
               onClick={open}
               aria-describedby={noteHintId}
-              className="rounded-lumen-sm text-left text-sm text-lumen-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:min-w-11"
+              // WRAP: a saved note runs to as many lines as it needs. The
+              // width floor is for a note of one or two characters, which
+              // would otherwise leave a sliver to press.
+              className={`rounded-lumen-sm text-left text-sm text-lumen-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-w-lumen-control-narrow ${WRAP_BTN_TAP}`}
             >
               {entry.note}
             </button>

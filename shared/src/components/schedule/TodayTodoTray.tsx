@@ -281,15 +281,10 @@ const HOVER_REVEAL =
   "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
 
 /*
- * The icon-only touch floor for the per-row buttons (#1558, the schedule half
- * of #1512; the shared token since #2673). `max-md:` because ONE component draws both instances: the same
- * row is a Desktop sidebar row and a phone drawer row, and an unprefixed floor
- * would grow the mouse-sized buttons too.
- *
- * `min-*` and never `size-11`, because `cn` is a plain string join — two
- * utilities for one property are settled by Tailwind's emit order rather than
- * by call order (rules/frontend.md §Gotchas, #830). A `min-width` beats the
- * `size-6` box without racing it.
+ * The phone's icon square for the per-row buttons (#1558, #3215). `max-md:`
+ * because ONE component draws both instances: the same row is a Desktop sidebar
+ * row and a phone drawer row, and an unprefixed size would grow the mouse-sized
+ * buttons too.
  *
  * The BOX grows rather than a TAP_TARGET_TALL ::after being hung over it: the
  * buttons touch at the end of one row, so hit areas widened past their own
@@ -302,26 +297,26 @@ const NARROW_TAP_FLOOR = ICON_TAP_NARROW;
 
 /*
  * A row's icon buttons side by side. Below `md` the gap closes (#2673): each
- * box is already a finger wide, and the title needs the width more.
+ * box is wider than its glyph there, and the title needs the width more.
  */
 const ROW_BUTTONS = "flex shrink-0 items-center max-md:gap-0";
 
 /*
  * The second line's start, under the title: the leading checkbox plus the
- * row's gap-2. The checkbox is 2.75rem on Desktop, the icon-only floor on a
+ * row's gap-2. The checkbox is 2.75rem on Desktop, the one control height on a
  * phone.
  */
 const UNDER_TITLE =
-  "pl-13 max-md:pl-[calc(var(--spacing-lumen-tap-touch)+var(--spacing)*2)]";
+  "pl-13 max-md:pl-[calc(var(--spacing-lumen-control-narrow)+var(--spacing)*2)]";
 
 /*
- * The title on a phone (#2477): two lines instead of one, and the button
- * around it is 44px tall.
+ * The title on a phone (#2477): two lines instead of one. The button around it
+ * is the row, so it keeps the row's 2.75rem rather than the one-line height.
  *
  * The drawer leaves the title what the leading checkbox and the two buttons
  * after it do not take, which measured 113px at 390px — five or six
  * characters before the ellipsis, and ONE on an "other" row whose "9/5 14:00"
- * sat on the same line. None of the three can shrink below the touch floor,
+ * sat on the same line. None of the three can shrink below the icon square,
  * so the title gets a second line rather than more width: two lines of that
  * column are twice the characters, and a short title still takes one.
  *
@@ -989,7 +984,7 @@ export function TodayTodoTray({
                         )}
                       >
                         {/* #2010: the bordered square is painted here, not on
-                          the button. The button still grows to the touch floor
+                          the button. The button still grows to the icon square
                           on narrow, but a border drawn on THAT box turned a
                           16px "+" into a frame of padding. The square keeps
                           the Desktop size on both layouts; the tap area around

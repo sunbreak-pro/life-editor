@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { Palette } from "lucide-react";
-import { useTranslation } from "@life-editor/shared";
+import { ICON_TAP_NARROW, useTranslation } from "@life-editor/shared";
 
 /*
  * The tag colour in a detail surface (#551, #2219, #2407, #3013).
@@ -38,8 +38,7 @@ export function TagColorEditButton({
       onClick={() => onOpenTag(tagId)}
       aria-label={label}
       title={label}
-      // 1.75rem wide; the 44px touch floor below the breakpoint.
-      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:size-11"
+      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-lumen-text-secondary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${ICON_TAP_NARROW}`}
     >
       <Palette size={16} aria-hidden />
     </button>

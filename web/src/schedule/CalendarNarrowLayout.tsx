@@ -1,8 +1,10 @@
 import { useCallback, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
 import {
+  CARD_BTN_TAP,
   COUNT_BADGE,
   HORIZONTAL_SWIPE_TOUCH_CLASS,
+  ICON_TAP_NARROW,
   MonthGrid,
   TOOLBAR_TOGGLE_OFF,
   TOOLBAR_TOGGLE_ON,
@@ -84,18 +86,12 @@ import type { ScheduleCopy } from "./scheduleCopy";
  */
 
 /*
- * The month steppers. The `min-*` pair is the icon-only touch floor (#1558, the
- * schedule half of #1512; the shared token since #2673): a `min-*` rather than
- * a second `size-*`, because `cn` is a plain string join and two utilities for
- * one property are settled by Tailwind's emit order, not by call order
- * (rules/frontend.md §Gotchas, #830).
- *
- * Unprefixed rather than `max-md:`, because this whole component renders only
- * under `!isWide` (CalendarTab's fold, WIDE_BREAKPOINT_PX = 768). Desktop's own
- * steppers are CalendarDesktopLayout's toolbar and are not this string.
+ * The month steppers and the filter button. There is no Desktop size beside
+ * ICON_TAP_NARROW because this whole component renders only under `!isWide`
+ * (CalendarTab's fold, WIDE_BREAKPOINT_PX = 768). Desktop's own steppers are
+ * CalendarDesktopLayout's toolbar and are not this string.
  */
-const ICON_BTN_SHAPE =
-  "flex size-8 min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center rounded-lumen-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+const ICON_BTN_SHAPE = `flex items-center justify-center rounded-lumen-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${ICON_TAP_NARROW}`;
 
 /*
  * The shape carries no colour so the filter button can take the ON or OFF
@@ -273,11 +269,9 @@ export function CalendarNarrowLayout({
           <button
             type="button"
             onClick={header.onToday}
-            // #3211: the height is the icon buttons' own pair (ICON_BTN_SHAPE),
-            // not the 2.75rem floor a text button usually takes, so the row
-            // lines up and stays so when the token moves. The accent tint
-            // tells it from the grey steppers.
-            className="h-8 min-h-lumen-tap-touch rounded-lumen-md border border-lumen-accent bg-lumen-accent-subtle px-3 text-sm font-semibold text-lumen-accent transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+            // #3211: the accent tint tells it from the grey steppers, which
+            // stand at the same height.
+            className={`rounded-lumen-md border border-lumen-accent bg-lumen-accent-subtle px-3 text-sm font-semibold text-lumen-accent transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`}
           >
             {t("scheduleScreen.today")}
           </button>

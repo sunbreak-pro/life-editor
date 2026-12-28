@@ -4,6 +4,7 @@ import {
   BriefingCarryoverPanel,
   BriefingView,
   BriefingVizPanel,
+  CARD_BTN_TAP,
   ConfirmDialog,
   EveningReflectionPreview,
   EveningTodosPanel,
@@ -18,6 +19,7 @@ import {
   RightSidebarPortal,
   TodayTodoTray,
   buildGoalTreeModel,
+  cn,
   eveningBodyLines,
   eveningDayCounts,
   eveningEvents,
@@ -899,7 +901,10 @@ export function BriefingScreen({
     <button
       type="button"
       onClick={showGoalList}
-      className="mb-3 inline-flex items-center gap-1 rounded-lumen-sm px-1.5 py-1 text-xs text-lumen-text-secondary hover:text-lumen-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+      className={cn(
+        "mb-3 inline-flex items-center gap-1 rounded-lumen-sm px-1.5 py-1 text-xs text-lumen-text-secondary hover:text-lumen-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+        CARD_BTN_TAP,
+      )}
     >
       <ArrowLeft size={13} aria-hidden className="shrink-0" />
       {t("briefing.goals.back")}

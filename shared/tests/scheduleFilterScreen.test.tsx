@@ -12,7 +12,7 @@ import {
   type ScheduleFilterScreenProps,
   type TagFilterPanelProps,
 } from "../src/components/schedule";
-import { WRAP_BTN_TAP } from "../src/components/styleTokens";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 import { RightSidebarProvider } from "../src/context";
 
 /*
@@ -260,17 +260,19 @@ describe("ScheduleFilterScreen — the frame", () => {
     expect(foot.previousElementSibling).toHaveClass("[&_*]:scroll-mb-16");
   });
 
-  it("floors its own controls at 44px on a phone only (#1832)", () => {
+  it("keeps its rows at 2.75rem and its button at the one height, on a phone only (#1832, #3215)", () => {
     setup({ wide: false, conditions: { anyHidden: true } });
     for (const el of [
       screen.getByRole("checkbox", { name: /祝日を表示/ }),
       screen.getByRole("checkbox", { name: /繰り返しを表示/ }),
-      screen.getByRole("button", { name: "すべて表示" }),
     ]) {
       const cls = el.className.split(" ");
       expect(cls).toContain("max-md:min-h-11");
       expect(cls).not.toContain("min-h-11");
     }
+    const showAll = screen.getByRole("button", { name: "すべて表示" });
+    expect(showAll).toHaveClass("min-h-9", ...CARD_BTN_TAP.split(" "));
+    expect(showAll).not.toHaveClass("max-md:min-h-11");
     // The tabs are SegmentedControl's, at its own phone height (#3215).
     for (const tab of screen.getAllByRole("tab")) {
       expect(tab).toHaveClass(...WRAP_BTN_TAP.split(" "));

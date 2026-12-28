@@ -150,7 +150,7 @@ function block(selector: string): string {
   return indexCss.slice(at, indexCss.indexOf("}", at));
 }
 
-describe("#1606 — the chip's width and the button's 44px live in index.css", () => {
+describe("#1606 — the chip's width and the button's box live in index.css", () => {
   it("makes the chip a full-width row instead of an inline pill", () => {
     const chip = block(".note-editor .ProseMirror .note-attachment__file");
     // `inline-flex` was the bug: the chip was as wide as its file name.
@@ -159,10 +159,10 @@ describe("#1606 — the chip's width and the button's 44px live in index.css", (
     expect(chip).toContain("width: 100%");
   });
 
-  it("floors the delete button at 44x44 and parks it at the right edge", () => {
+  it("draws the delete button 2.75rem square and parks it at the right edge", () => {
     const button = block(".note-editor .ProseMirror .note-attachment__delete");
-    // 2.75rem = 44px, the touch floor from mobile-scope.md. Unconditional here
-    // (not `max-md:`) — see the rule's own note.
+    // Unconditional, so Desktop has it too — see the rule's own note. A phone
+    // overrides it in the case below.
     expect(button).toContain("width: 2.75rem");
     expect(button).toContain("height: 2.75rem");
     expect(button).toContain("position: absolute");
@@ -172,6 +172,20 @@ describe("#1606 — the chip's width and the button's 44px live in index.css", (
     expect(
       block(".note-editor .ProseMirror .note-attachment__file"),
     ).toContain("min-height: 2.75rem");
+  });
+
+  it("gives the button and the room kept for it the phone's control height (#3215)", () => {
+    const at = indexCss.indexOf(
+      "@media (max-width: 767px) {\n  .note-editor .ProseMirror .note-attachment__delete,",
+    );
+    expect(at).toBeGreaterThan(-1);
+    const phone = indexCss.slice(at, indexCss.indexOf("\n}\n", at));
+    for (const property of ["width", "height", "padding-right"]) {
+      expect(phone).toContain(
+        `${property}: var(--spacing-lumen-control-narrow)`,
+      );
+    }
+    expect(phone).not.toContain("lumen-tap-touch");
   });
 
   it("colours everything it draws from lumen tokens", () => {

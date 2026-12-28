@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import { Unlink } from "lucide-react";
 import { cn } from "../cn";
+import { CARD_BTN_TAP } from "../styleTokens";
 
 /*
  * ItemLinkPreviewCard (#2392) — what a link chip opens: the kind and the title
@@ -54,8 +55,7 @@ export interface ItemLinkPreviewCardProps {
  * Desktop is dropped there, because on a stacked footer it left "remove" alone
  * in the bottom-right corner under a full-width gap.
  */
-const FOOT_BUTTON =
-  "inline-flex items-center gap-1.5 rounded-lumen-sm px-2 py-1 text-xs font-medium hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11 max-md:grow max-md:justify-center max-md:whitespace-nowrap";
+const FOOT_BUTTON = `inline-flex items-center gap-1.5 rounded-lumen-sm px-2 py-1 text-xs font-medium hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:grow max-md:justify-center max-md:whitespace-nowrap ${CARD_BTN_TAP}`;
 
 export function ItemLinkPreviewCard({
   dialogLabel,

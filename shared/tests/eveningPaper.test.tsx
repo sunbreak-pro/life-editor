@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { EveningView, type EveningViewProps } from "../src/components";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 import { EVENING_LABELS, emptyEveningBlocks } from "./helpers/eveningFixtures";
 
 /*
@@ -340,8 +341,8 @@ describe("the reflection frame (#2107)", () => {
   });
 });
 
-describe("the new controls meet the 44px floor below md only", () => {
-  it("floors every button and field the #2107 blocks add", () => {
+describe("the new controls stand at the phone's one height below md only", () => {
+  it("sizes every button and field the #2107 blocks add", () => {
     renderPaper({
       events: [
         {
@@ -364,23 +365,33 @@ describe("the new controls meet the 44px floor below md only", () => {
       ],
       onOpenDaily: vi.fn(),
     });
-    const controls = [
-      screen.getByRole("button", {
-        description: "Edit the note: 14:00 歯科検診",
-      }),
+    const savedNote = screen.getByRole("button", {
+      description: "Edit the note: 14:00 歯科検診",
+    });
+    const oneLine = [
       screen.getByRole("button", { name: "Add a note: 11:28 Done 初稿" }),
       screen.getByRole("button", { name: "Put on tomorrow: 直す" }),
       screen.getByLabelText("Time (optional): 直す"),
       screen.getByRole("button", { name: EVENING_LABELS.openDailyLabel }),
     ];
-    for (const el of controls) {
-      expect(el.className).toContain("max-md:min-h-11");
-      expect(el.className.split(/\s+/)).not.toContain("min-h-11");
+    for (const el of oneLine) {
+      expect(el).toHaveClass(...CARD_BTN_TAP.split(" "));
     }
-    // The saved note is its own edit button and is as wide as its text, so a
-    // one-character note needs the width floor too.
-    for (const el of controls.slice(0, 3)) {
-      expect(el.className).toContain("max-md:min-w-11");
+    // The saved note runs to as many lines as it needs, and is as wide as its
+    // text, so a one-character note needs a width floor too.
+    expect(savedNote).toHaveClass(
+      ...WRAP_BTN_TAP.split(" "),
+      "max-md:min-w-lumen-control-narrow",
+    );
+    for (const el of [savedNote, ...oneLine]) {
+      expect(el.className).not.toMatch(/max-md:min-[hw]-11\b/);
+      expect(el).not.toHaveClass("min-h-11");
     }
+
+    // The note's own field, opened from the row that has none yet.
+    fireEvent.click(oneLine[0]);
+    const field = screen.getByRole("textbox", { name: /初稿/ });
+    expect(field).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(field).not.toHaveClass("max-md:min-h-11");
   });
 });

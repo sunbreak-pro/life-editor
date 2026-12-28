@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TagPill } from "../src/components";
+import {
+  CARD_BTN_TAP,
+  FRAMED_FIELD_NARROW,
+  ICON_TAP_NARROW,
+} from "../src/components/styleTokens";
 
 /*
  * #3013 — the tag chip that also says, and picks, which tag colours an item.
@@ -122,28 +127,21 @@ describe("TagPill — a choice among two or more tags (#3013)", () => {
     expect(screen.getByRole("radio").querySelector(".font-semibold")).toBeNull();
   });
 
-  it("gives both presses the 44px floor on narrow only", () => {
-    renderChoice();
-    for (const el of [
-      screen.getByRole("radio"),
-      screen.getByRole("button", { name: "Remove work" }),
-    ]) {
-      const cls = el.className.split(" ");
-      expect(cls).toContain("max-md:min-h-11");
-      expect(cls).not.toContain("min-h-11");
+  // The height sits on the pill, not on the radio: on the radio it would
+  // draw the chip its padding and border taller than the button beside it.
+  it("stands at the phone's control height, with both presses inside it (#3215)", () => {
+    const { container } = renderChoice();
+    const pill = container.firstElementChild as HTMLElement;
+    const radio = screen.getByRole("radio");
+    const remove = screen.getByRole("button", { name: "Remove work" });
+    expect(pill).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(radio).toHaveClass(...FRAMED_FIELD_NARROW.split(" "));
+    expect(remove).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    // A second phone height on one element is settled by emit order (#3013).
+    for (const el of [pill, radio, remove]) {
+      expect(el.className).not.toContain("min-h-11");
+      expect(el.className).not.toContain("lumen-tap-touch");
     }
-  });
-
-  // On a 390px screen the X measured 40px: with both height classes on it,
-  // the icon floor's (max(40px, …)) came later in the CSS and won.
-  it("gives the X one height class, so the 44px one is the one that holds", () => {
-    renderChoice();
-    const cls = screen
-      .getByRole("button", { name: "Remove work" })
-      .className.split(" ");
-    expect(cls).toContain("max-md:min-h-11");
-    expect(cls).not.toContain("max-md:min-h-lumen-tap-touch");
-    expect(cls).toContain("max-md:min-w-lumen-tap-touch");
   });
 
   it("hands the radio the host's tab stop and arrow keys", () => {
@@ -176,16 +174,14 @@ describe("TagPill — a choice among two or more tags (#3013)", () => {
 });
 
 /*
- * Every other host's X, as it was before the colour choice: the narrow touch
- * square for the schedule and notes rows, the full square for the Work row,
- * the bare icon floor elsewhere. Written out in full so that any change to
- * these strings shows up here.
+ * Every other host's X: the phone's square, or the bare icon floor where the
+ * host asked for nothing. Written out in full so that any change to these
+ * strings shows up here.
  */
 describe("TagPill — the X without a colour choice keeps its classes (#3013)", () => {
   const BASE =
     "rounded-lumen-sm text-lumen-text-secondary hover:text-lumen-danger focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent";
-  const NARROW =
-    "max-md:-my-2 max-md:inline-flex max-md:items-center max-md:justify-center max-md:min-h-lumen-tap-touch max-md:min-w-lumen-tap-touch";
+  const NARROW = `max-md:-my-2 max-md:inline-flex max-md:items-center max-md:justify-center ${ICON_TAP_NARROW}`;
 
   it.each([
     ["narrow, sm", "narrow" as const, "sm" as const, `${BASE} ${NARROW} max-md:-mr-2`],
@@ -194,7 +190,7 @@ describe("TagPill — the X without a colour choice keeps its classes (#3013)", 
       "touch",
       true,
       "sm" as const,
-      `${BASE} -my-2 -mr-2.5 inline-flex min-h-lumen-tap-touch min-w-lumen-tap-touch items-center justify-center`,
+      `${BASE} -my-2 -mr-2.5 inline-flex items-center justify-center ${ICON_TAP_NARROW}`,
     ],
     ["plain", false, "sm" as const, BASE],
   ])("%s", (_name, touch, size, expected) => {
@@ -212,6 +208,29 @@ describe("TagPill — the X without a colour choice keeps its classes (#3013)", 
       expected,
     );
   });
+
+  it.each([
+    ["an X the host gave the phone square", "narrow" as const, vi.fn(), true],
+    ["an X left at the icon floor", false, vi.fn(), false],
+    ["no X at all", "narrow" as const, undefined, false],
+  ])(
+    "draws the pill at the phone height only around a press: %s (#3215)",
+    (_name, touch, onRemove, tall) => {
+      const { container } = render(
+        <TagPill
+          name="work"
+          color="#336699"
+          onRemove={onRemove}
+          touch={touch}
+        />,
+      );
+      const pill = container.firstElementChild as HTMLElement;
+      const cls = pill.className.split(" ");
+      for (const token of CARD_BTN_TAP.split(" ")) {
+        expect(cls.includes(token)).toBe(tall);
+      }
+    },
+  );
 
   it("is the same with the one-tag colour square", () => {
     render(

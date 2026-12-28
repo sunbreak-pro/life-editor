@@ -4,7 +4,11 @@ import { Button } from "../Button";
 import { cn } from "../cn";
 import { ITEM_COLOR_PRESETS } from "../colorPresets";
 import { ItemActionPopover } from "../itemActions/ItemActionPopover";
-import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
+import {
+  CARD_BTN_TAP,
+  FOCUS_RING_TIGHT,
+  ICON_TAP_NARROW,
+} from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { TagIconPicker } from "./TagIconPicker";
 import { type TagHubEditLabels } from "./types";
@@ -226,8 +230,9 @@ export function TagQuickEditPopover({
               }}
               className={cn(
                 "w-full rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary px-2 py-1 text-sm text-lumen-text",
-                "max-md:min-h-11 max-md:text-base",
+                "max-md:text-base",
                 FOCUS_RING_TIGHT,
+                CARD_BTN_TAP,
               )}
             />
           </div>
@@ -284,17 +289,18 @@ export function TagQuickEditPopover({
                     title={swatch}
                     onClick={() => drafts.edit(tag.id, { color: swatch })}
                     className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded-full max-md:size-lumen-tap-touch",
+                      "flex h-6 w-6 items-center justify-center rounded-full",
                       // The dot fills the button and would cover an inset ring.
                       // Raised, or the next dot paints over the ring where they touch.
                       "focus-ring-outside focus-visible:relative focus-visible:z-10",
                       FOCUS_RING_TIGHT,
+                      ICON_TAP_NARROW,
                     )}
                   >
                     {/* The colour is a dot inside the button, as in
                         TagHubEditBlock (#2499): with the gap closed on a phone
-                        (#2673), floor-sized discs would touch and the selected
-                        one's ring would run over its neighbours. */}
+                        (#2673), button-sized discs would touch and the
+                        selected one's ring would run over its neighbours. */}
                     <span
                       aria-hidden
                       data-swatch-dot=""
@@ -364,18 +370,12 @@ export function TagQuickEditPopover({
               </div>
             )}
             <div className="ml-auto flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className={CARD_BTN_TAP}
-                onClick={onClose}
-              >
+              <Button variant="ghost" size="sm" onClick={onClose}>
                 {labels.cancel}
               </Button>
               <Button
                 variant="primary"
                 size="sm"
-                className={CARD_BTN_TAP}
                 disabled={!canSave}
                 busy={saving}
                 busyLabel={labels.saving}

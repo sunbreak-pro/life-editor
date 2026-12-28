@@ -3,6 +3,7 @@ import { ListTodo, Plus, Target, X } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "../Button";
 import { Menu, MenuItem } from "../Menu";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../styleTokens";
 import type { GoalKind, GoalPeriodKind } from "../../types/goal";
 import { goalKindOf } from "../../utils/goalAchievement";
 import { isImeComposing } from "../../utils/imeGuard";
@@ -75,14 +76,12 @@ export interface TimechartAddMenuProps {
    * goal could hang under it, so one added there would not be drawn.
    */
   canAddGoal?: boolean;
-  narrow: boolean;
   labels: TimechartAddLabels;
 }
 
 export function TimechartAddMenu({
   onPick,
   canAddGoal = true,
-  narrow,
   labels,
 }: TimechartAddMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -101,7 +100,6 @@ export function TimechartAddMenu({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         leadingIcon={<Plus size={14} aria-hidden />}
-        className={narrow ? "min-h-11" : undefined}
       >
         {labels.add}
       </Button>
@@ -265,9 +263,10 @@ export function TimechartAddBox({
   };
 
   const field = cn(
-    "rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
+    "h-7 rounded-lumen-sm border border-lumen-border bg-lumen-bg px-2 text-sm text-lumen-text",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-    narrow ? "h-11 text-base" : "h-7",
+    CARD_BTN_TAP,
+    narrow && "text-base",
   );
   const badge = isGoal
     ? labels.goalBadge
@@ -384,7 +383,6 @@ export function TimechartAddBox({
         disabled={blank || rangeProblem}
         busy={busy}
         busyLabel={labels.submitting}
-        className={narrow ? "min-h-11" : undefined}
       >
         {labels.submit}
       </Button>
@@ -393,7 +391,10 @@ export function TimechartAddBox({
         onClick={onClose}
         aria-label={labels.cancel}
         title={labels.cancel}
-        className="grid size-7 shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:size-11"
+        className={cn(
+          "grid size-7 shrink-0 place-items-center rounded-lumen-sm text-lumen-text-tertiary hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          ICON_TAP_NARROW,
+        )}
       >
         <X aria-hidden className="size-3.5" />
       </button>

@@ -1,5 +1,6 @@
 import { PanelRight, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { cn } from "./cn";
+import { ICON_TAP_NARROW } from "./styleTokens";
 import { useRightSidebarContext } from "../hooks/useRightSidebarContext";
 
 /*
@@ -20,18 +21,9 @@ import { useRightSidebarContext } from "../hooks/useRightSidebarContext";
  *                        covers this button, so there is no open state for it
  *                        to reflect (the variant name is kept to avoid churn
  *                        at the call sites).
- *                        Floored to the narrow icon touch target (#1512, 40px since #2673). It used to
- *                        be a 2rem box carrying TAP_TARGET_TALL, which bought
- *                        the height but not the WIDTH — inset-x-0 holds that
- *                        pseudo-element to the control's own 2rem, so a thumb
- *                        still had a 36px-wide strip to find. The box itself
- *                        is the target now, and TAP_TARGET_TALL came off
- *                        because it would be exactly the height the box
- *                        already has.
- *                        This is the branch that sets the narrow row's height
- *                        together with Undo/Redo; #1039's shorter SEGMENT
- *                        BAND is untouched and still reads as the smaller
- *                        furniture it was shrunk to be.
+ *                        The square of the phone's icon-only buttons (#3215):
+ *                        the box itself is the target, at the height of the
+ *                        header's tab in the same row and of Undo/Redo.
  *
  * aria-expanded reflects isOpen, and the aria-label flips with it (open ↔
  * close action) so the announced action always matches what a click will do.
@@ -65,12 +57,8 @@ export function RightSidebarToggle({
         aria-label={label}
         aria-expanded={isOpen}
         className={cn(
-          // min-* rather than h-11/w-11: `cn` is a plain string join, so two
-          // utilities for the SAME property would be resolved by Tailwind's
-          // emit order and not by call order (#830). A min floor is a
-          // different property, and it also lets a caller's className still
-          // grow the button.
-          "grid min-h-lumen-tap-touch min-w-lumen-tap-touch flex-shrink-0 place-items-center rounded-lumen-md",
+          "grid flex-shrink-0 place-items-center rounded-lumen-md",
+          ICON_TAP_NARROW,
           "border border-lumen-border bg-lumen-bg text-lumen-text-secondary",
           "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",

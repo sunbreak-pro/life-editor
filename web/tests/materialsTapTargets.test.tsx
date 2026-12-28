@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
   ToastProvider,
   WikiTagsUnifiedProvider,
   type DataService,
@@ -14,10 +16,11 @@ import { DesktopNoteRow } from "../src/notes/NoteListRows";
 import { NoteTagFilterPanel } from "../src/notes/NoteTagFilterPanel";
 
 /*
- * #1560 — the 44px touch floor on the MATERIALS controls that #1512 still
- * listed after PR #1556 took the shared chrome. This file holds the two the
- * Notes drawer draws itself: the note rows and the tag filter (a chip row
- * until #2059, a button + panel since). The kebab
+ * #1560 — the phone size of the MATERIALS controls that #1512 still listed
+ * after PR #1556 took the shared chrome. This file holds the two the Notes
+ * drawer draws itself: the note rows, which keep a 44px floor, and the tag
+ * filter (a chip row until #2059, a button + panel since), whose one-line
+ * controls stand at the phone's one height (#3215). The kebab
  * menu is shared-side (`shared/tests/materialsTapTargets.test.tsx`) and the
  * "+ note" pill is asserted where its host can be rendered
  * (`web/tests/notesView.test.tsx`).
@@ -27,12 +30,20 @@ import { NoteTagFilterPanel } from "../src/notes/NoteTagFilterPanel";
  * the CLASS CONTRACT that produces the size — the same shape as
  * shared/tests/sharedTapTargets.test.tsx, which explains it at length.
  *
- * `max-md:` and never a bare floor: both components draw the Desktop sidebar
- * as well, so an unconditional min-height would grow the mouse layout too.
+ * `max-md:` and never a bare size: both components draw the Desktop sidebar
+ * as well, so an unconditional one would change the mouse layout too.
  *
  * No jest-dom in web/ (see notesView.test.tsx), so class membership is read
  * off `classList` rather than through `toHaveClass`.
  */
+
+/** The phone's size is there, and no older one is left to outrank it. */
+function expectTap(el: Element, tap: string): void {
+  expect([...el.classList]).toEqual(expect.arrayContaining(tap.split(" ")));
+  expect(el.className).not.toMatch(
+    /max-md:(min-h|min-w|h|w|size)-(11|lumen-tap-touch)\b/,
+  );
+}
 
 const inDnd = (ui: ReactNode) => <DndContext>{ui}</DndContext>;
 
@@ -71,7 +82,7 @@ function renderRow(): { row: HTMLElement; title: HTMLElement } {
   };
 }
 
-describe("#1560 — the note row meets the 44px touch floor", () => {
+describe("#1560 — the note row keeps a 44px floor", () => {
   it("floors the row on narrow and stretches the button that is the target", () => {
     const { row, title } = renderRow();
     expect(row.classList.contains("max-md:min-h-11")).toBe(true);
@@ -101,7 +112,7 @@ const FILTER_LABELS = {
 };
 
 /*
- * #2059 replaced the chip row with a button + panel. The chip-row floors this
+ * #2059 replaced the chip row with a button + panel. The chip-row sizes this
  * block used to pin moved with it: the button, each option and the clear.
  */
 function renderFilter(value: string[] = []) {
@@ -124,8 +135,8 @@ function renderFilter(value: string[] = []) {
 const optionButtons = () =>
   screen.getAllByRole("button").filter((b) => b.hasAttribute("aria-pressed"));
 
-describe("#1560 — the tag filter meets the 44px touch floor", () => {
-  it("floors the button and every option on narrow", () => {
+describe("#1560 — the tag filter stands at the phone's one control height", () => {
+  it("sizes the button and every option on narrow", () => {
     renderFilter();
     const options = optionButtons();
     expect(options).toHaveLength(2);
@@ -133,23 +144,22 @@ describe("#1560 — the tag filter meets the 44px touch floor", () => {
       screen.getByRole("button", { name: /^Tags/ }),
       ...options,
     ]) {
-      expect(el.classList.contains("max-md:min-h-11")).toBe(true);
+      expectTap(el, CARD_BTN_TAP);
     }
   });
 
-  it("also floors the clear buttons ACROSS — they are glyphs with no label", () => {
+  it("squares the bare ×, and leaves the clear with words its width", () => {
     renderFilter(["t-a"]);
     // The × beside the button (#2847) and the clear inside the panel.
     const clears = screen.getAllByRole("button", { name: "Clear" });
     expect(clears).toHaveLength(2);
-    for (const clear of clears) {
-      expect(clear.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(
-        true,
-      );
-      expect(clear.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(
-        true,
-      );
-    }
+    const [bare, worded] = clears as [HTMLElement, HTMLElement];
+    expect(bare.textContent).toBe("");
+    expectTap(bare, ICON_TAP_NARROW);
+    // A square would cut the words off beside its own ×.
+    expect(worded.textContent).toBe("Clear");
+    expectTap(worded, CARD_BTN_TAP);
+    expect(worded.className).not.toMatch(/max-md:(size|min-w)-/);
   });
 
   it("leaves the DESKTOP controls at their mouse size", () => {
@@ -191,10 +201,8 @@ describe("#1840 — the row's delete button is visible where it is tappable", ()
     );
   });
 
-  it("is a thumb-sized target where it is shown", () => {
-    const bin = deleteButton();
-    expect(bin.classList.contains("max-md:min-h-lumen-tap-touch")).toBe(true);
-    expect(bin.classList.contains("max-md:min-w-lumen-tap-touch")).toBe(true);
+  it("is the phone's icon-only square where it is shown", () => {
+    expectTap(deleteButton(), ICON_TAP_NARROW);
   });
 
   it("leaves the DESKTOP row exactly as it was", () => {
@@ -203,22 +211,21 @@ describe("#1840 — the row's delete button is visible where it is tappable", ()
     expect(bin.classList.contains("opacity-0")).toBe(true);
     expect(bin.classList.contains("group-hover:opacity-100")).toBe(true);
     expect(bin.classList.contains("opacity-100")).toBe(false);
-    expect(bin.classList.contains("min-h-lumen-tap-touch")).toBe(false);
-    expect(bin.classList.contains("min-w-lumen-tap-touch")).toBe(false);
+    expect(bin.className).not.toMatch(/(^|\s)(min-[hw]|size|h|w)-/);
   });
 });
 
 /*
  * #1840 — the tag picker's "+". TAP_TARGET is 1.75rem, which is 31.5px at the
- * app's 18px root: the icon floor, not a thumb's.
+ * app's 18px root: the icon floor of every width.
  *
- * The floor goes on the component rather than behind a prop, so the same
+ * The phone size goes on the component rather than behind a prop, so the same
  * control is not two sizes depending on who drew it — which means Schedule's
  * rows grow too. That is the trade, and it is called out in the PR.
  */
 const { wrapper: SyncWrapper } = createBumpableSync();
 
-describe("#1840 — the tag picker's + meets the touch floor", () => {
+describe("#1840 — the tag picker's + on a phone", () => {
   async function plusButton(): Promise<HTMLElement> {
     const ds = stubDataService({
       listAllWikiTagsUnified: async () => [],
@@ -237,11 +244,9 @@ describe("#1840 — the tag picker's + meets the touch floor", () => {
     return screen.findByRole("button", { name: "Add tag" });
   }
 
-  it("floors it both ways on narrow", async () => {
-    // No tag on yet, so the button shows its name: the labelled floor (#2673).
-    const plus = await plusButton();
-    expect(plus.classList.contains("max-md:min-h-11")).toBe(true);
-    expect(plus.classList.contains("max-md:min-w-11")).toBe(true);
+  it("takes the labelled height while it shows its name", async () => {
+    // No tag on yet, so the button is "+ Add tag" and not the bare "+".
+    expectTap(await plusButton(), CARD_BTN_TAP);
   });
 
   it("leaves the shared icon floor where every other icon button reads it", async () => {

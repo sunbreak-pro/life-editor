@@ -33,6 +33,7 @@ import {
   FIELD_MULTILINE,
   FIELD_LABEL,
   FOCUS_RING_TIGHT,
+  WRAP_BTN_TAP,
 } from "../styleTokens";
 
 /*
@@ -955,9 +956,8 @@ function EventEditorFields({
       )}
       {/* #2031: Duplicate — the narrow sheet is the only place a phone can
           reach it (the Desktop bubble is not drawn on that width). Two
-          entries sit side by side when the event has tags (#2005). The
-          44px floor is narrow-only: the pane also renders in the Desktop
-          overlay, whose buttons keep their size. */}
+          entries sit side by side when the event has tags (#2005), where
+          their long labels may wrap, so the phone height is a floor. */}
       {duplicate && duplicate.entries.length > 0 && (
         <div className="flex gap-2">
           {duplicate.entries.map((entry) => (
@@ -965,7 +965,7 @@ function EventEditorFields({
               key={entry.key}
               type="button"
               onClick={() => entry.onDuplicate(item.id)}
-              className={cn(SECONDARY_BTN, "flex-1 max-md:min-h-11")}
+              className={cn(SECONDARY_BTN, "flex-1", WRAP_BTN_TAP)}
             >
               {entry.label}
             </button>

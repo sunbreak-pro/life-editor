@@ -12,6 +12,7 @@ import {
   UNTAGGED_TAG_ID,
   type TagHubItem,
 } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 import type { WikiTag, WikiTagAssignment } from "../src/types/wikiTagUnified";
 import {
   TAG_HUB_LABELS as LABELS,
@@ -331,15 +332,15 @@ describe("TagHubView — the Select button and the frame", () => {
     expect(select.querySelector("svg")).not.toBeNull();
   });
 
-  it("keeps the 44px floor on the narrow Select", () => {
+  it("draws the narrow Select at the one control height", () => {
     renderHub({
       wide: false,
       selectedTagId: "t-work",
       onToggleSelecting: vi.fn(),
     });
-    expect(screen.getByRole("button", { name: "Select" })).toHaveClass(
-      "min-h-11",
-    );
+    const select = screen.getByRole("button", { name: "Select" });
+    expect(select).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(select).not.toHaveClass("min-h-11");
   });
 
   it("puts both wide panes in one bordered, rounded frame", () => {
@@ -563,21 +564,22 @@ describe("TagHubView — editing a tag", () => {
 });
 
 /*
- * #1561 — the 44px touch floor on the hub's OWN rows (the #1512 split for
- * this section; the shared chrome is sharedTapTargets.test.tsx).
+ * The hub's OWN heights on a phone (the #1512 split for this section; the
+ * shared chrome is sharedTapTargets.test.tsx). A ROW of the list keeps the
+ * 44px floor of #1561; a one-line control beside it takes the one control
+ * height of #3215.
  *
- * jsdom has no layout, so the audit's 37.5 / 33 / 36×36 / 27px cannot be
- * re-measured here — each case pins the CLASS CONTRACT that produces the
- * size, the same way sharedTapTargets does. Every floor is keyed on the
- * `wide` prop, so the Desktop assertions are the ones that matter most:
- * they are what stops the mouse layout growing with the phone one.
+ * jsdom has no layout, so nothing here can be measured — each case pins the
+ * CLASS CONTRACT that produces the size, the same way sharedTapTargets does.
+ * The Desktop assertions are the ones that matter most: they are what stops
+ * the mouse layout growing with the phone one.
  */
-describe("TagHubView — #1561 narrow rows meet the 44px touch floor", () => {
-  // The floor rides on the field's OUTER box (the `h-8` one), not the input.
+describe("TagHubView — heights on narrow (#1561, #3215)", () => {
+  // The height rides on the field's OUTER box (the `h-8` one), not the input.
   const filterBox = () =>
     screen.getByLabelText("Filter tags by name").parentElement!;
 
-  it("floors the tag rows and the filter field on narrow", () => {
+  it("floors the tag rows and draws the filter as one control", () => {
     renderHub({ wide: false });
     for (const row of railRows()) {
       expect(row).toHaveClass("min-h-11");
@@ -585,8 +587,9 @@ describe("TagHubView — #1561 narrow rows meet the 44px touch floor", () => {
       expect(row).toHaveClass("py-1.5");
       expect(row).not.toHaveClass("h-11");
     }
-    expect(filterBox()).toHaveClass("min-h-11");
-    // The "sm" preset itself is untouched; the floor is layered over it.
+    expect(filterBox()).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(filterBox()).not.toHaveClass("min-h-11");
+    // The "sm" preset itself is untouched; the phone height is over it.
     expect(filterBox()).toHaveClass("h-8");
   });
 
@@ -596,19 +599,26 @@ describe("TagHubView — #1561 narrow rows meet the 44px touch floor", () => {
     expect(filterBox()).not.toHaveClass("min-h-11");
   });
 
-  it("floors the item rows and the back control on narrow", () => {
-    renderHub({ wide: false, selectedTagId: "t-work" });
+  it("floors the item rows and draws the header's icons as squares", () => {
+    renderHub({
+      wide: false,
+      selectedTagId: "t-work",
+      onToggleEdit: vi.fn(),
+      onEditChange: vi.fn(),
+    });
     const rows = itemRows();
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       expect(row).toHaveClass("min-h-11");
       expect(row).not.toHaveClass("h-11");
     }
-    // 36×36 was short on BOTH axes, so both are floored, and the painted
-    // size="md" box is still what the IconButton contract says.
-    const back = screen.getByRole("button", { name: "Back to tags" });
-    expect(back).toHaveClass("min-h-lumen-tap-touch", "min-w-lumen-tap-touch");
-    expect(back).toHaveClass("h-8", "w-8");
+    // IconButton carries the square itself; the call sites add no floor.
+    for (const name of ["Back to tags", LABELS.editTag]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveClass(...ICON_TAP_NARROW.split(" "));
+      expect(button).not.toHaveClass("min-h-lumen-tap-touch");
+      expect(button).not.toHaveClass("min-w-lumen-tap-touch");
+    }
   });
 
   it("leaves the Desktop item rows at their mouse height", () => {
@@ -618,7 +628,7 @@ describe("TagHubView — #1561 narrow rows meet the 44px touch floor", () => {
     for (const row of rows) expect(row).not.toHaveClass("min-h-11");
   });
 
-  it("gives the narrow row menu a floor-sized box of its own (#1643)", () => {
+  it("gives the narrow row menu an icon-sized box of its own (#1643)", () => {
     renderHub({
       wide: false,
       onEditTag: vi.fn(),
@@ -626,6 +636,6 @@ describe("TagHubView — #1561 narrow rows meet the 44px touch floor", () => {
     });
     expect(
       screen.getByRole("button", { name: "Work: Tag actions" }),
-    ).toHaveClass("h-lumen-tap-touch");
+    ).toHaveClass(...ICON_TAP_NARROW.split(" "));
   });
 });

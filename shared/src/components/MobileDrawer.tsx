@@ -10,6 +10,8 @@ import { useSwipeToDismiss } from "../hooks/useSwipeToDismiss";
 import { useEdgeSwipeOpen } from "../hooks/useEdgeSwipeOpen";
 import { useRightSidebarContext } from "../hooks/useRightSidebarContext";
 import { RightSidebarContents } from "./RightSidebarContents";
+import { cn } from "./cn";
+import { ICON_TAP_NARROW } from "./styleTokens";
 
 /*
  * MobileDrawer — the narrow-width counterpart of <RightSidebar> (App Shell
@@ -186,8 +188,8 @@ export function MobileDrawer({
          * press on it from also reaching the scrim, the focus trap still
          * cycles through it, and it rides along with the swipe transform.
          *
-         * The icon-only floor (#1512, #2673) and ml-2 fit the 15vw the panel's
-         * max-w-[85vw] always leaves free: 49px of the 54px on a 360px phone.
+         * The icon-only square (#3215) and ml-2 fit the 15vw the panel's
+         * max-w-[85vw] always leaves free: 42px of the 54px on a 360px phone.
          * The top offset clears the notch the same way the panel's own padding does.
          */}
         <button
@@ -195,7 +197,13 @@ export function MobileDrawer({
           type="button"
           onClick={requestClose}
           aria-label={closeLabel}
-          className="absolute left-full top-[calc(var(--app-top-inset)+0.75rem)] ml-2 grid min-h-lumen-tap-touch min-w-lumen-tap-touch place-items-center rounded-full border border-lumen-border bg-lumen-bg text-lumen-text-secondary shadow-lumen-md transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+          className={cn(
+            "absolute left-full top-[calc(var(--app-top-inset)+0.75rem)] ml-2 grid place-items-center rounded-full",
+            "border border-lumen-border bg-lumen-bg text-lumen-text-secondary shadow-lumen-md",
+            "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+            ICON_TAP_NARROW,
+          )}
         >
           <X size={18} aria-hidden="true" />
         </button>

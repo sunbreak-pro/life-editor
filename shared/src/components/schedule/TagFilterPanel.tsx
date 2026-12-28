@@ -7,9 +7,11 @@ import { SkeletonList } from "../SkeletonList";
 import { TagHeadingIcon } from "../TagHeadingIcon";
 import { isImeComposing } from "../../utils/imeGuard";
 import {
+  CARD_BTN_TAP,
   DISABLED_FILLED_BTN,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  WRAP_BTN_TAP,
 } from "../styleTokens";
 
 /*
@@ -153,23 +155,21 @@ const SECTION_HEADING = "text-xs font-semibold text-lumen-text-secondary";
 const TAG_ROW =
   "flex cursor-pointer items-center gap-2.5 rounded-lumen-md px-2 py-1.5 text-sm text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11";
 
-const TEXT_FIELD =
-  "min-w-0 flex-1 rounded-lumen-md border border-lumen-border bg-lumen-bg px-2 py-1.5 text-sm text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
+const TEXT_FIELD = `min-w-0 flex-1 rounded-lumen-md border border-lumen-border bg-lumen-bg px-2 py-1.5 text-sm text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent ${CARD_BTN_TAP}`;
 
 /* The filled commit of a draft (Save). Its dead state is the recess (#1803). */
 const FILLED_BUTTON = cn(
-  "rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover max-md:min-h-11",
+  "rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-sm font-medium text-lumen-on-accent transition-colors hover:bg-lumen-accent-hover",
+  WRAP_BTN_TAP,
   FOCUS_RING_ON_ACCENT,
   DISABLED_FILLED_BTN,
 );
 
 const OUTLINE_BUTTON = cn(
-  "rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11",
+  "rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover",
+  WRAP_BTN_TAP,
   FOCUS_RING_TIGHT,
 );
-
-/* A row's icon button: 32px on wide, the icon-only floor on narrow (#2673). */
-const ROW_ICON = "shrink-0 max-md:size-lumen-tap-touch";
 
 function TagCheckRow({
   tag,
@@ -430,7 +430,8 @@ export function TagFilterPanel({
             onClick={onClear}
             disabled={!hasTicks}
             className={cn(
-              "rounded-lumen-sm px-1 py-0.5 text-sm font-medium text-lumen-accent transition-colors hover:text-lumen-accent-hover max-md:min-h-11",
+              "rounded-lumen-sm px-1 py-0.5 text-sm font-medium text-lumen-accent transition-colors hover:text-lumen-accent-hover",
+              CARD_BTN_TAP,
               "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary",
               FOCUS_RING_TIGHT,
             )}
@@ -443,7 +444,8 @@ export function TagFilterPanel({
               type="button"
               onClick={onClose}
               className={cn(
-                "md:hidden rounded-lumen-md bg-lumen-bg-secondary px-4 text-sm font-semibold text-lumen-text transition-colors hover:bg-lumen-hover min-h-11",
+                "md:hidden rounded-lumen-md bg-lumen-bg-secondary px-4 text-sm font-semibold text-lumen-text transition-colors hover:bg-lumen-hover",
+                CARD_BTN_TAP,
                 FOCUS_RING_TIGHT,
               )}
             >
@@ -513,13 +515,13 @@ export function TagFilterPanel({
                       setNaming(false);
                       setEditingGroupId(editing ? null : group.id);
                     }}
-                    className={ROW_ICON}
+                    className="shrink-0"
                   />
                   <IconButton
                     icon={<Trash2 aria-hidden className="size-4" />}
                     label={group.deleteLabel}
                     onClick={() => onDeleteGroup(group.id)}
-                    className={ROW_ICON}
+                    className="shrink-0"
                   />
                   {empty && (
                     <p className="basis-full pl-9 text-xs text-lumen-text-tertiary">

@@ -12,6 +12,7 @@ import {
   type TodayTodoTrayLabels,
   type TodayTodoTrayProps,
 } from "../src/components/schedule/TodayTodoTray";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #555 — the tray's per-row management surfaces: the soft-delete button and
@@ -201,7 +202,9 @@ describe("TodayTodoTray status rows (#796)", () => {
     // What differs is the field the press writes, not the box the user sees.
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes).toHaveLength(2);
-    for (const box of boxes) expect(box.className).toContain("min-h-11");
+    for (const box of boxes) {
+      expect(box).toHaveClass("min-h-11", ...ICON_TAP_NARROW.split(" "));
+    }
     fireEvent.click(boxes[0]!);
     expect(onToggleComplete).toHaveBeenCalledExactlyOnceWith("task-1");
   });
@@ -817,13 +820,13 @@ describe("TodayTodoTray heading actions", () => {
 });
 
 /*
- * #2010 — the "+" on an "その他" row. The BUTTON keeps the narrow touch floor
- * (#1558), but the bordered square is painted on a 24px span inside it: a
- * border on the grown box read as a wide frame of padding around a 16px "+".
+ * #2010 — the "+" on an "その他" row. The BUTTON takes the phone's icon square
+ * (#1558), but the bordered one is painted on a 24px span inside it: a border
+ * on the grown box read as a wide frame of padding around a 16px "+".
  * jsdom has no layout, so the class contract is what is pinned.
  */
 describe("#2010 — the other-row + keeps its tap area and its painted size", () => {
-  it("floors the button on narrow and paints the square on the inner span", () => {
+  it("grows the button on narrow and paints the square on the inner span", () => {
     render(
       <TodayTodoTray
         placed={[]}
@@ -836,8 +839,7 @@ describe("#2010 — the other-row + keeps its tap area and its painted size", ()
       />,
     );
     const btn = screen.getByLabelText("add to today");
-    expect(btn.className).toContain("max-md:min-h-lumen-tap-touch");
-    expect(btn.className).toContain("max-md:min-w-lumen-tap-touch");
+    expect(btn).toHaveClass(...ICON_TAP_NARROW.split(" "));
     expect(btn.className.split(" ")).not.toContain("border");
 
     const square = btn.querySelector("span");

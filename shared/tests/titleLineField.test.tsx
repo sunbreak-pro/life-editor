@@ -105,9 +105,11 @@ describe("the title fields use the line", () => {
         "py-2",
         "text-base",
         "font-semibold",
-        "max-md:min-h-11",
+        ...CARD_BTN_TAP.split(" "),
       ]),
     );
+    // Left beside the constant, Tailwind's emit order would pick between them.
+    expect(classesOf(DETAIL_TITLE_FIELD)).not.toContain("max-md:min-h-11");
   });
 
   it("the add forms, at FIELD's size", () => {

@@ -9,6 +9,7 @@ import {
   type BriefingLabels,
   type BriefingSteps,
 } from "../src/components";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 import en from "../src/i18n/locales/en.json";
 import ja from "../src/i18n/locales/ja.json";
 
@@ -132,6 +133,17 @@ const fills = () =>
     el.getAttribute("data-briefing-step-fill"),
   );
 const nextButton = () => screen.getByRole("button", { name: /^Next \(/ });
+/** Back is as tall as its neighbour on a phone, whichever that is. */
+const expectBackFillsTheRow = () => {
+  const back = screen.getByRole("button", { name: "Back" });
+  expect(back).toHaveClass(
+    "h-10",
+    "max-md:self-stretch",
+    ...WRAP_BTN_TAP.split(" "),
+  );
+  // A fixed phone height would win over the stretch.
+  expect(back).not.toHaveClass("max-md:h-lumen-control-narrow");
+};
 
 describe("the morning paper read one step at a time (#2989)", () => {
   it("opens on the first step, with the band naming every step in order", () => {
@@ -338,9 +350,33 @@ describe("the morning paper read one step at a time (#2989)", () => {
       expect(name.className).toContain("whitespace-normal");
       expect(name.className).toContain("[word-break:auto-phrase]");
       expect(name.className).not.toMatch(/\b(truncate|line-clamp-\d)\b/);
-      // A finger-sized target on a phone.
+      // A bar over a name that may take two lines: not a one-line control, so
+      // the phone's one height leaves it alone (#3215).
       expect(button.className).toContain("max-md:min-h-11");
     }
+  });
+
+  it("levels back with the two-line next on a phone, and shrinks neither (#3215)", () => {
+    renderSteps();
+    fireEvent.click(nextButton());
+    // Two lines: which step comes next, over its name.
+    expect(nextButton()).toHaveClass("min-h-12");
+    for (const cls of [...CARD_BTN_TAP.split(" "), ...WRAP_BTN_TAP.split(" ")]) {
+      expect(nextButton()).not.toHaveClass(cls);
+    }
+
+    expectBackFillsTheRow();
+  });
+
+  it("stands finish at the phone's control height, with back level beside it (#3215)", () => {
+    renderSteps();
+    fireEvent.click(bandButton(SCHEDULE));
+    expectBackFillsTheRow();
+    // The sentence may wrap on a phone, so its box grows with a second line.
+    const finish = screen.getByRole("button", {
+      name: "Open the schedule and start the day",
+    });
+    expect(finish).toHaveClass("min-h-12", ...WRAP_BTN_TAP.split(" "));
   });
 
   it("stays one column, with no band, when the host does not ask for steps", () => {

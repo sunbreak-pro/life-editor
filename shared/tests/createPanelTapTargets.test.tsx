@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import {
   EventEditorPane,
   FrequencyEditor,
   ItemCreatePanel,
+  ItemNoteAttach,
+  RepeatScopeDialog,
+  ScheduleRangeErrorBanner,
   TimeRangeField,
+  TodoFocusCard,
   type EventEditorItem,
   type EventEditorLabels,
   type FrequencyEditorLabels,
@@ -12,17 +16,20 @@ import {
   type ItemCreatePanelPools,
 } from "../src/components";
 import { goalsForTodoPicker } from "../src/components/briefing/goalLinkPreview";
-import { CARD_BTN_TAP } from "../src/components/styleTokens";
+import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
+} from "../src/components/styleTokens";
 import { SAMPLE_GOALS, sampleState } from "./fixtures/goalLinkState";
 
 /*
- * #2427 — the add dialog's touch floor on a phone (an icon-only × takes the
- * 40px token since #2673). #2414 gave it to the footer
- * and the all-day check; this covers every other control the Issue names.
+ * #2427 → #3215 — the add dialog's control height on a phone, and that of the
+ * other schedule parts it opens or sits beside.
  *
  * jsdom has no layout (CLAUDE.md §7.1), so these pin the CLASS CONTRACT that
  * produces the size, and whether the row of date / start / end / all-day still
- * fits 375px is the separate browser check. `max-md:` and never a bare floor:
+ * fits 375px is the separate browser check. `max-md:` and never a bare height:
  * each of these is also what Desktop draws, at its mouse size.
  */
 
@@ -134,81 +141,129 @@ function renderPanel(pools?: Partial<ItemCreatePanelPools>) {
   );
 }
 
-/** On a phone, 44px; on Desktop, whatever the control already was. */
-function expectFlooredOnNarrowOnly(el: HTMLElement) {
-  expect(el).toHaveClass("max-md:min-h-11");
-  expect(el).not.toHaveClass("min-h-11");
+const FIXED = CARD_BTN_TAP.split(" ");
+const WRAPPING = WRAP_BTN_TAP.split(" ");
+const SQUARE = ICON_TAP_NARROW.split(" ");
+
+/**
+ * Every `max-md:` class that sets a height, a square or vertical padding. The
+ * constant has to be alone in this: `cn` is a plain join, so a second one would
+ * win or lose by Tailwind's emit order.
+ */
+function narrowHeights(el: HTMLElement): string[] {
+  return el.className
+    .split(/\s+/)
+    .filter((cls) => /^max-md:(h|min-h|max-h|size|p|py|pt|pb)-/.test(cls))
+    .sort();
 }
 
-/** The one-line height FIELD carries on a phone (#3215). */
+/** A control that is always one line: the phone's one height, and no other. */
 function expectControlHeightOnNarrow(el: HTMLElement) {
-  expect(el).toHaveClass(...CARD_BTN_TAP.split(" "));
-  expect(el).not.toHaveClass("max-md:min-h-11");
+  expect(narrowHeights(el)).toEqual([...FIXED].sort());
 }
 
-describe("the add dialog's floor on a phone (#2427)", () => {
+/** The same height, as a floor under a label that may wrap. */
+function expectWrappingHeightOnNarrow(el: HTMLElement) {
+  expect(narrowHeights(el)).toEqual([...WRAPPING].sort());
+}
+
+/** An icon-only control: the square of that height. */
+function expectSquareOnNarrow(el: HTMLElement) {
+  expect(el).toHaveClass(...SQUARE);
+  expect(narrowHeights(el)).toEqual(
+    SQUARE.filter((cls) => !cls.includes("min-w-")).sort(),
+  );
+}
+
+describe("the add dialog's controls on a phone (#2427, #3215)", () => {
   it("gives the title and date fields the one control height", () => {
     renderPanel();
     expectControlHeightOnNarrow(screen.getByRole("textbox", { name: "Title" }));
     expectControlHeightOnNarrow(screen.getByLabelText("Date"));
   });
 
-  it("floors both time fields", () => {
+  it("gives both time fields the same height", () => {
     renderPanel();
-    expectFlooredOnNarrowOnly(screen.getByRole("combobox", { name: "Start" }));
-    expectFlooredOnNarrowOnly(screen.getByRole("combobox", { name: "End" }));
+    expectControlHeightOnNarrow(
+      screen.getByRole("combobox", { name: "Start" }),
+    );
+    expectControlHeightOnNarrow(screen.getByRole("combobox", { name: "End" }));
   });
 
-  it("floors the note trigger, with or without a tag field beside it", () => {
+  it("levels the note trigger with the tag button beside it", () => {
     renderPanel();
-    expectFlooredOnNarrowOnly(
+    expectControlHeightOnNarrow(
       screen.getByRole("button", { name: "Attach a note" }),
     );
-    expect(screen.getByRole("button", { name: "Add a tag" })).toHaveClass(
-      "max-md:min-h-11",
+    expectControlHeightOnNarrow(
+      screen.getByRole("button", { name: "Add a tag" }),
     );
   });
 
-  it("floors the note trigger when it spans the line alone", () => {
+  it("gives the note trigger that height when it spans the line alone", () => {
     renderPanel({ tags: undefined });
-    expectFlooredOnNarrowOnly(
+    expectControlHeightOnNarrow(
       screen.getByRole("button", { name: "Attach a note" }),
     );
   });
 
-  it("floors the goal trigger", () => {
+  it("keeps the goal trigger, a bare row across the sheet, at 2.75rem", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("tab", { name: "Todo" }));
-    expectFlooredOnNarrowOnly(
-      screen.getByRole("button", { name: "Link to a goal" }),
-    );
+    const trigger = screen.getByRole("button", { name: "Link to a goal" });
+    expect(trigger).toHaveClass("w-full");
+    expect(narrowHeights(trigger)).toEqual(["max-md:min-h-11"]);
+    expect(trigger).not.toHaveClass("min-h-11");
   });
 
-  it("floors a tag's × both ways, and keeps it from shrinking", () => {
+  it("draws a tag's chip at that height, with a square × that does not shrink", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Add a tag" }));
     fireEvent.click(screen.getByRole("option", { name: "Work" }));
     const remove = screen.getByRole("button", { name: "Remove tag Work" });
-    expect(remove).toHaveClass("size-5", "max-md:size-lumen-tap-touch", "shrink-0");
-    expect(remove).not.toHaveClass("size-lumen-tap-touch");
+    expect(remove).toHaveClass("size-5", "shrink-0");
+    expectSquareOnNarrow(remove);
+
+    const chip = remove.parentElement as HTMLElement;
+    expectControlHeightOnNarrow(chip);
+    // The fixed height leaves no second line, so a long name is cut instead.
+    expect(chip).toHaveClass("max-md:max-w-full");
+    expect(within(chip).getByText("Work")).toHaveClass(
+      "min-w-0",
+      "max-md:truncate",
+    );
   });
 
-  it("floors the three note buttons and the new-note fields", () => {
+  it("gives the three note buttons and the new-note fields that height", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
     for (const name of ["New note", "Choose existing", "Never mind"]) {
-      expectFlooredOnNarrowOnly(screen.getByRole("button", { name }));
+      expectControlHeightOnNarrow(screen.getByRole("button", { name }));
     }
     fireEvent.click(screen.getByRole("button", { name: "New note" }));
     expectControlHeightOnNarrow(
       screen.getByRole("textbox", { name: "Note title" }),
     );
-    expectFlooredOnNarrowOnly(
+    expectControlHeightOnNarrow(
       screen.getByRole("button", { name: "Stage note" }),
     );
   });
 
-  it("floors a staged note's × both ways", () => {
+  it("gives the note list its commit and its × at that height", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose existing" }));
+    expectControlHeightOnNarrow(screen.getByRole("button", { name: "Done" }));
+    const close = screen.getByRole("button", { name: "Close the picker" });
+    expect(close).toHaveClass("size-7");
+    expectSquareOnNarrow(close);
+    // The notes themselves are rows of a list, which keep their height.
+    expect(
+      narrowHeights(screen.getByRole("option", { name: /Standup minutes/ })),
+    ).toEqual(["max-md:min-h-11"]);
+  });
+
+  it("draws a staged note's chip the same way as a tag's", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Attach a note" }));
     fireEvent.click(screen.getByRole("button", { name: "New note" }));
@@ -217,30 +272,31 @@ describe("the add dialog's floor on a phone (#2427)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Stage note" }));
     const remove = screen.getByRole("button", { name: "Remove Minutes" });
-    expect(remove).toHaveClass("size-5", "max-md:size-lumen-tap-touch", "shrink-0");
-    expect(remove).not.toHaveClass("size-lumen-tap-touch");
+    expect(remove).toHaveClass("size-5", "shrink-0");
+    expectSquareOnNarrow(remove);
+    expectControlHeightOnNarrow(remove.parentElement as HTMLElement);
   });
 
-  it("leaves the date row wrapping, so the taller fields cannot widen it", () => {
+  it("leaves the date row wrapping, so its fields cannot widen it", () => {
     renderPanel();
     const date = screen.getByLabelText("Date");
     const row = date.closest("label")?.parentElement;
     expect(row).toHaveClass("flex-wrap", "items-end");
     expect(date).toHaveClass("min-w-0", "appearance-none");
-    expect(screen.getByRole("checkbox", { name: "All day" })).toHaveClass(
-      "shrink-0",
-      "max-md:min-h-11",
-    );
+    const allDay = screen.getByRole("checkbox", { name: "All day" });
+    expect(allDay).toHaveClass("shrink-0");
+    expectControlHeightOnNarrow(allDay);
   });
 
   it("splits the footer's two submits equally on a phone", () => {
-    // An equal start: `flex-1` with no label-width basis. `min-h-11` is a
+    // An equal start: `flex-1` with no label-width basis. The height is a
     // floor, so a wrapped primary grows, and the stretched footer row grows
     // the other buttons with it (#2814).
     renderPanel();
     for (const name of ["Add and edit", "Add"]) {
       const button = screen.getByRole("button", { name });
-      expect(button).toHaveClass("flex-1", "max-md:min-h-11");
+      expect(button).toHaveClass("flex-1");
+      expectWrappingHeightOnNarrow(button);
       expect(button).not.toHaveClass("max-md:basis-auto");
     }
   });
@@ -252,7 +308,7 @@ describe("the add dialog's floor on a phone (#2427)", () => {
     // overflow the sheet at 390px.
     renderPanel();
     const andOpen = screen.getByRole("button", { name: "Add and edit" });
-    expect(andOpen).toHaveClass("whitespace-nowrap", "flex-1", "max-md:min-h-11");
+    expect(andOpen).toHaveClass("whitespace-nowrap", "flex-1");
     // Either would undo the minimum: the label would shrink or be cut.
     expect(andOpen).not.toHaveClass("min-w-0");
     expect(andOpen).not.toHaveClass("truncate");
@@ -271,7 +327,7 @@ describe("the add dialog's floor on a phone (#2427)", () => {
   });
 });
 
-describe("FrequencyEditor's weekday chips (#2427)", () => {
+describe("FrequencyEditor's weekday chips (#2427, #3215)", () => {
   function renderWeekdays() {
     render(
       <FrequencyEditor
@@ -290,32 +346,33 @@ describe("FrequencyEditor's weekday chips (#2427)", () => {
     return WEEKDAYS.map((name) => screen.getByRole("button", { name }));
   }
 
-  it("reaches 44px past a 34px chip on a phone only", () => {
+  it("is a round square of the one control height, pressed where it is drawn", () => {
     const chips = renderWeekdays();
     expect(chips).toHaveLength(7);
     for (const chip of chips) {
-      // ::after measures from the padding box: 34px less the 1px border is
-      // 32px, and 6px either side makes 44px.
-      expect(chip).toHaveClass(
-        "size-[34px]",
-        "border",
-        "max-md:relative",
-        "max-md:after:absolute",
-        "max-md:after:inset-[-6px]",
-      );
-      expect(chip).not.toHaveClass("after:absolute");
+      // 34px on Desktop. Both sides change together, so the circle stays one.
+      expect(chip).toHaveClass("size-[34px]", "rounded-full");
+      expectSquareOnNarrow(chip);
+      expect(chip.className).not.toContain("after:");
     }
   });
 
-  it("spaces the chips so the areas meet without overlapping", () => {
+  it("lets the gap give way before the seventh day wraps", () => {
+    // The chips grow with the font-size setting: at 22px on a 360px phone,
+    // seven of them and six 0.375rem gaps are wider than the sheet.
     const [first] = renderWeekdays();
-    // 34px + 10px = a 44px pitch. A smaller gap would hand part of one chip's
-    // area to the next.
-    expect(first.parentElement).toHaveClass("flex-wrap", "max-md:gap-[10px]");
+    const row = first.parentElement as HTMLElement;
+    expect(row).toHaveClass("flex-wrap", "gap-1.5");
+    const gaps = row.className
+      .split(/\s+/)
+      .filter((cls) => cls.startsWith("max-md:gap-"));
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toContain("min(0.375rem,");
+    expect(gaps[0]).toContain("var(--spacing-lumen-control-narrow)*7");
   });
 });
 
-describe("the floor on the other screens FIELD reaches (#2427)", () => {
+describe("the height on the other screens FIELD reaches (#2427)", () => {
   const editorLabels: EventEditorLabels = {
     title: "Title",
     date: "Date",
@@ -348,21 +405,23 @@ describe("the floor on the other screens FIELD reaches (#2427)", () => {
     );
 
   it("keeps the edit panel's memo at its own 120px on a phone", () => {
-    // A `max-md:min-h-11` beside `min-h-[120px]` would win below 768px and
+    // Any phone height beside `min-h-[120px]` would win below 768px and
     // shrink the memo there. (#2936 raised it from 72px.)
     renderEditor();
     const memo = screen.getByRole("textbox", { name: "Memo" });
     expect(memo).toHaveClass("min-h-[120px]");
-    expect(memo).not.toHaveClass("max-md:min-h-11");
+    expect(narrowHeights(memo)).toEqual([]);
   });
 
   it("keeps the all-day switch level with the date field beside it", () => {
     renderEditor();
     expectControlHeightOnNarrow(screen.getByLabelText("Date"));
-    expectFlooredOnNarrowOnly(screen.getByRole("switch", { name: "All-day" }));
+    expectControlHeightOnNarrow(
+      screen.getByRole("switch", { name: "All-day" }),
+    );
   });
 
-  it("floors TimeRangeField wherever it is drawn", () => {
+  it("levels TimeRangeField with them wherever it is drawn", () => {
     render(
       <TimeRangeField
         start="09:00"
@@ -371,7 +430,93 @@ describe("the floor on the other screens FIELD reaches (#2427)", () => {
         labels={{ start: "From", end: "To" }}
       />,
     );
-    expectFlooredOnNarrowOnly(screen.getByRole("combobox", { name: "From" }));
-    expectFlooredOnNarrowOnly(screen.getByRole("combobox", { name: "To" }));
+    expectControlHeightOnNarrow(screen.getByRole("combobox", { name: "From" }));
+    expectControlHeightOnNarrow(screen.getByRole("combobox", { name: "To" }));
+  });
+});
+
+describe("the schedule's smaller parts on a phone (#3215)", () => {
+  it("levels the note attachment's trigger, field and commit", () => {
+    render(
+      <ItemNoteAttach
+        notes={[{ id: "note-1", title: "Standup minutes" }]}
+        onAttach={noop}
+        labels={{
+          attachNote: "Attach a note",
+          noteSourceLabel: "Note to link",
+          noteSourceNew: "New",
+          noteSourceExisting: "Existing",
+          noteTitleLabel: "Note title",
+          notePlaceholder: "Note title",
+          searchNotes: "Search notes",
+          notePickerEmpty: "No notes yet",
+          notePickerNoMatch: "No matching notes",
+          attach: "Attach",
+          attachedNote: "Attached",
+        }}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Attach a note" });
+    expectControlHeightOnNarrow(trigger);
+    fireEvent.click(trigger);
+    expectControlHeightOnNarrow(
+      screen.getByRole("textbox", { name: "Note title" }),
+    );
+    expectControlHeightOnNarrow(screen.getByRole("button", { name: "Attach" }));
+  });
+
+  it("levels the linked todo's open button with its ×", () => {
+    render(
+      <TodoFocusCard
+        todo={{ title: "Pay rent", statusText: "Open", scheduleText: "No day" }}
+        onOpen={noop}
+        onDismiss={noop}
+        labels={{ heading: "Todo", open: "Open details", dismiss: "Close" }}
+      />,
+    );
+    expectControlHeightOnNarrow(
+      screen.getByRole("button", { name: "Open details" }),
+    );
+    expectSquareOnNarrow(screen.getByRole("button", { name: "Close" }));
+  });
+
+  it("gives the retry over a stale calendar the height on one line", () => {
+    render(
+      <ScheduleRangeErrorBanner
+        labels={{
+          message: "Could not load your schedule",
+          retry: "Retry",
+        }}
+        onRetry={noop}
+      />,
+    );
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expectControlHeightOnNarrow(retry);
+    // The message beside it is what wraps.
+    expect(retry).toHaveClass("max-md:shrink-0");
+  });
+
+  it("leaves the scope dialog's buttons to Button, and its rows at 2.75rem", () => {
+    render(
+      <RepeatScopeDialog
+        open
+        mode="edit"
+        labels={{
+          title: "Edit recurring event",
+          thisOnly: "This event only",
+          thisAndFuture: "This and following events",
+          all: "All events",
+          cancel: "Cancel",
+          confirm: "Save",
+        }}
+        onChoose={noop}
+        onClose={noop}
+      />,
+    );
+    for (const name of ["Cancel", "Save"]) {
+      expectWrappingHeightOnNarrow(screen.getByRole("button", { name }));
+    }
+    const row = screen.getByRole("radio", { name: "All events" }).closest("label");
+    expect(narrowHeights(row as HTMLElement)).toEqual(["max-md:min-h-11"]);
   });
 });

@@ -5,6 +5,7 @@ import {
   NoteDetailPanel,
   NOTE_STICKY_HEADER_HEIGHT_VAR,
 } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #2058 — the note detail's header (title row, tag / link row and the rule
@@ -249,12 +250,9 @@ describe("NoteDetailPanel narrow title row (#2467)", () => {
     expect(classes(tagRow)).toEqual(
       expect.arrayContaining(["max-md:order-last", "max-md:w-full"]),
     );
-    // The kebab keeps its touch-floor hit box on narrow (#1840, #2673).
+    // The kebab is the phone's icon-only square on narrow (#1840, #3215).
     expect(classes(kebab)).toEqual(
-      expect.arrayContaining([
-        "max-md:min-h-lumen-tap-touch",
-        "max-md:min-w-lumen-tap-touch",
-      ]),
+      expect.arrayContaining(ICON_TAP_NARROW.split(" ")),
     );
   });
 

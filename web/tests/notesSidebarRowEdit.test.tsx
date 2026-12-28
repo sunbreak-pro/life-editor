@@ -8,7 +8,12 @@ import {
   within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { clearRecentNotes, type NoteNode } from "@life-editor/shared";
+import {
+  CARD_BTN_TAP,
+  clearRecentNotes,
+  ICON_TAP_NARROW,
+  type NoteNode,
+} from "@life-editor/shared";
 import { NotesView } from "../src/notes/NotesView";
 import { showAllTagGroups } from "./helpers";
 
@@ -215,14 +220,20 @@ describe("Notes sidebar rows on narrow (#2032)", () => {
 
   // #2291: the pencil and the bin were folded into one "…" button, and the
   // title gets the width back — two lines of it.
-  it('ends the row in one thumb-sized "…" button and no bin', () => {
+  it('ends the row in one square "…" button and no bin', () => {
     render(<NotesView />);
     const more = screen.getByRole("button", {
       name: "materials.notes.rowActions: Alpha",
     });
     expect(more.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(more.classList.contains("min-h-11")).toBe(true);
-    expect(more.classList.contains("min-w-11")).toBe(true);
+    expect([...more.classList]).toEqual(
+      expect.arrayContaining([
+        "items-center",
+        "justify-center",
+        ...ICON_TAP_NARROW.split(" "),
+      ]),
+    );
+    expect(more.className).not.toMatch(/min-[hw]-11\b/);
     expect(more.nextElementSibling).toBeNull();
     expect(
       screen.queryByRole("button", {
@@ -282,6 +293,22 @@ describe("Notes sidebar rows on narrow (#2032)", () => {
     expect(state.updateNote).toHaveBeenCalledExactlyOnceWith("note-a", {
       title: "Alpha 2",
     });
+  });
+
+  it("stands the sheet's field and delete at the phone's control height (#3215)", () => {
+    render(<NotesView />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "materials.notes.rowActions: Alpha" }),
+    );
+    for (const el of [
+      screen.getByLabelText("materials.notes.renameNote"),
+      screen.getByRole("button", { name: "materials.notes.deleteNote" }),
+    ]) {
+      expect([...el.classList]).toEqual(
+        expect.arrayContaining(CARD_BTN_TAP.split(" ")),
+      );
+      expect(el.className).not.toMatch(/min-h-11\b/);
+    }
   });
 
   it("does not commit a rename while an IME conversion is open", () => {

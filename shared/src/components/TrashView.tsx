@@ -172,9 +172,8 @@ type PendingDelete =
  *
  * The shared square <SelectCheckbox> (#2217) — a `role="checkbox"`, so it is
  * announced as a checkbox and not as a third button beside the row's two.
- * The <label> around it is what gives it the icon-only floor on narrow
- * (mobile-scope) without inflating the row's own height: a click anywhere in
- * the label is forwarded to the control.
+ * The <label> around it is what gives it the icon-only square on narrow
+ * (mobile-scope): a click anywhere in the label is forwarded to the control.
  */
 function SelectBox({
   checked,
@@ -194,7 +193,7 @@ function SelectBox({
       className={cn(
         "flex shrink-0 cursor-pointer items-center justify-center",
         disabled && "cursor-not-allowed opacity-60",
-        wide ? "h-6 w-6" : cn("min-h-11 min-w-11", ICON_TAP_NARROW),
+        wide ? "h-6 w-6" : ICON_TAP_NARROW,
       )}
     >
       <SelectCheckbox
@@ -405,7 +404,6 @@ export function TrashView({
             <Button
               variant="secondary"
               size={wide ? "sm" : "md"}
-              className={CARD_BTN_TAP}
               disabled={anyBusy}
               leadingIcon={<RotateCcw size={14} aria-hidden="true" />}
               onClick={restoreSelected}
@@ -415,7 +413,6 @@ export function TrashView({
             <Button
               variant="danger"
               size={wide ? "sm" : "md"}
-              className={CARD_BTN_TAP}
               disabled={anyBusy}
               leadingIcon={<Trash2 size={14} aria-hidden="true" />}
               onClick={() =>
@@ -436,7 +433,7 @@ export function TrashView({
         </>
       ) : (
         <Button
-          className={cn("ml-auto", CARD_BTN_TAP)}
+          className="ml-auto"
           variant="ghost"
           size={wide ? "sm" : "md"}
           disabled={anyBusy}
@@ -548,7 +545,9 @@ export function TrashView({
                       "inline-flex items-center gap-1.5 rounded-lumen-sm",
                       "bg-lumen-bg-secondary px-2.5 text-xs font-medium",
                       "text-lumen-text-secondary",
-                      wide ? "h-7" : "h-9",
+                      // The height of the button it stands in for, or the row
+                      // would jump while the restore runs.
+                      wide ? "h-7" : CARD_BTN_TAP,
                     )}
                   >
                     <RowSpinner />
@@ -560,7 +559,6 @@ export function TrashView({
                   <Button
                     variant="secondary"
                     size={wide ? "sm" : "md"}
-                    className={CARD_BTN_TAP}
                     disabled={anyBusy}
                     leadingIcon={<RotateCcw size={14} aria-hidden="true" />}
                     onClick={() => onRestore(group.category, item.id)}

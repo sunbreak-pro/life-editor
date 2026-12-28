@@ -175,9 +175,9 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
         // A hold must not start a text selection or iOS's callout (#2032).
         touchRow && "select-none [-webkit-touch-callout:none]",
         // #2576: content height (three lines), floored at the old 36px mouse
-        // row; below `md` the floor is 44 (min-h-11, #1560). Floors only, so
-        // `cn`'s plain string join never has two of the same utility to settle
-        // (#830).
+        // row; below `md` the floor is 44 (min-h-11, #1560), which a row of a
+        // list keeps (#3215). Floors only, so `cn`'s plain string join never
+        // has two of the same utility to settle (#830).
         "min-h-[36px] py-1.5 text-sm max-md:min-h-11",
         // #2291: a touch row grows with a title clamped to two lines.
         touchRow && "max-md:py-1",
@@ -306,8 +306,8 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
           pencil and the bin used to sit here side by side, 50px each, and
           left the title about 129px of a 332px drawer. They are one "…"
           button now; the sheet it opens has the rename, the tags and the
-          delete. Only drawn on a touch row, so it is always visible and
-          always thumb-sized, with no hover state to hide behind. */}
+          delete. Only drawn on a touch row, so it is always visible, with no
+          hover state to hide behind. */}
       {onEdit && (
         <button
           type="button"
@@ -318,8 +318,8 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
           aria-haspopup="dialog"
           aria-label={`${editLabel ?? ""}: ${shownTitle}`}
           className={cn(
-            "flex min-h-11 min-w-11 shrink-0 items-center justify-center text-lumen-text-tertiary hover:text-lumen-accent",
-            // #2673: a touch row is a phone's, so this is the size it gets.
+            "flex shrink-0 items-center justify-center text-lumen-text-tertiary hover:text-lumen-accent",
+            // A touch row is a phone's, so this is the size it gets.
             ICON_TAP_NARROW,
             FOCUS_RING,
           )}

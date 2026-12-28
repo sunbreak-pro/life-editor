@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SettingsSegment } from "../src/components";
+import { WRAP_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * Labeled settings segment (§216 Appearance). Radiogroup semantics like
@@ -119,7 +120,8 @@ describe("SettingsSegment", () => {
       const classes = radio.className.split(/\s+/);
       expect(classes).not.toContain("h-10");
       expect(classes).toContain("min-h-10");
-      expect(classes).toContain("max-md:min-h-11");
+      expect(classes).toEqual(expect.arrayContaining(WRAP_BTN_TAP.split(" ")));
+      expect(classes).not.toContain("max-md:min-h-11");
       expect(classes).toContain("text-center");
     }
   });

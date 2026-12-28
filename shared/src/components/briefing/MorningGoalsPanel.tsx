@@ -123,7 +123,6 @@ function AddWeekGoal({
   return (
     <div className="mt-2 flex items-center gap-2">
       <Input
-        className="max-md:min-h-11"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -140,7 +139,7 @@ function AddWeekGoal({
         disabled={!draft.trim() || waiting}
         busy={busy}
         busyLabel={labels.adding}
-        className="shrink-0 whitespace-nowrap max-md:min-h-11"
+        className="shrink-0 whitespace-nowrap"
       >
         {labels.add}
       </Button>

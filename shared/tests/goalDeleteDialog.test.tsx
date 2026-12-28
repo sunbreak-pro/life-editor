@@ -7,10 +7,17 @@ import {
   within,
 } from "@testing-library/react";
 import {
+  CARD_BTN_TAP,
   GoalDeleteDialog,
+  GoalDetailPanel,
+  ICON_TAP_NARROW,
+  WRAP_BTN_TAP,
   buildGoalDeleteTree,
+  buildGoalTreeModel,
   type Goal,
   type GoalDeleteDialogLabels,
+  type GoalDetailLabels,
+  type GoalTreeLabels,
 } from "../src";
 
 /*
@@ -271,28 +278,165 @@ describe("GoalDeleteDialog (#2405)", () => {
     );
   });
 
-  it("runs full width on a phone, with touch targets", () => {
+  it("runs full width on a phone, at the phone's sizes", () => {
     setNarrow();
     const { dialog } = renderDialog();
     const panel = screen.getByRole("dialog");
     expect(panel.className).toContain("max-w-none");
-    for (const target of [
+    // Rows of two lines keep a height of their own (#3215).
+    for (const row of [
       box(dialog, "Week: Run 3 times"),
       box(dialog, "Todo: Buy shoes"),
-      dialog.getByRole("button", { name: "Cancel" }),
-      dialog.getByRole("button", { name: "Delete (4)" }),
-      dialog.getByRole("button", { name: "Untick all" }),
     ]) {
-      expect(target.className).toContain("max-md:min-h-11");
+      expect(row).toHaveClass("max-md:min-h-11");
     }
-    expect(dialog.getByRole("button", { name: "Close" }).className).toContain(
-      "max-md:size-lumen-tap-touch",
-    );
+    // <Button> carries the phone height; a second one here would beat it.
+    for (const name of ["Cancel", "Delete (4)", "Untick all"]) {
+      const button = dialog.getByRole("button", { name });
+      expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+      expect(button).not.toHaveClass("max-md:min-h-11");
+    }
+    const close = dialog.getByRole("button", { name: "Close" });
+    expect(close).toHaveClass("size-8", ...ICON_TAP_NARROW.split(" "));
+    expect(close).not.toHaveClass("max-md:size-lumen-tap-touch");
   });
 
   it("keeps a dialog's width on Desktop", () => {
     renderDialog();
     expect(screen.getByRole("dialog").className).toContain("max-w-lg");
+  });
+});
+
+/*
+ * #3215 — the detail panel this dialog is opened from: its one-line parts
+ * stand at the phone's one control height, its rows do not.
+ */
+describe("GoalDetailPanel — the phone's one control height (#3215)", () => {
+  const MONTH = goal({
+    id: "m",
+    title: "Run weekly",
+    periodKind: "month",
+    periodKey: "2026-09",
+    parentGoalId: "y",
+  });
+  const DETAIL_LABELS: GoalDetailLabels = {
+    titleLabel: "Goal title",
+    parentLabel: "Goal above",
+    parentNone: "None",
+    unlinkParent: "Remove",
+    formatUnlinkParent: (title) => `Remove from: ${title}`,
+    todosHeading: "Linked todos",
+    todosEmpty: "No todos",
+    linkTodos: "Link todos",
+    childrenHeading: "Goals under this one",
+    formatEarlierChildren: (count) => `${count} more`,
+    markAchieved: "Mark as achieved",
+    unmarkAchieved: "Remove the achieved mark",
+    manualHint: "Hint",
+    deleteGoal: "Delete goal",
+    formatPeriod: (kind, key) => `${kind} · ${key}`,
+    tree: {
+      kinds: { year: "Year", month: "Month", week: "Week", free: "Custom" },
+      formatDateRange: (start: string, end: string) => `${start} – ${end}`,
+      statusLabels: { statusNotStarted: "Not started", statusDone: "Done" },
+      status: "Status",
+      achieved: "Achieved",
+      unconnected: "Unconnected",
+      formatProgress: (done: number, total: number) => `${done}/${total}`,
+      formatOpenTodo: (title: string) => `Open ${title}`,
+    } as unknown as GoalTreeLabels,
+  };
+
+  function renderDetail(id = "m") {
+    const node = buildGoalTreeModel({
+      goals: [YEAR, MONTH, goal({ id: "w", title: "Run 3 times", parentGoalId: "m" })],
+      links: [],
+      todos: [],
+      todayKey: "2026-09-30",
+      untitled: "Untitled",
+    }).byId.get(id);
+    if (!node) throw new Error("no node");
+    render(
+      <GoalDetailPanel
+        node={node}
+        range={{
+          periodStart: "2026-09-01",
+          periodEnd: "2026-09-30",
+          onSave: vi.fn(),
+          labels: {
+            heading: "Dates",
+            start: "First day",
+            end: "Last day",
+            ownNote: "Own days",
+            periodNote: "The period's days",
+            freeNote: "Free",
+            freeCleared: "Cleared",
+            incomplete: "Incomplete",
+            reversed: "Reversed",
+          },
+        }}
+        kind={{
+          choices: [{ kind: "month", current: true, blockedBy: null }],
+          onChange: vi.fn(),
+          labels: {
+            heading: "Kind",
+            options: DETAIL_LABELS.tree.kinds,
+            formatBlocked: (child, kinds) => `${child} ${kinds}`,
+            joinKinds: (names) => names.join(" "),
+          },
+        }}
+        parentOptions={[{ id: "y", title: "Run 10 km", periodKind: "year" }]}
+        parentGoal={YEAR}
+        parentSelect
+        onLinkTodos={vi.fn()}
+        openChart={{ onOpen: vi.fn(), label: "Open the chart" }}
+        onRename={vi.fn()}
+        onChangeParent={vi.fn()}
+        onSetManualAchieved={vi.fn()}
+        onDelete={vi.fn()}
+        onSelectGoal={vi.fn()}
+        onSetTodoStatus={vi.fn()}
+        onOpenTodo={vi.fn()}
+        labels={DETAIL_LABELS}
+      />,
+    );
+  }
+
+  it("takes it on the title, the selects, the dates and the goal above", () => {
+    renderDetail();
+    for (const el of [
+      screen.getByRole("textbox", { name: "Goal title" }),
+      screen.getByRole("combobox", { name: "Kind" }),
+      screen.getByRole("combobox", { name: "Goal above" }),
+      screen.getByLabelText("First day"),
+      screen.getByLabelText("Last day"),
+      screen.getByRole("button", { name: "Run 10 km" }),
+    ]) {
+      expect(el).toHaveClass(...CARD_BTN_TAP.split(" "));
+      expect(el).not.toHaveClass("max-md:min-h-11");
+    }
+  });
+
+  it("adds no second height to its buttons", () => {
+    // The week goal: with nothing under it, it is marked achieved by hand.
+    renderDetail("w");
+    for (const name of [
+      "Open the chart",
+      "Link todos",
+      "Mark as achieved",
+      "Delete goal",
+    ]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+      expect(button).not.toHaveClass("max-md:min-h-11");
+    }
+  });
+
+  it("keeps the rows of its lists at 2.75rem", () => {
+    renderDetail();
+    expect(screen.getByRole("button", { name: /^Run 3 times/ })).toHaveClass(
+      "max-md:min-h-11",
+    );
   });
 });
 

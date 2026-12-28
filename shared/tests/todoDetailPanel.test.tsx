@@ -336,7 +336,7 @@ describe("TodoDetailPanel (W7)", () => {
       expect(button).toHaveClass(
         "max-md:shrink-0",
         "max-md:whitespace-nowrap",
-        "max-md:min-h-11",
+        ...CARD_BTN_TAP.split(" "),
       );
       expect(button.className).not.toMatch(
         /(^|\s)(shrink-0|whitespace-nowrap)(\s|$)/,
@@ -844,12 +844,12 @@ describe("TodoDetailPanel — the date and time row (#2401)", () => {
     expect(saveButton()).toBeDisabled();
   });
 
-  it("gives every control a 44px floor below the breakpoint", () => {
+  it("draws every control at one height below the breakpoint (#3215)", () => {
     renderRow(TIMED);
-    expect(dateField().className).toContain(CARD_BTN_TAP);
-    expect(startField()?.className).toContain("max-md:min-h-11");
-    expect(allDay()?.className).toContain("max-md:min-h-11");
-    expect(saveButton().className).toContain("max-md:min-h-11");
+    for (const el of [dateField(), startField(), allDay(), saveButton()]) {
+      expect(el).toHaveClass(...CARD_BTN_TAP.split(" "));
+      expect(el).not.toHaveClass("max-md:min-h-11");
+    }
   });
 });
 

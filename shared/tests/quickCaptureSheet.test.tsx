@@ -13,7 +13,7 @@ import {
   type QuickCaptureSheetProps,
   type ItemCreateSlot,
 } from "../src/components";
-import { WRAP_BTN_TAP } from "../src/components/styleTokens";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * QuickCaptureSheet (#280, moved from web CalendarTab) — the Mobile creation
@@ -285,10 +285,12 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
     expect(onStagedTags).toHaveBeenCalledWith([]);
   });
 
-  it("gives every button a 44px floor on a phone", () => {
+  it("floors both buttons at the phone's one control height (#3215)", () => {
     renderSheet();
     for (const name of ["More details", "Add"]) {
-      expect(screen.getByText(name).className).toContain("max-md:min-h-11");
+      const button = screen.getByText(name);
+      expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+      expect(button).not.toHaveClass("max-md:min-h-11");
     }
   });
 });
@@ -387,6 +389,18 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
       expect(tab).toHaveClass(...WRAP_BTN_TAP.split(" "));
       expect(tab).not.toHaveClass("max-md:min-h-11");
     }
+  });
+
+  it("keeps the frame's heading row as tall for a todo as beside the check (#3215)", () => {
+    renderSheet();
+    const check = allDay();
+    expect(check).toHaveClass(...CARD_BTN_TAP.split(" "));
+    const headingRow = () => screen.getByText("When").parentElement;
+    expect(headingRow()).toContainElement(check);
+    expect(headingRow()).toHaveClass("min-h-lumen-control-narrow");
+    fireEvent.click(screen.getByRole("tab", { name: "Todo" }));
+    expect(screen.queryByRole("checkbox", { name: "All day" })).toBeNull();
+    expect(headingRow()).toHaveClass("min-h-lumen-control-narrow");
   });
 
   it("does not open on the title, which would raise the keyboard", async () => {

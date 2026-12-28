@@ -10,6 +10,7 @@ import {
   type EventEditorItem,
   type EventEditorLabels,
 } from "../src/components";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * tokens.css read as values, for the disabled Save's contrast (#3203). Comments
@@ -245,11 +246,12 @@ describe("EventEditorPane — Delete sits in the save row (#2080)", () => {
     expect(onDelete).toHaveBeenCalledWith("r1");
   });
 
-  it("floors Delete at 44px on narrow only", () => {
+  it("draws Delete at the one control height on narrow only (#3215)", () => {
     renderPane(manualItem);
-    const cls = screen.getByRole("button", { name: "Delete" }).className;
-    expect(cls).toContain("max-md:min-h-11");
-    expect(cls.split(" ")).not.toContain("min-h-11");
+    const del = screen.getByRole("button", { name: "Delete" });
+    expect(del).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(del).not.toHaveClass("max-md:min-h-11");
+    expect(del).not.toHaveClass("min-h-11");
   });
 });
 
@@ -303,11 +305,11 @@ describe("EventEditorPane — Cancel in the save row (#2407)", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("floors Cancel at 44px on narrow only", () => {
+  it("draws Cancel at the one control height on narrow only (#3215)", () => {
     renderWithCancel();
-    const cls = cancelButton().className.split(" ");
-    expect(cls).toContain("max-md:min-h-11");
-    expect(cls).not.toContain("min-h-11");
+    expect(cancelButton()).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(cancelButton()).not.toHaveClass("max-md:min-h-11");
+    expect(cancelButton()).not.toHaveClass("min-h-11");
   });
 
   it("draws no Cancel without the bundle", () => {
@@ -526,10 +528,11 @@ describe("EventEditorPane — Duplicate entries (#2031)", () => {
     ]);
   });
 
-  it("lifts the buttons to the 44px floor on narrow only", () => {
+  it("floors the buttons at the one control height, since a label may wrap (#3215)", () => {
     renderWithDuplicate([{ key: "duplicate", label: "Duplicate" }]);
     const button = screen.getByRole("button", { name: "Duplicate" });
-    expect(button.className).toContain("max-md:min-h-11");
+    expect(button).toHaveClass(...WRAP_BTN_TAP.split(" "));
+    expect(button).not.toHaveClass("max-md:min-h-11");
   });
 
   it("renders nothing without the bundle — Desktop keeps its bubble", () => {
@@ -1135,9 +1138,13 @@ describe("EventEditorPane — the phone footer and the back button (#3166)", () 
       "max-md:whitespace-nowrap",
       "max-md:gap-2",
     );
-    // 44px tall, 0.75rem in from each side — on a phone only.
+    // The one control height, 0.75rem in from each side — on a phone only.
     for (const button of [cancel, saveButton()]) {
-      expect(button).toHaveClass("max-md:min-h-11", "max-md:px-3", "px-4");
+      expect(button).toHaveClass(
+        ...CARD_BTN_TAP.split(" "),
+        "max-md:px-3",
+        "px-4",
+      );
     }
   });
 

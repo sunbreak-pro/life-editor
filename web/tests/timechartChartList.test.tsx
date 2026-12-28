@@ -12,16 +12,23 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import {
+  CARD_BTN_TAP,
+  DEFAULT_TIMECHART_FILTER,
   i18n,
+  ICON_TAP_NARROW,
   RightSidebarProvider,
+  TimechartFilterPanel,
+  TimechartView,
   ToastProvider,
   useRightSidebarContext,
   useUndoRedoContext,
+  WRAP_BTN_TAP,
   type DataService,
   type Goal,
   type GoalTodoLink,
@@ -30,6 +37,7 @@ import {
 import en from "../../shared/src/i18n/locales/en.json";
 import ja from "../../shared/src/i18n/locales/ja.json";
 import { TimechartTab } from "../src/schedule/TimechartTab";
+import { useTimechartLabels } from "../src/schedule/useTimechartLabels";
 import { UndoRedoHost } from "../src/UndoRedoHost";
 import { createBumpableSync, makeTodo, stubDataService } from "./helpers";
 
@@ -231,6 +239,24 @@ const undo = () =>
   fireEvent.click(screen.getByRole("button", { name: "Header undo" }));
 const history = () => screen.getByLabelText("History").textContent;
 
+/** jest-dom is not set up in web/, so the classes are read off the element. */
+function expectClasses(el: Element, classes: string): void {
+  expect((el.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+    expect.arrayContaining(classes.split(" ")),
+  );
+}
+
+/** What is left at the older 2.75rem, or at the older 40px width, by name. */
+function olderSizes(root: ParentNode = document): string[] {
+  return [...root.querySelectorAll("button, input, select")]
+    .filter((el) =>
+      /(^|\s)(max-md:)?((min-)?h-11|size-11|w-10)(\s|$)/.test(
+        el.getAttribute("class") ?? "",
+      ),
+    )
+    .map((el) => el.getAttribute("aria-label") ?? el.textContent ?? "");
+}
+
 /**
  * Reads from here on never land, so what the screen shows is the write's own
  * outcome and not a re-read that would put the server's value back anyway.
@@ -346,7 +372,7 @@ describe("the list of charts (#3004)", () => {
     expect(screen.queryByRole("button", { name: "Add to the list" })).toBeNull();
   });
 
-  it("draws 「← 一覧」 36px with 15px words wide, 2.75rem narrow", async () => {
+  it("draws 「← 一覧」 36px with 15px words wide", async () => {
     const { ds } = liveDS();
     mount(ds);
     fireEvent.click(await card("All goals and todos"));
@@ -374,13 +400,14 @@ describe("the list of charts (#3004)", () => {
     ).toBeUndefined();
   });
 
-  it("draws 「← 一覧」 at the tap floor on a phone", async () => {
+  it("draws 「← 一覧」 at the one control height on a phone (#3215)", async () => {
     setNarrow();
     const { ds } = liveDS();
     mount(ds);
     fireEvent.click(await card("All goals and todos"));
     await chartRows();
-    expect(back().className).toContain("h-11");
+    expectClasses(back(), CARD_BTN_TAP);
+    expect(back().className).not.toContain("h-11");
   });
 
   // jsdom has no layout, so this pins the structure that keeps the name from
@@ -406,6 +433,195 @@ describe("the list of charts (#3004)", () => {
       screen.getByRole("heading", { name: "Read one book", level: 2 })
         .parentElement!.className,
     ).toContain("basis-full");
+  });
+});
+
+/*
+ * #3215 — on a phone every one-line control is one height. jsdom has no layout,
+ * so what is pinned is the shared class behind the height.
+ */
+describe("a phone's one control height (#3215)", () => {
+  async function openNarrowChart(
+    over: Partial<Record<keyof DataService, unknown>> = {},
+  ) {
+    setNarrow();
+    const { ds } = liveDS(over);
+    const { panel } = mount(ds);
+    fireEvent.click(await card("All goals and todos"));
+    await chartRows();
+    return { panel };
+  }
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("levels the toolbar", async () => {
+    await openNarrowChart();
+    expectClasses(button("Today"), CARD_BTN_TAP);
+    for (const name of ["Previous", "Next", "Filter the view"]) {
+      expectClasses(button(name), ICON_TAP_NARROW);
+    }
+    expectClasses(button("Add"), WRAP_BTN_TAP);
+  });
+
+  it("squares a row's icons, and keeps the room of the ones it leaves out", async () => {
+    await openNarrowChart();
+    const row = (key: string) =>
+      document.querySelector<HTMLElement>(`[data-row-key="${key}"]`)!;
+    expectClasses(
+      within(row("g:y1")).getByRole("button", { name: "Run 10 km" }),
+      ICON_TAP_NARROW,
+    );
+    expectClasses(
+      within(row("g:y1")).getByRole("button", {
+        name: "Open the timechart of “Run 10 km”",
+      }),
+      ICON_TAP_NARROW,
+    );
+    // A goal with nothing under it has no fold button, but its kind starts
+    // where the others' do.
+    const blank = row("g:m2").querySelector(
+      "[data-timechart-row-label] > [aria-hidden]",
+    )!;
+    expectClasses(blank, "max-md:w-lumen-control-narrow");
+    // The goal's kind is its grip, and a todo has a grip of its own.
+    expectClasses(
+      row("g:m2").querySelector("button[data-timechart-grip]")!,
+      CARD_BTN_TAP,
+    );
+    expectClasses(
+      row("g:w1:t:t-1").querySelector("button[data-timechart-grip]")!,
+      ICON_TAP_NARROW,
+    );
+  });
+
+  it("squares a todo's ◆ in a track that does not cut it, and keeps the tag a mark", async () => {
+    const dated = TODOS.map((n) =>
+      n.id === "t-1"
+        ? { ...n, scheduledAt: new Date(2026, 11, 10, 9, 0).toISOString() }
+        : n,
+    );
+    await openNarrowChart({ fetchTodoTree: vi.fn(async () => dated) });
+    const track = (key: string) =>
+      document.querySelector<HTMLElement>(
+        `[data-row-key="${key}"] [data-timechart-track]`,
+      )!;
+
+    expectClasses(
+      track("g:w1:t:t-1").querySelector("[data-mark-state]")!,
+      ICON_TAP_NARROW,
+    );
+    // The track clips what is drawn in it.
+    expectClasses(track("g:w1:t:t-1"), "overflow-hidden h-lumen-control-narrow");
+
+    // 「日付なし」 stands where a ◆ would and is drawn like one, not levelled.
+    const tag = track("g:w1:t:t-2").querySelector("[data-timechart-undated]")!;
+    expectClasses(tag, "h-[1.375rem]");
+    expect(tag.className).not.toContain("max-md:");
+  });
+
+  it("sizes a skeleton row by the same number as the track", () => {
+    const labels = renderHook(() => useTimechartLabels()).result.current.chart;
+    render(
+      <TimechartView
+        goals={[]}
+        links={[]}
+        todos={[]}
+        todayKey="2026-12-16"
+        narrow
+        isLoading
+        loadFailed={false}
+        onRetry={() => {}}
+        labels={labels}
+        onMoveGoal={async () => {}}
+      />,
+    );
+    const row = document.querySelector("[data-timechart-skeleton-track]")!
+      .parentElement!;
+    expect(row.className).toContain("var(--spacing-lumen-control-narrow)");
+  });
+
+  it("leaves only the folding row of loose todos at 2.75rem", async () => {
+    await openNarrowChart();
+    const left = olderSizes(
+      document.querySelector("[data-timechart-heading]")!.parentElement!,
+    );
+    expect(left).toHaveLength(1);
+    expect(left[0]).toContain("Todos linked to no goal");
+  });
+
+  it("levels the box that takes a new goal, dates included", async () => {
+    await openNarrowChart();
+    fireEvent.click(button("Add"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set a goal" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Timeframe" }), {
+      target: { value: "free" },
+    });
+    const box = document.querySelector<HTMLElement>("[data-timechart-add-box]")!;
+    for (const field of box.querySelectorAll("input, select")) {
+      expectClasses(field, CARD_BTN_TAP);
+    }
+    expect(box.querySelectorAll("input")).toHaveLength(3);
+    expectClasses(
+      within(box).getByRole("button", { name: "Cancel" }),
+      ICON_TAP_NARROW,
+    );
+    expect(olderSizes(box)).toEqual([]);
+  });
+
+  it("levels the dialog that makes a chart", async () => {
+    setNarrow();
+    const { ds } = liveDS();
+    mount(ds);
+    await card("All goals and todos");
+    const dialog = await openCreate();
+    for (const field of [
+      dialog.getByRole("combobox", { name: "Goal to chart" }),
+      dialog.getByRole("textbox", { name: "Name" }),
+      dialog.getByLabelText("From"),
+      dialog.getByLabelText("To"),
+    ]) {
+      expectClasses(field, CARD_BTN_TAP);
+    }
+    expect(olderSizes()).toEqual([]);
+  });
+
+  it("levels the filter panel's words and tags, and keeps its rows", async () => {
+    await openNarrowChart();
+    const labels = {
+      legendHeading: "Legend",
+      legend: { now: "n", future: "f", late: "l", done: "d", mark: "m" },
+      sortHeading: "Sort",
+      sorts: { standard: "Standard", progress: "Progress", name: "Name" },
+      filterHeading: "Show",
+      kinds: { free: "Free", year: "Year", month: "Month", week: "Week", todo: "Todo" },
+      showDone: "Done items",
+      tagsHeading: "Tags",
+      tagsHint: "Hint",
+      tagsLoading: "Loading",
+      noTags: "No tags",
+      clearTags: "Clear tags",
+      reset: "Show everything",
+      unavailable: "Unavailable",
+    };
+    render(
+      <TimechartFilterPanel
+        filter={{ ...DEFAULT_TIMECHART_FILTER, tagIds: ["tag-1"] }}
+        onChange={() => {}}
+        sort="standard"
+        onSortChange={() => {}}
+        tags={[{ id: "tag-1", name: "Errands" }]}
+        labels={labels}
+      />,
+    );
+    expectClasses(button("Show everything"), CARD_BTN_TAP);
+    expectClasses(button("Clear tags"), CARD_BTN_TAP);
+    // A tag's name can be any length, so its chip grows with a second line.
+    expectClasses(button("Errands"), WRAP_BTN_TAP);
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Done items" })
+        .closest("label")!
+        .className.split(/\s+/),
+    ).toContain("max-md:min-h-11");
   });
 });
 

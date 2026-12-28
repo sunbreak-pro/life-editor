@@ -2,10 +2,12 @@ import { cn } from "../cn";
 import { SegmentedControl } from "../SegmentedControl";
 import type { FrequencyType, RoutineNode } from "../../types/routine";
 import {
+  CARD_BTN_TAP,
   FIELD,
   FIELD_LABEL,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT as CHIP_FOCUS,
+  ICON_TAP_NARROW,
 } from "../styleTokens";
 
 /*
@@ -82,17 +84,15 @@ export interface FrequencyEditorProps {
 const NONE_ID = "none";
 
 /*
- * #2427: the weekday chips' 44px on a phone. Seven real 44px boxes would break
- * the row at the default root (size-11 is rem: 7 x 49.5px + gaps > 343px), so
- * the chip keeps its 34px and a transparent ::after reaches 5px past each side.
- * The inset says -6px because ::after measures from the padding box, which the
- * 1px border leaves at 32px: 32 + 12 = 44. The 10px gap makes the pitch exactly
- * 44px, so neighbours' areas meet without overlapping. All px on purpose: rem
- * would drift with the font-size setting.
+ * The gap between the weekday chips. On a phone a chip is ICON_TAP_NARROW's
+ * square, which grows with the font-size setting: at the largest step seven of
+ * them and six 0.375rem gaps are wider than a 360px sheet, and the last day
+ * fell to a line of its own. The gap gives way there instead. It takes a
+ * seventh of what the chips leave, not the sixth that would fit exactly, so a
+ * rounded pixel cannot wrap the row.
  */
-const WEEKDAY_ROW_GAP = "gap-1.5 max-md:gap-[10px]";
-const WEEKDAY_TAP_AREA =
-  "max-md:relative max-md:after:absolute max-md:after:inset-[-6px] max-md:after:content-['']";
+const WEEKDAY_ROW_GAP =
+  "gap-1.5 max-md:gap-x-[min(0.375rem,calc((100%-var(--spacing-lumen-control-narrow)*7)/7))]";
 
 export function FrequencyEditor({
   value,
@@ -184,7 +184,7 @@ export function FrequencyEditor({
                 onClick={pending ? undefined : () => toggleDay(d)}
                 className={cn(
                   "flex size-[34px] items-center justify-center rounded-full border text-xs font-medium transition-colors",
-                  WEEKDAY_TAP_AREA,
+                  ICON_TAP_NARROW,
                   active ? FOCUS_RING_ON_ACCENT : CHIP_FOCUS,
                   pending && "cursor-not-allowed opacity-60",
                   active
@@ -302,7 +302,8 @@ export function FrequencyEditor({
                 }
                 aria-disabled={pending || undefined}
                 className={cn(
-                  "shrink-0 rounded-lumen-md px-2 py-1 text-xs font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text max-md:min-h-11",
+                  "shrink-0 rounded-lumen-md px-2 py-1 text-xs font-medium text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+                  CARD_BTN_TAP,
                   CHIP_FOCUS,
                   pending && "cursor-not-allowed opacity-60",
                 )}

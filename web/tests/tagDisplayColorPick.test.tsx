@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { useState } from "react";
 import type { Mock } from "vitest";
 import {
+  ICON_TAP_NARROW,
   WikiTagsUnifiedProvider,
   type DataService,
   type WikiTagAssignmentUnified,
@@ -471,10 +472,11 @@ describe("#3013 — the icon button to the tag's colour", () => {
     expect(onOpenTag).toHaveBeenCalledWith("tag-home");
   });
 
-  it("is 1.75rem wide and 44px below the breakpoint", () => {
+  it("is 1.75rem wide, and the phone's icon-only square below the breakpoint", () => {
     render(<TagColorEditButton tagId="tag-home" onOpenTag={vi.fn()} />);
     const cls = screen.getByRole("button").className.split(" ");
     expect(cls).toContain("size-7");
-    expect(cls).toContain("max-md:size-11");
+    expect(cls).toEqual(expect.arrayContaining(ICON_TAP_NARROW.split(" ")));
+    expect(cls).not.toContain("max-md:size-11");
   });
 });

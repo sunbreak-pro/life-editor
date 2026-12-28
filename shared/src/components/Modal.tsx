@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { cn } from "./cn";
+import { ICON_TAP_NARROW } from "./styleTokens";
 
 /**
  * Panel width. `reading` is a document column, `panel` a two-column work
@@ -207,7 +208,12 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="absolute right-2 top-2 flex size-8 items-center justify-center rounded-lumen-md text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:size-lumen-tap-touch"
+            className={cn(
+              "absolute right-2 top-2 flex size-8 items-center justify-center rounded-lumen-md text-lumen-text-secondary",
+              "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+              ICON_TAP_NARROW,
+            )}
           >
             <X aria-hidden className="size-4" />
           </button>

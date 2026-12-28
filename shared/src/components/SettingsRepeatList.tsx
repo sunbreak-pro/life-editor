@@ -178,7 +178,6 @@ export function SettingsRepeatList({
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="max-md:min-h-11"
                     leadingIcon={<CalendarSearch aria-hidden size={14} />}
                     disabled={r.nextLabel == null}
                     aria-describedby={titleId}
@@ -190,7 +189,6 @@ export function SettingsRepeatList({
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="max-md:min-h-11"
                       leadingIcon={
                         <Trash2
                           aria-hidden

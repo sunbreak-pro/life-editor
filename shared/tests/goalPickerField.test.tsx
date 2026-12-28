@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { GoalPickerField } from "../src/components/briefing/GoalPickerField";
 import { goalsForTodoPicker } from "../src/components/briefing/goalLinkPreview";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 import { TodoDetailPanel } from "../src/components/TodoDetailPanel";
 import {
   ItemCreatePanel,
@@ -329,16 +330,27 @@ describe("GoalPickerField — the chip form (#2401)", () => {
     expect(screen.getByText(LABELS.previewHeading)).toBeInTheDocument();
   });
 
-  it("gives the × and the add button their floors below the breakpoint", () => {
+  it("stands the ×, the add button and the rows at the phone's one height", () => {
     renderChips(["w-book"]);
-    // The × is icon-only (#2673); the add button has a label.
+    // The × is icon-only, so a square; the others have words.
     const remove = screen.getByRole("button", {
       name: "「本を 1 冊読み切る」を外す",
     });
-    expect(remove).toHaveClass("max-md:min-h-lumen-tap-touch", "max-md:min-w-lumen-tap-touch");
+    expect(remove).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    // Its chip stands level with the add button beside it.
+    expect(remove.parentElement).toHaveClass(
+      "py-0.5",
+      ...CARD_BTN_TAP.split(" "),
+    );
     const add = screen.getByRole("button", { name: "目標につなぐ" });
-    expect(add).toHaveClass("max-md:min-h-11");
-    // Wrapped chips sit far enough apart that two × never overlap.
+    expect(add).toHaveClass(...CARD_BTN_TAP.split(" "));
+    expect(add).not.toHaveClass("max-md:min-h-11");
+    fireEvent.click(add);
+    const row = goalRow("本を 1 冊読み切る");
+    // Bordered boxes rather than the plain rows of a list.
+    expect(row).toHaveClass("border", ...CARD_BTN_TAP.split(" "));
+    expect(row).not.toHaveClass("max-md:min-h-11");
+    // Wrapped lines stay apart, so a slip does not take the wrong goal off.
     expect(add.parentElement).toHaveClass("max-md:gap-y-3");
   });
 });

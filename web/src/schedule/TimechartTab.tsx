@@ -22,6 +22,7 @@ import {
   goalParentOptions,
   goalPeriodBounds,
   GoalTodoLinkScreen,
+  ICON_TAP_NARROW,
   ItemPanelProvider,
   Modal,
   newGoalParentOptions,
@@ -649,8 +650,8 @@ function TimechartChart({
       aria-pressed={filterCount > 0}
       onClick={showFilters}
       className={cn(
-        "relative flex shrink-0 items-center justify-center rounded-lumen-md border transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-        narrow ? "size-11" : "size-[2.0833rem]",
+        "relative flex size-[2.0833rem] shrink-0 items-center justify-center rounded-lumen-md border transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+        ICON_TAP_NARROW,
         filterCount > 0
           ? "border-lumen-accent bg-lumen-accent-subtle text-lumen-accent"
           : "border-lumen-border-strong text-lumen-text-secondary hover:text-lumen-text",
@@ -871,7 +872,6 @@ function TimechartChart({
                 setAdding((prev) => ({ kind, seq: (prev?.seq ?? 0) + 1 }))
               }
               canAddGoal={canAddGoal}
-              narrow={narrow}
               labels={copy.add}
             />
             {filterButton}

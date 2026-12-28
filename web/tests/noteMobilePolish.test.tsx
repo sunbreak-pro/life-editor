@@ -4,6 +4,8 @@ import { dirname, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
   ToastProvider,
   WikiTagsUnifiedProvider,
   type DataService,
@@ -94,6 +96,13 @@ function renderPicker(singleRow: boolean) {
   );
 }
 
+function expectClasses(el: HTMLElement, constant: string): void {
+  const classes = el.className.split(" ");
+  expect(classes).toEqual(expect.arrayContaining(constant.split(" ")));
+  expect(classes).not.toContain("max-md:min-h-11");
+  expect(el.className).not.toContain("lumen-tap-touch");
+}
+
 describe("Note header tag row (#2291 items 2, 5 and 8)", () => {
   it("keeps the chips on one sideways-scrolling line, the + outside it", async () => {
     renderPicker(true);
@@ -117,20 +126,21 @@ describe("Note header tag row (#2291 items 2, 5 and 8)", () => {
     expect(remove.closest("span.contents")).toBeNull();
   });
 
-  it("gives the chip's X, the bare + and every picker row its floor on narrow", async () => {
+  it("sizes the chip, its X, the + and the picker's field alike on narrow", async () => {
     renderPicker(false);
     const remove = await screen.findByRole("button", {
       name: "Remove tag Work",
     });
-    expect(remove.className).toContain("max-md:min-h-lumen-tap-touch");
-    expect(remove.className).toContain("max-md:min-w-lumen-tap-touch");
+    expectClasses(remove, ICON_TAP_NARROW);
+    // The pill stands as tall as its X, and as the + beside it (#3215).
+    expectClasses(remove.parentElement as HTMLElement, CARD_BTN_TAP);
 
     // #2673: with a tag on, a phone's add button is a "+" with no name.
     const add = screen.getByRole("button", { name: "Add tag" });
-    expect(add.className).toContain("max-md:min-h-lumen-tap-touch");
-    expect(add.className).toContain("max-md:min-w-lumen-tap-touch");
-    expect(add.className).not.toContain("max-md:min-h-11");
+    expectClasses(add, ICON_TAP_NARROW);
     fireEvent.click(add);
+    expectClasses(screen.getByRole("textbox"), CARD_BTN_TAP);
+    // The rows are a list, which #3215 leaves at the phone's row height.
     const candidate = await screen.findByRole("button", { name: "Home" });
     expect(candidate.className).toContain("max-md:min-h-11");
     fireEvent.change(screen.getByRole("textbox"), {

@@ -1,5 +1,6 @@
 import { cn } from "../cn";
 import { SegmentedControl } from "../SegmentedControl";
+import { CARD_BTN_TAP, FOCUS_RING, WRAP_BTN_TAP } from "../styleTokens";
 import {
   TIMECHART_GOAL_SORTS,
   type TimechartBarState,
@@ -72,6 +73,9 @@ export interface TimechartFilterPanelProps {
 
 const HEADING = "text-xs font-semibold text-lumen-text-secondary";
 
+/** The word beside a heading that takes its section's filters off. */
+const CLEAR_BTN = `rounded-lumen-sm px-1.5 py-0.5 text-xs font-medium text-lumen-accent hover:bg-lumen-hover ${FOCUS_RING} ${CARD_BTN_TAP}`;
+
 export function TimechartFilterPanel({
   filter,
   onChange,
@@ -137,7 +141,7 @@ export function TimechartFilterPanel({
             <button
               type="button"
               onClick={() => onChange(DEFAULT_TIMECHART_FILTER)}
-              className="rounded-lumen-sm px-1.5 py-0.5 text-xs font-medium text-lumen-accent hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+              className={CLEAR_BTN}
             >
               {labels.reset}
             </button>
@@ -170,7 +174,7 @@ export function TimechartFilterPanel({
             <button
               type="button"
               onClick={() => onChange({ ...filter, tagIds: [] })}
-              className="rounded-lumen-sm px-1.5 py-0.5 text-xs font-medium text-lumen-accent hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"
+              className={CLEAR_BTN}
             >
               {labels.clearTags}
             </button>
@@ -200,7 +204,9 @@ export function TimechartFilterPanel({
                   aria-pressed={on}
                   onClick={() => toggleTag(tag.id)}
                   className={cn(
-                    "inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs text-lumen-text transition-colors hover:bg-lumen-hover max-md:min-h-11",
+                    "inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs text-lumen-text transition-colors hover:bg-lumen-hover",
+                    // A tag's name can be any length, so it may wrap.
+                    WRAP_BTN_TAP,
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
                     on
                       ? "border-lumen-accent bg-lumen-accent-subtle font-semibold"
