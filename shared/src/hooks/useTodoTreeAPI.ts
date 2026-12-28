@@ -73,6 +73,13 @@ export interface UseTodoTreeAPIOptions {
    * restore nor overwrite the Materials selection.
    */
   persistSelection?: boolean;
+  /**
+   * Told how each of the user's own tree writes settled (#3227) — the host's
+   * way to say a refused save out loud (useTodoSaveNotice). An undo or redo
+   * is not reported: the undo manager already says when one fails, and a
+   * second notice here would say it twice.
+   */
+  onSaveSettled?: PersistSettled;
 }
 
 export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
@@ -81,7 +88,6 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
   const persistSelection = options.persistSelection ?? false;
 
   const [nodes, setNodes] = useState<TodoNode[]>([]);
-  const [persistError, setPersistError] = useState<string | null>(null);
   // Pure selection state (W7). DataService-independent — mirrors Notes'
   // `selectedNoteId` (useNotesUnifiedAPI). Drives the todo detail the Kanban
   // host shows in the rightSidebar; the ref lets the delete wrappers below clear a selection
@@ -115,6 +121,14 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
   const knownRef = useRef<Map<string, TodoNode>>(new Map());
   const fetchLandedRef = useRef(false);
   const syncVersion = useSyncDomains("todos");
+  // Read when a write starts, not a dependency of the write paths: a host
+  // passing a fresh function each render would otherwise rebuild every
+  // callback this hook hands out. Mirrored in an effect, not during render
+  // (#505).
+  const onSaveSettledRef = useRef(options.onSaveSettled);
+  useEffect(() => {
+    onSaveSettledRef.current = options.onSaveSettled;
+  });
 
   // One-shot RESTORE (#282): re-select the todo the user had open before the
   // provider unmounted (Materials tab/section switch). The id lives in the
@@ -221,8 +235,8 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
    * like `removeFromDb` always did, so an undo pressed while the original
    * upsert is still in flight lands after it rather than against it; and it
    * hands the promise back, so the undo closure that called it can fail and
-   * let the manager say so. Before this a failed tree sync set `persistError`
-   * — a state nothing renders — and the user got "Undid: todo change" over a
+   * let the manager say so. Before this a failed tree sync only set an error
+   * state nothing rendered, and the user got "Undid: todo change" over a
    * reversal that never reached the DB.
    *
    * The queue itself is kept on a swallowed copy: one failed write must not
@@ -230,7 +244,6 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
    */
   const syncToDb = useCallback(
     (updated: TodoNode[], onSettled?: PersistSettled): Promise<void> => {
-      setPersistError(null);
       // The difference is taken when the write's turn comes, not when it is
       // queued: by then every earlier write has landed (or failed) and the
       // map says so.
@@ -249,9 +262,6 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
             // Whether any of them landed is unknown: send them all next time.
             for (const n of changed) knownRef.current.delete(n.id);
             logServiceError("TodoTree", "sync", e);
-            setPersistError(
-              e instanceof Error ? e.message : "Failed to save todos",
-            );
             onSettled?.(false);
             throw e;
           },
@@ -296,6 +306,23 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
     clearHistory,
   } = useTodoTreeHistory(setNodes, syncToDb, undoRedo, removeFromDb);
 
+  // The user's own writes are the ones the host hears about (#3227). They are
+  // the writes that come in through the three wrappers below; the undo and
+  // redo closures call `syncToDb` directly and stay unreported. No wrapper
+  // when nobody listens, so a write the caller chained nothing to stays
+  // unchained.
+  const withSaveReport = useCallback(
+    (onSettled?: PersistSettled): PersistSettled | undefined => {
+      const report = onSaveSettledRef.current;
+      if (!report) return onSettled;
+      return (ok) => {
+        report(ok);
+        onSettled?.(ok);
+      };
+    },
+    [],
+  );
+
   // The guard drops the write when the tree has not loaded yet (persisting a
   // half-known tree would delete the rows it doesn't know about). That drop is
   // silent on screen, so anything chained to the write is told it did NOT land
@@ -311,9 +338,14 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
         onSettled?.(false);
         return;
       }
-      rawPersistWithHistory(currentNodes, updated, onSettled, label);
+      rawPersistWithHistory(
+        currentNodes,
+        updated,
+        withSaveReport(onSettled),
+        label,
+      );
     },
-    [rawPersistWithHistory],
+    [rawPersistWithHistory, withSaveReport],
   );
 
   const guardedPersistCreateWithHistory = useCallback(
@@ -327,9 +359,14 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
         onSettled?.(false);
         return;
       }
-      rawPersistCreateWithHistory(currentNodes, updated, createdId, onSettled);
+      rawPersistCreateWithHistory(
+        currentNodes,
+        updated,
+        createdId,
+        withSaveReport(onSettled),
+      );
     },
-    [rawPersistCreateWithHistory],
+    [rawPersistCreateWithHistory, withSaveReport],
   );
 
   const guardedPersistSilent = useCallback(
@@ -338,9 +375,9 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
         onSettled?.(false);
         return;
       }
-      rawPersistSilent(updated, onSettled);
+      rawPersistSilent(updated, withSaveReport(onSettled));
     },
-    [rawPersistSilent],
+    [rawPersistSilent, withSaveReport],
   );
 
   const activeNodes = useMemo(() => nodes.filter((n) => !n.isDeleted), [nodes]);
@@ -440,7 +477,6 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
       getChildren,
       isLoading,
       error,
-      persistError,
       selectedTodoId,
       setSelectedTodoId,
       selectedTodo,
@@ -465,7 +501,6 @@ export function useTodoTreeAPI(options: UseTodoTreeAPIOptions) {
       getChildren,
       isLoading,
       error,
-      persistError,
       selectedTodoId,
       setSelectedTodoId,
       selectedTodo,

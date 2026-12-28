@@ -310,7 +310,8 @@
   "materials": {
     "todos": {
       "statusGroupLabel": "Change status",
-      "detailTitle": "Todo details"
+      "detailTitle": "Todo details",
+      "saveFailed": "Could not save your todos. The change is still on screen, but it is not stored yet. It is tried again the next time you change a todo."
     },
     "notes": {
       "loadFailedList": "Could not reach the server to load notes",

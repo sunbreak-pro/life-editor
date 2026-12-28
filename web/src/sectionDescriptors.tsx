@@ -4,7 +4,6 @@ import {
   RoutineProvider,
   ScheduleItemsProvider,
   TagGroupProvider,
-  TodoTreeProvider,
   WikiTagsUnifiedProvider,
   type DataService,
   type PageContainerWidth,
@@ -16,6 +15,7 @@ import { NotesUnifiedHost } from "./notes/NotesUnifiedHost";
 import { DailyView } from "./daily/DailyView";
 import { BriefingScreen } from "./briefing/BriefingScreen";
 import { ScheduleScreen } from "./schedule/ScheduleScreen";
+import { TodoTreeHost } from "./schedule/TodoTreeHost";
 import { SettingsScreen } from "./settings/SettingsScreen";
 // The heavy screen, code-split behind lazy() — see lazySections.ts.
 import { NotesView } from "./lazySections";
@@ -202,7 +202,7 @@ export const SECTION_DESCRIPTORS: Readonly<
     // section.
     narrowHeader: "tabs+hamburger",
     body: ({ ds, nav }) => (
-      <TodoTreeProvider dataService={ds} persistSelection>
+      <TodoTreeHost dataService={ds} persistSelection>
         <WikiTagsUnifiedProvider dataService={ds}>
           <TagGroupProvider dataService={ds}>
             <RoutineProvider dataService={ds}>
@@ -231,7 +231,7 @@ export const SECTION_DESCRIPTORS: Readonly<
             </RoutineProvider>
           </TagGroupProvider>
         </WikiTagsUnifiedProvider>
-      </TodoTreeProvider>
+      </TodoTreeHost>
     ),
   },
   /*

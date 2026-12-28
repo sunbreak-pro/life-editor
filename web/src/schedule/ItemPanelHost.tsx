@@ -3,7 +3,6 @@ import {
   RoutineProvider,
   ScheduleItemsProvider,
   TagGroupProvider,
-  TodoTreeProvider,
   WikiTagsUnifiedProvider,
   WIDE_QUERY,
   frequencyLabel,
@@ -25,6 +24,7 @@ import {
   type ItemPanelRequest,
 } from "@life-editor/shared";
 import { ScheduleOverlayHost } from "./ScheduleOverlayHost";
+import { TodoTreeHost } from "./TodoTreeHost";
 import { useCreatePanelNotes } from "./useCreatePanelNotes";
 import { useCreatePanelMemoNote } from "./useCreatePanelMemoNote";
 import { useCreatePanelTags } from "./useCreatePanelTags";
@@ -92,7 +92,7 @@ export function ItemPanelHost({
   const panel = useItemPanelOptional();
   if (!panel?.request) return null;
   return (
-    <TodoTreeProvider dataService={dataService}>
+    <TodoTreeHost dataService={dataService}>
       <WikiTagsUnifiedProvider dataService={dataService}>
         <TagGroupProvider dataService={dataService}>
           <RoutineProvider dataService={dataService}>
@@ -102,7 +102,7 @@ export function ItemPanelHost({
           </RoutineProvider>
         </TagGroupProvider>
       </WikiTagsUnifiedProvider>
-    </TodoTreeProvider>
+    </TodoTreeHost>
   );
 }
 
