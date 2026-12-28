@@ -125,14 +125,14 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(function Toast(
  */
 /*
  * #1733 — on narrow the bottom of the screen belongs to <BottomTabBar>, so a
- * bottom-anchored stack landed ON the tabs and hid their labels. The offset is
- * the bar's own height (two lines of tab at py-2 = 3.75rem) plus the safe-area
- * inset it pads itself with; the viewport's own p-4 then supplies the 16px of
- * air the Mobile design asks for above the bar. Desktop has no tab bar and is
- * left exactly as it was.
+ * bottom-anchored stack landed ON the tabs and hid them. The offset is the
+ * bar's own height, read from the token the tabs are drawn with, plus the
+ * safe-area inset it pads itself with; the viewport's own p-4 then supplies the
+ * 16px of air the Mobile design asks for above the bar. Desktop has no tab bar
+ * and is left exactly as it was.
  */
 const NARROW_ABOVE_TAB_BAR =
-  "max-md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))]";
+  "max-md:bottom-[calc(var(--spacing-lumen-control-narrow)+env(safe-area-inset-bottom))]";
 
 const POSITION_CLASSES: Record<ToastViewportPosition, string> = {
   "top-left": "top-0 left-0 items-start",

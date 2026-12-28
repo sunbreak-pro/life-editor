@@ -43,24 +43,85 @@ export const FOCUS_RING_ON_ACCENT =
 export const FIELD_FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent";
 
+/*
+ * The phone's control heights (#3215). One number,
+ * `--spacing-lumen-control-narrow` in styles/tokens.css, for what is drawn and
+ * for what can be pressed alike, so nothing hangs a larger hit area over these.
+ *
+ * Every class is `max-md:`, which Tailwind emits after all unprefixed
+ * utilities. A Desktop size may therefore stay on the same element (`h-9 py-2`,
+ * `size-8`, `min-h-11`) and loses on a phone only. A second `max-md:` height,
+ * size or vertical padding may not: `cn` is a plain join, emit order picks the
+ * winner, and `max-md:*-lumen-tap-touch` is one that beats these.
+ *
+ * Height and min-height are both named because the size being replaced can sit
+ * in either, and one does not override the other.
+ *
+ * Exactly one of these per element. None belongs on a row of a list, a calendar
+ * day, or a multi-line field; those keep a height of their own.
+ */
+
+/**
+ * A labelled control that is always one line: a button, a tab, a chip, a link,
+ * a select, a text field, and the bordered frame around a bare input.
+ */
+export const CARD_BTN_TAP =
+  "max-md:h-lumen-control-narrow max-md:min-h-lumen-control-narrow max-md:py-0";
+
+/**
+ * CARD_BTN_TAP for a label that may wrap: the same height while it is one line,
+ * and the box grows with the second line where a fixed height would let the
+ * text spill over the border.
+ */
+export const WRAP_BTN_TAP =
+  "max-md:h-auto max-md:min-h-lumen-control-narrow max-md:py-0.5";
+
+/**
+ * An icon-only control: a square of that height, on a box that already centres
+ * its glyph. The padding goes on every side, or a `p-2` box would leave the
+ * glyph less room than its own size. Side by side these close their gap on a
+ * phone (`max-md:gap-0`), so the width goes to the row's title.
+ */
+export const ICON_TAP_NARROW =
+  "max-md:size-lumen-control-narrow max-md:min-h-lumen-control-narrow max-md:min-w-lumen-control-narrow max-md:p-0";
+
+/**
+ * The bare input inside a frame that carries CARD_BTN_TAP. It fills the frame
+ * instead of repeating the height, which would push it past the frame's border.
+ */
+export const FRAMED_FIELD_NARROW =
+  "max-md:h-full max-md:min-h-0 max-md:py-0";
+
+/**
+ * One segment of a track that has a `p-0.5` gutter. The 0.25rem taken off is
+ * that gutter above and below, so it is the TRACK that measures one control. A
+ * floor rather than a height, so a label that wraps still grows the segment.
+ *
+ * The `::after` covers the gutter, which makes the whole height of the track
+ * pressable. It reaches no further: in a track that wraps into two rows the gap
+ * is as wide as the gutter, so it stops at the neighbour's edge.
+ */
+export const SEGMENT_NARROW =
+  "max-md:h-auto max-md:min-h-[calc(var(--spacing-lumen-control-narrow)-0.25rem)] max-md:py-0.5 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-0.5 max-md:after:content-['']";
+
 /**
  * A multi-line field that sets its own `min-h-*` (#2427). Everything FIELD is
- * except the phone floor: `cn` is a plain join, so a second `min-height` would
+ * except the phone height: `cn` is a plain join, so a second `min-height` would
  * lose to the `max-md:` one on a phone whatever order they were passed in.
  */
 export const FIELD_MULTILINE = `w-full rounded-lumen-md border border-lumen-border bg-lumen-bg px-2.5 py-2 text-sm text-lumen-text ${FIELD_FOCUS_RING}`;
 
 /**
- * Standard form-field shell (schedule editors). `max-md:min-h-11` is the 44px
- * floor on a phone (#2427); it adds height only, so no row gets wider for it.
+ * Standard one-line form-field shell (schedule editors). It already carries the
+ * phone height, so a call site adds none.
  */
-export const FIELD = `${FIELD_MULTILINE} max-md:min-h-11`;
+export const FIELD = `${FIELD_MULTILINE} ${CARD_BTN_TAP}`;
 
 /**
  * An item's title field in the editors and the add forms: one rule under the
  * text instead of a box (#3024). Shape only — each field adds its own text
- * size, weight, vertical padding and phone floor, because those stay what
- * they were per field and `cn` cannot override a size already in here.
+ * size, weight, vertical padding and phone height, because those differ per
+ * field and `cn` cannot override a size already in here.
  *
  * The resting rule is 2px in the strong border colour (#3035): at 1px in the
  * plain border colour it sat about 1.3:1 against the dark surface, and with
@@ -75,7 +136,7 @@ export const TITLE_LINE_FIELD =
   "w-full rounded-none border-b-2 border-lumen-border-strong bg-transparent px-0.5 text-lumen-text focus-visible:outline-none focus-visible:border-lumen-accent focus-visible:shadow-[inset_0_-1px_0_0_var(--color-lumen-accent)]";
 
 /** The add forms' title field (#3024): TITLE_LINE_FIELD at FIELD's size. */
-export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm max-md:min-h-11`;
+export const FORM_TITLE_FIELD = `${TITLE_LINE_FIELD} py-2 text-sm ${CARD_BTN_TAP}`;
 
 /**
  * A count hung on a button's top-right corner (#1639, #2980): the tag filter,
@@ -130,59 +191,17 @@ export const TAP_TARGET =
   "inline-flex items-center justify-center min-h-lumen-tap-min min-w-lumen-tap-min";
 
 /**
- * Narrow-only floor for an icon-only control (#2673).
+ * Invisible hit-area extension to 2.75rem (#1039), for a small control whose
+ * own box would set the height of its row if it grew.
  *
- * The size is one token, `--spacing-lumen-tap-touch` in styles/tokens.css, so
- * no call site writes the number. Labelled buttons, rows and fields do NOT use
- * this: they keep `max-md:min-h-11`. Two of these side by side also close
- * their gap below `md` (`max-md:gap-0`) — each box is already a finger wide,
- * so the gap is air the row can give back, and at zero the boxes meet without
- * overlapping.
- */
-export const ICON_TAP_NARROW =
-  "max-md:min-h-lumen-tap-touch max-md:min-w-lumen-tap-touch";
-
-/**
- * Narrow-only 44px floor for a control whose PAINTED size is a mouse size
- * (#1562).
+ * Not for a one-line control on a phone: since #3215 those are pressed at the
+ * height they are drawn at, and the segmented tracks that used this carry
+ * SEGMENT_NARROW instead.
  *
- * The settings cards, the trash actions and the tag panel all reach for
- * <Button size="md"> — 36px tall, which is right on Desktop and under the
- * touch floor on a phone. The size table itself cannot move: it feeds 15
- * Desktop call sites. So the floor is applied per call site, conditionally,
- * exactly as #1512 did for the shared chrome (see ConfirmDialog).
- *
- * `min-h-*` and never `h-11`: `cn` is a plain string join, so two utilities
- * for one property are settled by Tailwind's emit order rather than by call
- * order (rules/frontend.md §Gotchas, #830). `min-height` is a different
- * property from `height`, so it wins outright.
- *
- * Height only. Every consumer is a labelled button that is already wider than
- * 44px; an icon-only control takes ICON_TAP_NARROW instead.
- */
-export const CARD_BTN_TAP = "max-md:min-h-11";
-
-/**
- * Invisible hit-area extension up to the 44px mobile floor (#1039).
- *
- * TAP_TARGET floors the control's own BOX, which is the right answer wherever
- * the box is free to grow. In a dense row it is the wrong one: the mobile tab
- * band was shrunk precisely so it would stop eating the page, and flooring the
- * painted box back to 44px would undo the change it was asked for. This leaves
- * the box alone and hangs a transparent `::after` over it instead, centred
- * vertically at the full 44px — so the band reads smaller and taps larger.
- *
- * `inset-x-0` holds the extension to the control's OWN width, so a row of
- * segments never reaches over its neighbours; it only claims the empty space
- * directly above and below the row. That is what makes it safe in the tab band
- * (the header's own padding above and the page gutter below are each wider
- * than the ~6px it overhangs) and unsafe on a control that sits flush against
- * something tappable — check the surroundings before reusing it.
- *
- * BottomSheet's close button solves the same problem the other way (a full-size
- * box pulled back with negative margins). Use that when the control is alone in
- * its row; use this when several sit side by side and their heights are what
- * set the row's height.
+ * `inset-x-0` holds the extension to the control's OWN width, so it claims only
+ * the space directly above and below. That is safe where the space is empty and
+ * unsafe on a control that sits flush against something tappable, so check the
+ * surroundings before reusing it.
  */
 export const TAP_TARGET_TALL =
   "relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-['']";
@@ -195,6 +214,10 @@ export const TAP_TARGET_TALL =
  * keeps its size and a transparent `::after` hangs a 44x44 square centred on
  * it, on BOTH axes — unlike TAP_TARGET_TALL, whose `inset-x-0` keeps the
  * control's own width, which here is the 36px that falls short.
+ *
+ * #3215 left this alone. A switch is not a one-line control: nothing about it
+ * is drawn at that height, and without the square its press area is the 20px
+ * track.
  *
  * px rather than rem on purpose: the floor is a finger, not text, and the
  * Settings font-size step would otherwise move it (FrequencyEditor's weekday

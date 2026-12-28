@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { UndoRedoButtons } from "../src/components";
+import { ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * #2216 — the undo / redo pair always draws its border, and a disabled
@@ -48,6 +49,22 @@ describe("UndoRedoButtons border (#2216)", () => {
       );
       // Fading the whole box would take the border down with it.
       expect(btn.className).not.toContain("opacity-");
+    }
+  });
+});
+
+describe("UndoRedoButtons on a phone (#3215)", () => {
+  it("keeps the two apart there, and at the old 2px on Desktop", () => {
+    const { undo } = renderPair(true, true);
+    const pair = undo.parentElement;
+    expect(pair).toHaveClass("gap-0.5", "max-md:gap-1.5");
+    expect(pair).not.toHaveClass("max-md:gap-0");
+  });
+
+  it("draws both as the one-line control's square, over the 2rem Desktop box", () => {
+    const { undo, redo } = renderPair(true, true);
+    for (const btn of [undo, redo]) {
+      expect(btn).toHaveClass("size-8", ...ICON_TAP_NARROW.split(" "));
     }
   });
 });

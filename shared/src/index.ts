@@ -796,15 +796,18 @@ export {
 export {
   BUSY_SPINNER,
   BUSY_STALE,
+  CARD_BTN_TAP,
   COUNT_BADGE,
   DISABLED_FILLED_BTN,
   FOCUS_RING,
   FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT,
+  FRAMED_FIELD_NARROW,
   ICON_TAP_NARROW,
   TAP_TARGET,
   TOOLBAR_TOGGLE_OFF,
   TOOLBAR_TOGGLE_ON,
+  WRAP_BTN_TAP,
 } from "./components/styleTokens";
 // The repeat row web builds for the Settings card (#3054). Named here because
 // the components barrel lists that card's exports one by one.

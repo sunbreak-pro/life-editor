@@ -1,6 +1,7 @@
 import { forwardRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "./cn";
+import { ICON_TAP_NARROW } from "./styleTokens";
 
 export type IconButtonVariant = "ghost" | "solid" | "danger";
 export type IconButtonSize = "sm" | "md" | "lg";
@@ -27,6 +28,7 @@ const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
     "bg-transparent text-lumen-danger hover:bg-lumen-hover",
 };
 
+/* Desktop sizes. On a phone all three are the square of ICON_TAP_NARROW. */
 const SIZE_CLASSES: Record<IconButtonSize, string> = {
   sm: "h-6 w-6",
   md: "h-8 w-8",
@@ -64,6 +66,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
           "disabled:opacity-50",
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
+          ICON_TAP_NARROW,
           className,
         )}
         {...rest}

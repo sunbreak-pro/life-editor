@@ -7,6 +7,7 @@ import {
   DISABLED_FILLED_BTN,
   FOCUS_RING,
   FOCUS_RING_ON_ACCENT,
+  WRAP_BTN_TAP,
 } from "./styleTokens";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -58,6 +59,12 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   danger: `bg-lumen-danger text-lumen-on-accent hover:opacity-90 ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`,
 };
 
+/*
+ * Desktop heights. On a phone all three draw at the one-line control height, so
+ * a call site adds no phone height of its own (#3215). WRAP_BTN_TAP and not the
+ * fixed CARD_BTN_TAP, because the label is the host's translated string and a
+ * long one can fold on a narrow phone.
+ */
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: "h-7 px-2.5 text-xs gap-1",
   md: "h-9 px-3.5 text-sm gap-1.5",
@@ -98,6 +105,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           "transition-colors disabled:cursor-not-allowed",
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
+          WRAP_BTN_TAP,
           className,
         )}
         {...rest}

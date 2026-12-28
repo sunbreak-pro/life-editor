@@ -15,6 +15,7 @@ import {
 } from "../src/components";
 import { DETAIL_TITLE_FIELD } from "../src/components/ResponsiveDetailFrame";
 import {
+  CARD_BTN_TAP,
   FIELD,
   FORM_TITLE_FIELD,
   TITLE_LINE_FIELD,
@@ -112,7 +113,7 @@ describe("the title fields use the line", () => {
   it("the add forms, at FIELD's size", () => {
     expectTitleLine(FORM_TITLE_FIELD);
     expect(classesOf(FORM_TITLE_FIELD)).toEqual(
-      expect.arrayContaining(["py-2", "text-sm", "max-md:min-h-11"]),
+      expect.arrayContaining(["py-2", "text-sm", ...CARD_BTN_TAP.split(" ")]),
     );
   });
 

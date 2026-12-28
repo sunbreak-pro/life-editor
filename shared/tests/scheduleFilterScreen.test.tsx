@@ -12,6 +12,7 @@ import {
   type ScheduleFilterScreenProps,
   type TagFilterPanelProps,
 } from "../src/components/schedule";
+import { SEGMENT_NARROW } from "../src/components/styleTokens";
 import { RightSidebarProvider } from "../src/context";
 
 /*
@@ -265,11 +266,14 @@ describe("ScheduleFilterScreen — the frame", () => {
       screen.getByRole("checkbox", { name: /祝日を表示/ }),
       screen.getByRole("checkbox", { name: /繰り返しを表示/ }),
       screen.getByRole("button", { name: "すべて表示" }),
-      ...screen.getAllByRole("tab"),
     ]) {
       const cls = el.className.split(" ");
       expect(cls).toContain("max-md:min-h-11");
       expect(cls).not.toContain("min-h-11");
+    }
+    // The tabs are SegmentedControl's, at its own phone height (#3215).
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
     }
   });
 });

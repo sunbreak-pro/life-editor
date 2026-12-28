@@ -15,6 +15,7 @@ import {
   ResponsiveDetailFrame,
   TodoDetailPanel,
 } from "../src/components";
+import { CARD_BTN_TAP } from "../src/components/styleTokens";
 import { useTodoTreeAPI } from "../src/hooks/useTodoTreeAPI";
 import { SyncContext } from "../src/context/SyncContextValue";
 import { uniformDomainVersions } from "../src/context/syncDomains";
@@ -845,7 +846,7 @@ describe("TodoDetailPanel — the date and time row (#2401)", () => {
 
   it("gives every control a 44px floor below the breakpoint", () => {
     renderRow(TIMED);
-    expect(dateField().className).toContain("max-md:min-h-11");
+    expect(dateField().className).toContain(CARD_BTN_TAP);
     expect(startField()?.className).toContain("max-md:min-h-11");
     expect(allDay()?.className).toContain("max-md:min-h-11");
     expect(saveButton().className).toContain("max-md:min-h-11");

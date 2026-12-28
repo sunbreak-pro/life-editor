@@ -13,6 +13,7 @@ import {
   type QuickCaptureSheetProps,
   type ItemCreateSlot,
 } from "../src/components";
+import { SEGMENT_NARROW } from "../src/components/styleTokens";
 
 /*
  * QuickCaptureSheet (#280, moved from web CalendarTab) — the Mobile creation
@@ -380,10 +381,10 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
     expect(screen.queryByText("Item type")).toBeNull();
   });
 
-  it("uses the low type tabs, whose target is still 44px", () => {
+  it("draws the type tabs at the phone's one control height (#3215)", () => {
     renderSheet();
     for (const tab of screen.getAllByRole("tab")) {
-      expect(tab).toHaveClass("after:h-11");
+      expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
       expect(tab).not.toHaveClass("max-md:min-h-11");
     }
   });

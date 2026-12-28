@@ -12,6 +12,7 @@ import {
   type ItemCreatePanelPools,
 } from "../src/components";
 import { goalsForTodoPicker } from "../src/components/briefing/goalLinkPreview";
+import { CARD_BTN_TAP } from "../src/components/styleTokens";
 import { SAMPLE_GOALS, sampleState } from "./fixtures/goalLinkState";
 
 /*
@@ -139,11 +140,17 @@ function expectFlooredOnNarrowOnly(el: HTMLElement) {
   expect(el).not.toHaveClass("min-h-11");
 }
 
+/** The one-line height FIELD carries on a phone (#3215). */
+function expectControlHeightOnNarrow(el: HTMLElement) {
+  expect(el).toHaveClass(...CARD_BTN_TAP.split(" "));
+  expect(el).not.toHaveClass("max-md:min-h-11");
+}
+
 describe("the add dialog's floor on a phone (#2427)", () => {
-  it("floors the title and date fields", () => {
+  it("gives the title and date fields the one control height", () => {
     renderPanel();
-    expectFlooredOnNarrowOnly(screen.getByRole("textbox", { name: "Title" }));
-    expectFlooredOnNarrowOnly(screen.getByLabelText("Date"));
+    expectControlHeightOnNarrow(screen.getByRole("textbox", { name: "Title" }));
+    expectControlHeightOnNarrow(screen.getByLabelText("Date"));
   });
 
   it("floors both time fields", () => {
@@ -193,7 +200,7 @@ describe("the add dialog's floor on a phone (#2427)", () => {
       expectFlooredOnNarrowOnly(screen.getByRole("button", { name }));
     }
     fireEvent.click(screen.getByRole("button", { name: "New note" }));
-    expectFlooredOnNarrowOnly(
+    expectControlHeightOnNarrow(
       screen.getByRole("textbox", { name: "Note title" }),
     );
     expectFlooredOnNarrowOnly(
@@ -351,7 +358,7 @@ describe("the floor on the other screens FIELD reaches (#2427)", () => {
 
   it("keeps the all-day switch level with the date field beside it", () => {
     renderEditor();
-    expectFlooredOnNarrowOnly(screen.getByLabelText("Date"));
+    expectControlHeightOnNarrow(screen.getByLabelText("Date"));
     expectFlooredOnNarrowOnly(screen.getByRole("switch", { name: "All-day" }));
   });
 

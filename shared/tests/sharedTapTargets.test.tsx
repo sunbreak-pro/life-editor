@@ -1,13 +1,22 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
+  Button,
   ConfirmDialog,
+  IconButton,
+  Input,
   RightSidebar,
   RightSidebarToggle,
   SegmentedControl,
   MobileDrawer,
   UndoRedoButtons,
 } from "../src/components";
+import {
+  CARD_BTN_TAP,
+  ICON_TAP_NARROW,
+  SEGMENT_NARROW,
+  WRAP_BTN_TAP,
+} from "../src/components/styleTokens";
 import { RightSidebarProvider } from "../src/context";
 
 /*
@@ -108,13 +117,11 @@ describe("#1512 — shared narrow chrome meets the touch floor", () => {
     );
     for (const name of ["Undo", "Redo"]) {
       const btn = screen.getByRole("button", { name });
-      expect(btn).toHaveClass("max-md:min-h-lumen-tap-touch", "max-md:min-w-lumen-tap-touch");
-      // Unprefixed floors would grow the Desktop header row too.
-      expect(btn).not.toHaveClass("min-h-lumen-tap-touch");
+      expect(btn).toHaveClass(...ICON_TAP_NARROW.split(" "));
+      // Unprefixed, the phone's square would reach the Desktop header row too.
+      expect(btn).not.toHaveClass("size-lumen-control-narrow");
       // The painted mouse-size box is unchanged.
       expect(btn).toHaveClass("size-8");
-      // #2673: the pair touches on a phone, and only there.
-      expect(btn.parentElement).toHaveClass("gap-0.5", "max-md:gap-0");
     }
   });
 
@@ -140,15 +147,9 @@ describe("#1512 — shared narrow chrome meets the touch floor", () => {
     }
   });
 
-  it("leaves the narrow tab band's pill alone — its target is already 44px", () => {
-    /*
-     * The audit read this at 33px, but that is the PAINTED pill: size="sm"
-     * carries TAP_TARGET_TALL, an invisible 44px ::after that
-     * getBoundingClientRect() cannot see. Growing the pill would put back the
-     * height #1039 was asked to remove, so this asserts the band did NOT
-     * change — if a later pass does grow it, that has to be a decision, not a
-     * drive-by.
-     */
+  it("draws the narrow tab band at the one control height", () => {
+    // Both the drawn band and what can be pressed, by the owner's decision of
+    // 2026-12-28: the 2.75rem ::after this size used to hang is gone.
     render(
       <SegmentedControl
         options={[
@@ -162,20 +163,17 @@ describe("#1512 — shared narrow chrome meets the touch floor", () => {
       />,
     );
     const tab = screen.getByRole("tab", { name: "朝刊" });
-    expect(tab).toHaveClass("relative", "after:h-11", "after:inset-x-0");
-    expect(tab).not.toHaveClass("min-h-11");
+    expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
+    expect(tab).not.toHaveClass("after:h-11");
   });
 
   /*
-   * #1832: the "md" track is the other half of that story. It is the in-panel
-   * size — the Schedule detail tabs measured 98x33 — and it grows its BOX on a
-   * phone rather than hanging a ::after over it. `inset-x-0` would be unsafe
-   * here: under `singleLineLabels` the track wraps into two rows whose
-   * neighbours sit 2px apart, so the 44px hit area would reach over the row
-   * above.
+   * The in-panel size. Under `singleLineLabels` the track wraps into two rows
+   * whose neighbours sit 2px apart, so a hit area taller than the gutter would
+   * reach over the row above.
    */
   it.each([false, true])(
-    "floors an md segment on narrow (singleLineLabels=%s)",
+    "draws an md segment the same way (singleLineLabels=%s)",
     (singleLineLabels) => {
       render(
         <SegmentedControl
@@ -190,10 +188,49 @@ describe("#1512 — shared narrow chrome meets the touch floor", () => {
         />,
       );
       const tab = screen.getByRole("tab", { name: "今日の流れ" });
-      expect(tab).toHaveClass("max-md:min-h-11");
+      expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
       // Desktop keeps the height it is drawn at.
-      expect(tab).not.toHaveClass("min-h-11");
+      expect(tab).toHaveClass("py-1.5");
       expect(tab).not.toHaveClass("after:h-11");
     },
   );
+});
+
+/*
+ * #3215 — the shared parts carry the phone height themselves, so a call site
+ * adds none. Each keeps the size class it has on Desktop: `max-md:` is emitted
+ * after it and wins on a phone only.
+ */
+describe("#3215 — the shared parts' phone height", () => {
+  it.each([
+    ["sm", "h-7"],
+    ["md", "h-9"],
+    ["lg", "h-11"],
+  ] as const)("Button %s", (size, desktop) => {
+    render(<Button size={size}>Save</Button>);
+    expect(screen.getByRole("button", { name: "Save" })).toHaveClass(
+      desktop,
+      ...WRAP_BTN_TAP.split(" "),
+    );
+  });
+
+  it.each([
+    ["sm", ["h-6", "w-6"]],
+    ["md", ["h-8", "w-8"]],
+    ["lg", ["h-10", "w-10"]],
+  ] as const)("IconButton %s", (size, desktop) => {
+    render(<IconButton size={size} icon={<i />} label="Edit" />);
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveClass(
+      ...desktop,
+      ...ICON_TAP_NARROW.split(" "),
+    );
+  });
+
+  it("Input", () => {
+    render(<Input aria-label="Name" />);
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveClass(
+      "h-9",
+      ...CARD_BTN_TAP.split(" "),
+    );
+  });
 });

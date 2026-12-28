@@ -219,7 +219,7 @@ describe("ToastViewport — above the Mobile tab bar (#1733)", () => {
     expect(viewport).toHaveClass("bottom-0");
     // …and narrow clears the tab bar plus the safe area.
     expect(viewport.className).toContain(
-      "max-md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))]",
+      "max-md:bottom-[calc(var(--spacing-lumen-control-narrow)+env(safe-area-inset-bottom))]",
     );
   });
 
