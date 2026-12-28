@@ -34,6 +34,19 @@ vi.mock("@life-editor/shared", async (importOriginal) => ({
 vi.mock("../src/schedule/ItemPanelHost", () => ({
   ItemPanelHost: () => <div data-testid="item-panel-host" />,
 }));
+vi.mock("../src/schedule/ScheduleFilterStateContext", () => ({
+  ScheduleFilterStateProvider: ({
+    userId,
+    children,
+  }: {
+    userId: string;
+    children?: React.ReactNode;
+  }) => (
+    <div data-provider="ScheduleFilterState" data-user-id={userId}>
+      {children}
+    </div>
+  ),
+}));
 vi.mock("../src/UndoRedoHost", () => ({ UndoRedoHost: h.marker("UndoRedo") }));
 vi.mock("../src/GlobalShortcuts", () => ({
   GlobalShortcuts: () => <div data-testid="shortcuts" />,
@@ -88,8 +101,17 @@ describe("AppProviders", () => {
       "UndoRedo",
       "ShortcutConfig",
       "RightSidebar",
+      "ScheduleFilterState",
       "ItemPanel",
     ]);
+  });
+
+  it("tells the Schedule's filters whose they are (#3210)", () => {
+    renderChain();
+    const holder = screen
+      .getByTestId("leaf")
+      .closest<HTMLElement>('[data-provider="ScheduleFilterState"]');
+    expect(holder?.dataset.userId).toBe("user-1");
   });
 
   it("draws the item panels inside their Provider (#2218)", () => {
