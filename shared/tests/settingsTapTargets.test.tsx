@@ -496,6 +496,11 @@ describe("#2517 — the Schedule, Profile and attachment-cleanup cards", () => {
       name: SCHEDULE_LABELS.holidayColorLabel,
     });
     expectPhoneHeight(trigger, CARD_BTN_TAP, "py-0.5");
+    // The card passes the constant in, so the pill must not add its own (#3252).
+    // Off className, because classList would fold a repeat away.
+    expect(
+      trigger.className.split(/\s+/).filter((c) => c.startsWith("max-md:")),
+    ).toEqual(CARD_BTN_TAP.split(" "));
 
     const select = screen.getByRole("combobox", {
       name: SCHEDULE_LABELS.reminderDefaultLabel,
