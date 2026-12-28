@@ -490,13 +490,13 @@ export function TimechartView({
             className={cn(
               TOOL_BTN,
               CARD_BTN_TAP,
-              // One line at any type size: the range beside it is what gives.
-              "h-[2.0833rem] shrink-0 whitespace-nowrap px-3 text-sm font-medium text-lumen-text",
+              // One line on a phone at any type size: the range beside it gives.
+              "h-[2.0833rem] px-3 text-sm font-medium text-lumen-text max-md:shrink-0 max-md:whitespace-nowrap",
             )}
           >
             {labels.today}
           </button>
-          <div className="flex shrink-0 gap-1">
+          <div className="flex gap-1 max-md:shrink-0">
             <button
               type="button"
               aria-label={labels.prev}
