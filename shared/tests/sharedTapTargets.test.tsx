@@ -9,6 +9,7 @@ import {
   RightSidebarToggle,
   SegmentedControl,
   MobileDrawer,
+  Toast,
   UndoRedoButtons,
 } from "../src/components";
 import {
@@ -122,6 +123,18 @@ describe("#1512 — shared narrow chrome stands at the phone height", () => {
       // The painted mouse-size box is unchanged.
       expect(btn).toHaveClass("size-8");
     }
+  });
+
+  it("draws a toast's close button as the square without making the toast taller", () => {
+    render(
+      <Toast onDismiss={() => {}} dismissLabel="Dismiss">
+        Saved.
+      </Toast>,
+    );
+    const btn = screen.getByRole("button", { name: "Dismiss" });
+    expect(btn).toHaveClass(...ICON_TAP_NARROW.split(" "));
+    expect(btn).toHaveClass("max-md:-my-1.5");
+    expect(btn).toHaveClass("h-5", "w-5");
   });
 
   it("sizes the confirm dialog's buttons on narrow, not on Desktop", () => {

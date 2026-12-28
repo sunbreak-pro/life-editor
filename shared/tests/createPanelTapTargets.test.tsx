@@ -195,7 +195,8 @@ describe("the add dialog's controls on a phone (#2427, #3215)", () => {
     expectControlHeightOnNarrow(
       screen.getByRole("button", { name: "Attach a note" }),
     );
-    expectControlHeightOnNarrow(
+    // Its label folds in the space the largest type leaves it.
+    expectWrappingHeightOnNarrow(
       screen.getByRole("button", { name: "Add a tag" }),
     );
   });

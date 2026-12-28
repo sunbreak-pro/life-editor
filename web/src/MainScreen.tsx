@@ -310,12 +310,17 @@ export function MainScreen({ session }: { session: Session }) {
   // on every narrow section, Trash included, which is why the row itself
   // is now unconditional even for the sections whose own chrome is empty.
   // The pair shows only while either direction has something to run (#3093).
+  //
+  // Its box is as tall as the tab band (a segment and the track's p-0.5), so
+  // the header's line stays put between a section with tabs and one without.
   const detailHamburger = (
-    <RightSidebarToggle
-      variant="hamburger"
-      openLabel={detailOpenLabel}
-      closeLabel={detailCloseLabel}
-    />
+    <span className="flex min-h-[calc(var(--spacing-lumen-control-narrow)+0.25rem)] shrink-0 items-center">
+      <RightSidebarToggle
+        variant="hamburger"
+        openLabel={detailOpenLabel}
+        closeLabel={detailCloseLabel}
+      />
+    </span>
   );
   // `flex-1` on every shape now, not just tabs+hamburger: the band shares the
   // row with the actions at the right end, so it has to claim the space

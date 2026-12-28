@@ -30,10 +30,10 @@ import { CARD_BTN_TAP, ICON_TAP_NARROW } from "./styleTokens";
  * spinner while every action stays disabled (no double submit).
  *
  * Narrow rows STACK (#1527). One line could not hold both the name and the
- * two controls: at 390px the 44px checkbox, the labelled restore button and
- * the delete button left the name 111px, so everything past the first 6-8
- * characters was an ellipsis — and thirty rows of one repeating routine read
- * as thirty identical rows. A trash list exists to be READ (you have to
+ * two controls: at 390px the checkbox, the labelled restore button and the
+ * delete button, each 44px then, left the name 111px, so everything past the
+ * first 6-8 characters was an ellipsis — and thirty rows of one repeating
+ * routine read as thirty identical rows. A trash list exists to be READ (you have to
  * recognise what you are about to restore or destroy), so the name takes the
  * first line alone and the controls drop to a second, right-aligned one.
  *
@@ -477,9 +477,9 @@ export function TrashView({
           >
             <div className="flex items-center gap-2 px-0.5 max-md:min-h-11">
               {/* #1562: this was pinned `wide`, so the bulk checkbox stayed a
-                  24px box on a phone while the ROW checkboxes below it were
-                  already 44. Same control, same list — the header one just
-                  never got the narrow branch. */}
+                  24px box on a phone while the ROW checkboxes below it had the
+                  phone's own size. Same control, same list — the header one
+                  just never got the narrow branch. */}
               <SelectBox
                 checked={groupAllSelected}
                 onChange={() => toggleGroup(group, groupAllSelected)}

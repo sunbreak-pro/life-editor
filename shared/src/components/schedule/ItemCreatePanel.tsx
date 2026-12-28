@@ -1094,7 +1094,8 @@ function TagField({
         aria-controls={open ? listId : undefined}
         className={cn(
           "inline-flex items-center gap-1 rounded-lumen-md px-1.5 py-0.5 text-xs text-lumen-text-secondary transition-colors hover:bg-lumen-hover hover:text-lumen-text",
-          CARD_BTN_TAP,
+          // Beside 「ノートを添付」 the largest type leaves it two lines.
+          WRAP_BTN_TAP,
           FOCUS_RING_TIGHT,
         )}
       >

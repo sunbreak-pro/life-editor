@@ -2,6 +2,7 @@ import { forwardRef } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { cn } from "./cn";
+import { ICON_TAP_NARROW } from "./styleTokens";
 
 export type ToastVariant = "info" | "success" | "warning" | "danger";
 
@@ -105,6 +106,10 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(function Toast(
           aria-label={dismissLabel}
           className={cn(
             "grid h-5 w-5 shrink-0 place-items-center rounded-lumen-sm",
+            // The negative margins take back what the square adds, so a one-line
+            // toast stays as tall on a phone as its text makes it.
+            ICON_TAP_NARROW,
+            "max-md:-my-1.5 max-md:-mr-1.5",
             "text-lumen-text-secondary transition-colors",
             "hover:bg-lumen-hover hover:text-lumen-text",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
