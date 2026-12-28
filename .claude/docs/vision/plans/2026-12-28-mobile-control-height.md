@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # main に入り、残りは配布のあとの iPhone の確認です
+Status: IN PROGRESS # main に入り、残りは Scope の外の 3 ファイルと、配布のあとの iPhone の確認です
 Created: 2026-12-28
 Branch: claude/mobile-control-height-3215
 Owner-chat: main
@@ -103,7 +103,7 @@ Issue の「決めること」の 2 つめ（文書にある下限の決まり�
 - [x] `shared/tests/tokensSteps.test.ts` が、高さの変数 `1.8333rem` を固定する
 - [x] `git grep -n -E "min-h-11|min-w-11|max-md:(h|size)-11|[^-]h-12|lumen-tap-touch|3\.75rem\+env" -- shared/src/components web/src` の残りが、PR 本文に理由を書いた行だけになる
 - [x] `node scripts/local-ci.mjs` が exit 0
-- [x] 👀 375px 幅で、朝刊・予定・素材・つながり・設定の 1 行の部品の高さが、ヘッダーのタブと 1px 以内で一致する
+- [ ] 👀 375px 幅で、朝刊・予定・素材・つながり・設定の 1 行の部品の高さが、ヘッダーのタブと 1px 以内で一致する（Scope に入れていなかった `NotePasswordDialog.tsx`・`TemplateSavedPanel.tsx`・`ColorPicker.tsx` が残る）
 - [x] 👀 800px 幅の画面で、Desktop の部品の高さが今と変わらない
 - [ ] この計画書の Status を更新し、終えたら `.claude/archive/` へ移した
 - [ ] 👀 iPhone で、下のタブのアイコンがホームの帯に近すぎず、押し間違いが増えていない
@@ -350,5 +350,5 @@ web/tests/timechartChartList.test.tsx
 乖離レビュー（2026-12-28 時点）:
 
 1. スコープ逸脱: この計画書の一覧に無い `shared/src/index.ts`（定数の export）と `web/src/MainScreen.tsx`（ヘッダーの高さが画面ごとに 4.5px 違う件）を、Issue の Scope に足して触りました。
-2. AC 免除: なし。検索に残る 61 行の理由は、PR #3249 の本文に 1 行ずつあります。
+2. AC 免除: なし。375px 幅の高さの条件は、Scope の外の 3 ファイルが残るので、印を付けていません。検索に残る 61 行の理由は、PR #3249 の本文に 1 行ずつあります。
 3. 途中で出た判断とその行き先: 別の役の指摘（長いタグ名が札からはみ出す件）は、同じ PR で直しました。Scope の外で 33px にならない 3 ファイルと、古い 44px の記述は、最後の報告書で、続きの PR にするかを聞きます。
