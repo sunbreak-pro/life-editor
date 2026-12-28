@@ -912,6 +912,10 @@
     "barHint": "Press it to see its details. Drag to move the period, or drag an end to change only that day. With focus, ← / → move it by a day and Shift + ← / → move only the end; Esc puts it back.",
     "barRange": "{{start}} – {{end}}",
     "markName": "Todo \"{{title}}\" {{date}}, {{state}}",
+    "gripGoal": "Reorder: {{kind}} “{{title}}”. The up and down arrow keys move it",
+    "gripTodo": "Reorder: Todo “{{title}}”. The up and down arrow keys move it",
+    "rowPlaced": "Moved “{{title}}” to {{place}} of {{total}}",
+    "reorderFailed": "Could not save the new order. Check your connection and try again.",
     "scrollLabel": "Timechart view (scrolls sideways)",
     "sort": {
       "heading": "Sort",
@@ -1045,6 +1049,7 @@
       "toggleGoalAchieved": "goal achieved toggle",
       "deleteGoal": "goal deletion",
       "linkGoalTodos": "linking todos to a goal",
+      "reorderTimechart": "timechart reorder",
       "createScheduleItem": "event creation",
       "updateScheduleItem": "event update",
       "toggleScheduleItemComplete": "event completion toggle",

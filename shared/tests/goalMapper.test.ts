@@ -2,10 +2,12 @@
 import { describe, it, expect } from "vitest";
 import {
   GOAL_PARENT_KINDS,
+  GOAL_TODO_LINK_COLUMNS,
   GOALS_PAYLOAD_COLUMNS,
   assertGoalParentKind,
   goalCreateToRows,
   goalUpdatesToPatches,
+  rowToGoalTodoLink,
   rowsToGoal,
   type GoalsPayloadRow,
   type ItemsMetaGoalRow,
@@ -66,6 +68,8 @@ describe("rowsToGoal", () => {
       endDate: null,
       // And none of 0047's either (#3123).
       hasTimechart: false,
+      // Nor 0048's (#3213): never arranged on the timechart.
+      chartOrder: null,
       isDeleted: false,
       createdAt: "2026-10-04T00:00:00.000Z",
       updatedAt: "2026-10-05T00:00:00.000Z",
@@ -458,5 +462,49 @@ describe("a goal with no period (#3123, 0047)", () => {
     expect(
       goalUpdatesToPatches({ hasTimechart: true }, NOW).payloadPatch,
     ).toEqual({ has_timechart: true });
+  });
+});
+
+describe("a goal's place on the timechart (#3213, 0048)", () => {
+  it("reads the number, 0 included", () => {
+    expect(rowsToGoal(meta, { ...payload, chart_order: 0 }).chartOrder).toBe(0);
+    expect(GOALS_PAYLOAD_COLUMNS.split(", ")).toContain("chart_order");
+  });
+
+  it("writes it on its own, clears it with null, and still bumps the meta row", () => {
+    expect(goalUpdatesToPatches({ chartOrder: 3 }, NOW)).toEqual({
+      metaPatch: { updated_at: NOW },
+      payloadPatch: { chart_order: 3 },
+    });
+    expect(
+      goalUpdatesToPatches({ chartOrder: null }, NOW).payloadPatch,
+    ).toEqual({ chart_order: null });
+    expect(
+      goalUpdatesToPatches({ chartOrder: undefined }, NOW).payloadPatch,
+    ).toEqual({});
+  });
+
+  it("leaves a new goal unarranged", () => {
+    const { payload: created } = goalCreateToRows(
+      { id: "goal-c", title: "t", periodKind: "month", periodKey: "2026-10" },
+      "u1",
+    );
+    expect(created).not.toHaveProperty("chart_order");
+  });
+
+  it("reads and carries a link's own number", () => {
+    const row = {
+      id: "l1",
+      user_id: "u1",
+      goal_id: "goal-1",
+      todo_id: "task-1",
+      is_deleted: false,
+      deleted_at: null,
+      created_at: NOW,
+      updated_at: NOW,
+    };
+    expect(rowToGoalTodoLink({ ...row, chart_order: 2 }).chartOrder).toBe(2);
+    expect(rowToGoalTodoLink(row).chartOrder).toBeNull();
+    expect(GOAL_TODO_LINK_COLUMNS.split(", ")).toContain("chart_order");
   });
 });

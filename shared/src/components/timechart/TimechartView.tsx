@@ -12,8 +12,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  GripVertical,
 } from "lucide-react";
-import type { Goal, GoalKind, GoalTodoLink } from "../../types/goal";
+import type { Goal, GoalKind } from "../../types/goal";
 import { goalKindOf } from "../../utils/goalAchievement";
 import type { TodoNode } from "../../types/todoTree";
 import { cn } from "../cn";
@@ -25,6 +26,7 @@ import {
   type TimechartBarState,
   type TimechartGoalRow,
   type TimechartGoalSort,
+  type TimechartLink,
   type TimechartLooseHeadRow,
   type TimechartRow,
   type TimechartTodoRow,
@@ -55,6 +57,12 @@ import { useTimechartLabelWidth } from "./useTimechartLabelWidth";
 import { TimechartEarlierBand } from "./TimechartEarlierBand";
 import { TIMECHART_EARLIER_BAND_PX } from "./timechartEarlier";
 import { useTimechartEarlierScroll } from "./useTimechartEarlierScroll";
+import type { TimechartDropLine, TimechartRowMove } from "./timechartReorder";
+import {
+  useTimechartRowDrag,
+  type TimechartGripHandlers,
+  type TimechartRowLabelHandlers,
+} from "./useTimechartRowDrag";
 
 /*
  * The Schedule timechart (#3003): goals as bars over their period and todos as
@@ -70,6 +78,11 @@ import { useTimechartEarlierScroll } from "./useTimechartEarlierScroll";
  *
  * The rows go through the host's filter, then the folds (`timechartFilter`).
  * The heading over the todos linked to no goal folds as a goal does.
+ *
+ * In the standard order a row can be put elsewhere among its siblings (#3213,
+ * `useTimechartRowDrag`): a goal by its kind badge, which turns into a grip
+ * under the mouse, a todo by the grip at its left. The other two orders are
+ * worked out, so nothing is arranged in them and no grip is drawn.
  *
  * No frame around the chart (the 2026-12-09 comment on the prototype): the
  * axis row's line and each row's line carry the structure. Wide, the label
@@ -130,6 +143,10 @@ export interface TimechartLabels {
   barRange: (start: string, end: string) => string;
   /** A ◆'s (or a 「日付なし」 tag's) accessible name: title, day and state. */
   markName: (row: TimechartTodoRow) => string;
+  /** A row's grip (#3213): what it moves, and that ↑ / ↓ move it. */
+  gripName: (row: TimechartGoalRow | TimechartTodoRow) => string;
+  /** Where the arrow keys left a row, read out ("2 of 5"). */
+  rowPlaced: (title: string, place: number, total: number) => string;
 }
 
 /** A picked row: a goal, or a todo under a goal or under none. */
@@ -139,7 +156,7 @@ export type TimechartSelection =
 
 export interface TimechartViewProps {
   goals: readonly Goal[];
-  links: readonly Pick<GoalTodoLink, "goalId" | "todoId" | "isDeleted">[];
+  links: readonly TimechartLink[];
   todos: readonly TodoNode[];
   /** `YYYY-MM-DD`. */
   todayKey: string;
@@ -157,6 +174,12 @@ export interface TimechartViewProps {
    * before it takes another move.
    */
   onMoveGoal: (move: TimechartGoalMove) => Promise<void>;
+  /**
+   * Save a row's new place among its siblings (#3213). The host draws it at
+   * once and puts it back (and says so) when the write fails. Absent, the rows
+   * cannot be arranged.
+   */
+  onMoveRow?: (move: TimechartRowMove) => void;
   /** What is drawn of the rows. Absent, everything. */
   filter?: TimechartFilter;
   /** How goals under one parent are ordered (#3005). Absent, the standard. */
@@ -242,6 +265,7 @@ export function TimechartView({
   retrying = false,
   labels,
   onMoveGoal,
+  onMoveRow,
   filter = DEFAULT_TIMECHART_FILTER,
   sort = "standard",
   tagMembers = null,
@@ -272,8 +296,9 @@ export function TimechartView({
   const [scrollRequest, setScrollRequest] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const barHintId = useId();
-  // The days the arrow keys last left a bar on (#3076): a focused button's
-  // new name is not read out, so the change is announced here instead.
+  // The days the arrow keys last left a bar on (#3076), or the place they
+  // left a row in: a focused button's change is not read out, so it is
+  // announced here instead.
   const [keyAnnouncement, setKeyAnnouncement] = useState("");
 
   const range = useMemo(
@@ -350,6 +375,16 @@ export function TimechartView({
     () => foldTimechartRows(filtered, collapsed),
     [filtered, collapsed],
   );
+  const arranging = onMoveRow !== undefined && sort === "standard";
+  const rowDrag = useTimechartRowDrag({
+    rows,
+    onMove: arranging ? onMoveRow : undefined,
+    onKeyMove: (key, place, total) => {
+      const row = rows.find((r) => r.key === key);
+      if (!row || row.kind === "looseHead") return;
+      setKeyAnnouncement(labels.rowPlaced(row.title, place, total));
+    },
+  });
   const todayPct = dayCenterPct(todayKey, range);
   // Where the first scroll puts the track: today, or the day the range was
   // opened around (#3004).
@@ -674,7 +709,7 @@ export function TimechartView({
               )
             ) : (
               <ul aria-label={labels.chartLabel} className="relative">
-                {rows.map((row) => (
+                {rowDrag.rows.map((row) => (
                   <TimechartRowItem
                     key={row.key}
                     row={row}
@@ -690,6 +725,22 @@ export function TimechartView({
                     onPick={pick}
                     barHintId={barHintId}
                     onAnnounce={setKeyAnnouncement}
+                    arrange={
+                      arranging
+                        ? {
+                            grip: rowDrag.isMovable(row.key)
+                              ? rowDrag.gripHandlers(row.key)
+                              : null,
+                            label: rowDrag.labelHandlers(row.key),
+                          }
+                        : null
+                    }
+                    held={row.key === rowDrag.heldKey}
+                    dropEdge={
+                      row.key === rowDrag.dropLine?.rowKey
+                        ? rowDrag.dropLine.edge
+                        : null
+                    }
                     openGoalChart={
                       row.kind === "goal" && row.goal.id === rootGoalId
                         ? undefined
@@ -866,6 +917,13 @@ function TimechartSkeleton({
   );
 }
 
+/** How one row is arranged by hand (#3213). */
+interface RowArrange {
+  /** The grip's handlers; null for a row with no sibling to trade with. */
+  grip: TimechartGripHandlers | null;
+  label: TimechartRowLabelHandlers;
+}
+
 function TimechartRowItem({
   row,
   range,
@@ -880,6 +938,9 @@ function TimechartRowItem({
   onPick,
   barHintId,
   onAnnounce,
+  arrange,
+  held,
+  dropEdge,
   openGoalChart,
   labels,
 }: {
@@ -896,6 +957,12 @@ function TimechartRowItem({
   onPick: (row: TimechartGoalRow | TimechartTodoRow) => void;
   barHintId: string;
   onAnnounce: (text: string) => void;
+  /** Null while the rows cannot be arranged. */
+  arrange: RowArrange | null;
+  /** The row is being dragged. */
+  held: boolean;
+  /** A drop would put the dragged row along this edge. */
+  dropEdge: TimechartDropLine["edge"] | null;
   openGoalChart?: TimechartViewProps["openGoalChart"];
   labels: TimechartLabels;
 }): React.JSX.Element {
@@ -913,9 +980,13 @@ function TimechartRowItem({
       data-row-kind={row.kind}
       data-row-key={row.key}
       data-selected={selected || undefined}
+      data-row-held={held || undefined}
       className={cn(
         // `group/row`: the row's chart button shows on hover or focus (#3004).
-        "group/row relative flex",
+        // `scroll-mt-11`: the arrow keys scroll a moved row into view (#3213),
+        // clear of the axis row stuck over the top.
+        "group/row relative flex scroll-mt-11",
+        held && "opacity-35",
         narrow && "border-b border-lumen-border",
         narrow && !head ? "flex-col" : "min-h-9",
       )}
@@ -927,6 +998,7 @@ function TimechartRowItem({
       <div
         data-timechart-row-label
         onClick={row.kind === "looseHead" ? undefined : () => onPick(row)}
+        {...(head ? undefined : arrange?.label)}
         className={cn(
           "sticky left-0 z-[2] flex min-w-0 shrink-0 items-center gap-1 pr-2",
           head
@@ -937,6 +1009,12 @@ function TimechartRowItem({
           narrow
             ? "min-h-11 w-[calc(100vw-2.5rem)]"
             : "border-b border-r border-lumen-border",
+          // A held finger lifts the row; it must not select its words or
+          // raise the system's callout.
+          arrange &&
+            (narrow
+              ? "select-none [-webkit-touch-callout:none]"
+              : "[@media(hover:none)]:select-none [@media(hover:none)]:[-webkit-touch-callout:none]"),
         )}
         style={{
           width: narrow ? undefined : labelWidth,
@@ -957,11 +1035,17 @@ function TimechartRowItem({
             narrow={narrow}
             onToggle={onToggle}
             openGoalChart={openGoalChart}
+            arrange={arrange}
             labels={labels}
           />
         )}
         {row.kind === "todo" && (
-          <TodoLabel row={row} narrow={narrow} labels={labels} />
+          <TodoLabel
+            row={row}
+            narrow={narrow}
+            arrange={arrange}
+            labels={labels}
+          />
         )}
       </div>
       {!(head && narrow) && (
@@ -1002,6 +1086,18 @@ function TimechartRowItem({
             />
           )}
         </div>
+      )}
+      {dropEdge !== null && (
+        // After the label cell and on its layer, so it is drawn over the
+        // pinned column too, but still slides under the axis row.
+        <span
+          aria-hidden
+          data-timechart-drop-line={dropEdge}
+          className={cn(
+            "pointer-events-none absolute inset-x-0 z-[2] h-[3px] rounded-[2px] bg-lumen-accent",
+            dropEdge === "top" ? "top-0" : "bottom-0",
+          )}
+        />
       )}
     </li>
   );
@@ -1045,17 +1141,70 @@ function LooseHeading({
   );
 }
 
+const GRIP_FOCUS =
+  "cursor-grab select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+
+/**
+ * A goal's kind, and the goal's grip where it can be moved (#3213). Wide, the
+ * mouse or the focus turns the word into the grip's dots; a phone has no
+ * hover, so the word stays. Both sit in one grid cell, so the swap does not
+ * change the badge's width.
+ */
+function KindBadge({
+  row,
+  narrow,
+  grip,
+  labels,
+}: {
+  row: TimechartGoalRow;
+  narrow: boolean;
+  grip: TimechartGripHandlers | null;
+  labels: TimechartLabels;
+}): React.JSX.Element {
+  const kind = labels.kinds[goalKindOf(row.goal.periodKind)];
+  const box = cn(
+    "grid min-w-6 shrink-0 place-items-center whitespace-nowrap rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary",
+    narrow ? "h-8" : "h-[1.375rem]",
+  );
+  if (!grip) return <span className={box}>{kind}</span>;
+  return (
+    <button
+      type="button"
+      data-timechart-grip
+      aria-label={labels.gripName(row)}
+      {...grip}
+      className={cn("group/grip", box, GRIP_FOCUS)}
+    >
+      {narrow ? (
+        kind
+      ) : (
+        <>
+          <span className="col-start-1 row-start-1 group-hover/grip:opacity-0 group-focus-visible/grip:opacity-0">
+            {kind}
+          </span>
+          <GripVertical
+            aria-hidden
+            className="col-start-1 row-start-1 size-[0.9rem] opacity-0 group-hover/grip:opacity-100 group-focus-visible/grip:opacity-100"
+          />
+        </>
+      )}
+    </button>
+  );
+}
+
 function GoalLabel({
   row,
   narrow,
   onToggle,
   openGoalChart,
+  arrange,
   labels,
 }: {
   row: TimechartGoalRow;
   narrow: boolean;
   onToggle: (goalId: string) => void;
   openGoalChart?: TimechartViewProps["openGoalChart"];
+  arrange: RowArrange | null;
   labels: TimechartLabels;
 }): React.JSX.Element {
   const achieved = row.state === "done";
@@ -1088,9 +1237,12 @@ function GoalLabel({
       ) : (
         <span aria-hidden className={cn("block shrink-0", narrow ? "w-7" : "w-6")} />
       )}
-      <span className="shrink-0 whitespace-nowrap rounded-lumen-sm bg-lumen-bg-secondary px-1.5 text-xs text-lumen-text-secondary">
-        {labels.kinds[goalKindOf(row.goal.periodKind)]}
-      </span>
+      <KindBadge
+        row={row}
+        narrow={narrow}
+        grip={arrange?.grip ?? null}
+        labels={labels}
+      />
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-sm",
@@ -1135,15 +1287,40 @@ function GoalLabel({
 function TodoLabel({
   row,
   narrow,
+  arrange,
   labels,
 }: {
   row: TimechartTodoRow;
   narrow: boolean;
+  arrange: RowArrange | null;
   labels: TimechartLabels;
 }): React.JSX.Element {
   const done = row.status === "DONE";
+  const gripBox = cn("shrink-0", narrow ? "h-11 w-6" : "h-6 w-[1.125rem]");
   return (
     <>
+      {arrange?.grip ? (
+        <button
+          type="button"
+          data-timechart-grip
+          aria-label={labels.gripName(row)}
+          {...arrange.grip}
+          className={cn(
+            "grid place-items-center rounded-lumen-sm text-lumen-text-tertiary",
+            gripBox,
+            GRIP_FOCUS,
+            // Wide, faint until the row is pointed at; a phone has no hover.
+            !narrow &&
+              "opacity-40 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100",
+          )}
+        >
+          <GripVertical aria-hidden className="size-[0.9rem]" />
+        </button>
+      ) : (
+        // A todo alone in its list keeps the grip's room, so the titles of
+        // every list start on one line.
+        arrange && <span aria-hidden className={cn("block", gripBox)} />
+      )}
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-[0.8125rem]",

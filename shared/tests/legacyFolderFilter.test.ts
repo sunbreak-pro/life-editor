@@ -96,6 +96,7 @@ function payload(
     completed_at: null,
     original_parent_id: null,
     sort_order: 0,
+    chart_order: null,
   };
 }
 

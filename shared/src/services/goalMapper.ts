@@ -55,6 +55,8 @@ export interface GoalsPayloadRow {
   end_date?: string | null;
   /** 0047 (#3004 / #3123); absent on a row read before it. */
   has_timechart?: boolean;
+  /** 0048 (#3213); absent on a row read before it, and on every INSERT. */
+  chart_order?: number | null;
 }
 
 /** `parent_goal_role` is a generated column (0034) — never written. */
@@ -67,7 +69,8 @@ export const ITEMS_META_GOAL_COLUMNS = ITEMS_META_COLUMNS;
 export const GOALS_PAYLOAD_COLUMNS =
   "item_id, user_id, period_kind, period_key, sort_order, parent_goal_id, " +
   "manual_achieved_at, period_end_decision, decided_at, " +
-  "carried_from_goal_id, legacy_key, start_date, end_date, has_timechart";
+  "carried_from_goal_id, legacy_key, start_date, end_date, has_timechart, " +
+  "chart_order";
 
 export interface GoalTodoLinkRow {
   id: string;
@@ -78,10 +81,13 @@ export interface GoalTodoLinkRow {
   updated_at: string;
   is_deleted: boolean;
   deleted_at: string | null;
+  /** 0048 (#3213); absent on a row read before it. */
+  chart_order?: number | null;
 }
 
 export const GOAL_TODO_LINK_COLUMNS =
-  "id, user_id, goal_id, todo_id, created_at, updated_at, is_deleted, deleted_at";
+  "id, user_id, goal_id, todo_id, created_at, updated_at, is_deleted, " +
+  "deleted_at, chart_order";
 
 // ---------------------------------------------------------------------------
 // Rules the DB cannot hold (0034 header: "DB で守らないこと")
@@ -190,6 +196,7 @@ export function rowsToGoal(
     startDate: payload.start_date ?? null,
     endDate: payload.end_date ?? null,
     hasTimechart: payload.has_timechart ?? false,
+    chartOrder: payload.chart_order ?? null,
     isDeleted: meta.is_deleted,
     createdAt: meta.created_at,
     updatedAt: meta.updated_at,
@@ -201,6 +208,7 @@ export function rowToGoalTodoLink(row: GoalTodoLinkRow): GoalTodoLink {
     id: row.id,
     goalId: row.goal_id,
     todoId: row.todo_id,
+    chartOrder: row.chart_order ?? null,
     isDeleted: row.is_deleted,
   };
 }
@@ -283,6 +291,8 @@ export function goalCreateToRows(
       carried_from_goal_id: input.carriedFromGoalId ?? null,
       legacy_key: input.legacyKey ?? null,
       has_timechart: input.hasTimechart ?? false,
+      // No chart_order: a new goal has not been arranged, and the column's
+      // NULL says so (#3213).
       // Only when set: a goal without a range leaves both columns NULL.
       ...(input.startDate && input.endDate
         ? { start_date: input.startDate, end_date: input.endDate }
@@ -316,6 +326,7 @@ export type GoalUpdates = Partial<
     | "startDate"
     | "endDate"
     | "hasTimechart"
+    | "chartOrder"
   >
 >;
 
@@ -371,6 +382,8 @@ export function goalUpdatesToPatches(
     payloadPatch.parent_goal_id = updates.parentGoalId;
   if (updates.hasTimechart !== undefined)
     payloadPatch.has_timechart = updates.hasTimechart;
+  if (updates.chartOrder !== undefined)
+    payloadPatch.chart_order = updates.chartOrder;
   if (updates.manualAchievedAt !== undefined)
     payloadPatch.manual_achieved_at = updates.manualAchievedAt;
   // The range moves as a pair (0044's CHECK): one end alone is refused.

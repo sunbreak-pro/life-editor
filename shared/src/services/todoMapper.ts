@@ -93,6 +93,8 @@ export interface TasksPayloadRow {
   completed_at: string | null;
   original_parent_id: string | null;
   sort_order: number;
+  /** 0048 (#3213). Written by an UPDATE alone — see `TasksPayloadWriteRow`. */
+  chart_order: number | null;
 }
 
 /**
@@ -101,10 +103,15 @@ export interface TasksPayloadRow {
  * for it — keep it OFF the write type by construction (type-level guard,
  * not runtime check). DU-B-3 callers should not be able to even type
  * the field.
+ *
+ * `chart_order` is off it too (#3213): syncTodoTree upserts whole rows built
+ * from the todo tree, and a node that does not carry the order would put every
+ * hand-arranged todo back to NULL. A column the upsert does not name is left
+ * as it is.
  */
 export type TasksPayloadWriteRow = Omit<
   TasksPayloadRow,
-  "parent_item_role" | "work_duration_minutes"
+  "parent_item_role" | "work_duration_minutes" | "chart_order"
 >;
 
 /** UPDATE patch for tasks_payload. `item_id` / `user_id` /
@@ -134,7 +141,7 @@ export const TASKS_PAYLOAD_COLUMNS =
   "folder_type, start_at, due_at, status, is_expanded, content, " +
   "work_duration_minutes, color, icon, time_memo, priority, " +
   "reminder_enabled, reminder_offset, scheduled_at, scheduled_end_at, " +
-  "is_all_day, completed_at, original_parent_id, sort_order";
+  "is_all_day, completed_at, original_parent_id, sort_order, chart_order";
 
 // ---------------------------------------------------------------------------
 // 3. Runtime validators (defence-in-depth; CHECK constraints already enforce
@@ -238,6 +245,8 @@ export function toPriority(value: number | null): 1 | 2 | 3 | 4 | null {
  *   payload.completed_at     <- completedAt
  *   payload.work_duration_minutes — ignored on read (#2718)
  *   payload.time_memo        <- timeMemo
+ *   payload.chart_order      <- chartOrder   (#3213; UPDATE only, never in
+ *                                             `todoNodeToRows`)
  *   payload.{content,color,icon,priority,status} pass-through
  *   payload.{start_at,due_at}  — NOT YET surfaced (no TodoNode field;
  *     reserved for future scheduling work, written as NULL by
@@ -278,6 +287,7 @@ export function rowsToTodoNode(
   node.reminderEnabled = payload.reminder_enabled;
   if (payload.reminder_offset !== null)
     node.reminderOffset = payload.reminder_offset;
+  if (payload.chart_order !== null) node.chartOrder = payload.chart_order;
 
   return node;
 }
@@ -419,6 +429,8 @@ export function todoUpdatesToPatches(
     payloadPatch.reminder_enabled = updates.reminderEnabled ?? false;
   if ("reminderOffset" in updates)
     payloadPatch.reminder_offset = updates.reminderOffset ?? null;
+  if ("chartOrder" in updates)
+    payloadPatch.chart_order = updates.chartOrder ?? null;
 
   return { metaPatch, payloadPatch };
 }

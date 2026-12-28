@@ -102,6 +102,7 @@ function payload(id: string, extra: Partial<TasksPayloadRow> = {}) {
     status: "NOT_STARTED",
     priority: 1,
     sort_order: 1,
+    chart_order: null,
     ...extra,
   } as unknown as TasksPayloadRow;
 }

@@ -379,6 +379,19 @@ describe("SupabaseGoalsService — writes", () => {
     expect(db.goals_payload[0].sort_order).toBe(5);
   });
 
+  it("updateGoal writes a goal's place on the timechart, and clears it (#3213)", async () => {
+    const { client, db, writes } = makeFake(
+      seed(goalRows("g-1", "week", "2026-10-04")),
+    );
+    const service = new SupabaseGoalsService(client);
+    expect(
+      (await service.updateGoal("g-1", { chartOrder: 2 })).chartOrder,
+    ).toBe(2);
+    expect(metaWrites(writes)[0]?.patch).toHaveProperty("updated_at");
+    await service.updateGoal("g-1", { chartOrder: null });
+    expect(db.goals_payload[0]?.chart_order).toBeNull();
+  });
+
   it("updateGoal refuses an id that is not a goal and leaves its payload alone", async () => {
     const todo = goalRows("task-1", "week", "2026-10-04", { role: "task" });
     const { client, writes } = makeFake(seed(todo));
@@ -560,5 +573,28 @@ describe("SupabaseGoalsService — goal ↔ todo links", () => {
       "task-1",
     );
     expect(link.id).toBe("goallink-other");
+  });
+
+  it("orders one live pair, with its cursor, and touches no other (#3213)", async () => {
+    const { client, db } = makeFake({});
+    const service = new SupabaseGoalsService(client);
+    const dead = await service.linkGoalTodo("g-1", "task-1");
+    await service.unlinkGoalTodo("g-1", "task-1");
+    const live = await service.linkGoalTodo("g-1", "task-1");
+    await service.linkGoalTodo("g-1", "task-2");
+    await service.linkGoalTodo("g-2", "task-1");
+    const row = (id: string) => db.goal_todo_links.find((r) => r.id === id);
+    Object.assign(row(live.id) ?? {}, { updated_at: "OLD" });
+
+    await service.setGoalTodoLinkOrder("g-1", "task-1", 0);
+    expect(row(live.id)).toMatchObject({ chart_order: 0 });
+    expect(row(live.id)?.updated_at).not.toBe("OLD");
+    expect(row(dead.id)).not.toHaveProperty("chart_order");
+    expect(
+      db.goal_todo_links.filter((r) => "chart_order" in r).map((r) => r.id),
+    ).toEqual([live.id]);
+
+    await service.setGoalTodoLinkOrder("g-1", "task-1", null);
+    expect(row(live.id)?.chart_order).toBeNull();
   });
 });

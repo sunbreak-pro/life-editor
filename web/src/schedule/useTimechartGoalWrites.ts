@@ -96,9 +96,14 @@ export interface TimechartGoalWrites {
   readFence: () => number;
   /**
    * Land a read: dropped when a link save moved the fence under it, and with
-   * the ticks still being written laid over it.
+   * the ticks still being written laid over it. Says whether it landed.
    */
-  applyRead: (next: TimechartSources, fence: number) => void;
+  applyRead: (next: TimechartSources, fence: number) => boolean;
+  /**
+   * Drop the reads already on their way, for a write made outside this hook
+   * whose old value they may hold (`useTimechartReorder`, #3213).
+   */
+  moveReadFence: () => void;
   renameGoal: (goalId: string, title: string) => void;
   changeParent: (goalId: string, parentGoalId: string | null) => void;
   /**
@@ -194,9 +199,14 @@ export function useTimechartGoalWrites({
 
   const linkWriteFence = useRef(0);
   const readFence = useCallback(() => linkWriteFence.current, []);
+  const moveReadFence = useCallback(() => {
+    linkWriteFence.current += 1;
+  }, []);
   const applyRead = useCallback(
-    (next: TimechartSources, fence: number) => {
-      if (fence === linkWriteFence.current) setSources(overlayTicks(next));
+    (next: TimechartSources, fence: number): boolean => {
+      if (fence !== linkWriteFence.current) return false;
+      setSources(overlayTicks(next));
+      return true;
     },
     [setSources, overlayTicks],
   );
@@ -687,6 +697,7 @@ export function useTimechartGoalWrites({
   return {
     readFence,
     applyRead,
+    moveReadFence,
     saveLinks,
     renameGoal,
     changeParent,

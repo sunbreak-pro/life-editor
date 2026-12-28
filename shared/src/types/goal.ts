@@ -59,6 +59,12 @@ export interface Goal {
    * #3004). Optional for the same reason as the range.
    */
   hasTimechart?: boolean;
+  /**
+   * Its place among the goals beside it on the timechart, given by hand
+   * (#3213, 0048). Null for a goal never arranged, which follows the arranged
+   * ones. Read by the timechart alone; `sortOrder` orders every other list.
+   */
+  chartOrder?: number | null;
   isDeleted: boolean;
   createdAt: string;
   updatedAt: string;
@@ -75,5 +81,11 @@ export interface GoalTodoLink {
   id: string;
   goalId: string;
   todoId: string;
+  /**
+   * The todo's place among this goal's todos on the timechart (#3213, 0048),
+   * null when never arranged. On the link, since one todo can hang under
+   * several goals at a different place in each.
+   */
+  chartOrder?: number | null;
   isDeleted: boolean;
 }
