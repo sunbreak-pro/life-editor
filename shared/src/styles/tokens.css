@@ -297,7 +297,11 @@
    - `display-mode: standalone` — a Safari tab has its own bars and no fade.
    - `orientation: portrait` — the iPhone hides the status bar in landscape.
    - `-webkit-touch-callout` — only WebKit on iOS / iPadOS supports it, so an
-     installed app on Android or desktop keeps the plain inset. */
+     installed app on Android or desktop keeps the plain inset.
+
+   The host's banner box (web/src/App.tsx) reads it too. While a banner shows,
+   the box is what sits under the status bar, so the host sets this token to 0
+   for the body below it and the strip is reserved once (#3238). */
 :root {
   --app-top-inset: env(safe-area-inset-top);
 }
