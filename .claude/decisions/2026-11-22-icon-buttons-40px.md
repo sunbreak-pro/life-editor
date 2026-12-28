@@ -1,7 +1,7 @@
 ---
 id: 2026-11-22-icon-buttons-40px
 type: decision
-status: answered
+status: superseded
 asked: 2026-11-22
 answered: 2026-11-22
 chat: main
@@ -9,7 +9,7 @@ answer: A
 topics: [mobile, layout, a11y]
 refs: ["#2672", "#2673", "2026-11-22-goal-tree-indent-17px"]
 supersedes: []
-superseded-by: []
+superseded-by: ["2026-12-28-mobile-control-height"]
 implemented-by: []
 promoted-to: null
 ---
