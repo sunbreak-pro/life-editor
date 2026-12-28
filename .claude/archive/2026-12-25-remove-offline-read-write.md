@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS
+Status: COMPLETED
 Created: 2026-12-25
 Branch: claude/remove-offline-rw-2762
 Owner-chat: wf-2762
@@ -8,7 +8,7 @@ Parent: (なし。Issue #2716 の子)
 
 # Plan: 圏外で読み書きする機能（送信待ちの箱とピン付きノートの先読み）を消す
 
-> 保存先は `.claude/docs/vision/plans/2026-12-25-remove-offline-read-write.md` です。Issue は #2762（親は #2716）、期日は 2026-12-30 です。こうだいさんは 2026-12-25 に「期日までに消す」と回答しました。決定の記録は `.claude/decisions/2026-11-16-remove-offline-read-write.md` です。コードの行番号は origin/main の bfa214c9 時点で、着手時に打ち直します。
+> 保存先は `.claude/archive/2026-12-25-remove-offline-read-write.md` です（2026-12-28 に終えて archive へ移しました）。Issue は #2762（親は #2716）、期日は 2026-12-30 です。こうだいさんは 2026-12-25 に「期日までに消す」と回答しました。決定の記録は `.claude/decisions/2026-11-16-remove-offline-read-write.md` です。コードの行番号は origin/main の bfa214c9 時点で、着手時に打ち直します。
 
 ## Context
 
@@ -285,20 +285,20 @@ git grep -nE "outbox|Outbox|createOfflineDataService|PinnedNotesReadAhead|Outbox
 
 ## Acceptance Criteria (機械検証可能)
 
-- [ ] 上の「完了条件の語の一覧」の `git grep` が 0 行
-- [ ] 上の `git ls-files` の確認が 0 行
-- [ ] `persistentCache.ts` の export が「残す名前」の 7 つだけ
-- [ ] 各 Step の終わりの型の確認（shared・web の `tsc -b` と `typecheck:tests`）が exit 0。PR 本文の表に Step ごとの終了コードを書く
-- [ ] `node scripts/local-ci.mjs` が exit 0
-- [ ] 新しいテストが緑。`shared/tests/dataServiceFactoryWriteFailure.test.ts` の 4 件（Todo・デイリー・ノートの新規・ノートの本文）、`shared/tests/todoTreePersistSettled.test.tsx` の Todo の失敗の 1 件、`shared/tests/bodySyncSession.test.tsx` の本文の失敗の 1 件です
-- [ ] 既存のテストが次を固定している。ノートの新規作成の失敗は `shared/tests/notesUnifiedCRUD.test.ts` の `reports a refused create`、デイリーの失敗は `shared/tests/dailiesUpsertPromise.test.tsx` の `resolves with null instead of rejecting when the write fails` と `web/tests/dailySaveNotice.test.tsx`
-- [ ] `dataServiceFactoryWriteFailure.test.ts` の 4 件が、Step 2 の前の状態では赤だった記録が、PR 本文にある
-- [ ] `git diff --stat origin/main..HEAD -- supabase` が空
-- [ ] 削除行の合計が 6,000 行以上。下限の根拠は、洗い出しで消すと決まっているファイルだけの行数（本体 2,713 行、テスト 4,407 行）です
-- [ ] 追加行の合計が、テストと `.claude/` の文書を除いて 150 行以内。根拠は、移すだけの `sessionRead.ts`（約 25 行）、縮める `OfflineBanner.tsx`（約 40 行）、`App.tsx` の再配線（約 30 行）、型と文言の置き換え（約 30 行）の足し合わせに、余裕を持たせた値です。超えたら、Scope 逸脱を疑って理由を PR 本文に書きます
-- [ ] 追加するテストが 400 行以内（新しい 6 件と準備）。超えたら、準備を `shared/tests/helpers/` に寄せます
-- [ ] Gate の確認 1 と 2 が、merge の直前に条件を満たす
-- [ ] 完了・退役時: この計画書と per-chat memory の Status を更新した（記録は chat-main が行う）
+- [x] 上の「完了条件の語の一覧」の `git grep` が 0 行
+- [x] 上の `git ls-files` の確認が 0 行
+- [x] `persistentCache.ts` の export が「残す名前」の 7 つだけ
+- [x] 各 Step の終わりの型の確認（shared・web の `tsc -b` と `typecheck:tests`）が exit 0。PR 本文の表に Step ごとの終了コードを書く
+- [x] `node scripts/local-ci.mjs` が exit 0
+- [x] 新しいテストが緑。`shared/tests/dataServiceFactoryWriteFailure.test.ts` の 4 件（Todo・デイリー・ノートの新規・ノートの本文）、`shared/tests/todoTreePersistSettled.test.tsx` の Todo の失敗の 1 件、`shared/tests/bodySyncSession.test.tsx` の本文の失敗の 1 件です
+- [x] 既存のテストが次を固定している。ノートの新規作成の失敗は `shared/tests/notesUnifiedCRUD.test.ts` の `reports a refused create`、デイリーの失敗は `shared/tests/dailiesUpsertPromise.test.tsx` の `resolves with null instead of rejecting when the write fails` と `web/tests/dailySaveNotice.test.tsx`
+- [x] `dataServiceFactoryWriteFailure.test.ts` の 4 件が、Step 2 の前の状態では赤だった記録が、PR 本文にある
+- [x] `git diff --stat origin/main..HEAD -- supabase` が空
+- [x] 削除行の合計が 6,000 行以上。下限の根拠は、洗い出しで消すと決まっているファイルだけの行数（本体 2,713 行、テスト 4,407 行）です
+- [ ] 追加行の合計が、テストと `.claude/` の文書を除いて 150 行以内。根拠は、移すだけの `sessionRead.ts`（約 25 行）、縮める `OfflineBanner.tsx`（約 40 行）、`App.tsx` の再配線（約 30 行）、型と文言の置き換え（約 30 行）の足し合わせに、余裕を持たせた値です。超えたら、Scope 逸脱を疑って理由を PR 本文に書きます。**満たしていません**: 198 行です。理由は PR #3226 の本文にあります
+- [ ] 追加するテストが 400 行以内（新しい 6 件と準備）。超えたら、準備を `shared/tests/helpers/` に寄せます。**満たしていません**: 510 行です。理由は PR #3226 の本文にあります
+- [ ] Gate の確認 1 と 2 が、merge の直前に条件を満たす。**確認 1 は書式どおりではありません**: Issue に 3 行は書かれず、こうだいさんが 2026-12-28 に、merge の前にチャットで「確認し問題ない」、配布の前に選択式の質問で「3 端末とも確認済み」と答えました。確認 2（`merge:hold` が無い）は満たしました
+- [x] 完了・退役時: この計画書と per-chat memory の Status を更新した（記録は chat-main が行う）
 
 追加行と削除行は、`git diff --numstat origin/main..HEAD | awk '{a+=$1; d+=$2} END {print a, d}'` で数えます。テストと文書を除く追加行は、`-- . ':!shared/tests' ':!web/tests' ':!.claude'` を足して数えます。
 
@@ -437,3 +437,10 @@ Mac のブラウザ・iPhone のブラウザ・Desktop のそれぞれで、次�
 - 2026-12-25 Step 9 を終えました。呼び手が `PinnedNotesReadAhead` だけだった `isDomainSnapshotRead` も消しました。サインアウトでメモリの本文を消す動き（#2334 で足されたもの）は、`forgetDomainSnapshots` から `clearNoteBodies` を呼ぶ形で残し、`noteBodyCache.test.tsx` に 1 件足しました。`persistentCache.ts` の export には、Step 10 で消す 3 つ（`hasPersistedSnapshots`・`OFFLINE_READ_TIMEOUT_MS`・`requestPersistentStorage`）がまだ残ります。
 - 2026-12-25 Step 10 を終えました。Step 10 の語の確認は 0 件で、`persistentCache.ts` の export は「残す名前」の 7 つだけです。`appOfflineEntry.test.tsx` は消し、残る振る舞い（圏外ではサインイン画面を出す・30 秒ごとと online で聞き直す・SIGNED_OUT の後の答えを捨てる・パスワード再設定の印）を、新しい `web/tests/appSessionGate.test.tsx` の 11 件で固定しました。`offlineSession.test.ts` の `readSession` と `signOut` と `authStorageKey` の件は、`shared/tests/sessionRead.test.ts` に移しました。`setSessionUnreachable` で圏外を作っていた 5 つのテストは、`navigator.onLine` と online・offline のイベントで作る形に直しました。
 - 2026-12-25 Step 11 を終えました。`docs-lint` は exit 0 です。担当表から 3 つの glob を外し、`core.md`・`01-screens.md`・`02-interactions.md` を直しました。`01-screens.md` は、計画書の挙げた行に加えて、消えた「送信の失敗」の帯の行も消しました。`useTodoTreeAPI.ts` の先頭のコメントから、圏外で足した Todo を後で流す話を外しました。この時点で、完了条件の語の一覧と `git ls-files` の確認は 0 行で、shared と web のテストは全部緑です。
+- 2026-12-28 PR #3226 を main に入れ（`f346b716`）、続けて PR #3231（`ce85136e`）と PR #3232（`909317bb`）を入れました。main `909317bb` を公開 Web に配り（Cloudflare の版 `cc3b2587`）、本番の画面で帯と保存の失敗の知らせ 2 つを見て、#2762 #3227 #3228 を閉じました。完了条件の語の一覧と `git ls-files` の確認は、main で打ち直して 0 行です。
+
+乖離レビュー:
+
+1. スコープ逸脱: ありません。計画書に無い動き 3 つ（パスワード再設定の印・圏外で開いたときの待ち時間・サインアウトでメモリの本文を消す動き）は、PR #3226 の本文に書いてあります。
+2. AC 免除: 追加行の目安 2 つ（150 行と 400 行）を超えました（198 行と 510 行）。Gate の確認 1 は、Issue の 3 行の代わりに、チャットでの回答で進めました。
+3. 途中の判断の行き先: 知らせが出ない 2 つの書き込みは #3227 と #3228 で直しました。残る 2 つの場合は起票しないと決めました（`decisions/2026-12-25-skip-issues-for-two-notice-gaps.md`）。呼び手の無くなった DB の関数 `upsert_daily_content` を消すかは未決で、`memory/chat-main.md` にあります。

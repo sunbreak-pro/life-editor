@@ -10,7 +10,7 @@ topics: [feature-removal, offline, notes, daily, sync]
 refs: ["#2716", "#2762", "#2335", "#2336", "#2337", "#2334", "#2331", "#2329", "docs/reports/2026-11-16-feature-inventory-for-removal.html", "https://claude.ai/artifact/7XVyuwdr2WXwxcRHmZiLiv"]
 supersedes: []
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3226"]
 promoted-to: null
 ---
 
