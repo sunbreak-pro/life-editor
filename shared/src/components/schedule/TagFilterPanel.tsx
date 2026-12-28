@@ -13,7 +13,9 @@ import {
 } from "../styleTokens";
 
 /*
- * TagFilterPanel (#1173) — what the Calendar toolbar's filter button opens.
+ * TagFilterPanel (#1173) — the tags and the saved groups of the Calendar's
+ * filters. Since #3214 it is the lower half of <ScheduleFilterScreen>; before
+ * that it was the whole of what the toolbar's filter button opened.
  *
  * It replaced the calendars ledger, which asked the user to invent a second
  * noun ("a calendar") for something that was only ever a saved tag filter with
@@ -134,6 +136,11 @@ export interface TagFilterPanelProps {
    * thumb's reach on a phone.
    */
   onClose?: () => void;
+  /**
+   * Leaves out Clear and Close (#3214), for a host whose own foot does both:
+   * the filter screen puts every filter back at once, the tags included.
+   */
+  hideActions?: boolean;
   /** True until the tag list has landed once (never during a background refetch). */
   tagsLoading?: boolean;
   labels: TagFilterPanelLabels;
@@ -369,6 +376,7 @@ export function TagFilterPanel({
   onRenameGroup,
   onDeleteGroup,
   onClose,
+  hideActions = false,
   tagsLoading = false,
   labels,
   className,
@@ -415,33 +423,35 @@ export function TagFilterPanel({
        * the thumb already is (the proposal's mobile frame). The move is
        * `order`, not a second copy, so there is one Clear in the tree.
        */}
-      <div className="flex items-center gap-2 max-md:order-last max-md:border-t max-md:border-lumen-border max-md:pt-2">
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={!hasTicks}
-          className={cn(
-            "rounded-lumen-sm px-1 py-0.5 text-sm font-medium text-lumen-accent transition-colors hover:text-lumen-accent-hover max-md:min-h-11",
-            "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary",
-            FOCUS_RING_TIGHT,
-          )}
-        >
-          {labels.clear}
-        </button>
-        <div className="flex-1" />
-        {onClose && (
+      {!hideActions && (
+        <div className="flex items-center gap-2 max-md:order-last max-md:border-t max-md:border-lumen-border max-md:pt-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={onClear}
+            disabled={!hasTicks}
             className={cn(
-              "md:hidden rounded-lumen-md bg-lumen-bg-secondary px-4 text-sm font-semibold text-lumen-text transition-colors hover:bg-lumen-hover min-h-11",
+              "rounded-lumen-sm px-1 py-0.5 text-sm font-medium text-lumen-accent transition-colors hover:text-lumen-accent-hover max-md:min-h-11",
+              "disabled:cursor-not-allowed disabled:text-lumen-text-tertiary",
               FOCUS_RING_TIGHT,
             )}
           >
-            {labels.close}
+            {labels.clear}
           </button>
-        )}
-      </div>
+          <div className="flex-1" />
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className={cn(
+                "md:hidden rounded-lumen-md bg-lumen-bg-secondary px-4 text-sm font-semibold text-lumen-text transition-colors hover:bg-lumen-hover min-h-11",
+                FOCUS_RING_TIGHT,
+              )}
+            >
+              {labels.close}
+            </button>
+          )}
+        </div>
+      )}
 
       <section className="flex flex-col gap-1.5 border-t border-lumen-border pt-3">
         <h3 className={SECTION_HEADING}>{labels.groupsHeading}</h3>

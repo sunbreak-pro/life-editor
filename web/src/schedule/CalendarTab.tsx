@@ -22,6 +22,8 @@ import {
   unwrapTodoChipId,
   type EventEditorItem,
   type DataService,
+  type ScheduleFilterConditions,
+  type ScheduleFilterKind,
   WIDE_QUERY,
 } from "@life-editor/shared";
 import { ScheduleSidebar } from "./ScheduleSidebar";
@@ -996,82 +998,75 @@ export function CalendarTab({
    * #2990: Desktop's side column carries the filters and the add button while
    * it is open; the toolbar and the lens row carry them while it is closed, so
    * closing the column takes nothing away. Narrow is a drawer over the month,
-   * and its header's filter button opens that drawer (#3041).
+   * and its header keeps a filter button at all times (#3041).
    */
   const sideColumnOpen = isWide && (rightSidebar?.isOpen ?? false);
 
   /*
-   * #3041: narrow's header button opens the drawer, where every filter lives;
-   * the tag dialog is one step further in, from 「タグで絞り込む」. The badge
-   * and the name count every filter that is on, not the tags alone: a shortcut
-   * or a link can leave the kind on Todo (#2990), and with the drawer closed
-   * the month would be missing its events with nothing lit to say so.
-   * Without the shell's Provider there is no drawer, so no button.
+   * #3214: the side column's row and the button above the calendar open the
+   * one filter screen. Its open flag belongs to this tab rather than to the
+   * column, so the button reaches it with the column closed, and leaving the
+   * tab closes it while the filters themselves stay (#3210).
    */
-  const narrowFilter = openSidebar
-    ? {
-        onOpen: openSidebar,
-        active: activeFilterCount > 0,
-        count: activeFilterCount,
-        label:
-          activeFilterCount > 0
-            ? t("scheduleScreen.narrowFilterActive", {
-                count: activeFilterCount,
-              })
-            : t("scheduleScreen.narrowFilter"),
-      }
-    : undefined;
+  const openFilterScreen = useCallback(
+    () => setTagFilterOpen(true),
+    [setTagFilterOpen],
+  );
 
-  // The tag button's accessible name has to start with its visible text
-  // (label-in-name), so the count is said after 「タグで絞り込む」.
-  const tagFilterName =
-    selectedTagIds.length > 0
-      ? t("scheduleScreen.filterStackTagName", {
-          count: selectedTagIds.length,
-        })
-      : t("scheduleScreen.openFilter");
+  /*
+   * #3041: narrow's header button. The badge and the name count every filter
+   * that is on, not the tags alone: a shortcut or a link can leave the kind on
+   * Todo (#2990), and with the drawer closed the month would be missing its
+   * events with nothing lit to say so.
+   */
+  const narrowFilter = {
+    onOpen: openFilterScreen,
+    active: activeFilterCount > 0,
+    count: activeFilterCount,
+    label:
+      activeFilterCount > 0
+        ? t("scheduleScreen.narrowFilterActive", { count: activeFilterCount })
+        : t("scheduleScreen.narrowFilter"),
+  };
+
+  // One object each for the column and the filter screen, which both draw the
+  // same state (#3214).
+  const kindFilter: ScheduleFilterKind = {
+    value: kind,
+    tabs: kindTabs,
+    onChange: setKind,
+  };
+  const shownFilters: Omit<ScheduleFilterConditions, "kind"> = {
+    holidaysShown: !holidaysHidden,
+    holidayCount,
+    onToggleHolidays: handleToggleHolidays,
+    repeatsShown: !repeatsHidden,
+    repeatCount,
+    onToggleRepeats: handleToggleRepeats,
+    hiddenCount: hiddenTotal,
+    anyHidden,
+    onShowAll: showAll,
+  };
 
   // Shared rightSidebar (AppShell owns the frame -- a push-in panel on
   // Desktop, a drawer on Mobile). One portal either way so contentCount stays
   // 1 (#299 removed the old detail tab -- item detail now lives in a
   // body-level overlay). #889 moved what it draws into <ScheduleSidebar>, and
-  // #2990 made that one run: filters, kind tabs, the day's list.
+  // #2990 made that one run: the filter row, kind tabs, the day's list.
   const sidebarPortal = (
     <RightSidebarPortal>
       <ScheduleSidebar
         isWide={isWide}
         filters={{
+          ...shownFilters,
           onAdd: handleToolbarAdd,
-          holidaysShown: !holidaysHidden,
-          holidayCount,
-          onToggleHolidays: handleToggleHolidays,
-          repeatsShown: !repeatsHidden,
-          repeatCount,
-          onToggleRepeats: handleToggleRepeats,
-          groupChips,
-          activeGroupId,
-          onSelectGroup: handleSelectGroup,
+          onOpen: openFilterScreen,
+          activeCount: activeFilterCount,
+          groupName:
+            groupChips.find((chip) => chip.id === activeGroupId)?.label ?? null,
           tagCount: selectedTagIds.length,
-          onOpenTagFilter: () => setTagFilterOpen(true),
-          hiddenCount: hiddenTotal,
-          anyHidden,
-          onShowAll: showAll,
-          labels: {
-            add: t("scheduleScreen.addEvent"),
-            section: t("scheduleScreen.filterStackLabel"),
-            heading: t("scheduleScreen.filterStackHeading"),
-            showAll: t("scheduleScreen.groupFilterShow"),
-            holidays: t("scheduleScreen.filterStackHolidays"),
-            repeats: t("scheduleScreen.filterStackRepeats"),
-            groups: t("scheduleScreen.groupFilterLabel"),
-            tagFilter: t("scheduleScreen.openFilter"),
-            tagFilterName,
-            hidden: t("scheduleScreen.filterStackHidden", {
-              count: hiddenTotal,
-            }),
-          },
         }}
-        kind={{ value: kind, tabs: kindTabs, onChange: setKind }}
+        kind={kindFilter}
         flow={{
           // #1148: narrow follows the picked day; Desktop stays on today
           // (#2049 took back #1973's "他 N 件" route into this list).
@@ -1254,6 +1249,7 @@ export function CalendarTab({
         open: tagFilterOpen,
         onClose: () => setTagFilterOpen(false),
         panel: tagFilterPanel,
+        conditions: { kind: kindFilter, ...shownFilters },
       }}
       scope={{
         request: scopeRequest,
@@ -1307,9 +1303,7 @@ export function CalendarTab({
             // #2990: these four live in the side column while it is open.
             onToggleRepeats: sideColumnOpen ? undefined : handleToggleRepeats,
             onToggleHolidays: sideColumnOpen ? undefined : handleToggleHolidays,
-            onOpenFilter: sideColumnOpen
-              ? undefined
-              : () => setTagFilterOpen(true),
+            onOpenFilter: sideColumnOpen ? undefined : openFilterScreen,
             filterActive: selectedTagIds.length > 0,
             // #1639: the number on the icon. `selectedTagIds` is the resolved
             // tick list — a saved group is counted as the tags it expands to,

@@ -103,6 +103,29 @@ describe("RightSidebar (Desktop panel)", () => {
     expect(screen.getByTestId("right-sidebar-well")).toContainElement(target);
   });
 
+  /*
+   * #3214 — a section can ask for the well's whole height, so a bar at its
+   * end reaches the bottom under a short list. Every other section shares this
+   * target, so each rule beyond the padding has to hang on the asking: one
+   * that applied on its own would turn Materials, Connect and the Briefing
+   * into a flex column too (margins stop collapsing, inline children stretch).
+   */
+  it("stretches the portal target only for a section that asks (#3214)", () => {
+    renderPanel(
+      <RightSidebarPortal>
+        <p>todo detail body</p>
+      </RightSidebarPortal>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+    const target = screen.getByTestId("right-sidebar-portal-target");
+    const asked = "has-[>[data-fill-well]]:";
+    const classes = target.className.split(" ");
+    expect(classes.filter((c) => !c.startsWith(asked))).toEqual(["py-3"]);
+    expect(
+      classes.filter((c) => c.startsWith(asked)).map((c) => c.slice(asked.length)),
+    ).toEqual(["flex", "min-h-full", "flex-col"]);
+  });
+
   it("adds no height under the empty state, so an empty panel cannot scroll (#2966)", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Open details" }));

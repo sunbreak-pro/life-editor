@@ -20,11 +20,10 @@ import {
   ItemActionPopover,
   ItemCreatePanel,
   ItemDetailOverlay,
-  Modal,
   QuickCaptureSheet,
   RepeatScopeDialog,
   type RepeatScope,
-  TagFilterPanel,
+  ScheduleFilterScreen,
   TagPill,
   useTranslation,
   type BubbleKind,
@@ -34,6 +33,7 @@ import {
   type ItemCreatePanelPools,
   type ItemAction,
   type ItemCreateRepeatField,
+  type ScheduleFilterConditions,
   type ScheduleItem,
   type TagFilterPanelProps,
   type TodoCalendarChip,
@@ -240,11 +240,20 @@ export interface ScheduleOverlaysProps {
     /** #2406: the event tab's repeat field. Omitted, no repeat is offered. */
     repeat?: ItemCreateRepeatField;
   };
-  /** #1173 — the tag-filter panel the toolbar's filter button opens. */
+  /**
+   * The filter screen (#3214), opened from the side column's row and from the
+   * filter button above the calendar.
+   */
   tagFilter: {
     open: boolean;
     onClose: () => void;
+    /** The tags and the saved groups (#1173). */
     panel: TagFilterPanelProps;
+    /**
+     * The rest of the filters. Left out, there is no screen: ItemPanelHost
+     * draws these overlays over another section, with no calendar to filter.
+     */
+    conditions?: ScheduleFilterConditions;
   };
   scope: {
     /**
@@ -647,22 +656,30 @@ export function ScheduleOverlays({
 
   return (
     <>
-      <Modal
-        open={tagFilter.open}
-        onClose={tagFilter.onClose}
-        title={t("scheduleScreen.filterTitle")}
-        // #2155: the compact width of the Claude Design proposal — a list of
-        // tag rows and group rows reads best narrow, not as a wide form.
-        size="sm"
-        // #2142: on a phone the panel covers most of the screen, so it gets a
-        // corner ×, and is held to the viewport with its body scrolling.
-        fitViewport
-        closeLabel={t("common.close")}
-      >
-        {/* The panel also gets the close, for the Close button it draws at
-            its foot on narrow — the corner × is out of the thumb's reach. */}
-        <TagFilterPanel {...tagFilter.panel} onClose={tagFilter.onClose} />
-      </Modal>
+      {tagFilter.conditions && (
+        <ScheduleFilterScreen
+          open={tagFilter.open}
+          onClose={tagFilter.onClose}
+          wide={isWide}
+          conditions={tagFilter.conditions}
+          tagPanel={tagFilter.panel}
+          labels={{
+            title: t("scheduleScreen.filterTitle"),
+            close: t("common.close"),
+            back: t("common.back"),
+            kindHeading: t("scheduleScreen.filterKindHeading"),
+            kindLabel: t("scheduleScreen.kindTabsLabel"),
+            shownHeading: t("scheduleScreen.filterStackHeading"),
+            holidays: t("scheduleScreen.filterStackHolidays"),
+            repeats: t("scheduleScreen.filterStackRepeats"),
+            tagsHeading: t("scheduleScreen.filterTagsHeading"),
+            hidden: t("scheduleScreen.filterStackHidden", {
+              count: tagFilter.conditions.hiddenCount,
+            }),
+            showAll: t("scheduleScreen.groupFilterShow"),
+          }}
+        />
+      )}
       {bubble}
       {createFrame}
       {frames.editor}

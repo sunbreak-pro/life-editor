@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import type { TFunction } from "i18next";
 import {
   buildWeekdayLabels,
   dateFromKey,
@@ -185,6 +186,49 @@ export function formatTodoSchedule(
     : `${day} ${slot.startTime} – ${slot.endTime}`;
 }
 
+/** What the filter row's summary is made from (#3214). */
+export interface FilterSummaryInput {
+  kind: ScheduleKindFilter;
+  holidaysShown: boolean;
+  repeatsShown: boolean;
+  /** The saved group whose tags are the ones picked, or null. */
+  groupName: string | null;
+  /** Tags narrowing the calendar, a group's included. */
+  tagCount: number;
+}
+
+/**
+ * The filters that are on, in words, for the side column's one row (#3214):
+ * `text` as it is printed, `spoken` for the row's accessible name, where a
+ * middle dot would be read out or skipped depending on the screen reader.
+ *
+ * A group stands for its tags, so the two are never both named: the group is
+ * only a name for the same ticks (rule 5 in useScheduleGridFilters).
+ */
+export function formatFilterSummary(
+  t: TFunction,
+  { kind, holidaysShown, repeatsShown, groupName, tagCount }: FilterSummaryInput,
+): { text: string; spoken: string } {
+  const parts: string[] = [];
+  if (kind === "events") parts.push(t("scheduleScreen.filterSummaryEvents"));
+  if (kind === "todos") parts.push(t("scheduleScreen.filterSummaryTodos"));
+  if (!holidaysShown) parts.push(t("scheduleScreen.filterSummaryHolidays"));
+  if (!repeatsShown) parts.push(t("scheduleScreen.filterSummaryRepeats"));
+  if (groupName !== null) {
+    parts.push(t("scheduleScreen.filterSummaryGroup", { name: groupName }));
+  } else if (tagCount > 0) {
+    parts.push(t("scheduleScreen.filterSummaryTags", { count: tagCount }));
+  }
+  if (parts.length === 0) {
+    const all = t("scheduleScreen.filterSummaryAll");
+    return { text: all, spoken: all };
+  }
+  return {
+    text: parts.join(t("scheduleScreen.filterSummarySeparator")),
+    spoken: parts.join(t("scheduleScreen.filterSummarySpokenSeparator")),
+  };
+}
+
 export interface PeriodLabelInput {
   language: string;
   /** The day the calendar is anchored on (YYYY-MM-DD). */
@@ -306,7 +350,11 @@ export function useScheduleCopy({
       today: t("scheduleScreen.today"),
       prev: t("scheduleScreen.prev"),
       next: t("scheduleScreen.next"),
-      openFilter: t("scheduleScreen.openFilter"),
+      // #3214: narrow's word for its own filter button. Both open the one
+      // screen with every filter on it, not the tags alone. The name while it
+      // is on still counts tags: holidays and repeats have buttons of their
+      // own beside it here, with their own counts.
+      openFilter: t("scheduleScreen.narrowFilter"),
       filterActive: t("scheduleScreen.filterActive", {
         count: selectedTagCount,
       }),

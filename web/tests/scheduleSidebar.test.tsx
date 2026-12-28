@@ -1,8 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { agendaRowHeightPx, type AgendaItem } from "@life-editor/shared";
+import {
+  agendaRowHeightPx,
+  i18n,
+  type AgendaItem,
+} from "@life-editor/shared";
 import { ScheduleSidebar } from "../src/schedule/ScheduleSidebar";
 import type { ScheduleSidebarProps } from "../src/schedule/ScheduleSidebar";
+import { formatFilterSummary } from "../src/schedule/scheduleCopy";
+import type { FilterSummaryInput } from "../src/schedule/scheduleCopy";
 import en from "../../shared/src/i18n/locales/en.json";
 import ja from "../../shared/src/i18n/locales/ja.json";
 
@@ -12,9 +18,10 @@ import ja from "../../shared/src/i18n/locales/ja.json";
  * #2990 took its three tabs away. What is pinned here is the order and the
  * rules the column carries, each of which fails silently:
  *
- *   - one run top to bottom: the add button and the filters, the kind tabs
+ *   - one run top to bottom: the add button and the filter row, the kind tabs
  *     (#3007), the day's list. The kind tabs are a real tablist, arrow keys
- *     included, and the list sits in their tabpanel.
+ *     included, and the list sits in their tabpanel. On narrow the add button
+ *     is pinned to the other end (#3214).
  *   - 「その他の Todo」 shows under the Todo kind and nowhere else (the
  *     2026-12-13 decision), with the link's todo card above it.
  *   - the list is TODAY on Desktop and the PICKED DAY on narrow (#1148), which
@@ -63,26 +70,13 @@ function makeProps(
       repeatsShown: true,
       repeatCount: 0,
       onToggleRepeats: vi.fn(),
-      groupChips: [],
-      activeGroupId: null,
-      onSelectGroup: vi.fn(),
-      tagCount: 0,
-      onOpenTagFilter: vi.fn(),
       hiddenCount: 0,
       anyHidden: false,
       onShowAll: vi.fn(),
-      labels: {
-        add: "Add event",
-        section: "What to show",
-        heading: "What to show",
-        showAll: "Show everything",
-        holidays: "Show holidays",
-        repeats: "Show repeats",
-        groups: "Groups",
-        tagFilter: "Filter by tag",
-        tagFilterName: "Filter by tag",
-        hidden: "hidden",
-      },
+      onOpen: vi.fn(),
+      activeCount: 0,
+      groupName: null,
+      tagCount: 0,
       ...over.filters,
     },
     kind: {
@@ -126,14 +120,20 @@ function makeProps(
   };
 }
 
+/** `useTranslation` echoes its keys here, so the button's name is its key. */
+const ADD = "scheduleScreen.addEvent";
+
 /** True when `b` comes after `a` in document order. */
 const follows = (a: Node, b: Node): boolean =>
   (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe("ScheduleSidebar — one run, top to bottom (#2990)", () => {
-  it("puts the add button and filters, then the kind tabs, then the day", () => {
+  it("puts the add button and the filter row, then the kind tabs, then the day", () => {
     const { container } = render(<ScheduleSidebar {...makeProps()} />);
     const stack = container.querySelector("[data-schedule-filter-stack]")!;
+    expect(stack.contains(screen.getByRole("button", { name: ADD }))).toBe(
+      true,
+    );
     const tabs = screen.getByRole("tablist", {
       name: "scheduleScreen.kindTabsLabel",
     });
@@ -153,20 +153,172 @@ describe("ScheduleSidebar — one run, top to bottom (#2990)", () => {
 
   it("hands the add button to the host's create flow", () => {
     const onAdd = vi.fn();
-    render(<ScheduleSidebar {...makeProps({ filters: { onAdd } })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add event" }));
+    const view = render(
+      <ScheduleSidebar {...makeProps({ filters: { onAdd } })} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: ADD }));
     expect(onAdd).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    render(
+      <ScheduleSidebar {...makeProps({ isWide: false, filters: { onAdd } })} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: ADD }));
+    expect(onAdd).toHaveBeenCalledTimes(2);
   });
 
   it("draws the same run on narrow, without a second add pill (#2990)", () => {
     // Narrow's day row used to carry its own 「追加」 pill; the column's
     // 「予定を追加」 does the same thing now.
     render(<ScheduleSidebar {...makeProps({ isWide: false })} />);
-    expect(screen.getAllByRole("button", { name: "Add event" })).toHaveLength(
-      1,
-    );
+    expect(screen.getAllByRole("button", { name: ADD })).toHaveLength(1);
     expect(screen.queryByText("scheduleScreen.addCta")).toBeNull();
     screen.getByRole("tablist", { name: "scheduleScreen.kindTabsLabel" });
+  });
+});
+
+/*
+ * #3214 — on a phone 「予定を追加」 is within the thumb's reach whatever the
+ * day holds. jsdom has no layout, so what is pinned is what puts it there: the
+ * column asks the drawer for its whole height, the bar takes what is left over
+ * above it, and it sticks once the list is longer than the drawer. That it
+ * really lands on the bottom edge is checked in a browser.
+ */
+describe("ScheduleSidebar — the add button's place (#3214)", () => {
+  const LONG_DAY: AgendaItem[] = Array.from({ length: 30 }, (_, i) => ({
+    id: `row-${i}`,
+    title: `Row ${i}`,
+    startTime: "09:00",
+    endTime: "09:30",
+    variant: "event",
+    completed: false,
+  }));
+
+  it.each([
+    ["an empty day", []],
+    ["a long day", LONG_DAY],
+  ])("is the last thing in the drawer on %s", (_name, agenda) => {
+    const { container } = render(
+      <ScheduleSidebar {...makeProps({ isWide: false, flow: { agenda } })} />,
+    );
+    const root = container.firstElementChild!;
+    expect(root.hasAttribute("data-fill-well")).toBe(true);
+    expect(root.className.split(" ")).toEqual(
+      expect.arrayContaining(["flex", "flex-1", "flex-col"]),
+    );
+    const bar = root.lastElementChild!;
+    expect(bar.contains(screen.getByRole("button", { name: ADD }))).toBe(true);
+    expect(bar.className.split(" ")).toEqual(
+      expect.arrayContaining(["sticky", "bottom-0", "mt-auto"]),
+    );
+    // Opaque, since the rows scroll under it.
+    expect(bar.className).toContain("bg-lumen-bg-subsidebar");
+    // A focused row stops above the bar instead of behind it (#3176).
+    expect(bar.previousElementSibling!.className).toContain(
+      "[&_*]:scroll-mb-[4.5rem]",
+    );
+  });
+
+  it("stays at the top on Desktop, which asks for no height", () => {
+    const { container } = render(<ScheduleSidebar {...makeProps()} />);
+    expect(container.querySelector("[data-fill-well]")).toBeNull();
+    expect(container.querySelector("[data-schedule-add-bar]")).toBeNull();
+    const stack = container.querySelector("[data-schedule-filter-stack]")!;
+    expect(stack.querySelector("button")).toBe(
+      screen.getByRole("button", { name: ADD }),
+    );
+  });
+});
+
+/*
+ * #3214 — the one row in place of the ticks, the group chips and the tag
+ * button. What it says is checked against the real catalogs, because the parts
+ * are put together here and a wrong separator or a missing key would still
+ * read as a plausible line of keys.
+ */
+describe("ScheduleSidebar — the filter row (#3214)", () => {
+  const rowButton = () =>
+    screen.getByRole("button", { name: "scheduleScreen.filterRowName" });
+
+  it.each([true, false])("opens the filter screen (wide: %s)", (isWide) => {
+    const onOpen = vi.fn();
+    render(<ScheduleSidebar {...makeProps({ isWide, filters: { onOpen } })} />);
+    fireEvent.click(rowButton());
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("wears the count only while something is filtered", () => {
+    const quiet = render(<ScheduleSidebar {...makeProps()} />);
+    expect(rowButton().textContent).toContain("scheduleScreen.filterSummaryAll");
+    expect(rowButton().querySelector("[data-filter-row-count]")).toBeNull();
+    quiet.unmount();
+
+    render(
+      <ScheduleSidebar
+        {...makeProps({
+          kind: { value: "events" },
+          filters: { holidaysShown: false, activeCount: 2 },
+        })}
+      />,
+    );
+    const said = rowButton().textContent;
+    expect(said).toContain("scheduleScreen.filterSummaryEvents");
+    expect(said).toContain("scheduleScreen.filterSummaryHolidays");
+    expect(said).not.toContain("scheduleScreen.filterSummaryAll");
+    expect(
+      rowButton().querySelector("[data-filter-row-count]")?.textContent,
+    ).toBe("2");
+  });
+
+  const NOTHING: FilterSummaryInput = {
+    kind: "all",
+    holidaysShown: true,
+    repeatsShown: true,
+    groupName: null,
+    tagCount: 0,
+  };
+  const EVERYTHING: FilterSummaryInput = {
+    kind: "events",
+    holidaysShown: false,
+    repeatsShown: false,
+    groupName: null,
+    tagCount: 2,
+  };
+
+  it.each<[string, Partial<FilterSummaryInput>, string]>([
+    ["nothing", {}, "すべて表示しています"],
+    ["the events kind", { kind: "events" }, "予定だけ"],
+    ["the Todo kind", { kind: "todos" }, "Todo だけ"],
+    ["hidden holidays", { holidaysShown: false }, "祝日を隠す"],
+    ["hidden repeats", { repeatsShown: false }, "繰り返しを隠す"],
+    ["tags", { tagCount: 3 }, "タグ 3 件"],
+    // The group is the name of those same tags, so they are not said twice.
+    ["a saved group", { groupName: "平日", tagCount: 3 }, "グループ「平日」"],
+    [
+      "all of it",
+      EVERYTHING,
+      "予定だけ・祝日を隠す・繰り返しを隠す・タグ 2 件",
+    ],
+  ])("says %s in Japanese", (_name, over, text) => {
+    const t = i18n.getFixedT("ja");
+    expect(formatFilterSummary(t, { ...NOTHING, ...over }).text).toBe(text);
+  });
+
+  it("joins the parts with a comma for the ear", () => {
+    expect(formatFilterSummary(i18n.getFixedT("ja"), EVERYTHING).spoken).toBe(
+      "予定だけ、祝日を隠す、繰り返しを隠す、タグ 2 件",
+    );
+  });
+
+  it("says one tag and several in English", () => {
+    const t = i18n.getFixedT("en");
+    expect(formatFilterSummary(t, { ...NOTHING, tagCount: 1 }).text).toBe(
+      "1 tag",
+    );
+    expect(formatFilterSummary(t, EVERYTHING)).toEqual({
+      text: "Events only · Holidays hidden · Repeats hidden · 2 tags",
+      spoken: "Events only, Holidays hidden, Repeats hidden, 2 tags",
+    });
   });
 });
 
@@ -737,14 +889,11 @@ describe("ScheduleSidebar — the kind words in both catalogs (#3007)", () => {
   });
 
   it.each([
-    ["ja", ja.scheduleScreen.filterStackTagName_other],
-    ["en", en.scheduleScreen.filterStackTagName_other],
-  ])(
-    "keeps the tag button's visible word at the start of its %s name",
-    (lang, name) => {
-      // Label-in-name: a voice user says what they see.
-      const word = (lang === "ja" ? ja : en).scheduleScreen.openFilter;
-      expect(name.startsWith(word)).toBe(true);
-    },
-  );
+    ["ja", ja],
+    ["en", en],
+  ])("keeps the filter row's visible word at the start of its %s name", (_, cat) => {
+    // Label-in-name: a voice user says what they see.
+    const s = cat.scheduleScreen;
+    expect(s.filterRowName.startsWith(s.filterTitle)).toBe(true);
+  });
 });
