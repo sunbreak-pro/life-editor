@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import type {
+  DataService,
   FrequencyEditorValue,
   RepeatScope,
   RoutineNode,
@@ -9,9 +10,14 @@ import type {
 import {
   RoutineSplitPartialError,
   UndoRedoManager,
+  useScheduleItemsRoutineSync,
   type UndoCommand,
 } from "@life-editor/shared";
-import { useRepeatMutations } from "../src/schedule/useRepeatMutations";
+import {
+  useRepeatMutations,
+  type UseRepeatMutationsArgs,
+} from "../src/schedule/useRepeatMutations";
+import { stubDataService } from "./helpers";
 
 /*
  * Schedule's repeat / scope layer, pulled out of useScheduleMutations in the
@@ -185,7 +191,9 @@ function renderRepeat(
         reversal: releaseReversal,
       }),
     ),
-    updateFutureOccurrences: vi.fn(() =>
+    updateFutureOccurrences: vi.fn<
+      UseRepeatMutationsArgs["updateFutureOccurrences"]
+    >(() =>
       opts.propagateThrows
         ? Promise.reject(new Error("propagate failed"))
         : Promise.resolve(3),
@@ -193,7 +201,9 @@ function renderRepeat(
     ensureRoutineItemsForDateRange: vi.fn(() =>
       Promise.resolve(opts.fillLands ?? true),
     ),
-    reconcileRoutineScheduleItems: vi.fn(() => Promise.resolve(true)),
+    reconcileRoutineScheduleItems: vi.fn<
+      UseRepeatMutationsArgs["reconcileRoutineScheduleItems"]
+    >(() => Promise.resolve(true)),
   };
   const applyOccurrencePatch = vi.fn();
   const dismissOccurrence = vi.fn();
@@ -1780,4 +1790,180 @@ describe("a series' repeat change asks first (#2924)", () => {
       expect(panel).toEqual(calendar);
     },
   );
+});
+
+/*
+ * #3219: a rhythm change for the whole series records its undo even when a
+ * later step half landed. Whether that undo is safe depends on which ROWS are
+ * left, which call assertions cannot show, so these run the real reconcile
+ * over an in-memory calendar.
+ */
+describe("undoing a rhythm change that half landed (#3219)", () => {
+  type Fault = "sweep" | "create" | "propagate" | "propagate-title";
+
+  const OLD = { title: "Morning run", startTime: "07:00", endTime: "07:30" };
+  const NEW = { title: "Evening run", startTime: "19:00", endTime: "19:30" };
+  // TODAY is a Thursday. The series moves from Thu + Fri to Thu + Sat, so the
+  // change has a day to sweep (the 14th) and a day to create (the 15th).
+  const BEFORE = { frequencyType: "weekdays" as const, frequencyDays: [4, 5] };
+  const AFTER = { frequencyType: "weekdays" as const, frequencyDays: [4, 6] };
+
+  function seedRows(): ScheduleItem[] {
+    const on = (date: string, over: Partial<ScheduleItem> = {}) =>
+      occurrence({ id: `occ-${date}`, date, sourceDate: date, ...OLD, ...over });
+    return [
+      on("2026-08-07"),
+      on(TODAY),
+      on("2026-08-14"),
+      on("2026-08-20"),
+      // Edited by hand: neither the change nor its undo may touch it.
+      on("2026-08-21", { title: "Race day" }),
+    ];
+  }
+
+  /** Render the hook over a calendar whose next write of one kind fails. */
+  function renderOverCalendar(fault: Fault | null) {
+    let rows = seedRows();
+    let template = routine(BEFORE);
+    let pending = fault;
+    const failOn = (kind: Fault) => {
+      if (pending !== kind) return;
+      pending = null;
+      throw new Error(`${kind} failed`);
+    };
+    const patchRows = (
+      hit: (row: ScheduleItem) => boolean,
+      patch: Partial<ScheduleItem>,
+    ) => {
+      rows = rows.map((row) => (hit(row) ? { ...row, ...patch } : row));
+    };
+
+    const ds = stubDataService({
+      fetchScheduleItemsByRoutineId: async () => rows,
+      bulkSoftDeleteScheduleItems: async (ids: string[]) => {
+        failOn("sweep");
+        rows = rows.filter((row) => !ids.includes(row.id));
+        return ids.length;
+      },
+      bulkCreateScheduleItems: async (
+        items: Parameters<DataService["bulkCreateScheduleItems"]>[0],
+      ) => {
+        failOn("create");
+        rows = [
+          ...rows,
+          ...items.map((i) =>
+            occurrence({
+              id: i.id,
+              date: i.date,
+              sourceDate: i.date,
+              title: i.title,
+              startTime: i.startTime,
+              endTime: i.endTime,
+            }),
+          ),
+        ];
+      },
+    });
+    const sync = renderHook(() =>
+      useScheduleItemsRoutineSync({ dataService: ds }),
+    ).result.current;
+
+    const h = renderRepeat({
+      selected: rows.find((row) => row.date === TODAY),
+      routines: [template],
+    });
+    h.updateRoutine.mockImplementation(async (_id, updates) => {
+      template = { ...template, ...updates };
+      return true;
+    });
+    h.reconcileRoutineScheduleItems.mockImplementation(
+      sync.reconcileRoutineScheduleItems,
+    );
+    // Same order as SupabaseScheduleItemsService: pick the rows that match the
+    // yardstick, write the times (events_payload), then the title
+    // (items_meta). The two writes are separate requests, so the second can
+    // fail with the first already in.
+    h.updateFutureOccurrences.mockImplementation(
+      async (_id, updates, fromDate, yardstick) => {
+        failOn("propagate");
+        const ids = new Set(
+          rows
+            .filter(
+              (row) =>
+                row.date >= fromDate &&
+                (!yardstick ||
+                  (row.title === yardstick.title &&
+                    row.startTime === yardstick.startTime &&
+                    row.endTime === yardstick.endTime)),
+            )
+            .map((row) => row.id),
+        );
+        const { title, ...times } = updates;
+        if (ids.size === 0) return 0;
+        patchRows((row) => ids.has(row.id), times);
+        failOn("propagate-title");
+        if (title !== undefined) patchRows((row) => ids.has(row.id), { title });
+        return ids.size;
+      },
+    );
+    h.applyOccurrencePatch.mockImplementation(
+      (id: string, patch: Partial<ScheduleItem>) =>
+        patchRows((row) => row.id === id, patch),
+    );
+
+    return {
+      h,
+      calendar: () =>
+        rows
+          .map((r) => `${r.date} ${r.title} ${r.startTime}-${r.endTime}`)
+          .sort(),
+      series: () => ({
+        days: template.frequencyDays,
+        title: template.title,
+        startTime: template.startTime,
+        endTime: template.endTime,
+      }),
+    };
+  }
+
+  async function changeRhythm(fault: Fault | null) {
+    const c = renderOverCalendar(fault);
+    const before = c.calendar();
+    pressSeries(c.h, { repeat: AFTER, fields: NEW }, "all");
+    await waitFor(() => expect(c.h.pushed).toHaveLength(1));
+    return { ...c, before };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T12:00:00`) });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each<[string, Fault]>([
+    ["the reconcile failed before writing anything", "sweep"],
+    ["the reconcile swept the old days but created none", "create"],
+    ["the propagation failed before writing anything", "propagate"],
+    ["the propagation wrote the times but not the title", "propagate-title"],
+  ])("puts every row back, and redoes in full, when %s", async (_n, fault) => {
+    const clean = await changeRhythm(null);
+    const c = await changeRhythm(fault);
+    expect(c.h.onRepeatConvertFailed).toHaveBeenCalledWith("series-partial");
+    expect(c.calendar()).not.toEqual(clean.calendar());
+
+    await act(async () => {
+      await c.h.pushed[0].command.undo();
+    });
+    expect(c.calendar()).toEqual(c.before);
+    expect(c.series()).toEqual({ days: BEFORE.frequencyDays, ...OLD });
+
+    await act(async () => {
+      await c.h.pushed[0].command.redo();
+    });
+    expect(c.calendar()).toEqual(clean.calendar());
+    expect(c.series()).toEqual({ days: AFTER.frequencyDays, ...NEW });
+  });
 });

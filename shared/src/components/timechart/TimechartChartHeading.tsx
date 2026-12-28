@@ -73,7 +73,7 @@ export function TimechartChartHeading({
         aria-label={labels.backName}
         onClick={onBack}
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full border border-lumen-accent bg-lumen-accent-subtle pl-2 pr-3.5 font-semibold text-lumen-accent transition-colors hover:bg-lumen-accent hover:text-lumen-on-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent focus-visible:ring-offset-2 focus-visible:ring-offset-lumen-bg",
+          "inline-flex shrink-0 items-center gap-1 rounded-full border border-lumen-accent bg-lumen-accent-subtle pl-2 pr-3.5 font-semibold text-lumen-accent transition-colors hover:bg-lumen-accent hover:text-lumen-on-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
           narrow ? "h-11 text-[0.9375rem]" : "h-[36px] text-[15px]",
         )}
       >

@@ -2,7 +2,12 @@ import { forwardRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { cn } from "./cn";
-import { BUSY_SPINNER, DISABLED_FILLED_BTN } from "./styleTokens";
+import {
+  BUSY_SPINNER,
+  DISABLED_FILLED_BTN,
+  FOCUS_RING,
+  FOCUS_RING_ON_ACCENT,
+} from "./styleTokens";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -44,12 +49,13 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   // #1804 settled that from the other side: those screens now say "working" with a spinner and a `busyLabel`, so the busy reading no
   // longer rests on the fill, and the fill is free to mean what it means
   // everywhere else.
-  primary: `bg-lumen-accent text-lumen-on-accent hover:opacity-90 ${DISABLED_FILLED_BTN}`,
-  secondary:
-    "bg-lumen-bg-secondary text-lumen-text hover:bg-lumen-hover disabled:opacity-50",
-  ghost:
-    "bg-transparent text-lumen-text hover:bg-lumen-hover disabled:opacity-50",
-  danger: `bg-lumen-danger text-lumen-on-accent hover:opacity-90 ${DISABLED_FILLED_BTN}`,
+  //
+  // The focus cue is per variant for the same split: an accent ring drawn
+  // inside the edge does not show on a filled button.
+  primary: `bg-lumen-accent text-lumen-on-accent hover:opacity-90 ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`,
+  secondary: `bg-lumen-bg-secondary text-lumen-text hover:bg-lumen-hover ${FOCUS_RING} disabled:opacity-50`,
+  ghost: `bg-transparent text-lumen-text hover:bg-lumen-hover ${FOCUS_RING} disabled:opacity-50`,
+  danger: `bg-lumen-danger text-lumen-on-accent hover:opacity-90 ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`,
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -89,8 +95,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         aria-busy={busy || undefined}
         className={cn(
           "inline-flex items-center justify-center rounded-md font-medium",
-          "transition-colors focus-visible:outline-none focus-visible:ring-2",
-          "focus-visible:ring-lumen-accent disabled:cursor-not-allowed",
+          "transition-colors disabled:cursor-not-allowed",
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
           className,

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../cn";
 import { Modal } from "../Modal";
-import { FOCUS_RING } from "../styleTokens";
+import { FOCUS_RING, FOCUS_RING_ON_ACCENT } from "../styleTokens";
 
 /*
  * Editing one saved template, in the middle of the screen (#1180).
@@ -145,7 +145,7 @@ export function TemplateEditPanel({
           onClick={onSave}
           className={cn(
             "rounded-lumen-md bg-lumen-accent px-3.5 py-1.5 text-sm font-medium text-lumen-on-accent transition-opacity hover:opacity-90",
-            FOCUS_RING,
+            FOCUS_RING_ON_ACCENT,
           )}
         >
           {labels.save}
