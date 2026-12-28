@@ -16,11 +16,11 @@ import type {
  * to open the tag panel; #3041 points it at the drawer, where every filter
  * lives. This file pins the button's own contract: it calls the host's opener,
  * lights while a filter is on (by its name, not a pressed state — #3054),
- * carries the count, meets the touch floor, and
- * stands 0.5rem apart from the steppers. Which opener the host hands it (the
- * drawer, not the tag dialog) is pinned in scheduleNarrowHost.test.tsx.
+ * carries the count, meets the touch floor, and stands 0.375rem apart from
+ * the steppers (#3211). Which opener the host hands it (the drawer, not the
+ * tag dialog) is pinned in scheduleNarrowHost.test.tsx.
  *
- * jsdom has no layout, so the 0.5rem is pinned as the class that makes it;
+ * jsdom has no layout, so the 0.375rem is pinned as the class that makes it;
  * the measured gap is checked in a real browser.
  */
 
@@ -82,25 +82,20 @@ describe("narrow's filter button (#2079 / #3041)", () => {
     expect(filter.className).toContain("min-w-lumen-tap-touch");
   });
 
-  it("stands 0.5rem apart from the steppers, which still touch (#3041)", () => {
+  it("shares one evenly spaced box with the steppers (#3211)", () => {
     renderWith();
     const filter = screen.getByRole("button", { name: "Filters" });
     const prev = screen.getByRole("button", { name: "scheduleScreen.prev" });
     const next = screen.getByRole("button", { name: "scheduleScreen.next" });
-    // The two steppers share a gapless group of their own (#2673)…
-    const steppers = prev.parentElement as HTMLElement;
-    expect(next.parentElement).toBe(steppers);
-    expect(steppers.className).not.toMatch(/\bgap-/);
-    expect(steppers.contains(filter)).toBe(false);
-    // …and the filter sits beside that group in the row, whose gap-2 is the
-    // 0.5rem between them.
-    const row = filter.parentElement as HTMLElement;
-    expect(steppers.parentElement).toBe(row);
-    expect(row.className.split(" ")).toContain("gap-2");
-    expect(
-      filter.compareDocumentPosition(steppers) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const box = filter.parentElement as HTMLElement;
+    // Exactly these three, in this order: Today stays outside, on the row's
+    // own gap.
+    expect(Array.from(box.children)).toEqual([filter, prev, next]);
+    // One gap for the whole box, so no pair touches or stands further apart.
+    expect(classesOf(box)).toEqual(
+      expect.arrayContaining(["flex", "shrink-0", "gap-1.5"]),
+    );
+    expect(classesOf(box).filter((c) => /gap-/.test(c))).toEqual(["gap-1.5"]);
   });
 
   it("lets a press through the badge, which hangs past the button", () => {
@@ -114,8 +109,8 @@ describe("narrow's filter button (#2079 / #3041)", () => {
     const classes = (
       document.querySelector("[data-filter-count]")?.className ?? ""
     ).split(/\s+/);
-    // -right-1 is the overhang the gap to the ‹ › group already absorbs; only
-    // the vertical edge moved.
+    // -right-1 is the overhang the gap to the ‹ already absorbs; only the
+    // vertical edge moved.
     expect(classes).toEqual(expect.arrayContaining(["-top-1", "-right-1"]));
     expect(classes).not.toContain("-bottom-1");
   });
