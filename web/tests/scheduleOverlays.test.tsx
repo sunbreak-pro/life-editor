@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import type { ScheduleItem, TodoCalendarChip } from "@life-editor/shared";
+import type {
+  ScheduleFilterConditions,
+  ScheduleItem,
+  TodoCalendarChip,
+} from "@life-editor/shared";
 import { ScheduleOverlays } from "../src/schedule/ScheduleOverlays";
 import { SCHEDULE_ITEM_PANEL_WIDTH } from "../src/schedule/todoChipPanel";
 import { AGENDA_ROW_PANEL_WIDTH } from "../src/schedule/useScheduleSelection";
@@ -100,6 +104,28 @@ const TAG_FILTER_PANEL: ScheduleOverlaysProps["tagFilter"]["panel"] = {
     renameGroup: "rename",
     groupEmpty: "empty",
   },
+};
+
+/** What the Calendar passes beside the panel; without it there is no screen. */
+const FILTER_CONDITIONS: ScheduleFilterConditions = {
+  kind: {
+    value: "all",
+    tabs: [
+      { id: "all", label: "All" },
+      { id: "events", label: "Events" },
+      { id: "todos", label: "Todos" },
+    ],
+    onChange: vi.fn(),
+  },
+  holidaysShown: true,
+  holidayCount: 0,
+  onToggleHolidays: vi.fn(),
+  repeatsShown: true,
+  repeatCount: 0,
+  onToggleRepeats: vi.fn(),
+  hiddenCount: 0,
+  anyHidden: false,
+  onShowAll: vi.fn(),
 };
 
 function renderOverlays(
@@ -1457,31 +1483,52 @@ describe("ScheduleOverlays — the repeat scope dialog (#279)", () => {
 });
 
 /*
- * #2142 — on a phone the filter panel covers most of the screen, so the thin
- * backdrop strip was the only way out (there is no Esc key). The panel now has
- * a corner close button, and is held to the viewport with its body scrolling.
+ * #2142 → #3214 — the filter screen's frame, picked by the width: a whole
+ * screen with its own way back on a phone, where there is no Esc key and no
+ * backdrop left to tap, and a panel held to the viewport on Desktop. What is
+ * on the screen is in shared/tests/scheduleFilterScreen.test.tsx.
  */
-describe("ScheduleOverlays — the tag filter panel's frame (#2142)", () => {
-  it("closes from the corner close button", () => {
+describe("ScheduleOverlays — the filter screen's frame (#2142 / #3214)", () => {
+  const filterScreen = () =>
+    screen.queryByRole("dialog", { name: "scheduleScreen.filterTitle" });
+
+  it("is a whole screen with a way back on narrow", () => {
     const onClose = vi.fn();
-    renderOverlays({ isWide: false, tagFilter: { open: true, onClose } });
-    const dialog = screen.getByRole("dialog", {
-      name: "scheduleScreen.filterTitle",
+    renderOverlays({
+      isWide: false,
+      tagFilter: { open: true, onClose, conditions: FILTER_CONDITIONS },
     });
-    const close = screen.getByRole("button", { name: "common.close" });
-    expect(dialog.contains(close)).toBe(true);
-    // The icon-only floor on narrow (#1512, #2673).
-    expect(close.className).toContain("max-md:size-lumen-tap-touch");
-    fireEvent.click(close);
+    const dialog = filterScreen()!;
+    expect(dialog.className).toContain("h-full");
+    const back = within(dialog).getByRole("button", { name: "common.back" });
+    // The icon-only floor of a phone (#1512, #2673).
+    expect(back.className).toContain("size-lumen-tap-touch");
+    fireEvent.click(back);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("holds the panel to the viewport", () => {
-    renderOverlays({ tagFilter: { open: true } });
-    const dialog = screen.getByRole("dialog", {
-      name: "scheduleScreen.filterTitle",
+  it("is a panel held to the viewport on Desktop", () => {
+    const onClose = vi.fn();
+    renderOverlays({
+      tagFilter: { open: true, onClose, conditions: FILTER_CONDITIONS },
     });
+    const dialog = filterScreen()!;
     expect(dialog.className).toContain("max-h-[calc(100dvh-2rem)]");
+    expect(dialog.style.maxWidth).toBe("30rem");
+    for (const close of within(dialog).getAllByRole("button", {
+      name: "common.close",
+    })) {
+      fireEvent.click(close);
+    }
+    // The corner × and the button at the foot.
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws nothing for a host with no calendar to filter", () => {
+    // ItemPanelHost mounts these overlays over other sections and passes the
+    // panel alone.
+    renderOverlays({ tagFilter: { open: true } });
+    expect(filterScreen()).toBeNull();
   });
 });
 

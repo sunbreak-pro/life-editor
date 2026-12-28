@@ -54,6 +54,14 @@ export function RightSidebarContents({
         target only pads while it has content: the empty state is `h-full` of
         the well, and 24px more under it would make an empty panel scroll.
 
+        #3214: the target is as tall as its content, so a section that pins a
+        bar to the bottom edge had it floating under a short list instead. A
+        section that marks its root `data-fill-well` gets a target that
+        stretches to the well and hands it the height. It is asked for rather
+        than given to all, because the flex column it takes also stops the
+        margins of the other sections' blocks from collapsing and stretches
+        their inline children, which would move what they draw.
+
         `touch-pan-y` says what this element actually does: it scrolls
         vertically and nothing else. Left at the default `auto` it advertised
         horizontal panning it cannot perform, and inside <MobileDrawer> that
@@ -76,7 +84,11 @@ export function RightSidebarContents({
       <div
         ref={bodyRef}
         data-testid="right-sidebar-portal-target"
-        className={contentCount > 0 ? "py-3" : undefined}
+        className={
+          contentCount > 0
+            ? "py-3 has-[>[data-fill-well]]:flex has-[>[data-fill-well]]:min-h-full has-[>[data-fill-well]]:flex-col"
+            : undefined
+        }
       />
     </div>
   );

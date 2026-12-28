@@ -51,8 +51,8 @@ import {
  *      narrowed with tags picked would have been left filtered with nothing
  *      on screen able to clear it. #2079 gave narrow its own filter button
  *      (lit, with the count, while a filter is on), so both widths can clear
- *      it and the gate went. Since #3041 that button opens the drawer, which
- *      carries the same filters as Desktop's side column.
+ *      it and the gate went. Since #3214 that button, Desktop's, and the side
+ *      column's row all open the one filter screen.
  *   3. Flipping the repeat filter ON drops a repeat-generated selection
  *      (#466). The popover and the editor both read the selection, so leaving
  *      it would point them at a row that is no longer drawn.
@@ -216,7 +216,7 @@ export function useScheduleGridFilters({
   );
   /**
    * Repeat-generated rows in the window, hidden or not — the number beside
-   * the side column's 「繰り返しを表示」, so it says what the tick governs.
+   * the filter screen's 「繰り返しを表示」, so it says what the tick governs.
    */
   const repeatCount = useMemo(
     () => applyRepeatFilter(rangeItems, true).hiddenCount,
@@ -387,7 +387,8 @@ export function useScheduleGridFilters({
   /**
    * #3041: how many filters are on — narrow's header button carries it as its
    * badge and in its name, so a month missing rows says why from outside the
-   * drawer. A kind other than すべて, hidden holidays and hidden repeats count
+   * drawer. The side column's filter row wears the same number (#3214). A kind
+   * other than すべて, hidden holidays and hidden repeats count
    * one each. The lens counts its resolved tags, which is how Desktop's toolbar
    * badge counts (#1639): a saved group adds no 1 of its own, because applying
    * it only copies its tags into the tick list (rule 5) and counting it again
@@ -448,7 +449,7 @@ export function useScheduleGridFilters({
 
   /**
    * #2990: "その他の Todo" under the Todo kind listens to the tag lens too, so
-   * the one 「タグで絞り込む」 in the column narrows everything it sits over.
+   * the picked tags narrow everything the column lists.
    */
   const filterOtherTodos = useCallback(
     <T extends { id: string }>(rows: T[]): T[] =>
@@ -616,8 +617,8 @@ export function useScheduleGridFilters({
   }, [setPickedTagIds, setKindState]);
 
   /*
-   * #2990: the side column's 「すべて表示」 — every filter back at once.
-   * Holidays included, which writes the Settings pref too: the column's tick
+   * #2990: the filter screen's 「すべて表示」 — every filter back at once.
+   * Holidays included, which writes the Settings pref too: the screen's tick
    * and Settings' switch read the one stored value (#1802).
    */
   const showAll = useCallback(() => {

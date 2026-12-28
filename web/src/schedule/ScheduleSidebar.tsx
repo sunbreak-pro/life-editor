@@ -1,27 +1,33 @@
 import { useId, type ComponentProps } from "react";
+import { Plus } from "lucide-react";
 import {
   useTranslation,
   cn,
   AgendaList,
+  Button,
   ScheduleFilterStack,
   ScheduleSidebarTabs,
   TodayTodoTray,
   TodoFocusCard,
-  type ScheduleFilterStackProps,
+  type ScheduleFilterConditions,
+  type ScheduleFilterKind,
   type ScheduleKindFilter,
   type TodoFocusCardTodo,
   type AgendaItem,
   type TodayTodoAddableRow,
 } from "@life-editor/shared";
 import { TagDotNames } from "../wikitag/TagDotNames";
+import { formatFilterSummary } from "./scheduleCopy";
 
 /*
  * The Schedule section's side column (#889 pulled it out of CalendarTab).
  *
  * #2990 took its three tabs away (今日の流れ / Todo / 繰り返し). It is one run
- * now, top to bottom: the add button and what the calendar shows
+ * now, top to bottom: the add button and the row that opens the filters
  * (<ScheduleFilterStack>), the kind tabs すべて / 予定 / Todo (#3007), and the
- * day's list under them. The kind narrows the list and the calendar together;
+ * day's list under them. On narrow the add button is the other end instead,
+ * pinned to the drawer's bottom edge like the notes drawer's create button
+ * (#3214). The kind narrows the list and the calendar together;
  * under "Todo" the list is followed by 「その他の Todo」, the todos with no day
  * or on another day, which is where they are dragged onto the calendar from.
  * The repeat list moved to Settings (#3040).
@@ -95,11 +101,24 @@ export interface ScheduleSidebarFlow {
   formatGapLabel?: (minutes: number) => string;
 }
 
-/** The kind tabs (#3007): which layer the list and the calendar show. */
-export interface ScheduleSidebarKind {
-  value: ScheduleKindFilter;
-  tabs: { id: ScheduleKindFilter; label: string }[];
-  onChange: (kind: ScheduleKindFilter) => void;
+/**
+ * The add button and the filter row (#3214). The conditions are the same
+ * object the filter screen draws, so the row can never describe a state the
+ * screen does not show. The kind is left out because this column has its own
+ * control for it, in `kind`.
+ */
+export interface ScheduleSidebarFilters extends Omit<
+  ScheduleFilterConditions,
+  "kind"
+> {
+  onAdd: () => void;
+  /** Opens the filter screen. */
+  onOpen: () => void;
+  /** Filters that are on, the kind included. */
+  activeCount: number;
+  /** The saved group in use, or null. */
+  groupName: string | null;
+  tagCount: number;
 }
 
 /**
@@ -134,9 +153,9 @@ export interface ScheduleSidebarTodoFocus {
 
 export interface ScheduleSidebarProps {
   isWide: boolean;
-  /** The add button and the filters above the list (#2990). */
-  filters: ScheduleFilterStackProps;
-  kind: ScheduleSidebarKind;
+  filters: ScheduleSidebarFilters;
+  /** The kind tabs (#3007): which layer the list and the calendar show. */
+  kind: ScheduleFilterKind;
   flow: ScheduleSidebarFlow;
   todo: ScheduleSidebarTodo;
 }
@@ -153,7 +172,7 @@ const HEADING_PILL_TAP =
 /*
  * #2568: the heading's add action is quiet text rather than the accent pill, so
  * it does not compete with the rows — and since #2990 with the column's own
- * 「予定を追加」 at the top.
+ * 「予定を追加」.
  */
 function HeadingAddButton({
   label,
@@ -198,9 +217,39 @@ export function ScheduleSidebar({
       ? t("scheduleScreen.agendaPressHintEditOnly")
       : t("scheduleScreen.agendaPressHintEditOnlyTouch");
 
-  return (
-    <div className="flex flex-col gap-3">
-      <ScheduleFilterStack {...filters} />
+  const addLabel = t("scheduleScreen.addEvent");
+  const summary = formatFilterSummary(t, {
+    kind: kind.value,
+    holidaysShown: filters.holidaysShown,
+    repeatsShown: filters.repeatsShown,
+    groupName: filters.groupName,
+    tagCount: filters.tagCount,
+  });
+
+  const column = (
+    <div
+      className={cn(
+        "flex flex-col gap-3",
+        // The pinned bar below is 4.25rem and a hairline tall, and the browser
+        // counts a row under it as already in view. This keeps a focused row
+        // clear of it (#3176).
+        !isWide && "pb-3 [&_*]:scroll-mb-[4.5rem]",
+      )}
+    >
+      <ScheduleFilterStack
+        add={isWide ? { label: addLabel, onAdd: filters.onAdd } : undefined}
+        onOpen={filters.onOpen}
+        activeCount={filters.activeCount}
+        hiddenCount={filters.hiddenCount}
+        labels={{
+          title: t("scheduleScreen.filterTitle"),
+          summary: summary.text,
+          open: t("scheduleScreen.filterRowName", { summary: summary.spoken }),
+          hidden: t("scheduleScreen.filterStackHidden", {
+            count: filters.hiddenCount,
+          }),
+        }}
+      />
       <ScheduleSidebarTabs
         tabs={kind.tabs}
         value={kind.value}
@@ -209,7 +258,7 @@ export function ScheduleSidebar({
       >
         <div className="flex flex-col gap-3">
           {/* #1440: the day alone. #2990 took narrow's add pill off this row:
-              the column's 「予定を追加」 above does the same thing. */}
+              the column's 「予定を追加」 does the same thing. */}
           <p className="min-w-0 truncate text-xs text-lumen-text-secondary">
             {flow.todayLabel}
           </p>
@@ -354,6 +403,34 @@ export function ScheduleSidebar({
           )}
         </div>
       </ScheduleSidebarTabs>
+    </div>
+  );
+
+  if (isWide) return column;
+
+  return (
+    /* `data-fill-well` asks the drawer for its whole height
+       (RightSidebarContents), so the bar is at the bottom under a short list
+       too, and sticks there over a long one. */
+    <div data-fill-well="" className="flex flex-1 flex-col">
+      {column}
+      {/* The notes drawer's create bar, box for box (NotesSidebarList has the
+          reason for each margin). Nothing is added for the home indicator: the
+          drawer keeps that inset below its scroller, so the bar already ends
+          above it. The section tabs are under the drawer, not beside it. */}
+      <div
+        data-schedule-add-bar=""
+        className="sticky bottom-0 z-10 -mx-3 -mb-3 mt-auto border-t border-lumen-border bg-lumen-bg-subsidebar p-3"
+      >
+        <Button
+          size="lg"
+          className="w-full"
+          leadingIcon={<Plus aria-hidden className="size-4" />}
+          onClick={filters.onAdd}
+        >
+          {addLabel}
+        </Button>
+      </div>
     </div>
   );
 }

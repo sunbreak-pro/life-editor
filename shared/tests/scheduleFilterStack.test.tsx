@@ -1,159 +1,151 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import {
   ScheduleFilterStack,
   type ScheduleFilterStackProps,
 } from "../src/components/schedule";
 
 /*
- * #2990 — the top of the Schedule's side column: 「予定を追加」 and what the
- * calendar shows. It took over the toolbar's two hide buttons, the group chips
- * and the tag button, so what is pinned here is that each still reaches its
- * handler, that the two toggles read as "shown" ticks, and that 「すべて表示」
- * and the hidden line appear only while something is hidden.
+ * #2990 → #3214 — the top of the Schedule's side column. The filters used to
+ * be drawn here one by one; they are on <ScheduleFilterScreen> now, and this
+ * is the one row that opens it. So what is pinned is what the row says while
+ * something is filtered, that it says nothing extra while nothing is, and that
+ * the add button above it can be left out (a phone draws it elsewhere).
  *
  * Nothing here reads a coordinate: jsdom has no layout.
  */
 
+const LABELS: ScheduleFilterStackProps["labels"] = {
+  title: "表示と絞り込み",
+  summary: "すべて表示しています",
+  open: "表示と絞り込みを開く。すべて表示しています",
+  hidden: "この期間の 3 件を隠しています",
+};
+
+const FILTERED: Partial<ScheduleFilterStackProps> = {
+  activeCount: 2,
+  hiddenCount: 3,
+  labels: {
+    ...LABELS,
+    summary: "予定だけ・祝日を隠す",
+    open: "表示と絞り込みを開く。予定だけ、祝日を隠す",
+  },
+};
+
 function setup(over: Partial<ScheduleFilterStackProps> = {}) {
   const props: ScheduleFilterStackProps = {
-    onAdd: vi.fn(),
-    holidaysShown: true,
-    holidayCount: 2,
-    onToggleHolidays: vi.fn(),
-    repeatsShown: true,
-    repeatCount: 5,
-    onToggleRepeats: vi.fn(),
-    groupChips: [],
-    activeGroupId: null,
-    onSelectGroup: vi.fn(),
-    tagCount: 0,
-    onOpenTagFilter: vi.fn(),
+    add: { label: "予定を追加", onAdd: vi.fn() },
+    onOpen: vi.fn(),
+    activeCount: 0,
     hiddenCount: 0,
-    anyHidden: false,
-    onShowAll: vi.fn(),
-    labels: {
-      add: "予定を追加",
-      section: "表示するもの",
-      heading: "表示するもの",
-      showAll: "すべて表示",
-      holidays: "祝日を表示",
-      repeats: "繰り返しを表示",
-      groups: "グループで絞り込む",
-      tagFilter: "タグで絞り込む",
-      tagFilterName: "タグで絞り込む",
-      hidden: "この期間の 3 件を隠しています",
-    },
+    labels: LABELS,
     ...over,
   };
   const utils = render(<ScheduleFilterStack {...props} />);
   return { ...utils, props };
 }
 
-describe("ScheduleFilterStack (#2990)", () => {
-  it("leads with the add button, above the filters", () => {
-    const { props } = setup();
-    const add = screen.getByRole("button", { name: "予定を追加" });
-    const section = screen.getByRole("region", { name: "表示するもの" });
-    expect(
-      add.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    fireEvent.click(add);
-    expect(props.onAdd).toHaveBeenCalledTimes(1);
+const row = () => screen.getByRole("button", { name: /^表示と絞り込み/ });
+const badge = () => row().querySelector("[data-filter-row-count]");
+
+describe("ScheduleFilterStack — the filter row (#3214)", () => {
+  it("shows what is filtered and how many filters are on", () => {
+    setup(FILTERED);
+    expect(row()).toHaveTextContent("表示と絞り込み");
+    expect(row()).toHaveTextContent("予定だけ・祝日を隠す");
+    expect(badge()).toHaveTextContent(/^2$/);
   });
 
-  it("draws the holiday and repeat toggles as ticks that mean shown", () => {
-    const { props } = setup({ repeatsShown: false });
-    const holidays = screen.getByRole("checkbox", { name: /祝日を表示/ });
-    const repeats = screen.getByRole("checkbox", { name: /繰り返しを表示/ });
-    expect(holidays).toHaveAttribute("aria-checked", "true");
-    expect(repeats).toHaveAttribute("aria-checked", "false");
-    // The count of what the tick governs sits on the row.
-    expect(holidays.textContent).toContain("2");
-    expect(repeats.textContent).toContain("5");
-
-    fireEvent.click(holidays);
-    fireEvent.click(repeats);
-    expect(props.onToggleHolidays).toHaveBeenCalledTimes(1);
-    expect(props.onToggleRepeats).toHaveBeenCalledTimes(1);
+  it("says the same to a screen reader, once", () => {
+    // The badge would add a bare "2" to the name, so it is left out of it.
+    setup(FILTERED);
+    expect(row()).toHaveAccessibleName(
+      "表示と絞り込みを開く。予定だけ、祝日を隠す",
+    );
+    expect(badge()).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("toggles from the keyboard too, being a button underneath", () => {
+  it("draws no badge while nothing is filtered", () => {
     setup();
-    const holidays = screen.getByRole("checkbox", { name: /祝日を表示/ });
-    expect(holidays.tagName).toBe("BUTTON");
+    expect(row()).toHaveTextContent("すべて表示しています");
+    expect(badge()).toBeNull();
   });
 
-  it("leaves the group row out when there are no saved groups", () => {
-    setup();
-    expect(
-      screen.queryByRole("group", { name: "グループで絞り込む" }),
-    ).toBeNull();
-  });
-
-  it("reports a group chip's press", () => {
-    const { props } = setup({
-      groupChips: [{ id: "g1", label: "仕事", count: 4 }],
-    });
-    const row = screen.getByRole("group", { name: "グループで絞り込む" });
-    fireEvent.click(within(row).getByRole("button", { name: /仕事/ }));
-    expect(props.onSelectGroup).toHaveBeenCalledWith("g1");
-  });
-
-  it("opens the tag panel, and wears the count only while tags are on", () => {
-    const off = setup();
-    const button = screen.getByRole("button", { name: "タグで絞り込む" });
-    expect(button).toHaveAttribute("aria-haspopup", "dialog");
-    expect(button.querySelector("[data-tag-filter-count]")).toBeNull();
-    fireEvent.click(button);
-    expect(off.props.onOpenTagFilter).toHaveBeenCalledTimes(1);
-    off.unmount();
-
-    setup({
-      tagCount: 2,
-      labels: {
-        ...off.props.labels,
-        tagFilterName: "タグで絞り込む（2 件）",
-      },
-    });
-    const on = screen.getByRole("button", { name: "タグで絞り込む（2 件）" });
-    expect(
-      on.querySelector("[data-tag-filter-count]")?.textContent,
-    ).toBe("2");
-    expect(on.className).toContain("border-lumen-accent");
-  });
-
-  it("offers すべて表示 and the hidden line only while something is hidden", () => {
+  it("takes the accent only while something is filtered", () => {
+    // `cn` is a plain join, so each state must carry its own pair and none of
+    // the other's: two border colours would be settled by emit order.
     const quiet = setup();
-    expect(screen.queryByRole("button", { name: "すべて表示" })).toBeNull();
-    const line = quiet.container.querySelector("[data-filter-hidden-line]")!;
-    expect(line.textContent).toBe("");
+    let cls = row().className.split(" ");
+    expect(cls).toEqual(
+      expect.arrayContaining(["border-lumen-border", "bg-lumen-bg"]),
+    );
+    expect(cls).not.toContain("border-lumen-accent");
+    expect(cls).not.toContain("bg-lumen-accent-subtle");
     quiet.unmount();
 
-    const { props, container } = setup({ anyHidden: true, hiddenCount: 3 });
-    expect(
-      container.querySelector("[data-filter-hidden-line]")?.textContent,
-    ).toBe("この期間の 3 件を隠しています");
-    fireEvent.click(screen.getByRole("button", { name: "すべて表示" }));
-    expect(props.onShowAll).toHaveBeenCalledTimes(1);
+    setup(FILTERED);
+    cls = row().className.split(" ");
+    expect(cls).toEqual(
+      expect.arrayContaining(["border-lumen-accent", "bg-lumen-accent-subtle"]),
+    );
+    expect(cls).not.toContain("border-lumen-border");
+    expect(cls).not.toContain("bg-lumen-bg");
   });
 
-  it("keeps the hidden line a live region before it first speaks", () => {
-    const { container } = setup();
-    expect(
-      container.querySelector("[data-filter-hidden-line]"),
-    ).toHaveAttribute("aria-live", "polite");
+  it("opens the filter screen", () => {
+    const { props } = setup();
+    expect(row()).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(row());
+    expect(props.onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("floors every labelled control on narrow only (#1832)", () => {
-    setup({ anyHidden: true, hiddenCount: 1 });
-    for (const name of ["予定を追加", "タグで絞り込む", "すべて表示"]) {
-      const cls = screen.getByRole("button", { name }).className.split(" ");
-      expect(cls).toContain("max-md:min-h-11");
-      expect(cls).not.toContain("min-h-11");
-    }
-    for (const box of screen.getAllByRole("checkbox")) {
-      expect(box.className.split(" ")).toContain("max-md:min-h-11");
-    }
+  it("is 2.75rem tall on Desktop and 3rem on a phone", () => {
+    setup();
+    const cls = row().className.split(" ");
+    expect(cls).toContain("min-h-11");
+    expect(cls).toContain("max-md:min-h-12");
+  });
+
+  it("no longer draws the filters themselves", () => {
+    setup(FILTERED);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    // The add button and the row are all there is to press.
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+});
+
+describe("ScheduleFilterStack — the hidden line", () => {
+  it("stays under the row, and speaks only while rows are hidden", () => {
+    const quiet = setup();
+    let line = quiet.container.querySelector("[data-filter-hidden-line]");
+    // Mounted before it first speaks, or the change is not announced.
+    expect(line).toHaveAttribute("aria-live", "polite");
+    expect(line).toBeEmptyDOMElement();
+    quiet.unmount();
+
+    const { container } = setup(FILTERED);
+    line = container.querySelector("[data-filter-hidden-line]");
+    expect(line).toHaveTextContent("この期間の 3 件を隠しています");
+    expect(
+      row().compareDocumentPosition(line!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
+describe("ScheduleFilterStack — the add button", () => {
+  it("leads the column where the host asks for it", () => {
+    const { props } = setup();
+    const add = screen.getByRole("button", { name: "予定を追加" });
+    expect(
+      add.compareDocumentPosition(row()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(add);
+    expect(props.add?.onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left out where the host draws its own", () => {
+    setup({ add: undefined });
+    expect(screen.queryByRole("button", { name: "予定を追加" })).toBeNull();
+    expect(screen.getAllByRole("button")).toEqual([row()]);
   });
 });
