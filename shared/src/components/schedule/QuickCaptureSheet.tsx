@@ -193,15 +193,19 @@ function QuickCaptureFields({
         label={labels.typeLabel}
         size="compact"
       />
-      {/* One grid rather than a box per row, so the date input stays mounted
-          (and keeps what is typed in it) while the times come and go beside
-          it. No `overflow-hidden`: the time lists hang out of the frame. */}
+      {/* One wrapping row rather than fixed columns. The phone's large text
+          (22px) widens everything but the screen, and a day squeezed between
+          two fixed columns lost its last digits there; below the basis the
+          start time drops to a line of its own and the day takes the width.
+          The day is a direct child in both cases, so it stays mounted (and
+          keeps what is typed in it) while the times come and go beside it.
+          No `overflow-hidden`: the time lists hang out of the frame. */}
       <div
         role="group"
         aria-labelledby={whenId}
-        className="grid grid-cols-[2.25rem_minmax(0,1fr)_5rem] items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary p-2.5"
+        className="flex flex-wrap items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary p-2.5"
       >
-        <div className="col-span-3 flex min-h-7 items-center justify-between">
+        <div className="flex min-h-7 basis-full items-center justify-between">
           <span id={whenId} className={FIELD_LABEL}>
             {whenLabel}
           </span>
@@ -218,11 +222,11 @@ function QuickCaptureFields({
           )}
         </div>
         {/* The row names are for the eye: each input carries its own name. */}
-        <span aria-hidden className={FIELD_LABEL}>
+        <span aria-hidden className={cn(FIELD_LABEL, "w-9 shrink-0")}>
           {isTodo ? labels.date : labels.startTime}
         </span>
         {/* `min-w-0` and `appearance-none` are #1036 / #1403's, see
-            ItemCreatePanel. */}
+            ItemCreatePanel. The basis is what a whole date needs. */}
         <input
           type="date"
           value={date}
@@ -234,8 +238,7 @@ function QuickCaptureFields({
           aria-label={labels.date}
           className={cn(
             FIELD,
-            "min-w-0 appearance-none tabular-nums",
-            isAllDay && "col-span-2",
+            "min-w-0 grow basis-30 appearance-none tabular-nums",
           )}
         />
         {!isAllDay && (
@@ -251,13 +254,13 @@ function QuickCaptureFields({
             listAlign="right"
             renderRows={(fields) => (
               <>
-                {fields.start}
-                <span aria-hidden className={FIELD_LABEL}>
-                  {labels.endTime}
-                </span>
-                {/* Where the end day goes once an event can span days (#3181). */}
-                <span aria-hidden />
-                {fields.end}
+                <div className="ml-auto w-20 shrink-0">{fields.start}</div>
+                <div className="flex basis-full items-center justify-between gap-2">
+                  <span aria-hidden className={FIELD_LABEL}>
+                    {labels.endTime}
+                  </span>
+                  <div className="w-20 shrink-0">{fields.end}</div>
+                </div>
               </>
             )}
           />

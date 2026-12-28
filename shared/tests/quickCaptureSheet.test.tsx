@@ -407,11 +407,21 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
     // The heading row: the name, then "all day" at its right end.
     expect(heading.firstElementChild?.textContent).toBe("When");
     expect(heading.lastElementChild?.contains(allDay())).toBe(true);
-    // Three columns: name / day / time. The empty cell waits for an end day.
-    expect(cells.map(text)).toEqual(["Start", "Date", "Start", "End", "", "End"]);
+    // name / day / time, then the end as a row of its own.
+    expect(cells.map(text)).toEqual(["Start", "Date", "Start", "End"]);
     expect(cells[1]).toBe(screen.getByLabelText("Date"));
     expect(cells[2].contains(screen.getByLabelText("Start"))).toBe(true);
-    expect(cells[5].contains(screen.getByLabelText("End"))).toBe(true);
+    expect(cells[3]).toHaveClass("basis-full");
+    expect(cells[3].firstElementChild?.textContent).toBe("End");
+    expect(cells[3].contains(screen.getByLabelText("End"))).toBe(true);
+  });
+
+  it("lets the start time wrap instead of cutting the day short", () => {
+    // jsdom has no layout, so this pins what makes the row wrap at the large
+    // text size: a wrapping row, and a basis under the day.
+    renderSheet();
+    expect(when()).toHaveClass("flex", "flex-wrap");
+    expect(screen.getByLabelText("Date")).toHaveClass("grow", "basis-30");
   });
 
   it("does not clip the time lists, and hangs them from the right edge", () => {
