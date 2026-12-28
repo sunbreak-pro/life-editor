@@ -12,6 +12,7 @@ import {
 import { RichTextEditor } from "./RichTextEditor";
 import type { NoteLinking } from "./hooks/useNoteLinking";
 import type { AttachmentWiring } from "./useAttachmentUpload";
+import { useNoteBodySaveNotice } from "./useNoteBodySaveNotice";
 
 /*
  * The note body, wired (extracted from NotesView.tsx — #588 split, zero
@@ -104,17 +105,30 @@ function NoteBodySession({
   const readEditorRef = useRef<(() => string | null) | null>(null);
   const noteId = note.id;
   const serverStamp = bodySync.serverStampOf(noteId);
+  const saveSettled = useNoteBodySaveNotice();
 
   const session = useBodySyncSession({
     initial: { content: note.content, updatedAt: serverStamp },
     remoteUpdatedAt: serverStamp,
-    save: (content, expected) =>
-      bodySync.saveNoteBody(noteId, content, expected),
+    // #3228: the refusal is told here, at the save, rather than in onError —
+    // onError also hears a failed read of the server's body, and a read that
+    // fails has not lost anything typed.
+    save: async (content, expected) => {
+      try {
+        return await bodySync.saveNoteBody(noteId, content, expected);
+      } catch (e) {
+        saveSettled(false);
+        throw e;
+      }
+    },
     fetchCurrent: () => bodySync.fetchNoteBodySnapshot(noteId),
     readEditor: () => readEditorRef.current?.() ?? null,
-    // #372: drop inline-origin edges whose "[[ ]]" left the text — once the
-    // body is actually stored, not on a save that may yet be refused.
-    onSaved: (content) => linking.handleBodySaved(noteId, content),
+    onSaved: (content) => {
+      saveSettled(true);
+      // #372: drop inline-origin edges whose "[[ ]]" left the text — once the
+      // body is actually stored, not on a save that may yet be refused.
+      linking.handleBodySaved(noteId, content);
+    },
     onAdopted: (content) => bodySync.adoptNoteBody(noteId, content),
     onError: (e) => logServiceError("Notes", "saveNoteBody", e),
   });
