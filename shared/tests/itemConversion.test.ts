@@ -8,6 +8,7 @@ import {
   eventRestore,
   todoRestorePatch,
 } from "../src/utils/itemConversion";
+import { todoUpdatesToPatches } from "../src/services/todoMapper";
 import { todosToCalendarChips } from "../src/utils/todoCalendarChips";
 import type { TodoNode } from "../src/types/todoTree";
 import type { ScheduleItem } from "../src/types/schedule";
@@ -253,6 +254,7 @@ describe("todoRestorePatch (#997)", () => {
     // whether an undo restores it turns this red, which is the only moment
     // anyone will think about it.
     expect(Object.keys(todoRestorePatch(todo())).sort()).toEqual([
+      "chartOrder",
       "color",
       "icon",
       "isAllDay",
@@ -282,6 +284,20 @@ describe("todoRestorePatch (#997)", () => {
     expect(todoRestorePatch(todo({ parentId: "task-parent" })).parentId).toBe(
       "task-parent",
     );
+  });
+
+  it("writes back the place given by hand on the timechart, and NULL for a todo never arranged (#3251)", () => {
+    // Through the mapper: the todo has no key at all when it was never
+    // arranged, and the column still has to be written.
+    const written = (before: TodoNode): unknown =>
+      todoUpdatesToPatches(
+        todoRestorePatch(before),
+        "user-1",
+        "2026-12-28T00:00:00.000Z",
+      ).payloadPatch.chart_order;
+    expect(written(todo({ chartOrder: 3 }))).toBe(3);
+    expect(written(todo({ chartOrder: 0 }))).toBe(0);
+    expect(written(todo())).toBeNull();
   });
 });
 

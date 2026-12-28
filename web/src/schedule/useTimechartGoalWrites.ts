@@ -266,8 +266,19 @@ export function useTimechartGoalWrites({
         undo: () => dataService.unlinkGoalTodo(goalId, todoId),
         redo: () => dataService.linkGoalTodo(goalId, todoId),
       }),
-      unlinked: (goalId: string, todoId: string): GoalsUndoStep => ({
-        undo: () => dataService.linkGoalTodo(goalId, todoId),
+      // Linking again makes a new row, which holds no place on the chart:
+      // `chartOrder` is the one the old row had (#3251).
+      unlinked: (
+        goalId: string,
+        todoId: string,
+        chartOrder: number | null,
+      ): GoalsUndoStep => ({
+        undo: async () => {
+          await dataService.linkGoalTodo(goalId, todoId);
+          if (chartOrder !== null) {
+            await dataService.setGoalTodoLinkOrder(goalId, todoId, chartOrder);
+          }
+        },
         redo: () => dataService.unlinkGoalTodo(goalId, todoId),
       }),
     }),
@@ -277,6 +288,15 @@ export function useTimechartGoalWrites({
   const findGoal = useCallback(
     (goalId: string): Goal | undefined =>
       sourcesRef.current.goals.find((g) => g.id === goalId),
+    [],
+  );
+  // Its `chartOrder` is the saved one: a move still being written is laid over
+  // these sources by `useTimechartReorder`, and is not in them yet.
+  const findLink = useCallback(
+    (goalId: string, todoId: string): GoalTodoLink | undefined =>
+      sourcesRef.current.links.find(
+        (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
+      ),
     [],
   );
 
@@ -405,12 +425,10 @@ export function useTimechartGoalWrites({
         links.filter((l) => l.goalId !== goalId || l.todoId !== todoId);
       // Read before the patches below change it. A pick that matches what is
       // already there changed nothing, so it gets no step.
-      const linkedNow = (todoId: string): boolean =>
-        sourcesRef.current.links.some(
-          (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
-        );
       const wasLinked = new Set(
-        diff.link.concat(diff.unlink).filter(linkedNow),
+        diff.link
+          .concat(diff.unlink)
+          .filter((todoId) => findLink(goalId, todoId) !== undefined),
       );
       // The writes that landed, so a save that fails part-way can still be
       // undone as far as it got.
@@ -432,9 +450,11 @@ export function useTimechartGoalWrites({
           patchLinks((links) => [...without(links, todoId), row]);
         }
         for (const todoId of diff.unlink) {
+          // Before the write: a read landing during it may drop the link.
+          const chartOrder = findLink(goalId, todoId)?.chartOrder ?? null;
           await dataService.unlinkGoalTodo(goalId, todoId);
           if (wasLinked.has(todoId)) {
-            landed.push(steps.unlinked(goalId, todoId));
+            landed.push(steps.unlinked(goalId, todoId, chartOrder));
           }
           patchLinks((links) => without(links, todoId));
         }
@@ -444,7 +464,7 @@ export function useTimechartGoalWrites({
         reload();
       }
     },
-    [dataService, record, reload, setSources, steps],
+    [dataService, findLink, record, reload, setSources, steps],
   );
 
   /**
@@ -667,7 +687,11 @@ export function useTimechartGoalWrites({
           ),
         ),
         ...plan.unlinks.map(({ goalId, todoId }) =>
-          steps.unlinked(goalId, todoId),
+          steps.unlinked(
+            goalId,
+            todoId,
+            findLink(goalId, todoId)?.chartOrder ?? null,
+          ),
         ),
         ...plan.deleteTodoIds.map((id) => steps.todoDeleted(id)),
         ...plan.deleteGoalIds.map((id) => steps.goalDeleted(id)),
@@ -691,7 +715,7 @@ export function useTimechartGoalWrites({
       setDeleteTree(null);
       return ok ? plan.deleteGoalIds : [];
     },
-    [deleteTree, write, findGoal, record, steps],
+    [deleteTree, write, findGoal, findLink, record, steps],
   );
 
   return {
