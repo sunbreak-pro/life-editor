@@ -426,7 +426,11 @@ describe("#3252 — the panel shown once a template is saved", () => {
       />,
     );
     const done = screen.getByRole("button", { name: "Done" });
-    expectTap(done, CARD_BTN_TAP);
+    // Exactly the one constant. Off className, because classList would fold a
+    // repeat away.
+    expect(
+      done.className.split(/\s+/).filter((c) => c.startsWith("max-md:")),
+    ).toEqual(CARD_BTN_TAP.split(" "));
     // The Desktop height still comes from the padding.
     expect(done).toHaveClass("py-1.5");
     expectTap(screen.getByRole("textbox", { name: "Name" }), CARD_BTN_TAP);

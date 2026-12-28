@@ -171,12 +171,10 @@ export function ColorPicker({
             "mt-2 w-fit rounded-lg border border-lumen-border bg-lumen-bg p-2 shadow-lumen-md",
           )}
         >
-          {/* Closer on a phone, where the swatches are larger: at the largest
-              text preset the row then just fits the Settings card at 375px.
-              Not closed to 0 like other icon buttons, and in px, because a
-              swatch is painted to its edge and the selected one's ring
-              reaches 3px past it. */}
-          <div className="grid grid-cols-6 gap-1.5 max-md:gap-lumen-1">
+          {/* On a phone each swatch is an icon-sized button around the same
+              dot, as in TagHubEditBlock: the room left around the dot is the
+              gap between two of them, so the grid closes its own. */}
+          <div className="grid grid-cols-6 gap-1.5 max-md:gap-0">
             {presets.map((color) => {
               const active = current?.toLowerCase() === color.toLowerCase();
               return (
@@ -188,28 +186,40 @@ export function ColorPicker({
                   title={color}
                   onClick={() => pickPreset(color)}
                   className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded-md",
+                    "group/swatch flex h-6 w-6 items-center justify-center rounded-md",
                     ICON_TAP_NARROW,
                     "transition-transform hover:scale-110",
-                    // Outside, so the ring never sits on the swatch's own
-                    // color and the selected ring does not flip inward. Raised, so
-                    // the next swatch cannot paint over it.
+                    // The dot fills the button on Desktop and would cover an
+                    // inset ring. Raised, so the next swatch cannot paint over it.
                     "focus-ring-outside focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-                    // Raised on a phone: at 360px the largest text preset
-                    // squeezes the gap under the ring's 3px, and the next
-                    // swatch would paint over it.
-                    active &&
-                      "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg max-md:relative",
+                    // The selected one is drawn at the icon-only floor on
+                    // Desktop. tokens.css gives that only to a button whose
+                    // direct child is the glyph, and here the dot is between.
+                    active && "min-h-lumen-tap-min min-w-lumen-tap-min",
                   )}
-                  style={{ backgroundColor: color }}
                 >
-                  {active && (
-                    <Check
-                      size={13}
-                      aria-hidden
-                      className="text-lumen-on-accent"
-                    />
-                  )}
+                  <span
+                    aria-hidden
+                    data-swatch-dot=""
+                    className={cn(
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
+                      active &&
+                        "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg md:size-lumen-tap-min",
+                      // On Desktop the selected ring lies over the button's
+                      // focus ring, so it takes the focus color itself.
+                      active &&
+                        "md:group-focus-visible/swatch:ring-lumen-accent",
+                    )}
+                    style={{ backgroundColor: color }}
+                  >
+                    {active && (
+                      <Check
+                        size={13}
+                        aria-hidden
+                        className="text-lumen-on-accent"
+                      />
+                    )}
+                  </span>
                 </button>
               );
             })}

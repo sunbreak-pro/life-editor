@@ -169,15 +169,70 @@ describe("ColorPicker — the panel at the phone's one height (#3252)", () => {
     }
   });
 
-  it("tightens the six columns on a phone only, and leaves the ring its room", () => {
+  const dotOf = (swatch: Element) =>
+    swatch.querySelector<HTMLElement>("[data-swatch-dot]")!;
+
+  it("closes the grid's gap on a phone only", () => {
+    renderPicker();
+    openPanel();
+    const grid = swatches()[0]!.parentElement!;
+    expect(grid).toHaveClass("grid-cols-6", "gap-1.5");
+    expect(
+      grid.className.split(/\s+/).filter((c) => c.startsWith("max-md:")),
+    ).toEqual(["max-md:gap-0"]);
+  });
+
+  // With the gap closed, a button painted to its edge would touch the next one.
+  it("paints a dot inside the button, which keeps its size on a phone", () => {
     renderPicker({ current: "#2563eb" });
     openPanel();
-    const selected = screen.getByRole("button", { name: "#2563eb" });
-    const grid = selected.parentElement!;
-    expect(grid).toHaveClass("grid-cols-6", "gap-1.5", "max-md:gap-lumen-1");
-    expect(grid).not.toHaveClass("max-md:gap-0");
-    expect(selected).toHaveClass("max-md:relative");
-    expect(selected).not.toHaveClass("relative");
+    for (const swatch of swatches()) {
+      expect(swatch.style.backgroundColor).toBe("");
+      const dot = dotOf(swatch);
+      expect(dot).toHaveStyle({
+        backgroundColor: swatch.getAttribute("aria-label")!,
+      });
+      expect(dot).toHaveClass("h-6", "w-6", "shrink-0", "rounded-md");
+      expect(phoneSizes(dot)).toEqual([]);
+    }
+  });
+
+  it("puts the selected ring and the check on the dot alone", () => {
+    renderPicker({ current: "#2563eb" });
+    openPanel();
+    for (const swatch of swatches()) {
+      const selected = swatch.getAttribute("aria-pressed") === "true";
+      expect(swatch).not.toHaveClass("ring-2");
+      expect(dotOf(swatch).classList.contains("ring-2")).toBe(selected);
+      expect(dotOf(swatch).classList.contains("ring-offset-1")).toBe(selected);
+      expect(swatch.querySelectorAll("[data-swatch-dot] > svg")).toHaveLength(
+        selected ? 1 : 0,
+      );
+    }
+  });
+
+  /*
+   * What Desktop drew before the dot: the check was the button's only child, so
+   * the `:has()` floor in tokens.css lifted the selected swatch, and focusing it
+   * turned its ring to the accent.
+   */
+  it("keeps the selected swatch's Desktop size and focus color", () => {
+    renderPicker({ current: "#2563eb" });
+    openPanel();
+    const floor = ["min-h-lumen-tap-min", "min-w-lumen-tap-min"];
+    for (const swatch of swatches()) {
+      const dot = dotOf(swatch);
+      if (swatch.getAttribute("aria-pressed") === "true") {
+        expect(swatch).toHaveClass("group/swatch", ...floor);
+        expect(dot).toHaveClass(
+          "md:size-lumen-tap-min",
+          "md:group-focus-visible/swatch:ring-lumen-accent",
+        );
+      } else {
+        for (const c of floor) expect(swatch).not.toHaveClass(c);
+        expect(dot.className).not.toContain("md:");
+      }
+    }
   });
 
   it("sizes the custom row and the clear button, not the colour square", () => {
