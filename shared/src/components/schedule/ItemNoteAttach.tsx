@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import { cn } from "../cn";
 import { SegmentedToggle } from "../SegmentedToggle";
-import { FOCUS_RING_TIGHT } from "../styleTokens";
+import { FOCUS_RING_ON_ACCENT, FOCUS_RING_TIGHT } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import type { ItemCreateNoteDraft, ItemCreateOption } from "./ItemCreatePanel";
 
@@ -247,7 +247,7 @@ export function ItemNoteAttach({
             disabled={!canAttach}
             className={cn(
               "self-end rounded-lumen-md bg-lumen-accent px-2.5 py-1 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
-              FOCUS_RING_TIGHT,
+              FOCUS_RING_ON_ACCENT,
             )}
           >
             {labels.attach}

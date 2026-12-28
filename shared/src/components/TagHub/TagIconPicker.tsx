@@ -380,7 +380,9 @@ function IconPanel({ current, labels, onPick }: IconPanelProps) {
                   // The keyboard cursor. Drawn as a ring rather than the
                   // selected fill so "what Enter takes" stays readable on top
                   // of "what this tag already uses".
-                  isActive && "ring-2 ring-lumen-accent",
+                  // `ring-inset` by hand: DOM focus stays in the search field,
+                  // so the shared :focus-visible rule never reaches this one.
+                  isActive && "ring-2 ring-inset ring-lumen-accent",
                 )}
               >
                 <Choice size={15} aria-hidden />

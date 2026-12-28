@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
+  Button,
   Input,
+  SelectCheckbox,
   SettingsDayStart,
   SettingsGeneral,
   TodoAddDialog,
@@ -48,19 +50,47 @@ describe("field focus ring tokens", () => {
     expectInsetFieldRing(value);
   });
 
-  // Buttons keep their rings: an inset ring on a filled button would sit on
-  // its own fill (#880), and nothing reported them clipped.
-  it("leaves the button rings as they were", () => {
-    expect(FOCUS_RING).toBe(
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent focus-visible:ring-offset-2 focus-visible:ring-offset-lumen-bg",
-    );
-    expect(FOCUS_RING_TIGHT).toBe(
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-    );
+  // The button rings name no `ring-inset`: the :focus-visible rule in
+  // tokens.css turns them inward (focusRingInset.test.ts).
+  it("gives buttons the accent ring with no offset", () => {
+    const ring =
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent";
+    expect(FOCUS_RING).toBe(ring);
+    expect(FOCUS_RING_TIGHT).toBe(ring);
+  });
+
+  // An accent ring inside an accent fill cannot be seen (#880).
+  it("gives filled buttons an inner line in the label's color", () => {
     expect(FOCUS_RING_ON_ACCENT).toBe(
-      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lumen-text",
+      "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-lumen-on-accent",
     );
   });
+});
+
+describe("Button's focus cue by variant (#3176)", () => {
+  // `outline-none` beside the inner line would erase it, and `cn` does not
+  // resolve the pair, so a variant must carry exactly one of the two cues.
+  it.each(["primary", "danger"] as const)("%s: the inner line", (variant) => {
+    render(<Button variant={variant}>Go</Button>);
+    const button = screen.getByRole("button", { name: "Go" });
+    expect(button).toHaveClass(...classesOf(FOCUS_RING_ON_ACCENT));
+    expect(button).not.toHaveClass("focus-visible:outline-none");
+    expect(button).not.toHaveClass("focus-visible:ring-2");
+  });
+
+  it.each(["secondary", "ghost"] as const)("%s: the ring", (variant) => {
+    render(<Button variant={variant}>Go</Button>);
+    const button = screen.getByRole("button", { name: "Go" });
+    expect(button).toHaveClass(...classesOf(FOCUS_RING));
+    expect(button).not.toHaveClass("focus-visible:outline-2");
+  });
+});
+
+it("keeps the selection checkbox's ring outside its mark (#3176)", () => {
+  render(<SelectCheckbox checked onChange={vi.fn()} label="Pick" />);
+  expect(screen.getByRole("checkbox", { name: "Pick" })).toHaveClass(
+    "focus-ring-outside",
+  );
 });
 
 describe("fields that draw their own ring", () => {
@@ -69,8 +99,8 @@ describe("fields that draw their own ring", () => {
     expectInsetFieldRing(screen.getByLabelText("Name").className);
   });
 
-  // Its title draws an underline since #3024 (titleLineField.test.tsx); the
-  // buttons still must not pick up the fields' inset ring.
+  // Its title draws an underline since #3024 (titleLineField.test.tsx); its
+  // buttons take the button rings, not the fields' own.
   it("not the todo add dialog's buttons", () => {
     render(
       <TodoAddDialog

@@ -17,7 +17,7 @@ import { clampToViewport, useFloatingDismiss } from "./floating";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
 import { hasOpenDialogLayer } from "../../hooks/useDialogA11y";
-import { TITLE_LINE_FIELD } from "../styleTokens";
+import { FOCUS_RING_ON_ACCENT, TITLE_LINE_FIELD } from "../styleTokens";
 
 /*
  * ItemActionPopover (Issue #307) — the generic click bubble for an item.
@@ -429,7 +429,7 @@ export function ItemActionPopover({
           <button
             type="button"
             onClick={commitQuickEdit}
-            className="rounded-lumen-md bg-lumen-accent px-2.5 py-1 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+            className={`rounded-lumen-md bg-lumen-accent px-2.5 py-1 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 ${FOCUS_RING_ON_ACCENT}`}
           >
             {quickEdit.labels.save}
           </button>
@@ -541,7 +541,7 @@ export function ItemActionPopover({
             onEditDetail();
             onClose();
           }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+          className={`flex w-full items-center justify-center gap-1.5 rounded-lumen-md bg-lumen-accent px-3 py-1.5 text-xs font-medium text-lumen-on-accent transition-opacity hover:opacity-90 ${FOCUS_RING_ON_ACCENT}`}
         >
           {editDetailIcon ? (
             <span aria-hidden className="shrink-0 [&_svg]:size-3.5">

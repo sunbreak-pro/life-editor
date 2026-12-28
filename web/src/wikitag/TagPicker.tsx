@@ -163,7 +163,8 @@ function ChipFrame({
       ref={frameRef}
       tabIndex={-1}
       className={cn(
-        "inline-flex rounded-lumen-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent",
+        // The pill inside paints to the edge and would cover an inset ring.
+        "focus-ring-outside inline-flex rounded-lumen-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent",
         // The whole chip is the hold's target, at the 44px touch floor, and the
         // hold must not select the label or raise iOS's callout (as #2032 found
         // on the sidebar rows).

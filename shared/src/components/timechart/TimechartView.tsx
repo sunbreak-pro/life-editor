@@ -558,7 +558,8 @@ export function TimechartView({
           role="region"
           aria-label={labels.scrollLabel}
           tabIndex={0}
-          className="min-h-0 min-w-0 flex-1 overflow-auto bg-lumen-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lumen-accent"
+          // Outside: the sticky header and column would cover an inset ring.
+          className="focus-ring-outside min-h-0 min-w-0 flex-1 overflow-auto bg-lumen-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
         >
           {/*
            * A column flex box, so the column's filler under the last row can
@@ -1025,7 +1026,7 @@ function LooseHeading({
       aria-expanded={!folded}
       onClick={() => onToggle(row.key)}
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-1 rounded-lumen-sm text-left text-xs font-medium text-lumen-text-tertiary hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+        "-mx-1 flex min-w-0 flex-1 items-center gap-1 rounded-lumen-sm px-1 text-left text-xs font-medium text-lumen-text-tertiary hover:text-lumen-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
         narrow ? "min-h-11" : "min-h-7",
       )}
     >
@@ -1278,7 +1279,8 @@ function GoalBar({
         data-clipped-end={span.clippedEnd || undefined}
         {...handlers}
         className={cn(
-          "absolute top-1/2 block -translate-y-1/2 touch-pan-y select-none p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+          // The progress fill reaches the bar's edge and would cover an inset ring.
+          "focus-ring-outside absolute top-1/2 block -translate-y-1/2 touch-pan-y select-none p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
           span.clippedStart ? "rounded-l-none" : "rounded-l",
           span.clippedEnd ? "rounded-r-none" : "rounded-r",
           dragging

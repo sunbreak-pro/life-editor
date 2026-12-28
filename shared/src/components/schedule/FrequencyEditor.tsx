@@ -4,6 +4,7 @@ import type { FrequencyType, RoutineNode } from "../../types/routine";
 import {
   FIELD,
   FIELD_LABEL,
+  FOCUS_RING_ON_ACCENT,
   FOCUS_RING_TIGHT as CHIP_FOCUS,
 } from "../styleTokens";
 
@@ -184,7 +185,7 @@ export function FrequencyEditor({
                 className={cn(
                   "flex size-[34px] items-center justify-center rounded-full border text-xs font-medium transition-colors",
                   WEEKDAY_TAP_AREA,
-                  CHIP_FOCUS,
+                  active ? FOCUS_RING_ON_ACCENT : CHIP_FOCUS,
                   pending && "cursor-not-allowed opacity-60",
                   active
                     ? "border-lumen-accent bg-lumen-accent text-lumen-on-accent"

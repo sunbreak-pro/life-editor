@@ -137,7 +137,8 @@ export function TagPill({
           tabIndex={choice.tabIndex}
           onClick={choice.onChoose}
           onKeyDown={choice.onKeyDown}
-          className="inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11"
+          // Outside: it has no padding, so an inset ring would cross the dot.
+          className="focus-ring-outside inline-flex items-center gap-1 rounded-lumen-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lumen-accent max-md:min-h-11"
         >
           {lead}
           <span className={cn(checked && "font-semibold")}>{name}</span>
