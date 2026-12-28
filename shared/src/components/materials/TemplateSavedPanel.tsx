@@ -1,7 +1,7 @@
 import { isImeComposing } from "../../utils/imeGuard";
 import { cn } from "../cn";
 import { Modal } from "../Modal";
-import { FIELD, FIELD_LABEL, FOCUS_RING } from "../styleTokens";
+import { CARD_BTN_TAP, FIELD, FIELD_LABEL, FOCUS_RING } from "../styleTokens";
 
 /*
  * "Registered as a template" panel (#1179).
@@ -84,6 +84,7 @@ export function TemplateSavedPanel({
             onClick={onClose}
             className={cn(
               "rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover",
+              CARD_BTN_TAP,
               FOCUS_RING,
             )}
           >

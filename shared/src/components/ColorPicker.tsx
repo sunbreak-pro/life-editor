@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Palette } from "lucide-react";
 import { cn } from "./cn";
 import { ITEM_COLOR_PRESETS } from "./colorPresets";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "./styleTokens";
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -170,7 +171,12 @@ export function ColorPicker({
             "mt-2 w-fit rounded-lg border border-lumen-border bg-lumen-bg p-2 shadow-lumen-md",
           )}
         >
-          <div className="grid grid-cols-6 gap-1.5">
+          {/* Closer on a phone, where the swatches are larger: at the largest
+              text preset the row then just fits the Settings card at 375px.
+              Not closed to 0 like other icon buttons, and in px, because a
+              swatch is painted to its edge and the selected one's ring
+              reaches 3px past it. */}
+          <div className="grid grid-cols-6 gap-1.5 max-md:gap-lumen-1">
             {presets.map((color) => {
               const active = current?.toLowerCase() === color.toLowerCase();
               return (
@@ -183,13 +189,17 @@ export function ColorPicker({
                   onClick={() => pickPreset(color)}
                   className={cn(
                     "flex h-6 w-6 items-center justify-center rounded-md",
+                    ICON_TAP_NARROW,
                     "transition-transform hover:scale-110",
                     // Outside, so the ring never sits on the swatch's own
                     // color and the selected ring does not flip inward. Raised, so
                     // the next swatch cannot paint over it.
                     "focus-ring-outside focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+                    // Raised on a phone: at 360px the largest text preset
+                    // squeezes the gap under the ring's 3px, and the next
+                    // swatch would paint over it.
                     active &&
-                      "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg",
+                      "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg max-md:relative",
                   )}
                   style={{ backgroundColor: color }}
                 >
@@ -211,6 +221,7 @@ export function ColorPicker({
               "mt-2 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1",
               "text-[0.75rem] font-medium text-lumen-text-secondary",
               "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+              CARD_BTN_TAP,
             )}
           >
             <input
@@ -231,6 +242,7 @@ export function ColorPicker({
               "text-[0.75rem] font-medium text-lumen-text-secondary",
               "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+              CARD_BTN_TAP,
             )}
           >
             <Palette size={13} aria-hidden />

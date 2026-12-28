@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ColorPicker } from "../src/components";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
 
 /*
  * Shared color-change control (#586 pins). The behavior under guard here is
@@ -133,5 +134,62 @@ describe("ColorPicker — the palette is as wide as its content (#1875)", () => 
     // element would be settled by Tailwind's emission order, not by intent.
     const widths = panel().className.match(/(?:^|\s)w-\S+/g) ?? [];
     expect(widths.map((c) => c.trim())).toEqual(["w-fit"]);
+  });
+});
+
+/*
+ * #3252 — the panel at the phone's one control height. The class contract is
+ * pinned rather than a measured size, for the reason given above.
+ */
+describe("ColorPicker — the panel at the phone's one height (#3252)", () => {
+  /**
+   * Every phone-only class that sets a height, a width or a padding. Off
+   * className, because classList would fold a repeat away.
+   */
+  const phoneSizes = (el: Element) =>
+    el.className.split(/\s+/).filter((c) =>
+      /^max-md:(size|h|w|min-h|min-w|p|px|py|pt|pb)-/.test(c),
+    );
+  const swatches = () =>
+    screen.getAllByRole("button", { name: /^#[0-9a-f]{6}$/i });
+
+  it("squares every swatch, the selected one included", () => {
+    renderPicker({ current: "#2563eb" });
+    openPanel();
+    expect(swatches()).toHaveLength(12);
+    expect(screen.getByRole("button", { name: "#2563eb" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    for (const swatch of swatches()) {
+      // Exactly the one constant: `cn` is a plain join, so a second size
+      // would be settled by Tailwind's emit order.
+      expect(phoneSizes(swatch)).toEqual(ICON_TAP_NARROW.split(" "));
+      expect(swatch).toHaveClass("h-6", "w-6");
+    }
+  });
+
+  it("tightens the six columns on a phone only, and leaves the ring its room", () => {
+    renderPicker({ current: "#2563eb" });
+    openPanel();
+    const selected = screen.getByRole("button", { name: "#2563eb" });
+    const grid = selected.parentElement!;
+    expect(grid).toHaveClass("grid-cols-6", "gap-1.5", "max-md:gap-lumen-1");
+    expect(grid).not.toHaveClass("max-md:gap-0");
+    expect(selected).toHaveClass("max-md:relative");
+    expect(selected).not.toHaveClass("relative");
+  });
+
+  it("sizes the custom row and the clear button, not the colour square", () => {
+    renderPicker();
+    openPanel();
+    const row = customInput().closest("label")!;
+    const clear = screen.getByRole("button", { name: "Clear color" });
+    for (const el of [row, clear]) {
+      expect(phoneSizes(el)).toEqual(CARD_BTN_TAP.split(" "));
+      expect(el).toHaveClass("py-1");
+    }
+    expect(customInput()).toHaveClass("h-5", "w-5");
+    expect(phoneSizes(customInput())).toEqual([]);
   });
 });

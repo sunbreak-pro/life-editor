@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import {
   BUSY_SPINNER,
+  CARD_BTN_TAP,
   DISABLED_FILLED_BTN,
   FOCUS_RING,
   FOCUS_RING_ON_ACCENT,
   NoticePanel,
+  WRAP_BTN_TAP,
 } from "@life-editor/shared";
 
 /*
@@ -178,7 +180,7 @@ export function NotePasswordDialog({
               }
               aria-invalid={!!error || undefined}
               aria-describedby={error ? errId : undefined}
-              className={`mt-1 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 py-1.5 text-sm text-lumen-text ${FOCUS_RING}`}
+              className={`mt-1 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 py-1.5 text-sm text-lumen-text ${CARD_BTN_TAP} ${FOCUS_RING}`}
             />
           </label>
 
@@ -192,7 +194,7 @@ export function NotePasswordDialog({
                 autoComplete="new-password"
                 aria-invalid={!!error || undefined}
                 aria-describedby={error ? errId : undefined}
-                className={`mt-1 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 py-1.5 text-sm text-lumen-text ${FOCUS_RING}`}
+                className={`mt-1 w-full rounded-md border border-lumen-border bg-lumen-bg px-2 py-1.5 text-sm text-lumen-text ${CARD_BTN_TAP} ${FOCUS_RING}`}
               />
             </label>
           )}
@@ -209,6 +211,8 @@ export function NotePasswordDialog({
             />
           )}
 
+          {/* Both may fold on a phone: at the largest text preset the busy
+              label and cancel are together wider than the panel. */}
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
@@ -216,7 +220,7 @@ export function NotePasswordDialog({
               disabled={busy}
               // Outline: no fill to fade, so it keeps the opacity treatment
               // while its filled neighbour moves to the recess (#1803).
-              className={`rounded-md border border-lumen-border px-3 py-1.5 text-sm text-lumen-text hover:bg-lumen-hover disabled:opacity-40 ${FOCUS_RING}`}
+              className={`rounded-md border border-lumen-border px-3 py-1.5 text-sm text-lumen-text hover:bg-lumen-hover disabled:opacity-40 ${WRAP_BTN_TAP} ${FOCUS_RING}`}
             >
               {labels.cancel}
             </button>
@@ -229,7 +233,7 @@ export function NotePasswordDialog({
               type="submit"
               disabled={busy}
               aria-busy={busy}
-              className={`inline-flex items-center gap-1.5 rounded-md bg-lumen-accent px-3 py-1.5 text-sm text-lumen-on-accent hover:opacity-90 ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`}
+              className={`inline-flex items-center gap-1.5 rounded-md bg-lumen-accent px-3 py-1.5 text-sm text-lumen-on-accent hover:opacity-90 ${WRAP_BTN_TAP} ${FOCUS_RING_ON_ACCENT} ${DISABLED_FILLED_BTN}`}
             >
               {busy && (
                 <LoaderCircle aria-hidden className={`h-3.5 w-3.5 ${BUSY_SPINNER}`} />
