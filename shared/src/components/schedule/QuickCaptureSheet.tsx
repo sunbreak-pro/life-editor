@@ -226,7 +226,9 @@ function QuickCaptureFields({
           {isTodo ? labels.date : labels.startTime}
         </span>
         {/* `min-w-0` and `appearance-none` are #1036 / #1403's, see
-            ItemCreatePanel. The basis is what a whole date needs. */}
+            ItemCreatePanel. The basis is room for the digits of a date.
+            Chrome's own picker icon, which the iPhone does not draw, tucks
+            under them at the narrowest. */}
         <input
           type="date"
           value={date}
