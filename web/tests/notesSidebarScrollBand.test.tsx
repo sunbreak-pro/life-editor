@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { TemplateListPanel, type NoteNode } from "@life-editor/shared";
 import {
   NotesSidebarList,
@@ -117,9 +117,11 @@ const templates = (
 );
 
 function list({
+  notes = [NOTE],
   templatesSlot,
   pinnedCreate = false,
 }: {
+  notes?: NoteNode[];
   templatesSlot?: ReactNode;
   pinnedCreate?: boolean;
 }) {
@@ -140,7 +142,7 @@ function list({
       onToggleTagFilter={vi.fn()}
       onClearTagFilters={vi.fn()}
       listMode="flat"
-      defaultNotes={[NOTE]}
+      defaultNotes={notes}
       otherNotes={[]}
       othersPresentation="flyout"
       error={null}
@@ -238,11 +240,40 @@ describe("Notes list scroll margins against the stuck bands (#3176)", () => {
       "[&_*]:scroll-mb-[var(--note-list-bottom-band,0px)]",
     );
     expect(box?.className).toContain(
-      "[&_li_*]:scroll-mt-[var(--note-list-top-band,0px)]",
+      "[&_li,&_li_*]:scroll-mt-[var(--note-list-top-band,0px)]",
     );
+    // The row itself is a Tab stop, not only the buttons in it.
+    expect(screen.getByRole("listitem").tabIndex).toBe(0);
     expect(box?.contains(screen.getByTestId("template-list-panel"))).toBe(
       false,
     );
+  });
+
+  it("follows the new first heading once the last pinned note is unpinned", () => {
+    const { rerender } = render(
+      list({
+        notes: [
+          { ...NOTE, isPinned: true },
+          { ...NOTE, id: "note-b" },
+        ],
+      }),
+    );
+    const topOf = () =>
+      bandObservers()
+        .flatMap((o) => [...o.targets])
+        .find((el) => el.getAttribute("data-stuck-band") === "top");
+    expect(topOf()?.textContent).toContain("Pinned");
+
+    rerender(list({ notes: [NOTE] }));
+    expect(topOf()?.textContent).toContain("All");
+  });
+
+  it("still follows the bands after the remount StrictMode runs", () => {
+    const { container } = render(
+      <StrictMode>{list({ templatesSlot: templates })}</StrictMode>,
+    );
+    resizeBand("bottom", 210);
+    expect(bandVar(rootOf(container), "bottom")).toBe("210px");
   });
 
   it("stops observing when the list goes away", () => {

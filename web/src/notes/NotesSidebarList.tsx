@@ -657,9 +657,10 @@ export function NotesSidebarList({
         // A real box, not `display: contents`: opacity needs one to apply to.
         // The margins keep a focused row clear of the stuck bands
         // (useStuckBandHeights). The top one is for the rows only: a heading
-        // is the band itself.
+        // is the band itself. It names the `li` too, a Tab stop of its own
+        // where a row can be dragged.
         className={cn(
-          "[&_*]:scroll-mb-[var(--note-list-bottom-band,0px)] [&_li_*]:scroll-mt-[var(--note-list-top-band,0px)]",
+          "[&_*]:scroll-mb-[var(--note-list-bottom-band,0px)] [&_li,&_li_*]:scroll-mt-[var(--note-list-top-band,0px)]",
           searchBusy && BUSY_STALE,
         )}
         aria-busy={searchBusy || undefined}
