@@ -574,7 +574,7 @@ export function ScheduleOverlays({
    * it is never the day a user sees, because a sheet only ever opens with a
    * panel behind it.
    *
-   * #2624: on Mobile the sheet opens short (type, title, day, times) and goes
+   * #2624: on Mobile the sheet opens short (title, type, day, times) and goes
    * on to this same full panel only from its 「詳しく入力」. That second
    * step lives inside <QuickCaptureSheet>, so this host still opens and
    * closes one frame.
@@ -634,6 +634,7 @@ export function ScheduleOverlays({
       sheetTitle={t("scheduleScreen.addItem")}
       quickTitle={t("scheduleScreen.quickAddTitle")}
       detailLabel={t("scheduleScreen.openFullForm")}
+      whenLabel={t("scheduleScreen.quickAddWhen")}
       closeLabel={t("common.close")}
       initial={{
         date: create.panel?.date ?? create.anchorDate,

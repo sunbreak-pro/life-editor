@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { cn } from "./cn";
 import { FIELD, FIELD_LABEL } from "./styleTokens";
@@ -56,6 +57,12 @@ export interface TimeRangeFieldLabels {
   end: string;
 }
 
+/** The two time inputs, handed to a host that places them itself (#3212). */
+export interface TimeRangeRowFields {
+  start: ReactNode;
+  end: ReactNode;
+}
+
 export interface TimeRangeFieldProps {
   start: string;
   end: string;
@@ -74,6 +81,21 @@ export interface TimeRangeFieldProps {
    * Omit to render the bare times.
    */
   formatDuration?: (minutes: number) => string;
+  /**
+   * Lets the host put the two inputs into rows of its own (#3212: the quick
+   * add sheet sets the start time beside the day and the end time under it).
+   * No wrapper and no visible captions are drawn then, so `className` has
+   * nothing to land on; each input keeps its name from `labels`. The range
+   * rule stays here, which is why this hands out inputs rather than letting a
+   * host mount two single-time fields.
+   */
+  renderRows?: (fields: TimeRangeRowFields) => ReactNode;
+  /**
+   * The edge the option lists hang from. Default "left". An end option is
+   * wider than a narrow input ("10:15 (1 h 15 min)"), so an input sitting at
+   * the right edge of a phone needs "right" or its list runs off the screen.
+   */
+  listAlign?: "left" | "right";
   className?: string;
 }
 
@@ -125,6 +147,7 @@ function TimeCombo({
   onPick,
   onStep,
   renderOption,
+  listAlign,
 }: {
   value: string;
   ariaLabel: string;
@@ -139,6 +162,7 @@ function TimeCombo({
   /** ↑/↓ stepping (+1 / -1 grid step). */
   onStep: (direction: 1 | -1) => void;
   renderOption: (min: number) => string;
+  listAlign: "left" | "right";
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -202,7 +226,11 @@ function TimeCombo({
         <ul
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full min-w-max overflow-y-auto rounded-lumen-md border border-lumen-border bg-lumen-bg py-1 shadow-lumen-lg"
+          className={cn(
+            "absolute",
+            listAlign === "right" ? "right-0" : "left-0",
+            "top-full z-20 mt-1 max-h-48 w-full min-w-max overflow-y-auto rounded-lumen-md border border-lumen-border bg-lumen-bg py-1 shadow-lumen-lg",
+          )}
         >
           {options.map((min) => {
             const active = min === activeOption;
@@ -249,6 +277,8 @@ export function TimeRangeField({
   allowOvernight = false,
   stepMinutes = 15,
   formatDuration,
+  renderRows,
+  listAlign = "left",
   className,
 }: TimeRangeFieldProps) {
   const startMin = parseTimeInput(start) ?? 9 * 60;
@@ -319,6 +349,61 @@ export function TimeRangeField({
     return Math.min(Math.max(snapped, 0), 24 * 60 - stepMinutes);
   };
 
+  const startCombo = (
+    <TimeCombo
+      value={fmt(startMin)}
+      ariaLabel={labels.start}
+      options={startOptions}
+      activeOption={Math.floor(startMin / stepMinutes) * stepMinutes}
+      onCommitRaw={(raw) => {
+        const parsed = parseTimeInput(raw);
+        if (parsed != null) commitStart(parsed);
+      }}
+      onPick={commitStart}
+      onStep={(d) => {
+        const next = step(startMin, d);
+        // step() clamps to the grid's ends, so against a rail it can
+        // hand back a move in the WRONG direction — drop those.
+        if (d === 1 ? next > startMin : next < startMin) {
+          commitStart(next);
+        }
+      }}
+      renderOption={fmt}
+      listAlign={listAlign}
+    />
+  );
+  const endCombo = (
+    <TimeCombo
+      value={fmt(endMin)}
+      ariaLabel={labels.end}
+      options={endOptions}
+      // Snapped so an off-grid end (drag-resized 10:07) still highlights
+      // its nearest row instead of nothing.
+      activeOption={Math.floor(endMin / stepMinutes) * stepMinutes}
+      onCommitRaw={(raw) => {
+        const parsed = parseTimeInput(raw);
+        if (parsed != null) commitEnd(parsed);
+      }}
+      onPick={commitEnd}
+      onStep={(d) => {
+        const next = step(endMin, d);
+        // Same wrong-direction guard as the start, plus the range floor:
+        // stepping down against the start is a no-op, not a re-fix.
+        if ((d === 1 ? next > endMin : next < endMin) && next > startMin) {
+          commitEnd(next);
+        }
+      }}
+      renderOption={(min) =>
+        formatDuration
+          ? `${fmt(min)} (${formatDuration(min - startMin)})`
+          : fmt(min)
+      }
+      listAlign={listAlign}
+    />
+  );
+
+  if (renderRows) return renderRows({ start: startCombo, end: endCombo });
+
   /*
    * `min-w-0` is what lets the pair fit a phone (#1036). A flex item defaults
    * to `min-width: auto`, which floors it at the CONTENT's min-content width —
@@ -336,55 +421,11 @@ export function TimeRangeField({
     <div className={cn("flex gap-2", className)}>
       <label className={COMBO_COL}>
         {labels.start}
-        <TimeCombo
-          value={fmt(startMin)}
-          ariaLabel={labels.start}
-          options={startOptions}
-          activeOption={Math.floor(startMin / stepMinutes) * stepMinutes}
-          onCommitRaw={(raw) => {
-            const parsed = parseTimeInput(raw);
-            if (parsed != null) commitStart(parsed);
-          }}
-          onPick={commitStart}
-          onStep={(d) => {
-            const next = step(startMin, d);
-            // step() clamps to the grid's ends, so against a rail it can
-            // hand back a move in the WRONG direction — drop those.
-            if (d === 1 ? next > startMin : next < startMin) {
-              commitStart(next);
-            }
-          }}
-          renderOption={fmt}
-        />
+        {startCombo}
       </label>
       <label className={COMBO_COL}>
         {labels.end}
-        <TimeCombo
-          value={fmt(endMin)}
-          ariaLabel={labels.end}
-          options={endOptions}
-          // Snapped so an off-grid end (drag-resized 10:07) still highlights
-          // its nearest row instead of nothing.
-          activeOption={Math.floor(endMin / stepMinutes) * stepMinutes}
-          onCommitRaw={(raw) => {
-            const parsed = parseTimeInput(raw);
-            if (parsed != null) commitEnd(parsed);
-          }}
-          onPick={commitEnd}
-          onStep={(d) => {
-            const next = step(endMin, d);
-            // Same wrong-direction guard as the start, plus the range floor:
-            // stepping down against the start is a no-op, not a re-fix.
-            if ((d === 1 ? next > endMin : next < endMin) && next > startMin) {
-              commitEnd(next);
-            }
-          }}
-          renderOption={(min) =>
-            formatDuration
-              ? `${fmt(min)} (${formatDuration(min - startMin)})`
-              : fmt(min)
-          }
-        />
+        {endCombo}
       </label>
     </div>
   );

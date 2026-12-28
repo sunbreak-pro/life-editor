@@ -1,4 +1,5 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { DIALOG_AUTOFOCUS_SKIP } from "../../hooks/useDialogA11y";
 import { BottomSheet } from "../BottomSheet";
 import { cn } from "../cn";
 import { SegmentedControl } from "../SegmentedControl";
@@ -11,6 +12,7 @@ import {
 } from "../styleTokens";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
+import { AllDayCheck } from "./AllDayCheck";
 import {
   ItemCreatePanel,
   type ItemCreatePanelInitial,
@@ -28,8 +30,8 @@ import {
  *
  * #2624 put a short sheet in front of that panel, as the Claude Design
  * proposal's 「クイック追加」 draws it. The sheet rises over the lower part of
- * the screen and asks only for the type, the title, the day and (for an
- * event) the times. Its 「詳しく入力」 (#2849) writes nothing: it carries what was
+ * the screen and asks only for the title, the type, the day and (for an
+ * event) the times or "all day" (#3212). Its 「詳しく入力」 (#2849) writes nothing: it carries what was
  * typed into the full-screen panel (#874), where a repeat, tags and notes can
  * be added. Before, every add on a phone opened on all of those fields at
  * once (2026-11-04 owner's choice in #2624: the sheet first, the full page
@@ -81,6 +83,12 @@ export interface QuickCaptureSheetProps extends ItemCreatePanelProps {
    */
   detailLabel: string;
   /**
+   * Already-translated heading of the short sheet's date and time frame
+   * (「日時」, #3212), and that group's accessible name. Its own prop rather
+   * than one of `labels`: the full page has no such frame to name.
+   */
+  whenLabel: string;
+  /**
    * Already-translated name for the full page's close button (§6.4, #525).
    * The short sheet draws none since #3179 (see below).
    */
@@ -94,8 +102,10 @@ const DETAIL_BTN =
   "flex-1 rounded-lumen-md border border-lumen-border-strong py-2 text-center text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11";
 
 /**
- * The short sheet's fields (#2624). A todo takes a day and no time, so it is
- * sent all-day — the way the Todos tray's "add to today" writes one.
+ * The short sheet's fields (#2624): the title first, then the type tabs, then
+ * one 「日時」 frame for the day, the times and "all day" (#3212). A todo takes
+ * a day and no time, so it is sent all-day — the way the Todos tray's "add to
+ * today" writes one.
  */
 function QuickCaptureFields({
   initial,
@@ -104,6 +114,7 @@ function QuickCaptureFields({
   labels,
   formatDuration,
   detailLabel,
+  whenLabel,
   onDetail,
 }: Pick<
   ItemCreatePanelProps,
@@ -111,6 +122,8 @@ function QuickCaptureFields({
 > & {
   /** Already-translated name of the left button (see QuickCaptureSheetProps). */
   detailLabel: string;
+  /** Already-translated name of the date and time frame (same place). */
+  whenLabel: string;
   /** 「詳しく入力」: the draft, to seed the full panel with. */
   onDetail: (draft: ItemCreatePanelInitial) => void;
 }) {
@@ -119,7 +132,12 @@ function QuickCaptureFields({
   const [date, setDate] = useState(initial.date);
   const [start, setStart] = useState(initial.start ?? "09:00");
   const [end, setEnd] = useState(initial.end ?? "10:00");
+  // The event's own choice, kept apart from `isAllDay` below so a look at the
+  // todo tab and back does not leave the event all-day.
+  const [allDay, setAllDay] = useState(initial.isAllDay ?? false);
   const isTodo = type === "task";
+  const isAllDay = isTodo || allDay;
+  const whenId = useId();
 
   /*
    * The host keeps the tags and goals the full panel last staged until a
@@ -140,7 +158,7 @@ function QuickCaptureFields({
   const trimmed = title.trim();
   const submit = () => {
     if (!trimmed) return;
-    const slot: ItemCreateSlot = { date, start, end, isAllDay: isTodo };
+    const slot: ItemCreateSlot = { date, start, end, isAllDay };
     (isTodo ? handlers.onCreateTodo : handlers.onSubmitEvent)(
       trimmed,
       slot,
@@ -154,47 +172,73 @@ function QuickCaptureFields({
 
   return (
     <div data-quick-capture="" className="flex flex-col gap-3">
-      <div className="flex min-w-0 flex-col gap-1.5">
+      {/* First, so skipped for the opening focus: landing on it would raise
+          the keyboard before the user has looked at the sheet. */}
+      <input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={submitOnEnter}
+        placeholder={labels.title}
+        aria-label={labels.title}
+        {...DIALOG_AUTOFOCUS_SKIP}
+        className={FORM_TITLE_FIELD}
+      />
+      <SegmentedControl
+        options={[
+          { id: "event", label: labels.typeEvent },
+          { id: "task", label: labels.typeTodo },
+        ]}
+        value={type}
+        onChange={(id) => setType(id as ItemCreateType)}
+        label={labels.typeLabel}
+        size="compact"
+      />
+      {/* One grid rather than a box per row, so the date input stays mounted
+          (and keeps what is typed in it) while the times come and go beside
+          it. No `overflow-hidden`: the time lists hang out of the frame. */}
+      <div
+        role="group"
+        aria-labelledby={whenId}
+        className="grid grid-cols-[2.25rem_minmax(0,1fr)_5rem] items-center gap-2 rounded-lumen-md border border-lumen-border bg-lumen-bg-secondary p-2.5"
+      >
+        <div className="col-span-3 flex min-h-7 items-center justify-between">
+          <span id={whenId} className={FIELD_LABEL}>
+            {whenLabel}
+          </span>
+          {!isTodo && (
+            // The margins lend the check's 44px target the frame's padding and
+            // the row gap, so the heading row stays as low as its text needs.
+            <div className="-my-2 -mr-1.5">
+              <AllDayCheck
+                checked={allDay}
+                onToggle={() => setAllDay((v) => !v)}
+                label={labels.allDay}
+              />
+            </div>
+          )}
+        </div>
+        {/* The row names are for the eye: each input carries its own name. */}
         <span aria-hidden className={FIELD_LABEL}>
-          {labels.typeLabel}
+          {isTodo ? labels.date : labels.startTime}
         </span>
-        <SegmentedControl
-          options={[
-            { id: "event", label: labels.typeEvent },
-            { id: "task", label: labels.typeTodo },
-          ]}
-          value={type}
-          onChange={(id) => setType(id as ItemCreateType)}
-          label={labels.typeLabel}
-        />
-      </div>
-      <label className="flex min-w-0 flex-col gap-1.5">
-        <span className={FIELD_LABEL}>{labels.title}</span>
+        {/* `min-w-0` and `appearance-none` are #1036 / #1403's, see
+            ItemCreatePanel. */}
         <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          onBlur={() => {
+            if (!date) setDate(initial.date);
+          }}
           onKeyDown={submitOnEnter}
-          className={FORM_TITLE_FIELD}
+          aria-label={labels.date}
+          className={cn(
+            FIELD,
+            "min-w-0 appearance-none tabular-nums",
+            isAllDay && "col-span-2",
+          )}
         />
-      </label>
-      {/* The full panel's date line, less the all-day check: the wrap
-          bases and `min-w-0` are #1036 / #1403's, see ItemCreatePanel. */}
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-0 flex-1 basis-32 flex-col gap-1.5">
-          <span className={FIELD_LABEL}>{labels.date}</span>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            onBlur={() => {
-              if (!date) setDate(initial.date);
-            }}
-            onKeyDown={submitOnEnter}
-            aria-label={labels.date}
-            className={cn(FIELD, "min-w-0 appearance-none tabular-nums")}
-          />
-        </label>
-        {!isTodo && (
+        {!isAllDay && (
           <TimeRangeField
             start={start}
             end={end}
@@ -204,7 +248,18 @@ function QuickCaptureFields({
             }}
             labels={{ start: labels.startTime, end: labels.endTime }}
             formatDuration={formatDuration}
-            className="min-w-0 flex-[2] basis-44"
+            listAlign="right"
+            renderRows={(fields) => (
+              <>
+                {fields.start}
+                <span aria-hidden className={FIELD_LABEL}>
+                  {labels.endTime}
+                </span>
+                {/* Where the end day goes once an event can span days (#3181). */}
+                <span aria-hidden />
+                {fields.end}
+              </>
+            )}
           />
         )}
       </div>
@@ -213,9 +268,7 @@ function QuickCaptureFields({
             well be typed on the next screen. */}
         <button
           type="button"
-          onClick={() =>
-            onDetail({ type, title, date, start, end, isAllDay: isTodo })
-          }
+          onClick={() => onDetail({ type, title, date, start, end, isAllDay })}
           className={DETAIL_BTN}
         >
           {detailLabel}
@@ -239,6 +292,7 @@ export function QuickCaptureSheet({
   sheetTitle,
   quickTitle,
   detailLabel,
+  whenLabel,
   closeLabel,
   ...panel
 }: QuickCaptureSheetProps) {
@@ -260,7 +314,7 @@ export function QuickCaptureSheet({
         title={quickTitle}
         closeLabel={closeLabel}
         /*
-         * #3179: no heading and no ×, so the type row sits right under the
+         * #3179: no heading and no ×, so the title field sits right under the
          * handle (owner's request, 2026-12-19). A partial sheet keeps three
          * exits without the button: a swipe down on the handle, a tap on the
          * backdrop above it, and Escape. The full page below keeps its own
@@ -268,6 +322,9 @@ export function QuickCaptureSheet({
          */
         hideTitle
         hideClose
+        // The buttons are at the sheet's foot, which is where the keyboard
+        // comes up (#3212).
+        avoidKeyboard
       >
         <QuickCaptureFields
           initial={panel.initial}
@@ -276,6 +333,7 @@ export function QuickCaptureSheet({
           labels={panel.labels}
           formatDuration={panel.formatDuration}
           detailLabel={detailLabel}
+          whenLabel={whenLabel}
           onDetail={setDetail}
         />
       </BottomSheet>

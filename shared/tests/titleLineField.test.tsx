@@ -154,6 +154,7 @@ describe("the title fields use the line", () => {
         sheetTitle="Add item"
         quickTitle="Quick add"
         detailLabel="More details"
+        whenLabel="When"
         closeLabel="Close"
         initial={{ date: "2026-12-12" }}
         pools={{ todos: [], notes: [] }}
