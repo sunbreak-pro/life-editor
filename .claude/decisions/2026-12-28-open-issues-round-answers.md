@@ -10,7 +10,7 @@ topics: [completion-scope, schedule, timechart, filter, mobile, header]
 refs: ["#3176", "#3210", "#3211", "#3212", "#3213", "#3214", "#3215", "#3216", "#3238", "docs/vision/plans/2026-12-28-open-issues-round.md", "https://claude.ai/artifact/5MgWBVJL57LKpU2VDUApLu"]
 supersedes: ["docs/vision/plans/2026-11-16-completion-scope-and-schedule.md § 手順 5（12/20 で新しい機能の追加を止める）", "decisions/2026-12-13-schedule-side-column-homes.md § スマホの絞り込み"]
 superseded-by: []
-implemented-by: []
+implemented-by: ["#3241", "#3242", "#3243", "#3244", "#3245", "#3246", "#3247", "#3248", "#3249"]
 promoted-to: null
 ---
 
