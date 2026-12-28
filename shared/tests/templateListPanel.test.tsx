@@ -67,6 +67,8 @@ describe("TemplateListPanel pinned footer (#2580)", () => {
     for (const cls of ["sticky", "bottom-0", "bg-lumen-bg-subsidebar"]) {
       expect(panel.classList.contains(cls)).toBe(true);
     }
+    // The notes list finds the band by this to keep a focused row clear of it.
+    expect(panel.dataset.stuckBand).toBe("bottom");
   });
 
   it("marks the heading and every row with the template glyph", () => {

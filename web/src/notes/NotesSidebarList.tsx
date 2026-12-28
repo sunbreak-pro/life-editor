@@ -1,6 +1,8 @@
 import {
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -340,6 +342,7 @@ export function NotesSidebarList({
    * does not come back by itself when the query or the tag is cleared.
    */
   const { t } = useTranslation();
+  const bandRootRef = useStuckBandHeights();
   const [othersOpen, setOthersOpen] = useState(false);
   const othersId = useId();
   // The trigger as STATE (a callback ref), not a ref object: the flyout is
@@ -533,7 +536,7 @@ export function NotesSidebarList({
   );
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={bandRootRef} className="flex flex-col gap-2">
       {/* Search + sort (#283; one button + chip panel since #2577). The search
           box rides in the controls' slot so narrow can put the sort button to
           its right. Folder-create is gone — organization is tags now.
@@ -652,7 +655,14 @@ export function NotesSidebarList({
        */}
       <div
         // A real box, not `display: contents`: opacity needs one to apply to.
-        className={cn(searchBusy && BUSY_STALE)}
+        // The margins keep a focused row clear of the stuck bands
+        // (useStuckBandHeights). The top one is for the rows only: a heading
+        // is the band itself. It names the `li` too, a Tab stop of its own
+        // where a row can be dragged.
+        className={cn(
+          "[&_*]:scroll-mb-[var(--note-list-bottom-band,0px)] [&_li,&_li_*]:scroll-mt-[var(--note-list-top-band,0px)]",
+          searchBusy && BUSY_STALE,
+        )}
         aria-busy={searchBusy || undefined}
       >
         {isLoading ? (
@@ -949,7 +959,10 @@ export function NotesSidebarList({
         // target's 12px at the end of the list, where the box stops sticking
         // and would otherwise sit that far above the edge. The opaque fill
         // keeps the rows from showing through as they scroll under it.
-        <div className="sticky bottom-0 z-10 -mx-3 -mb-3 bg-lumen-bg-subsidebar">
+        <div
+          data-stuck-band="bottom"
+          className="sticky bottom-0 z-10 -mx-3 -mb-3 bg-lumen-bg-subsidebar"
+        >
           {templatesSlot && <div className="px-3">{templatesSlot}</div>}
           <div className="border-t border-lumen-border p-3">
             <Button
@@ -979,6 +992,70 @@ export function NotesSidebarList({
 }
 
 /**
+ * Publishes the heights of the list's two stuck bands as CSS variables on the
+ * root, for the list box's scroll margins (#3176).
+ *
+ * The browser scrolls a focused row into the scroller's box, and a row under
+ * a sticky band is already inside that box, so Tab left the row where nobody
+ * could see it. The bands' heights are not constants: the templates row folds
+ * open, and both follow the font-size setting.
+ *
+ * The scroll margin goes on the rows rather than a scroll padding on the
+ * scroller: that box belongs to every section's detail panel, and a padding
+ * there would also move the list when a button inside the band is focused.
+ */
+function useStuckBandHeights(): (el: HTMLDivElement | null) => void {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const bandsRef = useRef<(HTMLElement | null)[]>([]);
+  const observerRef = useRef<ResizeObserver | null>(null);
+
+  // No dependency list: the bands come and go with the slot, the width and the
+  // list mode. An unchanged pair returns before anything is measured.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const bottom =
+      Array.from(root.children).find(
+        (el): el is HTMLElement =>
+          el instanceof HTMLElement && el.dataset.stuckBand === "bottom",
+      ) ?? null;
+    const top = root.querySelector<HTMLElement>('[data-stuck-band="top"]');
+    const [prevTop, prevBottom] = bandsRef.current;
+    if (prevTop === top && prevBottom === bottom) return;
+    bandsRef.current = [top, bottom];
+
+    const publish = () => {
+      root.style.setProperty(
+        "--note-list-top-band",
+        `${top?.offsetHeight ?? 0}px`,
+      );
+      root.style.setProperty(
+        "--note-list-bottom-band",
+        `${bottom?.offsetHeight ?? 0}px`,
+      );
+    };
+    publish();
+    observerRef.current?.disconnect();
+    observerRef.current =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(publish);
+    if (top) observerRef.current?.observe(top);
+    if (bottom) observerRef.current?.observe(bottom);
+  });
+
+  return useCallback((el: HTMLDivElement | null) => {
+    rootRef.current = el;
+    if (el) return;
+    // Forgotten with the root, so a remount (StrictMode runs one) measures and
+    // observes again instead of taking the old pair for the current one.
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    bandsRef.current = [];
+  }, []);
+}
+
+/**
  * A group heading of the default list (#2576). Sticky, so the group a row
  * belongs to stays named while the list scrolls under it. Since #2927 it is
  * the tag headings' toggle, without their colour, drop target or hold menu.
@@ -1004,7 +1081,10 @@ function ListGroupHeading({
     // The toggle has no fill of its own, so the opaque one is here. `-mx-3`
     // runs it across the well's side padding, as the create box below does
     // (#2966), so rows do not show beside the heading while it is stuck.
-    <div className="sticky top-0 z-[1] -mx-3 shrink-0 bg-lumen-bg-subsidebar px-3">
+    <div
+      data-stuck-band="top"
+      className="sticky top-0 z-[1] -mx-3 shrink-0 bg-lumen-bg-subsidebar px-3"
+    >
       <GroupHeadingToggle
         icon={icon}
         name={label}
