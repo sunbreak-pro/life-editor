@@ -168,6 +168,39 @@ describe("SegmentedControl", () => {
     }
   });
 
+  /*
+   * #3212 — the type tabs of the quick add sheet. The track is 40px with its
+   * gutter, which jsdom cannot measure, so the class that sets it is pinned,
+   * in every label mode: a size missing from one table would render "undefined".
+   */
+  it.each([
+    ["wrapping labels", {}, "px-3", "text-sm"],
+    ["singleLineLabels", { singleLineLabels: true }, "px-1.5", "text-xs"],
+    ["truncateLabels", { truncateLabels: true }, "px-1", "text-xs"],
+  ])(
+    'draws a 40px track over a 44px target at size="compact" (%s)',
+    (_mode, props, padding, type) => {
+      renderControl({ size: "compact", ...props });
+      expect(screen.getByRole("tablist")).toHaveClass("p-0.5");
+      for (const tab of screen.getAllByRole("tab")) {
+        expect(tab).toHaveClass(
+          "min-h-[calc(var(--spacing-lumen-tap-touch)-0.25rem)]",
+          "relative",
+          "after:h-11",
+        );
+        expect(tab).not.toHaveClass("max-md:min-h-11");
+        const classes = tab.className.split(/\s+/);
+        expect(classes).not.toContain("undefined");
+        // One of each: `cn` cannot settle two (#830).
+        expect(classes.filter((c) => /^px-/.test(c))).toEqual([padding]);
+        expect(classes.filter((c) => /^text-(xs|sm)$/.test(c))).toEqual([type]);
+      }
+      expect(screen.getByRole("tab", { name: "Todos" })).toHaveClass(
+        "font-medium",
+      );
+    },
+  );
+
   it("leaves the default size without the overlay (it has no row to shrink)", () => {
     renderControl();
     for (const tab of screen.getAllByRole("tab")) {

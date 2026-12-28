@@ -748,6 +748,7 @@
     "linkFocusTodoInPanel": "Todo『{{title}}』を右のパネルに出しています",
     "quickAddPlaceholder": "予定を入力…",
     "quickAddTitle": "クイック追加",
+    "quickAddWhen": "日時",
     "openFullForm": "詳しく入力",
     "detailTitle": "予定の詳細",
     "editEventHeading": "予定の編集",

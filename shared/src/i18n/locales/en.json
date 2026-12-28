@@ -753,6 +753,7 @@
     "linkFocusTodoInPanel": "The todo \"{{title}}\" is in the right panel",
     "quickAddPlaceholder": "Enter an event…",
     "quickAddTitle": "Quick add",
+    "quickAddWhen": "When",
     "openFullForm": "More details",
     "detailTitle": "Event details",
     "editEventHeading": "Edit event",

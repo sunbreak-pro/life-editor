@@ -1,5 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   QuickCaptureSheet,
   type QuickCaptureLabels,
@@ -9,7 +16,7 @@ import {
 
 /*
  * QuickCaptureSheet (#280, moved from web CalendarTab) — the Mobile creation
- * frame. Since #2624 it opens as a short sheet (type, title, day, times) and
+ * frame. Since #2624 it opens as a short sheet (title, type, day, times) and
  * goes on to the unified <ItemCreatePanel> only from 「詳しく入力」, which
  * carries what was typed. These tests pin what the FRAME owns: the two stages,
  * what the short sheet sends, and the hand-over (the panel's own behaviour is
@@ -87,6 +94,7 @@ function renderSheet(props?: {
     sheetTitle: "Add item",
     quickTitle: "Quick add",
     detailLabel: "More details",
+    whenLabel: "When",
     closeLabel: "Close",
     initial: {
       date: props?.initialDate ?? DATE,
@@ -170,7 +178,7 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
     screen.getByText("Add and edit");
   });
 
-  it("opens part-way up the screen with only the type, title, day and times", () => {
+  it("opens part-way up the screen with only the title, type, day and times", () => {
     renderSheet();
     expect(shortSheet().className).not.toContain("h-full");
     expect(shortSheet().querySelector("[data-quick-capture]")).not.toBeNull();
@@ -181,7 +189,6 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
     screen.getByLabelText("End");
     // The rest waits on the full page.
     expect(screen.queryByText("Attach a note")).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "All day" })).toBeNull();
     expect(screen.queryByText("How to add")).toBeNull();
     expect(screen.queryByText("Tags")).toBeNull();
   });
@@ -287,7 +294,7 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
 
 /*
  * #3179 — the short sheet draws no 「クイック追加」 heading and no ×, so its
- * type row comes right under the handle. It still has a name for a screen
+ * first row (the title since #3212) comes right under the handle. It still has a name for a screen
  * reader, and it still closes three ways: swipe down, backdrop, Escape.
  * jsdom has no layout, so the spacing itself is a check on a real phone; what
  * is pinned here is the DOM that produces it.
@@ -302,20 +309,16 @@ describe("QuickCaptureSheet — no heading and no × on the short sheet (#3179)"
     expect(within(sheet).queryByRole("button", { name: "Close" })).toBeNull();
   });
 
-  it("puts the type row right under the handle", () => {
+  it("puts the title field right under the handle", () => {
     renderSheet();
     const strip = shortSheet().firstElementChild as HTMLElement;
     // The swipe strip holds the handle alone now: no header row under it.
     expect(strip.children).toHaveLength(1);
     expect(strip.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
-    // The body follows the strip, and the type row is the body's first row.
+    // The body follows the strip, and the title is the body's first row.
     const fields = strip.nextElementSibling?.firstElementChild as HTMLElement;
     expect(fields.hasAttribute("data-quick-capture")).toBe(true);
-    expect(
-      within(fields.firstElementChild as HTMLElement).getByRole("tablist", {
-        name: "Item type",
-      }),
-    ).toBeInTheDocument();
+    expect(fields.firstElementChild).toBe(screen.getByLabelText("Title"));
   });
 
   it("closes on a swipe down from the handle", () => {
@@ -343,6 +346,215 @@ describe("QuickCaptureSheet — no heading and no × on the short sheet (#3179)"
     goToDetail();
     within(fullPage()).getByRole("heading", { name: "Add item" });
     within(fullPage()).getByRole("button", { name: "Close" });
+  });
+});
+
+/*
+ * #3212 — the title comes first, then low type tabs, then one frame holding
+ * the day, the times and "all day". jsdom has no layout, so the look and the
+ * reach on a phone are checks in a real browser; what is pinned here is the
+ * order, which fields each kind of item shows, and what is sent.
+ */
+describe("QuickCaptureSheet — title first, one date and time frame (#3212)", () => {
+  const when = () => screen.getByRole("group", { name: "When" });
+  const allDay = () => screen.getByRole("checkbox", { name: "All day" });
+
+  it("lines up the title, the type tabs, the frame and the buttons", () => {
+    renderSheet();
+    const fields = shortSheet().querySelector("[data-quick-capture]");
+    expect(Array.from(fields?.children ?? [])).toEqual([
+      screen.getByLabelText("Title"),
+      screen.getByRole("tablist", { name: "Item type" }),
+      when(),
+      screen.getByText("More details").parentElement,
+    ]);
+  });
+
+  it("names the title inside the field and draws no caption over it or the tabs", () => {
+    renderSheet();
+    expect(screen.getByLabelText("Title")).toHaveAttribute(
+      "placeholder",
+      "Title",
+    );
+    expect(screen.queryByText("Title")).toBeNull();
+    expect(screen.queryByText("Item type")).toBeNull();
+  });
+
+  it("uses the low type tabs, whose target is still 44px", () => {
+    renderSheet();
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab).toHaveClass("after:h-11");
+      expect(tab).not.toHaveClass("max-md:min-h-11");
+    }
+  });
+
+  it("does not open on the title, which would raise the keyboard", async () => {
+    renderSheet();
+    // The focus lands a frame after opening; wait for where it does go.
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Event" })).toHaveFocus(),
+    );
+    expect(screen.getByLabelText("Title")).not.toHaveFocus();
+  });
+
+  it("holds the day and the start on one row and the end on the next", () => {
+    renderSheet();
+    const text = (el: Element) =>
+      el.getAttribute("aria-label") ??
+      el.querySelector("input")?.getAttribute("aria-label") ??
+      el.textContent;
+    const [heading, ...cells] = Array.from(when().children);
+    // The heading row: the name, then "all day" at its right end.
+    expect(heading.firstElementChild?.textContent).toBe("When");
+    expect(heading.lastElementChild?.contains(allDay())).toBe(true);
+    // name / day / time, then the end as a row of its own.
+    expect(cells.map(text)).toEqual(["Start", "Date", "Start", "End"]);
+    expect(cells[1]).toBe(screen.getByLabelText("Date"));
+    expect(cells[2].contains(screen.getByLabelText("Start"))).toBe(true);
+    expect(cells[3]).toHaveClass("basis-full");
+    expect(cells[3].firstElementChild?.textContent).toBe("End");
+    expect(cells[3].contains(screen.getByLabelText("End"))).toBe(true);
+  });
+
+  it("lets the start time wrap instead of cutting the day short", () => {
+    // jsdom has no layout, so this pins what makes the row wrap at the large
+    // text size: a wrapping row, and a basis under the day.
+    renderSheet();
+    expect(when()).toHaveClass("flex", "flex-wrap");
+    expect(screen.getByLabelText("Date")).toHaveClass("grow", "basis-30");
+  });
+
+  it("does not clip the time lists, and hangs them from the right edge", () => {
+    renderSheet();
+    expect(when().className).not.toContain("overflow-hidden");
+    fireEvent.focus(screen.getByRole("combobox", { name: "End" }));
+    expect(screen.getByRole("listbox", { name: "End" })).toHaveClass("right-0");
+  });
+
+  it("still moves the end along with the start", () => {
+    const { onSubmitEvent } = renderSheet();
+    const start = screen.getByLabelText("Start");
+    fireEvent.change(start, { target: { value: "1400" } });
+    fireEvent.blur(start);
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Dentist" },
+    });
+    fireEvent.click(screen.getByText("Add"));
+    expect(onSubmitEvent).toHaveBeenCalledWith(
+      "Dentist",
+      slot({ start: "14:00", end: "15:00" }),
+      [],
+    );
+  });
+
+  it("drops the times and keeps the day when all day is on, and adds it so", () => {
+    const { onSubmitEvent } = renderSheet();
+    const date = screen.getByLabelText("Date");
+    fireEvent.change(date, { target: { value: "2026-08-22" } });
+    expect(allDay()).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(allDay());
+
+    expect(allDay()).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByLabelText("Start")).toBeNull();
+    expect(screen.queryByLabelText("End")).toBeNull();
+    // The same input, not a fresh one that lost what was being typed.
+    expect(screen.getByLabelText("Date")).toBe(date);
+    expect(date).toHaveValue("2026-08-22");
+
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Holiday" },
+    });
+    fireEvent.click(screen.getByText("Add"));
+    expect(onSubmitEvent).toHaveBeenCalledWith(
+      "Holiday",
+      slot({ date: "2026-08-22", isAllDay: true }),
+      [],
+    );
+  });
+
+  it("brings the times back as they were when all day goes off", () => {
+    renderSheet({ initialStart: "19:00", initialEnd: "20:30" });
+    fireEvent.click(allDay());
+    fireEvent.click(allDay());
+    expect(screen.getByLabelText("Start")).toHaveValue("19:00");
+    expect(screen.getByLabelText("End")).toHaveValue("20:30");
+  });
+
+  it("hands all day on to the full page", () => {
+    const { onSubmitEvent } = renderSheet();
+    fireEvent.click(allDay());
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Holiday" },
+    });
+    goToDetail();
+
+    expect(fullPage()).toBeInTheDocument();
+    expect(allDay()).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByLabelText("Start")).toBeNull();
+    fireEvent.click(screen.getByText("Add"));
+    expect(onSubmitEvent).toHaveBeenCalledWith(
+      "Holiday",
+      slot({ isAllDay: true }),
+      [],
+    );
+  });
+
+  it("leaves a todo one date field and no all day", () => {
+    renderSheet();
+    fireEvent.click(screen.getByText("Todo"));
+    expect(Array.from(when().querySelectorAll("input"))).toEqual([
+      screen.getByLabelText("Date"),
+    ]);
+    expect(within(when()).getByText("Date")).toBeInTheDocument();
+    expect(within(when()).queryByText("Start")).toBeNull();
+    expect(within(when()).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("does not turn an event all-day for a look at the todo tab", () => {
+    const { onSubmitEvent } = renderSheet();
+    fireEvent.click(screen.getByText("Todo"));
+    fireEvent.click(screen.getByText("Event"));
+    expect(allDay()).toHaveAttribute("aria-checked", "false");
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Dentist" },
+    });
+    fireEvent.click(screen.getByText("Add"));
+    expect(onSubmitEvent).toHaveBeenCalledWith("Dentist", slot(), []);
+  });
+
+  describe("with the soft keyboard up", () => {
+    const realInnerHeight = window.innerHeight;
+    afterEach(() => {
+      // @ts-expect-error — clear the stub between tests.
+      delete window.visualViewport;
+      window.innerHeight = realInnerHeight;
+    });
+
+    it("raises the short sheet, and not the full page", () => {
+      const listeners = new Set<() => void>();
+      const viewport = {
+        width: 390,
+        height: 844,
+        offsetTop: 0,
+        offsetLeft: 0,
+        addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+        removeEventListener: (_type: string, fn: () => void) =>
+          listeners.delete(fn),
+      };
+      Object.defineProperty(window, "visualViewport", {
+        value: viewport,
+        configurable: true,
+      });
+      window.innerHeight = 844;
+      renderSheet();
+      act(() => {
+        viewport.height = 508;
+        listeners.forEach((fn) => fn());
+      });
+      expect(shortSheet().parentElement?.style.paddingBottom).toBe("336px");
+      goToDetail();
+      expect(fullPage().parentElement?.style.paddingBottom).toBe("");
+    });
   });
 });
 
