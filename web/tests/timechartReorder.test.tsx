@@ -964,6 +964,118 @@ describe("undoing while something is still being written (#3213)", () => {
     expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
   });
 
+  /** Three moves saved, the last two of them taken back. */
+  async function withTwoToRedo() {
+    const live = await withGbFirst();
+    drop("g:gc", "g:gb");
+    drop("g:ga", "g:gc");
+    expect(await live.stored()).toEqual(["g:ga", "g:gc", "g:gb"]);
+    headerUndo();
+    headerUndo();
+    expect(await live.stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    return live;
+  }
+  /** Every move is where the history says it is, one press each. */
+  async function walksTheHistory(stored: () => Promise<string[]>) {
+    headerUndo();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    headerUndo();
+    expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+    expect(history()).toBe("- redo");
+    headerRedo();
+    expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+    headerRedo();
+    expect(await stored()).toEqual(["g:gc", "g:gb", "g:ga"]);
+    headerRedo();
+    expect(await stored()).toEqual(["g:ga", "g:gc", "g:gb"]);
+    expect(history()).toBe("undo -");
+  }
+
+  it("writes the last of a redo, an undo and a redo pressed during one save", async () => {
+    const { service, stored } = await withTwoToRedo();
+    const orders = holdOrders(service);
+    headerRedo();
+    await orders.arrives();
+    headerUndo();
+    headerRedo();
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await walksTheHistory(stored);
+  });
+
+  it("still writes that last redo when the first one is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { service, stored } = await withTwoToRedo();
+    const orders = holdOrders(service);
+    headerRedo();
+    await orders.arrives();
+    headerUndo();
+    headerRedo();
+    await orders.refuse();
+    expect(drawnOf(TOP)).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await orders.open();
+    expect(await stored()).toEqual(["g:gc", "g:gb", "g:ga"]);
+    await walksTheHistory(stored);
+  });
+
+  it("offers no undo of a refused move while it is still being put back", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ds, service } = liveDS();
+    await mount(ds);
+    const orders = holdOrders(service);
+    drop("g:ga", "g:gc");
+    drop("g:gc", "g:gb");
+    expect(history()).toBe("undo -");
+    await orders.pass();
+    await orders.refuse();
+    // Its one landed number is on its way back.
+    await orders.arrives();
+    expect(history()).toBe("- -");
+    await orders.open();
+  });
+
+  it.each([
+    ["the refused one alone", 0, 0],
+    ["another one waiting behind it", 1, 0],
+    ["the one behind it taken back before", 1, 1],
+    ["both taken back before", 1, 2],
+  ])(
+    "can redo the move before, taken back while a refused one is put back: %s",
+    async (_, behind, undone) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { service, stored } = await withGbFirst();
+      const orders = holdOrders(service);
+      drop("g:gb", "g:gc");
+      if (behind > 0) drop("g:gc", "g:ga");
+      for (let i = 0; i < undone; i += 1) headerUndo();
+      await orders.pass();
+      await orders.refuse();
+      expect(drawnOf(TOP)).toEqual(["g:gb", "g:ga", "g:gc"]);
+      await orders.arrives();
+
+      headerUndo();
+      expect(drawnOf(TOP)).toEqual(["g:ga", "g:gb", "g:gc"]);
+      await orders.open();
+      expect(await stored()).toEqual(["g:ga", "g:gb", "g:gc"]);
+      await waitFor(() => expect(history()).toBe("- redo"));
+      headerRedo();
+      expect(await stored()).toEqual(["g:gb", "g:ga", "g:gc"]);
+      expect(history()).toBe("undo -");
+    },
+  );
+
+  it("leaves nothing to redo after a move made during an undo", async () => {
+    const { service, stored } = await withTwoToRedo();
+    const orders = holdOrders(service);
+    headerUndo();
+    await orders.arrives();
+    drop("g:gc", "g:ga");
+    await orders.open();
+    expect(await stored()).toEqual(["g:gc", "g:ga", "g:gb"]);
+    expect(history()).toBe("undo -");
+  });
+
   it("puts the order back when an undo is refused, and can take it back again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { ds, service, updateGoal } = liveDS();

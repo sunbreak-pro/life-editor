@@ -44,13 +44,16 @@ import type { TimechartSources } from "./useTimechartGoalWrites";
  * A move goes on the history when it is made, not when its save lands. Undo
  * pressed in between would otherwise take back the move before it, whose
  * numbers say nothing about where this one put the rows. For the same reason a
- * command does not carry its own move: Undo takes back the last move drawn and
+ * command is not tied to its own move: Undo takes back the last move drawn and
  * Redo makes the next one again. The history puts a command down only once its
  * write is over, so a move made during a redo sits under it there, and the
- * command on top is then not the last move.
+ * command on top is then not the last move. The two moves trade commands when
+ * that one is pressed, so each still has the one that stands for it.
  *
  * A refused turn puts back what it had already written, and takes with it the
- * turns that were counted on top of it.
+ * turns that were counted on top of it. A move among them leaves the history
+ * too, at once if it can: an Undo pressed while the numbers are going back is
+ * meant for whatever was done before it.
  */
 
 export interface UseTimechartReorderOptions {
@@ -89,13 +92,30 @@ interface OrderTurn {
   to: number;
 }
 
+/** What stands for a move on the history. */
+interface OrderCommand {
+  /** Take it off, whichever side it is on. */
+  forget: () => void;
+}
+
+interface OrderMove extends OrderTurn {
+  command: OrderCommand;
+}
+
 interface OrderQueue {
-  /** The turns not over yet, oldest first. */
+  /**
+   * The turns not over yet, oldest first. They are told apart by identity, so
+   * no object may be in here twice.
+   */
   turns: readonly OrderTurn[];
   /** The arrangement the last turn that is over left the rows in. */
   saved: number;
   /** The moves made, oldest first, taken back or not; never a refused one. */
-  moves: readonly OrderTurn[];
+  moves: readonly OrderMove[];
+  /** The refused moves whose command is still to be taken off the history. */
+  refused: readonly OrderMove[];
+  /** The undos and redos the history has not put down again yet. */
+  running: number;
   /** The end of the last write asked for; it never rejects. */
   tail: Promise<void>;
   /** Told of every change to `turns`, with the turn that is now over. */
@@ -111,6 +131,8 @@ function queueOf(dataService: DataService): OrderQueue {
       turns: [],
       saved: 0,
       moves: [],
+      refused: [],
+      running: 0,
       tail: Promise.resolve(),
       listeners: new Set(),
     };
@@ -168,20 +190,17 @@ async function writeOrder(
 }
 
 /**
- * Write a turn after the ones before it. Resolves to whether the rows are in
- * its arrangement then. A turn counted from another arrangement than the rows
- * are in, because one before it was refused, writes nothing; the rows are
- * still where it leads when it was the refused one's undo. Rejects when a
- * write of its own is refused.
+ * Write a turn, counted from what is drawn, after the ones before it. Resolves
+ * to whether it was written: it is not when a refused turn before it took it
+ * out. Rejects when a write of its own is refused.
  */
 function takeTurn(dataService: DataService, turn: OrderTurn): Promise<boolean> {
   const queue = queueOf(dataService);
-  if (turn.from !== drawnArrangement(queue)) return Promise.resolve(false);
   setTurns(queue, [...queue.turns, turn]);
 
   const landed: OrderWrite[] = [];
   const saving = queue.tail.then(async () => {
-    if (!queue.turns.includes(turn)) return queue.saved === turn.to;
+    if (!queue.turns.includes(turn)) return false;
     for (const write of turn.writes) {
       await writeOrder(dataService, turn.group, write.id, write.after);
       landed.push(write);
@@ -217,7 +236,15 @@ async function putBack(
     at = turn.to;
     return true;
   });
+  // An undo or a redo in the queue is an object of its own, so this finds only
+  // the moves that were never written.
+  const dropped = queue.moves.filter(
+    (move) => queue.turns.includes(move) && !kept.includes(move),
+  );
+  queue.moves = queue.moves.filter((move) => !dropped.includes(move));
+  queue.refused = [...queue.refused, ...dropped];
   setTurns(queue, [back, ...kept]);
+  forgetRefused(queue);
   for (const { id, before } of [...landed].reverse()) {
     // Refused as well, the re-read below shows what the service holds.
     await writeOrder(dataService, refused.group, id, before).catch(
@@ -231,57 +258,76 @@ async function putBack(
   );
 }
 
-/** Write a new move. One that is not written is not there to take back. */
-async function makeMove(
-  dataService: DataService,
-  move: OrderTurn,
-): Promise<boolean> {
+/**
+ * Take the refused moves off the history. Not while an undo or a redo runs:
+ * the history holds that command outside its two stacks, and `expireDomain`
+ * replaces the stack it is to be put down on, which would lose it.
+ */
+function forgetRefused(queue: OrderQueue): void {
+  if (queue.running > 0) return;
+  const { refused } = queue;
+  queue.refused = [];
+  for (const move of refused) move.command.forget();
+}
+
+function makeMove(dataService: DataService, move: OrderMove): Promise<boolean> {
   const queue = queueOf(dataService);
   queue.moves = [...queue.moves, move];
-  let written = false;
-  try {
-    written = await takeTurn(dataService, move);
-  } finally {
-    if (!written) queue.moves = queue.moves.filter((made) => made !== move);
-  }
-  return written;
+  return takeTurn(dataService, move);
 }
 
-/** An undo or a redo that did not happen stays on the history (#1668). */
-async function mustTakeTurn(
+/** Run the pressed `command` as the undo or the redo of `move`. */
+async function runCommand(
   dataService: DataService,
-  turn: OrderTurn | undefined,
+  command: OrderCommand,
+  move: OrderMove | undefined,
+  turnOf: (move: OrderMove) => OrderTurn,
 ): Promise<void> {
-  if (turn && !(await takeTurn(dataService, turn))) {
-    throw new Error("the change of order before this one was refused");
+  const queue = queueOf(dataService);
+  queue.running += 1;
+  try {
+    if (!move) return;
+    const own = [...queue.moves, ...queue.refused].find(
+      (other) => other.command === command,
+    );
+    if (own) own.command = move.command;
+    move.command = command;
+    const written = await takeTurn(dataService, turnOf(move));
+    // One that did not happen stays on the history (#1668). A refused move is
+    // off the chart as its undo asked, so that one has nothing to report.
+    if (!written && queue.moves.includes(move)) {
+      throw new Error("the change of order before this one was refused");
+    }
+  } finally {
+    // The history puts the command down in the promise callbacks after this
+    // one, which are over by the next task.
+    setTimeout(() => {
+      queue.running -= 1;
+      forgetRefused(queue);
+    });
   }
 }
 
-function undoLastMove(dataService: DataService): Promise<void> {
+function undoLastMove(
+  dataService: DataService,
+  command: OrderCommand,
+): Promise<void> {
   const queue = queueOf(dataService);
   const at = drawnArrangement(queue);
   const last = queue.moves.find((move) => move.to === at);
-  return mustTakeTurn(dataService, last && reversed(last));
+  return runCommand(dataService, command, last, reversed);
 }
 
-function redoNextMove(dataService: DataService): Promise<void> {
+function redoNextMove(
+  dataService: DataService,
+  command: OrderCommand,
+): Promise<void> {
   const queue = queueOf(dataService);
   const at = drawnArrangement(queue);
   // The latest: a move made after an undo replaces the one taken back.
   const next = queue.moves.findLast((move) => move.from === at);
-  return mustTakeTurn(dataService, next);
-}
-
-/**
- * Resolves once no turn is left and the history has heard of it. The history
- * holds a command between its two stacks while it runs, and puts it down in the
- * promise callbacks after the turn; those are over by the next task.
- */
-async function idle(queue: OrderQueue): Promise<void> {
-  do {
-    await queue.tail;
-    await new Promise((resolve) => setTimeout(resolve));
-  } while (queue.turns.length > 0);
+  // A copy: the move itself, or an earlier redo of it, may still be queued.
+  return runCommand(dataService, command, next, (move) => ({ ...move }));
 }
 
 /** `sources` with the numbers of one turn in them. */
@@ -368,39 +414,36 @@ export function useTimechartReorder({
   const moveRow = useCallback(
     (move: TimechartRowMove): void => {
       const from = drawnRef.current;
+      // A refusal has just changed what is drawn, and the chart on screen is
+      // still the one from before: the move was made on rows no longer so.
+      if (from.arrangement !== drawnArrangement(queueOf(dataService))) return;
       const writes = planTimechartOrder(move, from.sources);
       if (writes.length === 0) return;
-      const turn: OrderTurn = {
-        group: move.group,
-        writes,
-        from: from.arrangement,
-        to: newArrangement(),
-      };
+      const to = newArrangement();
       // A domain of its own, and `expiresWithProvider`, are what let
       // `expireDomain` take this one command off the history. Nothing else
       // names the domain, so the command outlives the tab as the others do.
-      const domain = `timechartOrder:${turn.to}`;
+      const domain = `timechartOrder:${to}`;
+      const command: OrderCommand = {
+        forget: () => undoRedoRef.current?.expireDomain(domain),
+      };
       const label: GoalsUndoLabel = "reorderTimechart";
       undoRedoRef.current?.push(domain, {
         label,
-        undo: () => undoLastMove(dataService),
-        redo: () => redoNextMove(dataService),
+        undo: () => undoLastMove(dataService, command),
+        redo: () => redoNextMove(dataService, command),
         expiresWithProvider: true,
       });
-      const forget = async (): Promise<void> => {
-        await idle(queueOf(dataService));
-        undoRedoRef.current?.expireDomain(domain);
-      };
-      makeMove(dataService, turn).then(
-        (written) => {
-          if (!written) void forget();
-        },
-        (err: unknown) => {
-          console.error("[TimechartTab] arranging the rows failed", err);
-          toast?.showToast("danger", t("timechart.reorderFailed"));
-          void forget();
-        },
-      );
+      makeMove(dataService, {
+        group: move.group,
+        writes,
+        from: from.arrangement,
+        to,
+        command,
+      }).catch((err: unknown) => {
+        console.error("[TimechartTab] arranging the rows failed", err);
+        toast?.showToast("danger", t("timechart.reorderFailed"));
+      });
     },
     [dataService, toast, t],
   );
