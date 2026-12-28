@@ -44,7 +44,10 @@ import {
 import { useItemConversion } from "./useItemConversion";
 import { useScheduleTodoChips } from "./useScheduleTodoChips";
 import { useScheduleRepeats } from "./useScheduleRepeats";
-import { useScheduleGridFilters } from "./useScheduleGridFilters";
+import {
+  useScheduleFilterStateOptional,
+  useScheduleGridFilters,
+} from "./useScheduleGridFilters";
 import { useExistingEventPool } from "./useExistingEventPool";
 import { useScheduleCreateFlow } from "./useScheduleCreateFlow";
 import { useScheduleSelection } from "./useScheduleSelection";
@@ -504,6 +507,9 @@ export function CalendarTab({
   // same way and from the same place Settings writes it. The filters hook
   // keeps the rule; the answer lives in localStorage.
   const { holidaysHidden, setHolidaysHidden } = useHolidayVisibilityPref();
+  // #3210: the other three are held above the section switch, so they outlive
+  // this tab.
+  const filterState = useScheduleFilterStateOptional();
 
   const {
     repeatsHidden,
@@ -552,6 +558,7 @@ export function CalendarTab({
     selected,
     setSelectedId,
     setPopover,
+    filterState,
   });
 
   // #1173: everything the filter panel draws, assembled from the two Contexts

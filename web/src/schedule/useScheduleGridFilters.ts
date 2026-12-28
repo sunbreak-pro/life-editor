@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -74,10 +76,13 @@ import {
  * left. The same three run over the side column's day list (`filterDayRows`),
  * so the list and the calendar never disagree about what is shown.
  *
- * None of the three is persisted, and for the same reason: a filter restored
- * at startup shows a calendar that is missing most of the day, and the next
- * event gets booked into a slot that only looks free. They compose as an AND
- * and none resets another.
+ * The three last as long as the app stays open, and no longer (#3210). Leaving
+ * the section or its Calendar tab unmounts this hook, so the values are held
+ * above the section switch by ScheduleFilterStateProvider and arrive as
+ * `filterState`. A reload puts every row back, and that is deliberate: a filter
+ * restored at startup shows a calendar that is missing most of the day, and the
+ * next event gets booked into a slot that only looks free. They compose as an
+ * AND and none resets another.
  *
  * The holiday filter IS persisted, and the sentence above is exactly why it is
  * the exception (#1802, decision D-20260919-sched-5 = B). What it hides are
@@ -88,6 +93,33 @@ import {
  * `useHolidayVisibilityPref`, like `holidayColor` next to it — this hook owns
  * the rule, not where the answer is kept.
  */
+
+/** The three filters' values and their writes (#3210). */
+export interface ScheduleFilterState {
+  repeatsHidden: boolean;
+  setRepeatsHidden: (next: boolean) => void;
+  /** The ticks as picked; the hook drops the ids of deleted tags itself. */
+  pickedTagIds: string[];
+  setPickedTagIds: (next: string[]) => void;
+  kind: ScheduleKindFilter;
+  setKind: (next: ScheduleKindFilter) => void;
+}
+
+/*
+ * The Context and its reader sit here rather than beside their Provider
+ * (ScheduleFilterStateContext.tsx): react-refresh/only-export-components
+ * refuses a component file that also exports either.
+ */
+export const ScheduleFilterStateContext =
+  createContext<ScheduleFilterState | null>(null);
+
+/**
+ * Null outside the Provider, never a throw: CalendarTab is also rendered on its
+ * own, without AppProviders, and then keeps the filters to itself.
+ */
+export function useScheduleFilterStateOptional(): ScheduleFilterState | null {
+  return useContext(ScheduleFilterStateContext);
+}
 
 export interface UseScheduleGridFiltersArgs {
   /** The visible window's schedule rows, unfiltered. */
@@ -115,6 +147,11 @@ export interface UseScheduleGridFiltersArgs {
   setSelectedId: (id: string | null) => void;
   /** Closing the bubble is half of dropping a selection it is anchored to. */
   setPopover: (popover: null) => void;
+  /**
+   * Where the three filters are kept across an unmount (#3210). Omit it, or
+   * pass null, and they live and die with this hook.
+   */
+  filterState?: ScheduleFilterState | null;
 }
 
 /** Stable empty list, so hiding holidays does not remount the two grids. */
@@ -152,10 +189,26 @@ export function useScheduleGridFilters({
   selected,
   setSelectedId,
   setPopover,
+  filterState,
 }: UseScheduleGridFiltersArgs) {
-  const [repeatsHidden, setRepeatsHidden] = useState(false);
-  const [pickedTagIds, setPickedTagIds] = useState<string[]>([]);
-  const [kind, setKindState] = useState<ScheduleKindFilter>("all");
+  const [ownRepeatsHidden, setOwnRepeatsHidden] = useState(false);
+  const [ownTagIds, setOwnTagIds] = useState<string[]>([]);
+  const [ownKind, setOwnKind] = useState<ScheduleKindFilter>("all");
+  const {
+    repeatsHidden,
+    setRepeatsHidden,
+    pickedTagIds,
+    setPickedTagIds,
+    kind,
+    setKind: setKindState,
+  } = filterState ?? {
+    repeatsHidden: ownRepeatsHidden,
+    setRepeatsHidden: setOwnRepeatsHidden,
+    pickedTagIds: ownTagIds,
+    setPickedTagIds: setOwnTagIds,
+    kind: ownKind,
+    setKind: setOwnKind,
+  };
 
   const { visible: repeatFilteredItems, hiddenCount: hiddenRepeats } = useMemo(
     () => applyRepeatFilter(rangeItems, repeatsHidden),
@@ -411,7 +464,7 @@ export function useScheduleGridFilters({
       setSelectedId(null);
       setPopover(null);
     }
-  }, [repeatsHidden, selected, setSelectedId, setPopover]);
+  }, [repeatsHidden, setRepeatsHidden, selected, setSelectedId, setPopover]);
 
   /*
    * #1626. No selection guard beside it, unlike rule 3 above: a holiday can
@@ -445,7 +498,7 @@ export function useScheduleGridFilters({
       setPopover(null);
       if (next === "todos" && selectedRef.current) setSelectedId(null);
     },
-    [setSelectedId, setPopover],
+    [setKindState, setSelectedId, setPopover],
   );
 
   /*
@@ -469,7 +522,7 @@ export function useScheduleGridFilters({
         setPopover(null);
       }
     },
-    [selected, allAssignments, setSelectedId, setPopover],
+    [selected, allAssignments, setPickedTagIds, setSelectedId, setPopover],
   );
 
   /**
@@ -526,7 +579,7 @@ export function useScheduleGridFilters({
     setRepeatsHidden(false);
     setPickedTagIds([]);
     setKindState("all");
-  }, []);
+  }, [setRepeatsHidden, setPickedTagIds, setKindState]);
 
   /*
    * #506: creation clears the LENS only, never the repeat filter.
@@ -538,7 +591,10 @@ export function useScheduleGridFilters({
    * come through here — nothing new is on the grid to reveal, so the lens the
    * user set stays where they put it.
    */
-  const clearTagLens = useCallback(() => setPickedTagIds([]), []);
+  const clearTagLens = useCallback(
+    () => setPickedTagIds([]),
+    [setPickedTagIds],
+  );
 
   /*
    * #2990: what a create clears — the lens as above, and the kind too, since
@@ -547,7 +603,7 @@ export function useScheduleGridFilters({
   const clearForCreate = useCallback(() => {
     setPickedTagIds([]);
     setKindState("all");
-  }, []);
+  }, [setPickedTagIds, setKindState]);
 
   /*
    * #2990: the closed column's 「すべて表示」 beside "N hidden": the two things
@@ -557,7 +613,7 @@ export function useScheduleGridFilters({
   const clearLensAndKind = useCallback(() => {
     setPickedTagIds([]);
     setKindState("all");
-  }, []);
+  }, [setPickedTagIds, setKindState]);
 
   /*
    * #2990: the side column's 「すべて表示」 — every filter back at once.
@@ -569,7 +625,7 @@ export function useScheduleGridFilters({
     setPickedTagIds([]);
     setKindState("all");
     setHolidaysHidden(false);
-  }, [setHolidaysHidden]);
+  }, [setRepeatsHidden, setPickedTagIds, setKindState, setHolidaysHidden]);
 
   return {
     repeatsHidden,
