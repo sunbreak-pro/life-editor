@@ -150,11 +150,11 @@ describe("SegmentedControl", () => {
   });
 
   /*
-   * #3215 — on a phone the TRACK measures one control, its gutter included, at
-   * every size and in every label mode. jsdom has no layout, so the classes that
-   * add up to it are pinned: the gutter on the track, and a segment that is the
-   * control height less that gutter. All nine rows, because a size missing from
-   * one table would render "undefined".
+   * #3215 — on a phone a SEGMENT is one control high, at every size and in
+   * every label mode. The header's tab is the height the owner matched the
+   * other controls to, so the gutter is added outside it. jsdom has no layout,
+   * so the classes are pinned. All nine rows, because a size missing from one
+   * table would render "undefined".
    */
   const SIZES = ["md", "sm", "compact"] as const;
   const MODES = [
@@ -164,37 +164,26 @@ describe("SegmentedControl", () => {
   ] as const;
 
   describe.each(SIZES)('the phone height at size="%s" (#3215)', (size) => {
-    it.each(MODES)("makes the track one control high (%s)", (_mode, props) => {
+    it.each(MODES)("makes a segment one control high (%s)", (_mode, props) => {
       renderControl({ size, ...props });
       expect(screen.getByRole("tablist")).toHaveClass("p-0.5");
       for (const tab of screen.getAllByRole("tab")) {
-        expect(tab).toHaveClass(
-          "max-md:min-h-[calc(var(--spacing-lumen-control-narrow)-0.25rem)]",
-          "max-md:py-0.5",
-        );
         const classes = tab.className.split(/\s+/);
         expect(classes).not.toContain("undefined");
         // One of each: `cn` cannot settle two (#830).
         expect(classes.filter((c) => /^max-md:(min-)?h-/.test(c))).toEqual([
           "max-md:h-auto",
-          "max-md:min-h-[calc(var(--spacing-lumen-control-narrow)-0.25rem)]",
+          "max-md:min-h-lumen-control-narrow",
         ]);
         expect(classes.filter((c) => /^px-/.test(c))).toHaveLength(1);
         expect(classes.filter((c) => /^text-(xs|sm)$/.test(c))).toHaveLength(1);
       }
     });
 
-    it("presses across the gutter and no further", () => {
+    it("is pressed at the height it is drawn at", () => {
       renderControl({ size });
       for (const tab of screen.getAllByRole("tab")) {
-        expect(tab).toHaveClass(
-          "max-md:relative",
-          "max-md:after:absolute",
-          "max-md:after:-inset-y-0.5",
-        );
-        // The 2.75rem target it used to hang, and the Desktop box, stay clear.
-        expect(tab).not.toHaveClass("after:h-11");
-        expect(tab).not.toHaveClass("relative");
+        expect(tab.className).not.toContain("after:");
       }
     });
 

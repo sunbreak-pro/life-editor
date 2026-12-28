@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "./cn";
 import { stepSegmentFocus } from "./segmentedKeyNav";
-import { SEGMENT_NARROW } from "./styleTokens";
+import { WRAP_BTN_TAP } from "./styleTokens";
 
 export interface SegmentedOption {
   id: string;
@@ -27,18 +27,19 @@ export interface SegmentedOption {
  *    md with less height; since #3215 the two draw the same on a phone, which
  *    is the only place it is used.
  *
- * The size does not decide the height on a phone. There the TRACK, its gutter
- * included, measures one control at every size (SEGMENT_NARROW, #3215), so it
- * lines up with the buttons and fields in its row. Pressing is the same height
- * as drawing: the 44px `::after` that "sm" and "compact" hung over the pill is
- * gone, because the owner chose 33px for the press area too (2026-12-28).
+ * The size does not decide the height on a phone. There a SEGMENT is one control
+ * high at every size (WRAP_BTN_TAP, #3215): the height "sm" already drew, which
+ * every other control was then matched to. The track is its gutter taller.
+ * Pressing is the same height as drawing. The 44px `::after` that "sm" and
+ * "compact" hung over the pill is gone, because the owner chose 33px for the
+ * press area too (2026-12-28).
  */
 export type SegmentedControlSize = "md" | "sm" | "compact";
 
 const SIZE_CLASSES: Record<SegmentedControlSize, string> = {
-  md: `px-3 py-1.5 text-sm ${SEGMENT_NARROW}`,
-  sm: `px-2.5 py-1.5 text-xs ${SEGMENT_NARROW}`,
-  compact: `px-3 py-0.5 text-sm ${SEGMENT_NARROW}`,
+  md: `px-3 py-1.5 text-sm ${WRAP_BTN_TAP}`,
+  sm: `px-2.5 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  compact: `px-3 py-0.5 text-sm ${WRAP_BTN_TAP}`,
 };
 
 /*
@@ -60,9 +61,9 @@ const SIZE_CLASSES: Record<SegmentedControlSize, string> = {
  * three long labels a single row in a 320px panel.
  */
 const SINGLE_LINE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
-  md: `px-1.5 py-1.5 text-xs ${SEGMENT_NARROW}`,
-  sm: `px-1.5 py-1.5 text-xs ${SEGMENT_NARROW}`,
-  compact: `px-1.5 py-0.5 text-xs ${SEGMENT_NARROW}`,
+  md: `px-1.5 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  sm: `px-1.5 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  compact: `px-1.5 py-0.5 text-xs ${WRAP_BTN_TAP}`,
 };
 
 /*
@@ -71,9 +72,9 @@ const SINGLE_LINE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
  * reason as above.
  */
 const TRUNCATE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
-  md: `px-1 py-1.5 text-xs ${SEGMENT_NARROW}`,
-  sm: `px-1 py-1.5 text-xs ${SEGMENT_NARROW}`,
-  compact: `px-1 py-0.5 text-xs ${SEGMENT_NARROW}`,
+  md: `px-1 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  sm: `px-1 py-1.5 text-xs ${WRAP_BTN_TAP}`,
+  compact: `px-1 py-0.5 text-xs ${WRAP_BTN_TAP}`,
 };
 
 /*

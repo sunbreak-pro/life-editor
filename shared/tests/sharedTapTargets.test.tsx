@@ -14,7 +14,6 @@ import {
 import {
   CARD_BTN_TAP,
   ICON_TAP_NARROW,
-  SEGMENT_NARROW,
   WRAP_BTN_TAP,
 } from "../src/components/styleTokens";
 import { RightSidebarProvider } from "../src/context";
@@ -163,7 +162,7 @@ describe("#1512 — shared narrow chrome meets the touch floor", () => {
       />,
     );
     const tab = screen.getByRole("tab", { name: "朝刊" });
-    expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
+    expect(tab).toHaveClass(...WRAP_BTN_TAP.split(" "));
     expect(tab).not.toHaveClass("after:h-11");
   });
 
@@ -188,7 +187,7 @@ describe("#1512 — shared narrow chrome meets the touch floor", () => {
         />,
       );
       const tab = screen.getByRole("tab", { name: "今日の流れ" });
-      expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
+      expect(tab).toHaveClass(...WRAP_BTN_TAP.split(" "));
       // Desktop keeps the height it is drawn at.
       expect(tab).toHaveClass("py-1.5");
       expect(tab).not.toHaveClass("after:h-11");

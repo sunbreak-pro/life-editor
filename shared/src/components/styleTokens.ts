@@ -71,7 +71,9 @@ export const CARD_BTN_TAP =
 /**
  * CARD_BTN_TAP for a label that may wrap: the same height while it is one line,
  * and the box grows with the second line where a fixed height would let the
- * text spill over the border.
+ * text spill over the border. A segment of a track takes this too. The owner
+ * measured the other controls against the header's tab, so it is the tab that
+ * stands at this height and the track is its gutter taller.
  */
 export const WRAP_BTN_TAP =
   "max-md:h-auto max-md:min-h-lumen-control-narrow max-md:py-0.5";
@@ -91,18 +93,6 @@ export const ICON_TAP_NARROW =
  */
 export const FRAMED_FIELD_NARROW =
   "max-md:h-full max-md:min-h-0 max-md:py-0";
-
-/**
- * One segment of a track that has a `p-0.5` gutter. The 0.25rem taken off is
- * that gutter above and below, so it is the TRACK that measures one control. A
- * floor rather than a height, so a label that wraps still grows the segment.
- *
- * The `::after` covers the gutter, which makes the whole height of the track
- * pressable. It reaches no further: in a track that wraps into two rows the gap
- * is as wide as the gutter, so it stops at the neighbour's edge.
- */
-export const SEGMENT_NARROW =
-  "max-md:h-auto max-md:min-h-[calc(var(--spacing-lumen-control-narrow)-0.25rem)] max-md:py-0.5 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-0.5 max-md:after:content-['']";
 
 /**
  * A multi-line field that sets its own `min-h-*` (#2427). Everything FIELD is
@@ -195,8 +185,7 @@ export const TAP_TARGET =
  * own box would set the height of its row if it grew.
  *
  * Not for a one-line control on a phone: since #3215 those are pressed at the
- * height they are drawn at, and the segmented tracks that used this carry
- * SEGMENT_NARROW instead.
+ * height they are drawn at, segmented tracks included.
  *
  * `inset-x-0` holds the extension to the control's OWN width, so it claims only
  * the space directly above and below. That is safe where the space is empty and

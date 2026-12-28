@@ -362,9 +362,7 @@ describe("ScheduleSidebar — the kind tabs (#3007)", () => {
     render(<ScheduleSidebar {...makeProps({ isWide: false })} />);
     for (const tab of screen.getAllByRole("tab")) {
       const cls = tab.className.split(" ");
-      expect(cls).toContain(
-        "max-md:min-h-[calc(var(--spacing-lumen-control-narrow)-0.25rem)]",
-      );
+      expect(cls).toContain("max-md:min-h-lumen-control-narrow");
       expect(cls).not.toContain("max-md:min-h-11");
       expect(cls).not.toContain("after:h-11");
     }

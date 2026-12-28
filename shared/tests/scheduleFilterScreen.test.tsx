@@ -12,7 +12,7 @@ import {
   type ScheduleFilterScreenProps,
   type TagFilterPanelProps,
 } from "../src/components/schedule";
-import { SEGMENT_NARROW } from "../src/components/styleTokens";
+import { WRAP_BTN_TAP } from "../src/components/styleTokens";
 import { RightSidebarProvider } from "../src/context";
 
 /*
@@ -273,7 +273,7 @@ describe("ScheduleFilterScreen — the frame", () => {
     }
     // The tabs are SegmentedControl's, at its own phone height (#3215).
     for (const tab of screen.getAllByRole("tab")) {
-      expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
+      expect(tab).toHaveClass(...WRAP_BTN_TAP.split(" "));
     }
   });
 });

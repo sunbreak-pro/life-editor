@@ -13,7 +13,7 @@ import {
   type QuickCaptureSheetProps,
   type ItemCreateSlot,
 } from "../src/components";
-import { SEGMENT_NARROW } from "../src/components/styleTokens";
+import { WRAP_BTN_TAP } from "../src/components/styleTokens";
 
 /*
  * QuickCaptureSheet (#280, moved from web CalendarTab) — the Mobile creation
@@ -384,7 +384,7 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
   it("draws the type tabs at the phone's one control height (#3215)", () => {
     renderSheet();
     for (const tab of screen.getAllByRole("tab")) {
-      expect(tab).toHaveClass(...SEGMENT_NARROW.split(" "));
+      expect(tab).toHaveClass(...WRAP_BTN_TAP.split(" "));
       expect(tab).not.toHaveClass("max-md:min-h-11");
     }
   });

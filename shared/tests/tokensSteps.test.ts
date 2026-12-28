@@ -9,7 +9,6 @@ import {
   FORM_TITLE_FIELD,
   FRAMED_FIELD_NARROW,
   ICON_TAP_NARROW,
-  SEGMENT_NARROW,
   WRAP_BTN_TAP,
 } from "../src/components/styleTokens";
 
@@ -119,7 +118,6 @@ describe("the phone's one-line control height (#3215)", () => {
     WRAP_BTN_TAP,
     ICON_TAP_NARROW,
     FRAMED_FIELD_NARROW,
-    SEGMENT_NARROW,
   };
 
   it.each(Object.entries(HEIGHTS))("%s changes nothing on Desktop", (_n, value) => {
