@@ -537,6 +537,14 @@ describe("dragging a grip with the mouse (#3213)", () => {
     pointer(rowEl("g:gb:t:b1"), "pointermove", { clientX: 50, clientY: 140 });
     expect(heldRow()).toBe("g:ga");
     expect(line()).toBe("g:gb:t:b1 bottom");
+    // Dimmed cell by cell: opacity on the row, or on the pinned label cell,
+    // lets the band that slides under the column show over the title.
+    const label = rowEl("g:ga").querySelector("[data-timechart-row-label]");
+    const track = rowEl("g:ga").querySelector("[data-timechart-track]");
+    expect(rowEl("g:ga").className).not.toMatch(/(^|\s)opacity-/);
+    expect(label?.className).not.toMatch(/(^|\s)opacity-/);
+    expect(label?.classList.contains("after:opacity-65")).toBe(true);
+    expect(track?.classList.contains("opacity-35")).toBe(true);
     // Its own rows, and those of another list: no line.
     pointer(rowEl("g:ga:t:a2"), "pointermove", { clientX: 50, clientY: 120 });
     expect(line()).toBeNull();

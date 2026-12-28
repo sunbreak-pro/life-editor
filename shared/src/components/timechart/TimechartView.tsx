@@ -974,6 +974,11 @@ function TimechartRowItem({
    * the 「もっと見る」 band slides under the column (#3118), and a line on the
    * row would leave a 1px gap under the column cell for the band to show
    * through. The band covers the gap between the cells while it is in view.
+   *
+   * A dragged row is dimmed cell by cell for the same reason (#3213). Opacity
+   * on the row would make it one layer under the band, and the label cell
+   * see-through, so the band would be drawn over the title. The label cell
+   * stays opaque under a veil of its own colour, which looks the same.
    */
   return (
     <li
@@ -986,7 +991,6 @@ function TimechartRowItem({
         // `scroll-mt-11`: the arrow keys scroll a moved row into view (#3213),
         // clear of the axis row stuck over the top.
         "group/row relative flex scroll-mt-11",
-        held && "opacity-35",
         narrow && "border-b border-lumen-border",
         narrow && !head ? "flex-col" : "min-h-9",
       )}
@@ -1009,6 +1013,8 @@ function TimechartRowItem({
           narrow
             ? "min-h-11 w-[calc(100vw-2.5rem)]"
             : "border-b border-r border-lumen-border",
+          held &&
+            "after:absolute after:inset-0 after:bg-lumen-bg after:opacity-65",
           // A held finger lifts the row; it must not select its words or
           // raise the system's callout.
           arrange &&
@@ -1055,6 +1061,7 @@ function TimechartRowItem({
             "relative shrink-0 overflow-hidden",
             head && "bg-lumen-bg-secondary",
             narrow ? "h-7" : "border-b border-lumen-border",
+            held && "opacity-35",
           )}
           style={{
             width: trackWidth,
