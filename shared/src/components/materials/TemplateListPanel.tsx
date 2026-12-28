@@ -128,6 +128,8 @@ export function TemplateListPanel({
   return (
     <div
       data-testid="template-list-panel"
+      // Read by the notes list, which keeps a focused row clear of this band.
+      data-stuck-band="bottom"
       className={cn(
         "sticky bottom-0 z-10 flex-none border-t border-lumen-border bg-lumen-bg-subsidebar pt-1",
         className,
