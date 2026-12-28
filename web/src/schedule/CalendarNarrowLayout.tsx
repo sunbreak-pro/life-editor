@@ -215,44 +215,43 @@ export function CalendarNarrowLayout({
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-lumen-text">
             {header.periodLabel}
           </h2>
-          {/* #3041 (asked for in #2981): the filter button stands apart from
-              the steppers by the row's own gap-2 (0.5rem), where it used to
-              touch the ‹. It opens the drawer rather than paging the month,
-              so it is not one of the pair. */}
-          {header.filter && (
-            <button
-              type="button"
-              // The count rides the NAME, as on Desktop's toolbar: the badge
-              // is aria-hidden, so a screen reader hears the sentence once.
-              // No aria-pressed: the button only opens the drawer, and a
-              // pressed state on top of "filtering (N)" said the state twice
-              // (#3054).
-              aria-label={header.filter.label}
-              onClick={header.filter.onOpen}
-              className={cn(
-                ICON_BTN_SHAPE,
-                // `relative` so the badge hangs off this button's corner.
-                "relative",
-                header.filter.active ? TOOLBAR_TOGGLE_ON : TOOLBAR_TOGGLE_OFF,
-              )}
-            >
-              <ListFilter aria-hidden className="size-4" />
-              {header.filter.count > 0 && (
-                <span
-                  aria-hidden
-                  data-filter-count={header.filter.count}
-                  // The toolbar's badge, top-right like it (#2980). It hangs
-                  // past the button's edge into the gap, so it takes no press.
-                  className={COUNT_BADGE}
-                >
-                  {header.filter.count}
-                </span>
-              )}
-            </button>
-          )}
-          {/* #2673: the two steppers touch — each is a finger wide on its
-              own, so the gap between them was only air. */}
-          <div className="flex">
+          {/* #3211: the three icon buttons share one box and one gap. #2673
+              had closed the steppers up and #3041 had set the filter 0.5rem
+              apart; on a phone the touching pair was hard to press one at a
+              time. The gap has to stay wider than the filter badge's 0.25rem
+              overhang, or the badge reaches the ‹. */}
+          <div className="flex shrink-0 gap-1.5">
+            {header.filter && (
+              <button
+                type="button"
+                // The count rides the NAME, as on Desktop's toolbar: the badge
+                // is aria-hidden, so a screen reader hears the sentence once.
+                // No aria-pressed: the button only opens the drawer, and a
+                // pressed state on top of "filtering (N)" said the state twice
+                // (#3054).
+                aria-label={header.filter.label}
+                onClick={header.filter.onOpen}
+                className={cn(
+                  ICON_BTN_SHAPE,
+                  // `relative` so the badge hangs off this button's corner.
+                  "relative",
+                  header.filter.active ? TOOLBAR_TOGGLE_ON : TOOLBAR_TOGGLE_OFF,
+                )}
+              >
+                <ListFilter aria-hidden className="size-4" />
+                {header.filter.count > 0 && (
+                  <span
+                    aria-hidden
+                    data-filter-count={header.filter.count}
+                    // The toolbar's badge, top-right like it (#2980). It hangs
+                    // past the button's edge into the gap, so it takes no press.
+                    className={COUNT_BADGE}
+                  >
+                    {header.filter.count}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               aria-label={t("scheduleScreen.prev")}
@@ -273,10 +272,11 @@ export function CalendarNarrowLayout({
           <button
             type="button"
             onClick={header.onToday}
-            // #1832: 37px tall. Unprefixed, like the two steppers beside it
-            // (#1558) — this layout renders only under `!isWide`, so there is
-            // no Desktop box for the floor to grow.
-            className="min-h-11 rounded-lumen-md border border-lumen-border-strong px-3 py-1.5 text-sm font-medium text-lumen-text transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
+            // #3211: the height is the icon buttons' own pair (ICON_BTN_SHAPE),
+            // not the 2.75rem floor a text button usually takes, so the row
+            // lines up and stays so when the token moves. The accent tint
+            // tells it from the grey steppers.
+            className="h-8 min-h-lumen-tap-touch rounded-lumen-md border border-lumen-accent bg-lumen-accent-subtle px-3 text-sm font-semibold text-lumen-accent transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent"
           >
             {t("scheduleScreen.today")}
           </button>

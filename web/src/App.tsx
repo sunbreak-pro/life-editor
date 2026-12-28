@@ -284,15 +284,26 @@ function App() {
        * screen (`min-h-svh`): under a banner it scrolls inside the body
        * instead of pushing the page. The shell fits exactly and never scrolls
        * here.
+       *
+       * #3238: the topmost surface is the one that clears the status bar. With
+       * a banner showing that is the banner box, so it takes the top inset and
+       * the body's own copy of it drops to 0; left at the default, the banner
+       * sat under the iOS clock and the same strip was blank below it. The
+       * switch is the box's own `:empty`, which is why the banners must keep
+       * returning null when they have nothing to say. The drawer and the
+       * sheets are portalled to <body>, outside this frame, and keep the full
+       * inset.
        */}
       <div className="flex h-[var(--app-shell-height)] flex-col">
         {/* The cap keeps the bands, when both wrap on a phone, from
             squeezing the body to nothing. One-line bands never reach it. */}
-        <div className="max-h-[40%] shrink-0 overflow-y-auto">
+        <div className="peer max-h-[40%] shrink-0 overflow-y-auto not-empty:pt-[var(--app-top-inset)]">
           <OfflineBanner />
           <AppUpdateBanner />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto peer-not-empty:[--app-top-inset:0px] peer-not-empty:[--auth-top-inset:0px]">
+          {body}
+        </div>
       </div>
     </UnsavedGuardProvider>
   );

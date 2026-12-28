@@ -2,7 +2,9 @@ import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { useDialogA11y, DIALOG_AUTOFOCUS_SKIP } from "../hooks/useDialogA11y";
+import { useSoftKeyboard } from "../hooks/useSoftKeyboard";
 import { useSwipeToDismiss } from "../hooks/useSwipeToDismiss";
+import { useVisualViewport } from "../hooks/useVisualViewport";
 import { cn } from "./cn";
 import { FOCUS_RING_TIGHT } from "./styleTokens";
 
@@ -81,6 +83,16 @@ export interface BottomSheetProps {
    * default rather than replace it.
    */
   surface?: "base" | "secondary";
+  /**
+   * #3212: stand on top of the soft keyboard instead of behind it, and cap
+   * the height at what is left above it. The keyboard shrinks only the VISUAL
+   * viewport, so without this `fixed inset-0` keeps the sheet's foot, and the
+   * buttons in it, under the keys. For a partial sheet that holds a text
+   * field; no effect under `fullScreen`, whose panel spans the screen and
+   * scrolls inside itself. Opt-in, because every other sheet was laid out and
+   * checked on a phone without it.
+   */
+  avoidKeyboard?: boolean;
 }
 
 /*
@@ -135,6 +147,7 @@ export function BottomSheet({
   hideTitle = false,
   hideClose = false,
   surface = "base",
+  avoidKeyboard = false,
 }: BottomSheetProps) {
   const panelRef = useDialogA11y<HTMLDivElement>({ open, onClose });
   // #2219: a hidden title keeps the dismiss shape (× on the right) at full
@@ -144,6 +157,18 @@ export function BottomSheet({
   const swipe = useSwipeToDismiss({ direction: "down", onDismiss: onClose });
   // Nothing left to put in the header row: no heading, no button.
   const headerRow = !(hideTitle && hideClose);
+  const watchKeyboard = open && avoidKeyboard && !fullScreen;
+  const keyboardOpen = useSoftKeyboard(watchKeyboard);
+  // Null until the keyboard is up, so an address bar sliding in moves nothing.
+  const aboveKeyboard = useVisualViewport(watchKeyboard && keyboardOpen);
+  // `offsetTop` counts because iOS may already have slid the visible area
+  // down to the focused field; that much of the lift is done.
+  const keyboardLift = aboveKeyboard
+    ? Math.max(
+        0,
+        window.innerHeight - aboveKeyboard.offsetTop - aboveKeyboard.height,
+      )
+    : 0;
 
   if (!open || typeof document === "undefined") return null;
 
@@ -175,6 +200,8 @@ export function BottomSheet({
         "fixed inset-0 z-50 flex justify-center bg-black/40",
         fullScreen ? "items-stretch" : "items-end",
       )}
+      // The panel is `items-end`, so padding under it is what raises it.
+      style={keyboardLift > 0 ? { paddingBottom: keyboardLift } : undefined}
       onMouseDown={
         closeOnBackdrop
           ? (e) => {
@@ -215,6 +242,17 @@ export function BottomSheet({
             ? {
                 paddingTop: "calc(0.75rem + var(--app-top-inset))",
                 paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))",
+              }
+            : null),
+          /*
+           * #3212: the class's cap below, measured from the height that is
+           * still visible. Raising the sheet without lowering the cap would
+           * push its first field out through the top on a short phone. Inline
+           * for the `cn` reason above.
+           */
+          ...(aboveKeyboard
+            ? {
+                maxHeight: `calc(${aboveKeyboard.height}px - 2rem - env(safe-area-inset-top))`,
               }
             : null),
         }}

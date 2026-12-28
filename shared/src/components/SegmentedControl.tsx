@@ -49,8 +49,15 @@ export interface SegmentedOption {
  * the row is now as tall as the 44px ::after, so the ~6px it used to hang past
  * the track — the part TAP_TARGET_TALL's own doc-comment asks callers to check
  * their surroundings for — no longer reaches past the row at all.
+ *
+ *  - "compact" — the type tabs of the phone's quick add sheet (#3212). "md"
+ *    draws a ~54px track there, taller than the title field above it. This one
+ *    keeps md's type and draws the whole track, gutter included, at the 40px
+ *    of the phone's icon buttons. "sm" is not it: its track is ~37px and its
+ *    type and weight are the section band's. The 44px target stays, on the
+ *    same ::after as "sm", so it needs ~5px of empty space above and below.
  */
-export type SegmentedControlSize = "md" | "sm";
+export type SegmentedControlSize = "md" | "sm" | "compact";
 
 /**
  * The 44px floor "md" takes on a phone (#1832).
@@ -65,9 +72,17 @@ export type SegmentedControlSize = "md" | "sm";
  */
 const MD_TAP_FLOOR = "max-md:min-h-11";
 
+/**
+ * "compact"'s height (#3212). The 0.25rem taken off is the track's own `p-0.5`
+ * above and below, so it is the TRACK that measures 40px. A floor rather than
+ * a height, so a label that wraps still grows the segment.
+ */
+const COMPACT_BOX = `min-h-[calc(var(--spacing-lumen-tap-touch)-0.25rem)] ${TAP_TARGET_TALL}`;
+
 const SIZE_CLASSES: Record<SegmentedControlSize, string> = {
   md: `px-3 py-1.5 text-sm ${MD_TAP_FLOOR}`,
   sm: `px-2.5 py-1.5 text-xs ${TAP_TARGET_TALL}`,
+  compact: `px-3 py-0.5 text-sm ${COMPACT_BOX}`,
 };
 
 /*
@@ -91,6 +106,7 @@ const SIZE_CLASSES: Record<SegmentedControlSize, string> = {
 const SINGLE_LINE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
   md: `px-1.5 py-1.5 text-xs ${MD_TAP_FLOOR}`,
   sm: `px-1.5 py-1.5 text-xs ${TAP_TARGET_TALL}`,
+  compact: `px-1.5 py-0.5 text-xs ${COMPACT_BOX}`,
 };
 
 /*
@@ -101,18 +117,21 @@ const SINGLE_LINE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
 const TRUNCATE_SIZE_CLASSES: Record<SegmentedControlSize, string> = {
   md: `px-1 py-1.5 text-xs ${MD_TAP_FLOOR}`,
   sm: `px-1 py-1.5 text-xs ${TAP_TARGET_TALL}`,
+  compact: `px-1 py-0.5 text-xs ${COMPACT_BOX}`,
 };
 
 /*
  * Weight of the selected segment (#2619). "sm" is the narrow layout's section
  * tab strip, which the prototype draws at 600 like the Desktop header tabs;
- * "md" sits inside panels (the schedule sidebar's tab pair, the editors) and
- * keeps 500. A table rather than appending font-semibold, because `cn` is a
- * plain join and two font-* classes would be settled by emit order (#830).
+ * "md" and "compact" sit inside panels (the schedule sidebar's tab pair, the
+ * editors, the quick add sheet) and keep 500. A table rather than appending
+ * font-semibold, because `cn` is a plain join and two font-* classes would be
+ * settled by emit order (#830).
  */
 const ACTIVE_WEIGHT_CLASSES: Record<SegmentedControlSize, string> = {
   md: "font-medium",
   sm: "font-semibold",
+  compact: "font-medium",
 };
 
 export interface SegmentedControlProps {

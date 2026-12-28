@@ -42,15 +42,60 @@ const props: CalendarNarrowLayoutProps = {
   },
 };
 
-describe("#1832 — the narrow month header's Today button", () => {
-  it("floors the button at 44px", () => {
+/*
+ * #3211 — Today stood taller than the icon buttons beside it (#1832's 2.75rem
+ * floor against their token) and wore the same grey. It takes their height now
+ * and a tint of its own.
+ */
+describe("#3211 — the narrow month header's Today button", () => {
+  function classesOf(name: string): string[] {
+    return screen.getByRole("button", { name }).className.split(/\s+/);
+  }
+
+  it("is as tall as the steppers beside it", () => {
     render(<CalendarNarrowLayout {...props} />);
-    const cls = screen.getByRole("button", {
-      name: "scheduleScreen.today",
-    }).className;
-    // Unprefixed for the same reason the steppers' is: this layout is only
-    // ever drawn under `!isWide`.
-    expect(cls).toContain("min-h-11");
+    const today = classesOf("scheduleScreen.today");
+    const prev = classesOf("scheduleScreen.prev");
+    // `size-8` is `h-8` plus a width, and the floor is the same token.
+    expect(prev).toEqual(
+      expect.arrayContaining(["size-8", "min-h-lumen-tap-touch"]),
+    );
+    expect(today).toEqual(
+      expect.arrayContaining(["h-8", "min-h-lumen-tap-touch"]),
+    );
+    // Any other height or vertical padding could make it the taller one again.
+    expect(
+      today.filter((c) => /^(h|min-h|max-h|size|p|py|pt|pb)-/.test(c)),
+    ).toEqual(["h-8", "min-h-lumen-tap-touch"]);
+  });
+
+  it("wears the accent tint, and none of the grey it replaced", () => {
+    render(<CalendarNarrowLayout {...props} />);
+    const today = classesOf("scheduleScreen.today");
+    expect(today).toEqual(
+      expect.arrayContaining([
+        "border-lumen-accent",
+        "bg-lumen-accent-subtle",
+        "text-lumen-accent",
+        "font-semibold",
+      ]),
+    );
+    // `cn` and a class string both leave a clash to Tailwind's emit order, so
+    // the old colours have to be gone rather than overridden.
+    for (const old of [
+      "border-lumen-border-strong",
+      "text-lumen-text",
+      "font-medium",
+    ]) {
+      expect(today).not.toContain(old);
+    }
+  });
+
+  it("is the only one of the three that is tinted", () => {
+    render(<CalendarNarrowLayout {...props} />);
+    for (const name of ["scheduleScreen.prev", "scheduleScreen.next"]) {
+      expect(classesOf(name)).not.toContain("bg-lumen-accent-subtle");
+    }
   });
 });
 

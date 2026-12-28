@@ -1111,6 +1111,33 @@ describe("ScheduleOverlays — Mobile opens the short add sheet first (#2624)", 
     );
   });
 
+  it("frames the day and the times under 「日時」, and adds an all-day event from it (#3212)", () => {
+    const { props } = renderOverlays({
+      isWide: false,
+      create: { panel: PANEL },
+    });
+    const frame = screen.getByRole("group", {
+      name: "scheduleScreen.quickAddWhen",
+    });
+    expect(frame.contains(dateField())).toBe(true);
+    within(frame).getByRole("combobox", { name: "startTime" });
+    within(frame).getByRole("combobox", { name: "endTime" });
+
+    fireEvent.click(within(frame).getByRole("checkbox", { name: "allDay" }));
+    expect(within(frame).queryByRole("combobox")).toBeNull();
+    expect(dateField().value).toBe(PANEL.date);
+
+    fireEvent.change(screen.getByLabelText("title"), {
+      target: { value: "祝日" },
+    });
+    fireEvent.click(screen.getByText("addEvent"));
+    expect(props.create.handlers.onSubmitEvent).toHaveBeenCalledWith(
+      "祝日",
+      expect.objectContaining({ date: PANEL.date, isAllDay: true }),
+      [],
+    );
+  });
+
   it("names the short sheet 「クイック追加」 and its left button 「詳しく入力」, and the full page keeps its own (#2849)", () => {
     renderOverlays({ isWide: false, create: { panel: PANEL } });
     screen.getByRole("dialog", { name: "scheduleScreen.quickAddTitle" });

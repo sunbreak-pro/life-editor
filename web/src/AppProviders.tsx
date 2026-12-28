@@ -10,6 +10,7 @@ import {
 } from "@life-editor/shared";
 import { GlobalShortcuts } from "./GlobalShortcuts";
 import { ItemPanelHost } from "./schedule/ItemPanelHost";
+import { ScheduleFilterStateProvider } from "./schedule/ScheduleFilterStateContext";
 import { MaterialsCountsBridge } from "./MaterialsCountsBridge";
 import { ScheduleReminderBridge } from "./ScheduleReminderBridge";
 import { UndoRedoHost } from "./UndoRedoHost";
@@ -28,13 +29,17 @@ import { UndoRedoHost } from "./UndoRedoHost";
  * ORDER IS A DEPENDENCY GRAPH, not a preference (rules/frontend.md §Provider
  * 順序 — outer may not read inner):
  *
- *   Toast → Sync → UndoRedo → ShortcutConfig → RightSidebar → ItemPanel
+ *   Toast → Sync → UndoRedo → ShortcutConfig → RightSidebar
+ *     → ScheduleFilterState → ItemPanel
  *
  * - Sync is above everything that reads `useSyncDomains`, and is mounted once
  *   rather than per-section: a per-section mount would tear down and rebuild
  *   the Supabase Realtime channel on every navigation.
  * - RightSidebar wraps the shell AND the shell-level siblings the host
  *   renders as `children`, so all of them sit inside it.
+ * - ScheduleFilterState (#3210) reads none of the others. It is here because
+ *   the Schedule is unmounted on navigation and its filters have to outlast
+ *   that.
  * - ItemPanel (#2218) is innermost: the screens that open the Schedule's
  *   editor from outside it (Briefing, Connect) are inside the section switch,
  *   and its host draws that editor with the Toast / Sync / UndoRedo it reads.
@@ -60,7 +65,11 @@ export interface AppProvidersProps {
   onMaterialsCounts: ComponentProps<typeof MaterialsCountsBridge>["onCounts"];
   /** Forwarded verbatim to the headless global shortcut executor. */
   shortcuts: ComponentProps<typeof GlobalShortcuts>;
-  /** Signed-in account id, handed to the UndoRedo host (#1727). */
+  /**
+   * Signed-in account id, handed to the two that must not carry one account's
+   * state over to the next: the UndoRedo host (#1727) and the Schedule's
+   * filters (#3210).
+   */
   userId: string;
   /** The shell and its shell-level siblings. */
   children: ReactNode;
@@ -87,10 +96,12 @@ export function AppProviders({
           <ShortcutConfigProvider>
             <GlobalShortcuts {...shortcuts} />
             <RightSidebarProvider>
-              <ItemPanelProvider>
-                {children}
-                <ItemPanelHost dataService={dataService} />
-              </ItemPanelProvider>
+              <ScheduleFilterStateProvider userId={userId}>
+                <ItemPanelProvider>
+                  {children}
+                  <ItemPanelHost dataService={dataService} />
+                </ItemPanelProvider>
+              </ScheduleFilterStateProvider>
             </RightSidebarProvider>
           </ShortcutConfigProvider>
         </UndoRedoHost>

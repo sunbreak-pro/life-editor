@@ -225,8 +225,12 @@ export function AuthScreen({
     );
   }
 
+  // App sets --auth-top-inset to 0 while a banner above this screen already
+  // clears the status bar (#3238). It is a name of its own because
+  // --app-top-inset adds the iOS strip to the inset, and this screen's padding
+  // must stay as it was when no banner is showing.
   return (
-    <div className="flex min-h-svh items-center justify-center bg-lumen-bg px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-lumen-text md:px-6">
+    <div className="flex min-h-svh items-center justify-center bg-lumen-bg px-4 pt-[max(2rem,var(--auth-top-inset,env(safe-area-inset-top)))] pb-[max(2rem,env(safe-area-inset-bottom))] text-lumen-text md:px-6">
       {/*
        * The cards are `w-full max-w-[400px]`; this full-width column is what
        * lets them reach that width inside the centring row above.
