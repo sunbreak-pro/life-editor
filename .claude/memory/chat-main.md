@@ -4,16 +4,16 @@
 
 ### 🔧 open の Issue 8 件の実装のあとの、実機の確認と続きの直し（#3238 #3176 #3210〜#3215、#3251〜#3256）（着手日: 2026-12-28）
 
-**対象**: 公開 Web・Issue 8 件・#3251（worktree `wf-3251`）
+**対象**: 公開 Web・Issue 8 件・#3256 の試作
 **計画書**: `.claude/docs/vision/plans/2026-12-28-open-issues-round.md` と `2026-12-28-mobile-control-height.md`（どちらも IN PROGRESS）
 
-- 前回: 8 件を main に入れ、報告書の 6 つの判断に回答をもらった（すべて推奨の案。写しは計画書の Worklog）
-- 現在（2026-12-28 の深夜）: 公開 Web に配り（main a0e54cccc、Cloudflare の版 5090b584）、#2935 #2936 #3146 #3147 を閉じた。#2951 #3164 #2627 #2285 は公開 Web で確かめて Issue に書いた（閉じてよいかは未回答）。#3252 は main に入った（PR #3257、28ec36e66。配布はまだ）。#3251 は実装が 1 commit あり（`1d4ba14b9`、push していない）、別の役の確認で直さないと通せない指摘が 1 件出た
-- 次: (1) #3251 の Scope に `web/src/schedule/useTimechartReorder.ts` と `useItemConversion.ts` を足してよいかの回答を受けて直す。並べ替えの保存中と、木の読み直しの前に、外すか変換すると、控える順が 1 つ前の値になる。直し方は QA の案どおりで、保存待ちの順（`turns`）を重ねた値から控え、変換の前には順番待ち（`queue.tail`）を待つ。(2) iPhone で見てもらう: 帯の 1 行目が読めるか（#3238）、キーボードを出したまま「追加」に届くか（#3212）、タイムチャートの行の長押し（#3213）、「予定を追加」の帯とホームの帯の間（#3214）、33px の部品の押し間違いと日付の欄の収まり（#3215）。(3) #2585 は、こうだいさんが確認用のノートでパスワードの設定と解除を試す。(4) #3256 は直し方の選択待ち、#3253 #3254 は起票だけ（12/30 のあと）、#3255 は着手できる。(5) `SUPABASE_ACCESS_TOKEN` に日本語の仮の文字が入っていて、Supabase の MCP が動かない
+- 前回: 8 件を main に入れて配り、報告書の 6 つの判断と、続きの 4 つの判断に回答をもらった（写しは計画書の Worklog）
+- 現在（2026-12-29）: #3251 を main に入れ（PR #3259、13023c8d0）、#3252 とまとめて公開 Web に配った（Cloudflare の版 aafcb45b）。#2951 #3164 #2627 #2285 #3252 は閉じた。#3251 を閉じてよいかと、#3256 の選択の画面をどちらの形にするかは、こうだいさんの返事待ち
+- 次: (1) #3256 は、試作の返事が来てから計画を確定して実装する（変換の待ちの見せ方の気づきは Issue のコメントにある）。(2) iPhone で見てもらう: 帯の 1 行目が読めるか（#3238）、キーボードを出したまま「追加」に届くか（#3212）、タイムチャートの行の長押し（#3213）、「予定を追加」の帯とホームの帯の間（#3214）、33px の部品の押し間違いと日付の欄の収まり（#3215）。(3) #2585 は、こうだいさんが確認用のノートでパスワードの設定と解除を試す。(4) #3255 は着手できる。#3253 #3254 は起票だけ（12/30 のあと）。(5) `SUPABASE_ACCESS_TOKEN` に日本語の仮の文字が入っていて、Supabase の MCP が動かない
 
 ### 🔧 残りの Issue の片付けと、配布のあとの確認（着手日: 2026-12-14）
 
-**対象**: GitHub Issues（2026-12-28 の夜に open は 49 件、open の PR は 0 本）・公開 Web・`.claude/memory/`
+**対象**: GitHub Issues（2026-12-29 に open は 46 件）・公開 Web・`.claude/memory/`
 **計画書**: なし。報告書は `.claude/docs/reports/2026-12-20-issue-rounds-result.html`（https://claude.ai/artifact/77s4m9ypB4gKnWgViJ6ArR。判断 5 つは 2026-12-20 に回答済み）と、回答のあとの結果 `.claude/docs/reports/2026-12-20-issue-rounds-after-answers.html`（https://claude.ai/artifact/LjGQk2ft84kRYN8crgookm。起票するかを選ぶ気づき 12 個の回答欄つき）。残りの作業の報告書は `.claude/docs/reports/2026-12-20-remaining-issues-and-open-work.html`（https://claude.ai/artifact/NUVAG18bYdW6JyrtpMUjNt。判断 7 つは 2026-12-25 に回答済み）、入力が途切れる原因の調査は `.claude/docs/reports/2026-12-25-weak-network-typing.html`（https://claude.ai/artifact/7CThcKpuYgotpCYDShZTGu。判断 1 つの回答待ち）。決定の記録は `decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md` と `decisions/2026-12-25-defer-features-remove-offline-and-stop-report-prs.md`、#2762 の 3 点の回答は `decisions/2026-12-25-offline-removal-scope-and-offline-entry.md`、配る順番と圏外で開く動きの回答は `decisions/2026-12-25-save-failure-notices-before-deploy-and-offline-open.md`、知らせが出ない残りの 2 つの場合を起票しない回答は `decisions/2026-12-25-skip-issues-for-two-notice-gaps.md`
 
 - 前回: 2026-12-25 に残りの作業の判断 7 つを進め、圏外の読み書きの削除（#2762）と保存の失敗の知らせ（#3227 #3228）を実装して PR にした。詳細 = history 2026-12-25 と 2026-12-25 (2)〜(4)
@@ -49,9 +49,9 @@
 
 ## 直近の完了
 
-- [chat-main] **報告書の 6 つの回答を進めた（配布・4 件の close・4 件の確認・#3252 の直し・#3251〜#3256 の起票）** ✅（2026-12-28）— #3251 の直しは回答待ち。詳細 = history 2026-12-28 (3)
-- [chat-main] **open の Issue 8 件を計画書から実装し、main に入れた（#3238 #3176 #3210〜#3215、PR #3241〜#3249）** ✅（2026-12-28）— 公開 Web への配布はまだ。詳細 = history 2026-12-28 (2)
-- [chat-main] **open の PR 4 本を main に入れ、公開 Web に配り、Issue 12 件を閉じた（#3235 #3226 #3231 #3232）** ✅（2026-12-28）— 圏外の読み書きの計画書は archive へ移した。詳細 = history 2026-12-28
+- [chat-main] **手で並べた順が「元に戻す」で消える漏れを直して配り、Issue 5 件を閉じた（#3251 #3252、PR #3259）** ✅（2026-12-29）— 詳細 = history 2026-12-29
+- [chat-main] **報告書の 6 つの回答を進めた（配布・4 件の close・4 件の確認・#3252 の直し・#3251〜#3256 の起票）** ✅（2026-12-28）— 詳細 = history 2026-12-28 (3)
+- [chat-main] **open の Issue 8 件を計画書から実装し、main に入れた（#3238 #3176 #3210〜#3215、PR #3241〜#3249）** ✅（2026-12-28）— 詳細 = history 2026-12-28 (2)
 
 ## 予定
 
