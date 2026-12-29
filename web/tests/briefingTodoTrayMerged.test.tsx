@@ -52,7 +52,7 @@ const ADDABLE: TodoNode = makeTodo({
   status: "NOT_STARTED",
 });
 
-function makeDS(): DataService {
+function makeDS(over: Partial<DataService> = {}): DataService {
   return stubDataService({
     fetchScheduleItemsByDate: vi.fn().mockResolvedValue([]),
     fetchTodoTree: vi.fn().mockResolvedValue([UNTIMED, ADDABLE]),
@@ -60,10 +60,11 @@ function makeDS(): DataService {
     getDailyByDateUnified: vi.fn().mockResolvedValue(null),
     listNotesUnified: vi.fn().mockResolvedValue([]),
     listAllTagConnections: vi.fn().mockResolvedValue([]),
+    ...over,
   });
 }
 
-function renderWithPanel() {
+function renderWithPanel(ds: DataService = makeDS()) {
   const panelBody = document.createElement("div");
   panelBody.setAttribute("data-testid", "panel-body");
   document.body.appendChild(panelBody);
@@ -84,7 +85,7 @@ function renderWithPanel() {
     <SyncContext.Provider value={syncValue}>
       <RightSidebarContext.Provider value={sidebar}>
         <BriefingScreen
-          dataService={makeDS()}
+          dataService={ds}
           onNavigate={vi.fn()}
           tab="evening"
         />
@@ -126,5 +127,48 @@ describe("Briefing Todo tray copy + merge (#795)", () => {
     expect(pill.className).toContain("bg-lumen-chip-task-bg");
     // The unscheduled one is still only an offer in the picker.
     expect(tray.getByText("Someday todo")).toBeTruthy();
+  });
+
+  // The tray's own block: the panels under it draw bars of their own.
+  const trayBlock = (panelBody: HTMLElement): HTMLElement =>
+    within(panelBody).getByText("Today's Todo").parentElement!;
+  const EMPTY_LINES = ["Nothing on today's list yet", "No unscheduled todos"];
+
+  it("draws bars, not 'none', until the todos are read (#3255)", async () => {
+    let finishRead: (todos: TodoNode[]) => void = () => undefined;
+    const panelBody = renderWithPanel(
+      makeDS({
+        fetchTodoTree: vi.fn(
+          () =>
+            new Promise<TodoNode[]>((resolve) => {
+              finishRead = resolve;
+            }),
+        ),
+      }),
+    );
+    const block = await waitFor(() => trayBlock(panelBody));
+    expect(within(block).getByText("Scheduled")).toBeTruthy();
+    expect(within(block).getByText("Todos list")).toBeTruthy();
+    expect(block.querySelectorAll(".animate-pulse")).toHaveLength(6);
+    for (const line of EMPTY_LINES) {
+      expect(within(block).queryByText(line)).toBeNull();
+    }
+
+    finishRead([]);
+    for (const line of EMPTY_LINES) {
+      expect(await within(block).findByText(line)).toBeTruthy();
+    }
+    expect(block.querySelector(".animate-pulse")).toBeNull();
+  });
+
+  it("stops drawing bars when the first read fails (#3255)", async () => {
+    const panelBody = renderWithPanel(
+      makeDS({
+        fetchTodoTree: vi.fn().mockRejectedValue(new Error("offline")),
+      }),
+    );
+    const block = await waitFor(() => trayBlock(panelBody));
+    expect(await within(block).findByText(EMPTY_LINES[0])).toBeTruthy();
+    expect(block.querySelector(".animate-pulse")).toBeNull();
   });
 });

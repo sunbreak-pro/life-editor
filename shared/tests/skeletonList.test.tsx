@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SkeletonList } from "../src/components";
@@ -73,4 +76,42 @@ describe("SkeletonList", () => {
     );
     expect(widths).toEqual(["82%", "64%", "82%", "64%", "82%"]);
   });
+});
+
+/*
+ * #3255: the bars were bg-secondary, which in dark is the very color of the
+ * right panel's background, so a loading panel looked blank. Two token names
+ * can hold one color, so the values are compared too. jsdom resolves no custom
+ * properties; they are read from tokens.css.
+ */
+describe("SkeletonList — bars that show on every background (#3255)", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const css = readFileSync(join(here, "../src/styles/tokens.css"), "utf8");
+  const palettes = {
+    light: /:root,\s*\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/.exec(css)?.[1],
+    dark: /\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/.exec(css)?.[1],
+  };
+  const color = (theme: keyof typeof palettes, token: string): string => {
+    const hex = new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6});`).exec(
+      palettes[theme] ?? "",
+    )?.[1];
+    if (!hex) throw new Error(`tokens.css has no ${theme} ${token}`);
+    return hex.toLowerCase();
+  };
+
+  it("paints the bars with the hover token", () => {
+    const { container } = render(<SkeletonList rows={1} />);
+    const bar = container.querySelector(".animate-pulse")!;
+    expect(bar).toHaveClass("bg-lumen-hover");
+    expect(bar).not.toHaveClass("bg-lumen-bg-secondary");
+  });
+
+  it.each(["light", "dark"] as const)(
+    "keeps that token apart from the panel's and the page's color in %s",
+    (theme) => {
+      const bar = color(theme, "--color-hover");
+      expect(bar).not.toBe(color(theme, "--color-bg-subsidebar"));
+      expect(bar).not.toBe(color(theme, "--color-bg-primary"));
+    },
+  );
 });

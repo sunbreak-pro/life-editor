@@ -915,6 +915,67 @@ describe("TodayTodoTray — one line when every list is empty (#2571)", () => {
 });
 
 /*
+ * #3255: "nothing here" is a claim about todos that have been read. Until
+ * they are, a list with no rows draws bars under its heading instead.
+ */
+describe("TodayTodoTray — no 'none' before the todos are read (#3255)", () => {
+  const none = { placed: [], unplaced: [], addable: [] };
+  const renderTray = (over: Partial<TodayTodoTrayProps> = {}) =>
+    render(
+      <TodayTodoTray
+        {...none}
+        onToggleComplete={noop}
+        onOpenTodo={noop}
+        onAddCandidate={noop}
+        singleList
+        labels={labels}
+        {...over}
+      />,
+    );
+  const bars = (container: HTMLElement): number =>
+    container.querySelectorAll(".animate-pulse").length;
+
+  it("draws bars under both headings instead of the empty lines", () => {
+    const { container } = renderTray({ loading: true });
+    screen.getByText("placed");
+    screen.getByText("add");
+    expect(screen.queryByText("empty placed")).toBeNull();
+    expect(screen.queryByText("empty addable")).toBeNull();
+    expect(bars(container)).toBe(6);
+  });
+
+  it("covers the paired groups and the single all-empty line too", () => {
+    const { container } = renderTray({
+      loading: true,
+      singleList: false,
+      labels: { ...labels, emptyAll: "no todos yet" },
+    });
+    expect(screen.queryByText("no todos yet")).toBeNull();
+    expect(screen.queryByText("empty unplaced")).toBeNull();
+    expect(bars(container)).toBe(9);
+  });
+
+  it("keeps the rows it already has", () => {
+    const { container } = renderTray({ ...rows, loading: true });
+    screen.getByText("Placed");
+    screen.getByText("Addable");
+    expect(bars(container)).toBe(0);
+  });
+
+  it("says 'none' once loading is over, or when the host never says", () => {
+    const { container, unmount } = renderTray({ loading: false });
+    screen.getByText("empty placed");
+    screen.getByText("empty addable");
+    expect(bars(container)).toBe(0);
+    unmount();
+    const silent = renderTray();
+    screen.getByText("empty placed");
+    screen.getByText("empty addable");
+    expect(bars(silent.container)).toBe(0);
+  });
+});
+
+/*
  * #2670: a clamped title must not carry vertical padding — `overflow: hidden`
  * clips at the padding edge, so the padding paints the top of line three.
  * jsdom has no layout, so this pins the classes, not the pixels.

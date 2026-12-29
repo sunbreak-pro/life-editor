@@ -29,8 +29,9 @@ export interface SkeletonListProps {
 
 /*
  * Same-shape loading skeleton — a stack of pulsing rounded bars, never a
- * spinner (brief §3). lumen-* tokens only; bg-lumen-bg-secondary reads as a
- * placeholder in light+dark.
+ * spinner (brief §3). lumen-* tokens only; bg-lumen-hover reads as a
+ * placeholder in light+dark, on the page and in the right panel. The panel's
+ * own background is the same color as bg-lumen-bg-secondary in dark (#3255).
  *
  * The bars themselves are always aria-hidden. `label` exists because every
  * screen that wanted its skeleton announced had hand-rolled the same
@@ -60,7 +61,7 @@ export function SkeletonList({
   const bars = Array.from({ length: count }, (_, i) => (
     <div
       key={i}
-      className="animate-pulse rounded-lumen-sm bg-lumen-bg-secondary"
+      className="animate-pulse rounded-lumen-sm bg-lumen-hover"
       style={{
         height: rowHeight,
         width: widths?.length ? widths[i % widths.length] : undefined,
