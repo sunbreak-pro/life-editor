@@ -1110,16 +1110,48 @@ describe("the place of a todo whose link is put back (#3251)", () => {
     await waitFor(() => expect(history()).toBe("- redo"));
   });
 
-  it("goes for the todos kept when their goal is deleted, too", async () => {
+  it("takes the number before the unlink, whose own echo drops the link", async () => {
     const ds = await arrangedDS();
-    const { panel } = await mount(ds);
+    const { panel, sync } = await mount(ds);
+    const unlinkOne = ds.unlinkGoalTodo;
+    let answer: () => void = () => undefined;
+    Object.assign(ds, {
+      unlinkGoalTodo: vi.fn(async (goalId: string, todoId: string) => {
+        await unlinkOne(goalId, todoId);
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+      }),
+    });
     pick("w1");
-    fireEvent.click(panel().getByRole("button", { name: "Delete goal" }));
+    const dialog = openLinkDialog(panel());
+    fireEvent.click(dialog.getByRole("checkbox", { name: /Draw the ticks/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(ds.unlinkGoalTodo).toHaveBeenCalledTimes(1));
+    act(() => sync.bump("goals"));
+    await waitFor(() => expect(todoRows()).toEqual(["g:w1:t:t-1"]));
+    await act(async () => answer());
+    await waitFor(() => expect(history()).toBe("undo -"));
+
+    undo();
+    await waitFor(() => expect(todoRows()).toEqual(ARRANGED));
+  });
+
+  /** Delete w1 in its dialog and keep both of its todos. */
+  function deleteW1KeepingTodos(panel: ReturnType<typeof within>): void {
+    pick("w1");
+    fireEvent.click(panel.getByRole("button", { name: "Delete goal" }));
     const dialog = within(screen.getByRole("dialog", { name: "Delete goal" }));
     for (const name of ["Todo: Write the rows", "Todo: Draw the ticks"]) {
       fireEvent.click(dialog.getByRole("checkbox", { name }));
     }
     fireEvent.click(dialog.getByRole("button", { name: "Delete (1 item)" }));
+  }
+
+  it("goes for the todos kept when their goal is deleted, too", async () => {
+    const ds = await arrangedDS();
+    const { panel } = await mount(ds);
+    deleteW1KeepingTodos(panel());
     await waitFor(() => expect(hasRow("w1")).toBe(false));
     expect(ds.unlinkGoalTodo).toHaveBeenCalledTimes(2);
 
@@ -1130,6 +1162,41 @@ describe("the place of a todo whose link is put back (#3251)", () => {
     expect(vi.mocked(ds.setGoalTodoLinkOrder).mock.calls).toEqual([
       ["w1", "t-2", 0],
     ]);
+  });
+
+  it("goes for a goal deleted while the move under it is being saved", async () => {
+    const ds = liveDS();
+    const { panel } = await mount(ds);
+    const saveOne = ds.setGoalTodoLinkOrder;
+    let letThrough: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      letThrough = resolve;
+    });
+    Object.assign(ds, {
+      setGoalTodoLinkOrder: vi.fn(
+        async (goalId: string, todoId: string, order: number | null) => {
+          await held;
+          await saveOne(goalId, todoId, order);
+        },
+      ),
+    });
+    expect(todoRows()).toEqual([...ARRANGED].reverse());
+    const grip = document.querySelector<HTMLElement>(
+      '[data-row-key="g:w1:t:t-2"] [data-timechart-grip]',
+    )!;
+    fireEvent.keyDown(grip, { key: "ArrowUp" });
+    fireEvent.blur(grip);
+    await waitFor(() =>
+      expect(ds.setGoalTodoLinkOrder).toHaveBeenCalledTimes(1),
+    );
+    expect(todoRows()).toEqual(ARRANGED);
+
+    deleteW1KeepingTodos(panel());
+    await act(async () => letThrough());
+    await waitFor(() => expect(hasRow("w1")).toBe(false));
+
+    undo();
+    await waitFor(() => expect(todoRows()).toEqual(ARRANGED));
   });
 });
 

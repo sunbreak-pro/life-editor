@@ -38,6 +38,7 @@ import {
   type GoalsUndoStep,
 } from "../goals/useGoalsUndo";
 import { todoScheduleWrite } from "./todoChipUndoWiring";
+import { sourcesOnceSaved } from "./useTimechartReorder";
 
 type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
 
@@ -142,6 +143,16 @@ export interface TimechartGoalWrites {
   /** Deletes what the dialog left ticked; resolves to the deleted goal ids. */
   confirmDelete: (keptIds: ReadonlySet<string>) => Promise<readonly string[]>;
   cancelDelete: () => void;
+}
+
+function findLink(
+  links: readonly GoalTodoLink[],
+  goalId: string,
+  todoId: string,
+): GoalTodoLink | undefined {
+  return links.find(
+    (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
+  );
 }
 
 export function useTimechartGoalWrites({
@@ -290,15 +301,6 @@ export function useTimechartGoalWrites({
       sourcesRef.current.goals.find((g) => g.id === goalId),
     [],
   );
-  // Its `chartOrder` is the saved one: a move still being written is laid over
-  // these sources by `useTimechartReorder`, and is not in them yet.
-  const findLink = useCallback(
-    (goalId: string, todoId: string): GoalTodoLink | undefined =>
-      sourcesRef.current.links.find(
-        (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
-      ),
-    [],
-  );
 
   /** One goal update; `before` null leaves the history alone (no change). */
   const updateGoal = useCallback(
@@ -425,10 +427,11 @@ export function useTimechartGoalWrites({
         links.filter((l) => l.goalId !== goalId || l.todoId !== todoId);
       // Read before the patches below change it. A pick that matches what is
       // already there changed nothing, so it gets no step.
+      const before = sourcesRef.current.links;
       const wasLinked = new Set(
         diff.link
           .concat(diff.unlink)
-          .filter((todoId) => findLink(goalId, todoId) !== undefined),
+          .filter((todoId) => findLink(before, goalId, todoId) !== undefined),
       );
       // The writes that landed, so a save that fails part-way can still be
       // undone as far as it got.
@@ -451,7 +454,12 @@ export function useTimechartGoalWrites({
         }
         for (const todoId of diff.unlink) {
           // Before the write: a read landing during it may drop the link.
-          const chartOrder = findLink(goalId, todoId)?.chartOrder ?? null;
+          const { links } = await sourcesOnceSaved(
+            dataService,
+            sourcesRef.current,
+          );
+          const chartOrder =
+            findLink(links, goalId, todoId)?.chartOrder ?? null;
           await dataService.unlinkGoalTodo(goalId, todoId);
           if (wasLinked.has(todoId)) {
             landed.push(steps.unlinked(goalId, todoId, chartOrder));
@@ -464,7 +472,7 @@ export function useTimechartGoalWrites({
         reload();
       }
     },
-    [dataService, findLink, record, reload, setSources, steps],
+    [dataService, record, reload, setSources, steps],
   );
 
   /**
@@ -676,6 +684,7 @@ export function useTimechartGoalWrites({
       deleteClaimed.current = true;
       setDeleting(true);
       const plan = planGoalDelete(deleteTree, keptIds);
+      const { links } = await sourcesOnceSaved(dataService, sourcesRef.current);
       // Each write is its own redo; undo runs the list backwards, so the
       // goals come back before a kept goal is hung under its parent again.
       const writes: GoalsUndoStep[] = [
@@ -690,7 +699,7 @@ export function useTimechartGoalWrites({
           steps.unlinked(
             goalId,
             todoId,
-            findLink(goalId, todoId)?.chartOrder ?? null,
+            findLink(links, goalId, todoId)?.chartOrder ?? null,
           ),
         ),
         ...plan.deleteTodoIds.map((id) => steps.todoDeleted(id)),
@@ -715,7 +724,7 @@ export function useTimechartGoalWrites({
       setDeleteTree(null);
       return ok ? plan.deleteGoalIds : [];
     },
-    [deleteTree, write, findGoal, findLink, record, steps],
+    [deleteTree, dataService, write, findGoal, record, steps],
   );
 
   return {

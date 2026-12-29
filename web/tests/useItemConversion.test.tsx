@@ -70,6 +70,7 @@ function setup(over?: {
     ),
     updateTodo: vi.fn(async () => ({})),
     dismissScheduleItem: vi.fn(async () => {}),
+    getTodoById: vi.fn(async () => null),
   };
   const makeDS = () => stubDataService(spies);
   const h = {
