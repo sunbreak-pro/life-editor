@@ -336,6 +336,9 @@ export function useItemConversion({
       const patch = todoRestorePatch(before);
       // What the last conversion took off, for the next undo.
       let links = unlinked;
+      // A redo that failed may have left the Todo without them. Read then,
+      // they would be none, and this is the only record of what they were.
+      let linksMayBeGone = false;
       // A failed undo is kept for another press. That press must not convert
       // a row that is a Todo already, or what is left would never be written.
       let todoIsBack = false;
@@ -380,8 +383,9 @@ export function useItemConversion({
         redo: async () => {
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
-            links = await withSavedLinks(id, unlinked);
+            if (!linksMayBeGone) links = await withSavedLinks(id, unlinked);
             await writeToEvent(dataService, id, placement, links);
+            linksMayBeGone = false;
             todoIsBack = false;
             notifyConverted();
             reload();
@@ -397,8 +401,10 @@ export function useItemConversion({
             if (
               err instanceof ItemConversionError &&
               err.reason === "goalsUnlinked"
-            )
+            ) {
+              linksMayBeGone = true;
               showToast("danger", t("itemConvert.failedGoalsUnlinked"));
+            }
             throw err;
           } finally {
             endConvert(id);

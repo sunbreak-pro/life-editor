@@ -1220,17 +1220,18 @@ describe("a Todo linked to a goal (#3256)", () => {
     expect(h.links.size).toBe(2);
   });
 
-  it("says that a failed redo took the links with it", async () => {
+  it("says that a failed redo took the links with it, and still knows them", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const h = setupLinked({ links: [link()] });
+    const h = setupLinked({ links: [link({ chartOrder: 2 })] });
     await h.press();
     const command = pushedCommand(h.push);
     await act(async () => command.undo());
     h.showToast.mockClear();
 
-    h.convertTodoToEvent.mockRejectedValueOnce(
-      new ItemConversionError("goalsUnlinked", "gone"),
-    );
+    h.convertTodoToEvent.mockImplementationOnce(async () => {
+      h.links.clear();
+      throw new ItemConversionError("goalsUnlinked", "gone");
+    });
     await act(async () => {
       await expect(Promise.resolve(command.redo())).rejects.toThrow("gone");
     });
@@ -1240,6 +1241,11 @@ describe("a Todo linked to a goal (#3256)", () => {
         "予定に変換できませんでした。目標とのつながりが外れたかもしれません。Todo の「つながる目標」を確かめてください。",
       ],
     ]);
+
+    // Pressed again, it must not take "no links" for what there was.
+    await act(async () => command.redo());
+    await act(async () => command.undo());
+    expect(h.links.get("goal-a")?.chartOrder).toBe(2);
   });
 
   it("does not unlink a goal the question did not name", async () => {

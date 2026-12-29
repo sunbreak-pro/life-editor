@@ -249,7 +249,11 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
           );
           // The pair was linked again elsewhere meanwhile: nothing is missing.
           if (!error || error.code === UNIQUE_VIOLATION) return true;
-          logServiceError("ItemConversion", "put goal link back", error);
+          logServiceError(
+            "ItemConversion",
+            "put goal link back",
+            error.message,
+          );
         } catch (e) {
           logServiceError("ItemConversion", "put goal link back", e);
         }
