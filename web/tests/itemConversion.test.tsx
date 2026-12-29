@@ -14,7 +14,10 @@ import {
   useItemConversion,
   type UseItemConversionArgs,
 } from "../src/schedule/useItemConversion";
+import { useTimechartReorder } from "../src/schedule/useTimechartReorder";
+import type { TimechartSources } from "../src/schedule/useTimechartGoalWrites";
 import { useScheduleGridFilters } from "../src/schedule/useScheduleGridFilters";
+import { stubDataService } from "./helpers";
 
 /*
  * #625 Event <-> Todo conversion, now its own hook (#889).
@@ -102,6 +105,7 @@ function setup(over?: {
     convertTodoToEvent,
     updateTodo,
     dismissScheduleItem,
+    getTodoById: vi.fn(async () => null),
   } as unknown as DataService;
   // Typed through its parameter so a case can read the request back — the
   // presence of `cancelLabel` is what separates "decide this" from
@@ -738,6 +742,180 @@ describe("useItemConversion — telling the host the role moved (#3053)", () => 
 
     expect(first).toHaveBeenCalledTimes(1);
     expect(latest).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+ * #3251 — the place a todo was given by hand on the timechart, around a
+ * conversion. The todo tree is not told of a move until its next read, so the
+ * tree here stays as it was first read: task-1 at 0, task-2 never arranged.
+ * Putting task-2 first takes task-1 from 0 to 1.
+ */
+describe("the place given by hand, after a conversion is undone (#3251)", () => {
+  const TREE = [
+    todo({ id: "task-1", chartOrder: 0 }),
+    todo({ id: "task-2" }),
+  ];
+
+  /** A service that keeps its todos, beside the timechart's own save hook. */
+  function setupWithTimechart() {
+    let rows = TREE.map((n) => ({ ...n }));
+    const service: { gate: (id: string) => Promise<void> } = {
+      gate: async () => {},
+    };
+    const placeOf = (id: string) => rows.find((n) => n.id === id)?.chartOrder;
+    const updateTodo = vi.fn(async (id: string, patch: Partial<TodoNode>) => {
+      await service.gate(id);
+      // As SupabaseTodosService does for a row that is no todo any more.
+      if (!rows.some((n) => n.id === id)) throw new Error(`no todo ${id}`);
+      rows = rows.map((n) => (n.id === id ? { ...n, ...patch } : n));
+    });
+    const convertTodoToEvent = vi.fn(async (id: string) => {
+      rows = rows.filter((n) => n.id !== id);
+    });
+    const getTodoById = vi.fn(
+      async (id: string) => rows.find((n) => n.id === id) ?? null,
+    );
+    const dataService = stubDataService({
+      updateTodo,
+      convertTodoToEvent,
+      getTodoById,
+      convertEventToTodo: vi.fn(async (id: string) => {
+        rows = [...rows, todo({ id })];
+      }),
+    });
+    const push = vi.fn();
+    const showToast = vi.fn();
+    // One identity for every render: the save hook subscribes with them.
+    const noop = (): void => {};
+    const view = renderHook(() => {
+      const [sources, setSources] = useState<TimechartSources>({
+        goals: [],
+        links: [],
+        todos: TREE,
+      });
+      const { moveRow } = useTimechartReorder({
+        dataService,
+        sources,
+        setSources,
+        moveReadFence: noop,
+        reload: noop,
+      });
+      const { handleConvertToEvent } = useItemConversion({
+        dataService,
+        rangeItems: [],
+        contextItems: [],
+        todoNodes: TREE,
+        listDate: TODAY,
+        reload: () => {},
+        refetchTodos: async () => {},
+        showToast,
+        askConfirm: async () => true,
+        seriesConversion: {
+          askScope: async () => null,
+          release: async () => null,
+        },
+        closePopover: () => {},
+        closeTodoDetail: () => {},
+        closeEditor: () => {},
+        push,
+      });
+      return { moveRow, handleConvertToEvent };
+    });
+    return {
+      service,
+      placeOf,
+      getTodoById,
+      convertTodoToEvent,
+      showToast,
+      putFirst: (id: "task-1" | "task-2") =>
+        act(async () =>
+          view.result.current.moveRow({
+            group: { kind: "looseTodos" },
+            id,
+            order: id === "task-1" ? ["task-1", "task-2"] : ["task-2", "task-1"],
+          }),
+        ),
+      convertTask1: () =>
+        act(async () => view.result.current.handleConvertToEvent("task-1")),
+      undo: async () => {
+        await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+        await act(async () => pushedCommand(push).undo());
+      },
+    };
+  }
+
+  /** Stops the writes of the orders until `open`, and can refuse task-1's. */
+  function hold(service: { gate: (id: string) => Promise<void> }) {
+    let open: () => void = () => {};
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let refused: string | null = null;
+    service.gate = async (id) => {
+      await opened;
+      if (id !== refused) return;
+      refused = null;
+      throw new Error("offline");
+    };
+    return {
+      open: () => act(async () => open()),
+      refuse: (id: string) => {
+        refused = id;
+        return act(async () => open());
+      },
+    };
+  }
+
+  it("is the one of a move still being saved, which goes before the conversion", async () => {
+    const h = setupWithTimechart();
+    const orders = hold(h.service);
+    await h.putFirst("task-2");
+    await h.convertTask1();
+    // Converted now, the move would find no todo to write task-1's number on.
+    expect(h.convertTodoToEvent).not.toHaveBeenCalled();
+
+    await orders.open();
+    await h.undo();
+    expect(h.placeOf("task-1")).toBe(1);
+    expect(h.placeOf("task-2")).toBe(0);
+  });
+
+  it("is the one of a move that was saved and has not reached the tree", async () => {
+    const h = setupWithTimechart();
+    await h.putFirst("task-2");
+    await waitFor(() => expect(h.placeOf("task-1")).toBe(1));
+    await h.convertTask1();
+    await h.undo();
+    expect(h.placeOf("task-1")).toBe(1);
+  });
+
+  it("is the last one saved when the move is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupWithTimechart();
+    await h.putFirst("task-2");
+    await waitFor(() => expect(h.placeOf("task-1")).toBe(1));
+    // Back to 0, which is refused, and is also what the tree still holds.
+    const orders = hold(h.service);
+    await h.putFirst("task-1");
+    await h.convertTask1();
+    await orders.refuse("task-1");
+    await h.undo();
+    expect(h.placeOf("task-1")).toBe(1);
+  });
+
+  it("does not hold the conversion back when the todo cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupWithTimechart();
+    h.getTodoById.mockRejectedValue(new Error("offline"));
+    const orders = hold(h.service);
+    await h.putFirst("task-2");
+    await h.convertTask1();
+    await orders.open();
+    await h.undo();
+    expect(h.showToast).toHaveBeenCalledWith("success", expect.any(String));
+    // Still known from the move itself, which was waited for.
+    expect(h.placeOf("task-1")).toBe(1);
   });
 });
 

@@ -272,5 +272,6 @@ export function todoRestorePatch(before: TodoNode): Partial<TodoNode> {
     scheduledAt: before.scheduledAt,
     scheduledEndAt: before.scheduledEndAt,
     isAllDay: before.isAllDay,
+    chartOrder: before.chartOrder,
   };
 }

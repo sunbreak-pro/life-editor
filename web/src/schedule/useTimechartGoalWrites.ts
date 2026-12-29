@@ -38,6 +38,7 @@ import {
   type GoalsUndoStep,
 } from "../goals/useGoalsUndo";
 import { todoScheduleWrite } from "./todoChipUndoWiring";
+import { sourcesOnceSaved } from "./useTimechartReorder";
 
 type GoalUpdates = Parameters<DataService["updateGoal"]>[1];
 
@@ -142,6 +143,16 @@ export interface TimechartGoalWrites {
   /** Deletes what the dialog left ticked; resolves to the deleted goal ids. */
   confirmDelete: (keptIds: ReadonlySet<string>) => Promise<readonly string[]>;
   cancelDelete: () => void;
+}
+
+function findLink(
+  links: readonly GoalTodoLink[],
+  goalId: string,
+  todoId: string,
+): GoalTodoLink | undefined {
+  return links.find(
+    (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
+  );
 }
 
 export function useTimechartGoalWrites({
@@ -266,8 +277,19 @@ export function useTimechartGoalWrites({
         undo: () => dataService.unlinkGoalTodo(goalId, todoId),
         redo: () => dataService.linkGoalTodo(goalId, todoId),
       }),
-      unlinked: (goalId: string, todoId: string): GoalsUndoStep => ({
-        undo: () => dataService.linkGoalTodo(goalId, todoId),
+      // Linking again makes a new row, which holds no place on the chart:
+      // `chartOrder` is the one the old row had (#3251).
+      unlinked: (
+        goalId: string,
+        todoId: string,
+        chartOrder: number | null,
+      ): GoalsUndoStep => ({
+        undo: async () => {
+          await dataService.linkGoalTodo(goalId, todoId);
+          if (chartOrder !== null) {
+            await dataService.setGoalTodoLinkOrder(goalId, todoId, chartOrder);
+          }
+        },
         redo: () => dataService.unlinkGoalTodo(goalId, todoId),
       }),
     }),
@@ -405,12 +427,11 @@ export function useTimechartGoalWrites({
         links.filter((l) => l.goalId !== goalId || l.todoId !== todoId);
       // Read before the patches below change it. A pick that matches what is
       // already there changed nothing, so it gets no step.
-      const linkedNow = (todoId: string): boolean =>
-        sourcesRef.current.links.some(
-          (l) => l.goalId === goalId && l.todoId === todoId && !l.isDeleted,
-        );
+      const before = sourcesRef.current.links;
       const wasLinked = new Set(
-        diff.link.concat(diff.unlink).filter(linkedNow),
+        diff.link
+          .concat(diff.unlink)
+          .filter((todoId) => findLink(before, goalId, todoId) !== undefined),
       );
       // The writes that landed, so a save that fails part-way can still be
       // undone as far as it got.
@@ -432,9 +453,16 @@ export function useTimechartGoalWrites({
           patchLinks((links) => [...without(links, todoId), row]);
         }
         for (const todoId of diff.unlink) {
+          // Before the write: a read landing during it may drop the link.
+          const { links } = await sourcesOnceSaved(
+            dataService,
+            sourcesRef.current,
+          );
+          const chartOrder =
+            findLink(links, goalId, todoId)?.chartOrder ?? null;
           await dataService.unlinkGoalTodo(goalId, todoId);
           if (wasLinked.has(todoId)) {
-            landed.push(steps.unlinked(goalId, todoId));
+            landed.push(steps.unlinked(goalId, todoId, chartOrder));
           }
           patchLinks((links) => without(links, todoId));
         }
@@ -656,6 +684,7 @@ export function useTimechartGoalWrites({
       deleteClaimed.current = true;
       setDeleting(true);
       const plan = planGoalDelete(deleteTree, keptIds);
+      const { links } = await sourcesOnceSaved(dataService, sourcesRef.current);
       // Each write is its own redo; undo runs the list backwards, so the
       // goals come back before a kept goal is hung under its parent again.
       const writes: GoalsUndoStep[] = [
@@ -667,7 +696,11 @@ export function useTimechartGoalWrites({
           ),
         ),
         ...plan.unlinks.map(({ goalId, todoId }) =>
-          steps.unlinked(goalId, todoId),
+          steps.unlinked(
+            goalId,
+            todoId,
+            findLink(links, goalId, todoId)?.chartOrder ?? null,
+          ),
         ),
         ...plan.deleteTodoIds.map((id) => steps.todoDeleted(id)),
         ...plan.deleteGoalIds.map((id) => steps.goalDeleted(id)),
@@ -691,7 +724,7 @@ export function useTimechartGoalWrites({
       setDeleteTree(null);
       return ok ? plan.deleteGoalIds : [];
     },
-    [deleteTree, write, findGoal, record, steps],
+    [deleteTree, dataService, write, findGoal, record, steps],
   );
 
   return {
