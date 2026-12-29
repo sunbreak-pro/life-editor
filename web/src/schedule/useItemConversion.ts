@@ -297,15 +297,45 @@ export function useItemConversion({
     ],
   );
 
+  /**
+   * #3256: `asked` as they stand once the question is answered, for the undo.
+   * A move on the timechart may have been saved while it was open, and a link
+   * taken off elsewhere is not the undo's to make again. One the user was not
+   * asked about stays out, so the service refuses the conversion.
+   */
+  const withSavedLinks = useCallback(
+    async (
+      id: string,
+      asked: readonly TodoGoalLink[],
+    ): Promise<readonly TodoGoalLink[]> => {
+      if (asked.length === 0) return asked;
+      const goalIds = new Set(asked.map((l) => l.goalId));
+      try {
+        const saved = await dataService.fetchGoalLinksOfTodo(id);
+        return saved.filter((l) => goalIds.has(l.goalId));
+      } catch (err) {
+        logServiceError(
+          "ItemConversion",
+          `read the goal links of ${id} before convertTodoToEvent`,
+          err,
+        );
+        return asked;
+      }
+    },
+    [dataService],
+  );
+
   const pushTodoToEventUndo = useCallback(
     (
       before: TodoNode,
       placement: EventPlacement,
-      links: readonly TodoGoalLink[],
+      unlinked: readonly TodoGoalLink[],
     ) => {
       if (!push) return;
       const id = before.id;
       const patch = todoRestorePatch(before);
+      // What the last conversion took off, for the next undo.
+      let links = unlinked;
       // A failed undo is kept for another press. That press must not convert
       // a row that is a Todo already, or what is left would never be written.
       let todoIsBack = false;
@@ -337,6 +367,11 @@ export function useItemConversion({
               `undo convertTodoToEvent (${id})`,
               err,
             );
+            // The Todo is back without the rest: show what there is.
+            if (todoIsBack) {
+              reload();
+              void refetchTodos();
+            }
             throw err;
           } finally {
             endConvert(id);
@@ -345,6 +380,7 @@ export function useItemConversion({
         redo: async () => {
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
+            links = await withSavedLinks(id, unlinked);
             await writeToEvent(dataService, id, placement, links);
             todoIsBack = false;
             notifyConverted();
@@ -356,6 +392,13 @@ export function useItemConversion({
               `redo convertTodoToEvent (${id})`,
               err,
             );
+            // The host only says that the redo failed. That the links went
+            // too is known here alone.
+            if (
+              err instanceof ItemConversionError &&
+              err.reason === "goalsUnlinked"
+            )
+              showToast("danger", t("itemConvert.failedGoalsUnlinked"));
             throw err;
           } finally {
             endConvert(id);
@@ -371,6 +414,9 @@ export function useItemConversion({
       beginConvert,
       endConvert,
       notifyConverted,
+      withSavedLinks,
+      showToast,
+      t,
     ],
   );
 
@@ -545,34 +591,6 @@ export function useItemConversion({
           err,
         );
         return known;
-      }
-    },
-    [dataService],
-  );
-
-  /**
-   * #3256: `asked` as they stand once the question is answered, for the undo.
-   * A move on the timechart may have been saved while it was open, and a link
-   * taken off elsewhere is not the undo's to make again. One the user was not
-   * asked about stays out, so the service refuses the conversion.
-   */
-  const withSavedLinks = useCallback(
-    async (
-      id: string,
-      asked: readonly TodoGoalLink[],
-    ): Promise<readonly TodoGoalLink[]> => {
-      if (asked.length === 0) return asked;
-      const goalIds = new Set(asked.map((l) => l.goalId));
-      try {
-        const saved = await dataService.fetchGoalLinksOfTodo(id);
-        return saved.filter((l) => goalIds.has(l.goalId));
-      } catch (err) {
-        logServiceError(
-          "ItemConversion",
-          `read the goal links of ${id} before convertTodoToEvent`,
-          err,
-        );
-        return asked;
       }
     },
     [dataService],

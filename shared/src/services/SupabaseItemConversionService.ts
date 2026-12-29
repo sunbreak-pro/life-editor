@@ -25,6 +25,8 @@ import { requireSingleRow } from "./postgrestSingle";
 import { eventToTodoSlot } from "../utils/itemConversion";
 import { logServiceError } from "../utils/logError";
 
+const UNIQUE_VIOLATION = "23505";
+
 /*
  * Event <-> Todo conversion (#625).
  *
@@ -82,9 +84,21 @@ import { logServiceError } from "../utils/logError";
  * Only for the middle failure: if the role UPDATE does not land, the live
  * links are put back, the just-written new payload is deleted again, and the
  * item is as it started. Links that cannot be put back get an error of their
- * own ("goalsUnlinked"), since "failed" alone would say nothing was lost. A failed step 3 needs NO compensation — the conversion has already
+ * own ("goalsUnlinked"), since "failed" alone would say nothing was lost.
+ *
+ * An UPDATE that answers with no row is not yet that failure. The answer can
+ * be lost after the write landed, and another device may have converted the
+ * item first; the new payload is then the item's only one, and deleting it
+ * would make the R2 orphan above. So the role is read again before anything is
+ * taken back (reRole), and when that fails too the new payload is left: a row
+ * too many is the invisible case, and the next conversion overwrites it.
+ *
+ * A failed step 3 needs NO compensation — the conversion has already
  * happened as far as every reader is concerned, so reporting a failure there
  * would be a lie; the leftover row is logged and left for the §10.5 sweep.
+ * For the same reason nothing is read after step 2: the UPDATE hands back the
+ * row, and a read that failed would hide a conversion that landed, and with it
+ * the undo that gives the goal links back.
  *
  * KNOWN AND ACCEPTED: the payload is read, mapped, and written back as the
  * other role in separate requests. An edit made on another device inside that
@@ -104,7 +118,7 @@ export class ItemConversionError extends Error {
     | "missing"
     /** Linked to a goal the caller did not name (#3256). */
     | "goals"
-    /** Failed, and the goal links could not be put back (#3256). */
+    /** Failed, and the goal links may be gone: putting them back failed. */
     | "goalsUnlinked";
   constructor(reason: ItemConversionError["reason"], message: string) {
     super(message);
@@ -112,6 +126,9 @@ export class ItemConversionError extends Error {
     this.reason = reason;
   }
 }
+
+/** The role UPDATE failed, and what the role is now could not be read. */
+class RoleUnknownError extends Error {}
 
 export class SupabaseItemConversionService implements ItemConversionDataService {
   private readonly client: SupabaseClient;
@@ -134,25 +151,42 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
    * no own timestamp, so a stamp captured before the request and reused would
    * make the cursor stand still — or, on a compensating write, move backwards
    * relative to whatever landed in between.
+   *
+   * Resolves with the row as `toRole`, whoever put it there — see
+   * COMPENSATION in the header.
    */
-  private async reRole(
+  private async reRole<Row extends ItemsMetaRow | ItemsMetaEventRow>(
     id: string,
     fromRole: "task" | "event",
     toRole: "task" | "event",
-  ): Promise<void> {
+    columns: string,
+  ): Promise<Row> {
     const { data, error } = await this.client
       .from("items_meta")
       .update({ role: toRole, updated_at: new Date().toISOString() })
       .eq("id", id)
       .eq("role", fromRole)
-      .select("id");
+      .select(columns);
+    const [written] = (data ?? []) as unknown as Row[];
+    if (written) return written;
+
+    const { data: current, error: readError } = await this.client
+      .from("items_meta")
+      .select(columns)
+      .eq("id", id)
+      .maybeSingle();
+    if (readError)
+      throw new RoleUnknownError(
+        `convert items_meta role -> ${toRole}: ${(error ?? readError).message}`,
+      );
+    const row = current as unknown as Row | null;
+    if (row?.role === toRole) return row;
     if (error)
       throw new Error(`convert items_meta role -> ${toRole}: ${error.message}`);
-    if (!data || data.length === 0)
-      throw new ItemConversionError(
-        "role",
-        `convert: ${id} is not a live "${fromRole}" item (already converted, or removed)`,
-      );
+    throw new ItemConversionError(
+      "role",
+      `convert: ${id} is not a live "${fromRole}" item (removed)`,
+    );
   }
 
   /**
@@ -190,30 +224,39 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
     if (error) throw new Error(`convert goal_todo_links: ${error.message}`);
   }
 
-  /** Write deleted links again under their own ids. False when it failed. */
+  /**
+   * Write deleted links again under their own ids. False when one is missing
+   * after it. One request each: in a single one, a refused row would take the
+   * others down with it.
+   */
   private async putLinksBack(
     links: readonly GoalTodoLinkRow[],
   ): Promise<boolean> {
-    if (links.length === 0) return true;
     const now = new Date().toISOString();
-    try {
-      const { error } = await this.client.from("goal_todo_links").upsert(
-        links.map((l) => ({
-          id: l.id,
-          goal_id: l.goal_id,
-          todo_id: l.todo_id,
-          created_at: l.created_at,
-          updated_at: now,
-          chart_order: l.chart_order ?? null,
-        })),
-        { onConflict: "id" },
-      );
-      if (!error) return true;
-      logServiceError("ItemConversion", "put goal links back", error.message);
-    } catch (e) {
-      logServiceError("ItemConversion", "put goal links back", e);
-    }
-    return false;
+    const back = await Promise.all(
+      links.map(async (l) => {
+        try {
+          const { error } = await this.client.from("goal_todo_links").upsert(
+            {
+              id: l.id,
+              goal_id: l.goal_id,
+              todo_id: l.todo_id,
+              created_at: l.created_at,
+              updated_at: now,
+              chart_order: l.chart_order ?? null,
+            },
+            { onConflict: "id" },
+          );
+          // The pair was linked again elsewhere meanwhile: nothing is missing.
+          if (!error || error.code === UNIQUE_VIOLATION) return true;
+          logServiceError("ItemConversion", "put goal link back", error);
+        } catch (e) {
+          logServiceError("ItemConversion", "put goal link back", e);
+        }
+        return false;
+      }),
+    );
+    return back.every(Boolean);
   }
 
   /**
@@ -383,12 +426,19 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
     );
 
     // 2. role flip (+ DB-Q2 bump). The only step that needs undoing.
+    let newMeta: ItemsMetaRow;
     try {
-      await this.reRole(eventId, "event", "task");
-    } catch (err) {
-      await this.bestEffort("convertEventToTodo undo tasks_payload", () =>
-        this.client.from("tasks_payload").delete().eq("item_id", eventId),
+      newMeta = await this.reRole<ItemsMetaRow>(
+        eventId,
+        "event",
+        "task",
+        ITEMS_META_TASK_COLUMNS,
       );
+    } catch (err) {
+      if (!(err instanceof RoleUnknownError))
+        await this.bestEffort("convertEventToTodo undo tasks_payload", () =>
+          this.client.from("tasks_payload").delete().eq("item_id", eventId),
+        );
       throw err;
     }
 
@@ -398,14 +448,6 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       this.client.from("events_payload").delete().eq("item_id", eventId),
     );
 
-    const newMeta = await requireSingleRow<ItemsMetaRow>(
-      this.client
-        .from("items_meta")
-        .select(ITEMS_META_TASK_COLUMNS)
-        .eq("id", eventId)
-        .single(),
-      "convertEventToTodo read back items_meta",
-    );
     return rowsToTodoNode(newMeta, inserted);
   }
 
@@ -546,21 +588,28 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
     );
 
     // 2. the links that hold the role, then the role flip (+ DB-Q2 bump).
+    let newMeta: ItemsMetaEventRow;
     try {
       await this.deleteLinks(links);
-      await this.reRole(todoId, "task", "event");
+      newMeta = await this.reRole<ItemsMetaEventRow>(
+        todoId,
+        "task",
+        "event",
+        ITEMS_META_EVENT_COLUMNS,
+      );
     } catch (err) {
       // The delete may have landed even when it is what failed (a lost
       // answer), so the links go back either way.
       const linksAreBack = await this.putLinksBack(liveLinks);
-      await this.bestEffort("convertTodoToEvent undo events_payload", () =>
-        this.client.from("events_payload").delete().eq("item_id", todoId),
-      );
+      if (!(err instanceof RoleUnknownError))
+        await this.bestEffort("convertTodoToEvent undo events_payload", () =>
+          this.client.from("events_payload").delete().eq("item_id", todoId),
+        );
       if (linksAreBack) throw err;
       logServiceError("ItemConversion", `convertTodoToEvent (${todoId})`, err);
       throw new ItemConversionError(
         "goalsUnlinked",
-        `convertTodoToEvent: ${todoId} was not converted, and its goal links are gone`,
+        `convertTodoToEvent: ${todoId} was not converted, and its goal links may be gone`,
       );
     }
 
@@ -569,14 +618,6 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       this.client.from("tasks_payload").delete().eq("item_id", todoId),
     );
 
-    const newMeta = await requireSingleRow<ItemsMetaEventRow>(
-      this.client
-        .from("items_meta")
-        .select(ITEMS_META_EVENT_COLUMNS)
-        .eq("id", todoId)
-        .single(),
-      "convertTodoToEvent read back items_meta",
-    );
     return rowsToScheduleItem(newMeta, inserted);
   }
 }

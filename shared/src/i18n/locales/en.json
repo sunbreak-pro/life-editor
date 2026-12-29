@@ -619,7 +619,7 @@
     "unlinkAndConvert": "Unlink and convert",
     "toEventUnlinkedDone": "Unlinked and converted to an event",
     "goalsChanged": "Not converted: the Todo was linked to another goal after you were asked. Press \"Convert to event\" again.",
-    "failedGoalsUnlinked": "Couldn't convert to an event, and the Todo is no longer linked to its goals. Link it again.",
+    "failedGoalsUnlinked": "Couldn't convert to an event. The Todo may no longer be linked to its goals, so check the goals in its details.",
     "childrenBlocked_one": "\"{{title}}\" has {{count}} subtask, so it cannot become an event. Move or delete it first.",
     "childrenBlocked_other": "\"{{title}}\" has {{count}} subtasks, so it cannot become an event. Move or delete them first.",
     "childrenBlockedServer": "This Todo still has subtasks, so it cannot become an event. Subtasks in Trash count too — move them, or delete them permanently, first.",

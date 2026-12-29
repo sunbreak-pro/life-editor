@@ -1003,6 +1003,7 @@ describe("a Todo linked to a goal (#3256)", () => {
     const push = vi.fn();
     const showToast = vi.fn();
     const closeTodoDetail = vi.fn();
+    const reload = vi.fn();
     const view = renderHook(() =>
       useItemConversion({
         dataService,
@@ -1010,7 +1011,7 @@ describe("a Todo linked to a goal (#3256)", () => {
         contextItems: [],
         todoNodes: [todo(opts.todo)],
         listDate: TODAY,
-        reload: () => {},
+        reload,
         refetchTodos: async () => {},
         showToast,
         askConfirm,
@@ -1032,6 +1033,7 @@ describe("a Todo linked to a goal (#3256)", () => {
       push,
       showToast,
       closeTodoDetail,
+      reload,
       press: (times = 1) =>
         act(async () => {
           for (let i = 0; i < times; i += 1)
@@ -1171,6 +1173,75 @@ describe("a Todo linked to a goal (#3256)", () => {
     expect([...h.links.keys()]).toEqual(["goal-a"]);
   });
 
+  it("still converts, and knows what to give back, when the second read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link({ chartOrder: 2 })] });
+    h.askConfirm.mockImplementationOnce(async () => {
+      h.fetchGoalLinksOfTodo.mockRejectedValueOnce(new Error("offline"));
+      return true;
+    });
+    await h.press();
+    expect(h.state.role).toBe("event");
+    await act(async () => pushedCommand(h.push).undo());
+    expect(h.links.get("goal-a")?.chartOrder).toBe(2);
+  });
+
+  it("gives back after a redo what that redo took, not what the first did", async () => {
+    const h = setupLinked({
+      links: [link(), link({ goalId: "goal-b", goalTitle: "体力" })],
+    });
+    await h.press();
+    const command = pushedCommand(h.push);
+    await act(async () => command.undo());
+
+    // Elsewhere, before the redo: one taken off, the other moved.
+    h.links.delete("goal-b");
+    h.links.set("goal-a", link({ chartOrder: 5 }));
+    await act(async () => command.redo());
+    await act(async () => command.undo());
+
+    expect([...h.links.values()].map((l) => [l.goalId, l.chartOrder])).toEqual([
+      ["goal-a", 5],
+    ]);
+  });
+
+  it("refuses a redo once the Todo is linked to a goal nobody was asked about", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link()] });
+    await h.press();
+    const command = pushedCommand(h.push);
+    await act(async () => command.undo());
+    h.links.set("goal-b", link({ goalId: "goal-b" }));
+
+    await act(async () => {
+      await expect(Promise.resolve(command.redo())).rejects.toThrow("linked");
+    });
+    expect(h.state.role).toBe("task");
+    expect(h.links.size).toBe(2);
+  });
+
+  it("says that a failed redo took the links with it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link()] });
+    await h.press();
+    const command = pushedCommand(h.push);
+    await act(async () => command.undo());
+    h.showToast.mockClear();
+
+    h.convertTodoToEvent.mockRejectedValueOnce(
+      new ItemConversionError("goalsUnlinked", "gone"),
+    );
+    await act(async () => {
+      await expect(Promise.resolve(command.redo())).rejects.toThrow("gone");
+    });
+    expect(h.showToast.mock.calls).toEqual([
+      [
+        "danger",
+        "予定に変換できませんでした。目標とのつながりが外れたかもしれません。Todo の「つながる目標」を確かめてください。",
+      ],
+    ]);
+  });
+
   it("does not unlink a goal the question did not name", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const h = setupLinked({
@@ -1197,18 +1268,21 @@ describe("a Todo linked to a goal (#3256)", () => {
     const command = pushedCommand(h.push);
 
     h.linkGoalTodo.mockRejectedValueOnce(new Error("offline"));
+    h.reload.mockClear();
     await act(async () => {
       await expect(Promise.resolve(command.undo())).rejects.toThrow("offline");
     });
     expect(h.state.role).toBe("task");
     expect(h.links.size).toBe(0);
+    // The screen must not go on showing the event that is a Todo again.
+    expect(h.reload).toHaveBeenCalled();
 
     await act(async () => command.undo());
     expect(h.convertEventToTodo).toHaveBeenCalledTimes(1);
     expect(h.links.get("goal-a")?.chartOrder).toBe(1);
   });
 
-  it("says that the links are gone when they could not be put back", async () => {
+  it("says that the links may be gone when they could not be put back", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const h = setupLinked({ links: [link()] });
     h.convertTodoToEvent.mockRejectedValueOnce(
@@ -1218,7 +1292,7 @@ describe("a Todo linked to a goal (#3256)", () => {
     expect(h.showToast.mock.calls).toEqual([
       [
         "danger",
-        "予定に変換できませんでした。目標とのつながりも外れたままなので、つなぎ直してください。",
+        "予定に変換できませんでした。目標とのつながりが外れたかもしれません。Todo の「つながる目標」を確かめてください。",
       ],
     ]);
   });
