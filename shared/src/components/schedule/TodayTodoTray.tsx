@@ -12,6 +12,7 @@ import {
 import type { TodoStatus } from "../../types/todoTree";
 import { isImeComposing } from "../../utils/imeGuard";
 import { cn } from "../cn";
+import { SkeletonList } from "../SkeletonList";
 import { ICON_TAP_NARROW } from "../styleTokens";
 import { TodoStatusCheckbox } from "../TodoStatusCheckbox";
 import type { StatusLabelSet } from "../todoStatusVisuals";
@@ -263,6 +264,12 @@ export interface TodayTodoTrayProps {
    * labels.allDay; leaves labels.unplacedHeading / emptyUnplaced unused.
    */
   singleList?: boolean;
+  /**
+   * The todos are still being read (#3255): a list with no rows draws bars
+   * instead of its empty line, which would say "none" before anyone knows.
+   * Rows already in hand stay as they are.
+   */
+  loading?: boolean;
   labels: TodayTodoTrayLabels;
   className?: string;
 }
@@ -650,11 +657,17 @@ function TodoRow({
   );
 }
 
+/** Same bars as the panel blocks beside Briefing's tray (BriefingSidePanels). */
+function LoadingRows() {
+  return <SkeletonList rows={3} rowHeight={28} />;
+}
+
 function Group({
   heading,
   headingAction,
   strongHeading,
   rows,
+  loading,
   empty,
   onToggleComplete,
   onSetStatus,
@@ -676,6 +689,7 @@ function Group({
   headingAction?: ReactNode;
   strongHeading?: boolean;
   rows: TodayTodoRow[];
+  loading?: boolean;
   /** `null` while the tray's single all-empty line speaks for this group. */
   empty: string | null;
   onToggleComplete: (id: string) => void;
@@ -704,10 +718,14 @@ function Group({
         {headingAction}
       </div>
       {rows.length === 0 ? (
-        empty !== null && (
-          <p className="py-2 text-center text-xs text-lumen-text-secondary">
-            {empty}
-          </p>
+        loading ? (
+          <LoadingRows />
+        ) : (
+          empty !== null && (
+            <p className="py-2 text-center text-xs text-lumen-text-secondary">
+              {empty}
+            </p>
+          )
         )
       ) : (
         <ul role="list" className="flex flex-col">
@@ -760,10 +778,12 @@ export function TodayTodoTray({
   headingActions,
   hideToday,
   hideOther,
+  loading,
   labels,
   className,
 }: TodayTodoTrayProps) {
   const shared = {
+    loading,
     onToggleComplete,
     onSetStatus,
     onOpenTodo,
@@ -788,6 +808,7 @@ export function TodayTodoTray({
    */
   const allEmpty =
     !!labels.emptyAll &&
+    !loading &&
     !hideToday &&
     !hideOther &&
     placed.length === 0 &&
@@ -829,10 +850,14 @@ export function TodayTodoTray({
             {headingActions?.addable}
           </div>
           {addable.length === 0 ? (
-            !allEmpty && (
-              <p className="py-2 text-center text-xs text-lumen-text-secondary">
-                {labels.emptyAddable}
-              </p>
+            loading ? (
+              <LoadingRows />
+            ) : (
+              !allEmpty && (
+                <p className="py-2 text-center text-xs text-lumen-text-secondary">
+                  {labels.emptyAddable}
+                </p>
+              )
             )
           ) : (
             <ul role="list" className="flex flex-col">

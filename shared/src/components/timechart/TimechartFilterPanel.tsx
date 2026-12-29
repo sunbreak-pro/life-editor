@@ -186,7 +186,7 @@ export function TimechartFilterPanel({
               {[0, 1, 2].map((i) => (
                 <span
                   key={i}
-                  className="block h-7 w-16 animate-pulse rounded-full bg-lumen-bg-secondary"
+                  className="block h-7 w-16 animate-pulse rounded-full bg-lumen-hover"
                 />
               ))}
             </div>

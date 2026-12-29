@@ -436,6 +436,23 @@ describe("the list of charts (#3004)", () => {
   });
 });
 
+const filterLabels = {
+  legendHeading: "Legend",
+  legend: { now: "n", future: "f", late: "l", done: "d", mark: "m" },
+  sortHeading: "Sort",
+  sorts: { standard: "Standard", progress: "Progress", name: "Name" },
+  filterHeading: "Show",
+  kinds: { free: "Free", year: "Year", month: "Month", week: "Week", todo: "Todo" },
+  showDone: "Done items",
+  tagsHeading: "Tags",
+  tagsHint: "Hint",
+  tagsLoading: "Loading",
+  noTags: "No tags",
+  clearTags: "Clear tags",
+  reset: "Show everything",
+  unavailable: "Unavailable",
+};
+
 /*
  * #3215 — on a phone every one-line control is one height. jsdom has no layout,
  * so what is pinned is the shared class behind the height.
@@ -586,22 +603,6 @@ describe("a phone's one control height (#3215)", () => {
 
   it("levels the filter panel's words and tags, and keeps its rows", async () => {
     await openNarrowChart();
-    const labels = {
-      legendHeading: "Legend",
-      legend: { now: "n", future: "f", late: "l", done: "d", mark: "m" },
-      sortHeading: "Sort",
-      sorts: { standard: "Standard", progress: "Progress", name: "Name" },
-      filterHeading: "Show",
-      kinds: { free: "Free", year: "Year", month: "Month", week: "Week", todo: "Todo" },
-      showDone: "Done items",
-      tagsHeading: "Tags",
-      tagsHint: "Hint",
-      tagsLoading: "Loading",
-      noTags: "No tags",
-      clearTags: "Clear tags",
-      reset: "Show everything",
-      unavailable: "Unavailable",
-    };
     render(
       <TimechartFilterPanel
         filter={{ ...DEFAULT_TIMECHART_FILTER, tagIds: ["tag-1"] }}
@@ -609,7 +610,7 @@ describe("a phone's one control height (#3215)", () => {
         sort="standard"
         onSortChange={() => {}}
         tags={[{ id: "tag-1", name: "Errands" }]}
-        labels={labels}
+        labels={filterLabels}
       />,
     );
     expectClasses(button("Show everything"), CARD_BTN_TAP);
@@ -622,6 +623,30 @@ describe("a phone's one control height (#3215)", () => {
         .closest("label")!
         .className.split(/\s+/),
     ).toContain("max-md:min-h-11");
+  });
+});
+
+describe("the filter panel while its tags load (#3255)", () => {
+  it("draws the tags' bars in a color the right panel is not", () => {
+    render(
+      <TimechartFilterPanel
+        filter={DEFAULT_TIMECHART_FILTER}
+        onChange={() => {}}
+        sort="standard"
+        onSortChange={() => {}}
+        tags={[]}
+        tagsLoading
+        labels={filterLabels}
+      />,
+    );
+    const bars = screen
+      .getByRole("status", { name: "Loading" })
+      .querySelectorAll(".animate-pulse");
+    expect(bars).toHaveLength(3);
+    for (const bar of bars) {
+      expect(bar.className.split(/\s+/)).toContain("bg-lumen-hover");
+      expect(bar.className).not.toContain("bg-lumen-bg-secondary");
+    }
   });
 });
 

@@ -742,6 +742,9 @@ export function BriefingScreen({
           // and it appearing where it now lives is ONE act; naming the middle
           // of it「候補」made the tray describe its own bookkeeping.
           singleList
+          // The flag the blocks below take (#3255). Not `todosRead`: a failed
+          // first read leaves that one false, and the bars would never end.
+          loading={loading}
           onToggleComplete={handleToggleTodo}
           onSetStatus={handleSetTodoStatus}
           onOpenTodo={() => onNavigate({ section: "schedule" })}
