@@ -71,6 +71,8 @@ function setup(over?: {
     updateTodo: vi.fn(async () => ({})),
     dismissScheduleItem: vi.fn(async () => {}),
     getTodoById: vi.fn(async () => null),
+    // Linked to no goal: a linked todo is itemConversion.test's (#3256).
+    fetchGoalLinksOfTodo: vi.fn(async () => []),
   };
   const makeDS = () => stubDataService(spies);
   const h = {

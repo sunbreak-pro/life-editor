@@ -63,6 +63,7 @@ function setup(over?: {
     convertTodoToEvent,
     convertEventToTodo,
     updateTodo,
+    fetchGoalLinksOfTodo: vi.fn(async () => []),
   } as unknown as DataService;
   const api: {
     convert?: (id: string) => void;

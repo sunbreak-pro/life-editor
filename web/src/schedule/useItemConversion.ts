@@ -13,6 +13,7 @@ import {
   type EventPlacement,
   type RepeatScope,
   type ScheduleItem,
+  type TodoGoalLink,
   type TodoNode,
   type UndoRedoLike,
 } from "@life-editor/shared";
@@ -50,11 +51,16 @@ import { sourcesOnceSaved } from "./useTimechartReorder";
  * out of its series as "none" would; the row then goes through the same
  * conversion as a one-off, which still refuses a row linked to a routine.
  *
+ * #3256: a Todo linked to a goal cannot become an event, since the links hold
+ * its role (0034). The confirm then names the goals and offers to unlink and
+ * convert in one press. One undo gives back the Todo and its links. The links
+ * are read at the press: the todo tree does not know them.
+ *
  * The copy is resolved here rather than injected: the two paths pick between
- * five sentences by inspecting what the write would cost (a blocked parent,
- * a child losing its parent, the item's own title), so
- * pre-resolving them would mean handing the whole branch over as data. This
- * is a web host hook, which is allowed to translate — §6.4 bars
+ * several sentences by inspecting what the write would cost (a blocked
+ * parent, a child losing its parent, goals losing a Todo, the item's own
+ * title), so pre-resolving them would mean handing the whole branch over as
+ * data. This is a web host hook, which is allowed to translate — §6.4 bars
  * `useTranslation` inside shared components, and `scheduleCopy.ts` next door
  * does the same.
  */
@@ -75,6 +81,19 @@ const UNDO_LABEL_TO_EVENT = "convertTodoToEvent";
  */
 function stillInFlight(id: string): Error {
   return new Error(`conversion of ${id} is still in flight`);
+}
+
+/** Todo → Event, taking the Todo off the goals the user agreed to (#3256). */
+function writeToEvent(
+  dataService: DataService,
+  id: string,
+  placement: EventPlacement,
+  links: readonly TodoGoalLink[],
+): Promise<unknown> {
+  if (links.length === 0) return dataService.convertTodoToEvent(id, placement);
+  return dataService.convertTodoToEvent(id, placement, {
+    unlinkGoalIds: links.map((l) => l.goalId),
+  });
 }
 
 /** The slot a converted Todo lands in: the top of the root group. */
@@ -152,6 +171,9 @@ export function useItemConversion({
 }: UseItemConversionArgs) {
   const { t } = useTranslation();
   const { begin: beginConvert, end: endConvert } = useInFlightGuard();
+  // The read before the Todo → Event question (#3256): a second press during
+  // it would ask twice.
+  const { begin: beginAsk, end: endAsk } = useInFlightGuard();
 
   /*
    * #3053: read through a ref because an undo / redo closure lives on the
@@ -275,22 +297,71 @@ export function useItemConversion({
     ],
   );
 
+  /**
+   * #3256: `asked` as they stand once the question is answered, for the undo.
+   * A move on the timechart may have been saved while it was open, and a link
+   * taken off elsewhere is not the undo's to make again. One the user was not
+   * asked about stays out, so the service refuses the conversion.
+   */
+  const withSavedLinks = useCallback(
+    async (
+      id: string,
+      asked: readonly TodoGoalLink[],
+    ): Promise<readonly TodoGoalLink[]> => {
+      if (asked.length === 0) return asked;
+      const goalIds = new Set(asked.map((l) => l.goalId));
+      try {
+        const saved = await dataService.fetchGoalLinksOfTodo(id);
+        return saved.filter((l) => goalIds.has(l.goalId));
+      } catch (err) {
+        logServiceError(
+          "ItemConversion",
+          `read the goal links of ${id} before convertTodoToEvent`,
+          err,
+        );
+        return asked;
+      }
+    },
+    [dataService],
+  );
+
   const pushTodoToEventUndo = useCallback(
-    (before: TodoNode, placement: EventPlacement) => {
+    (
+      before: TodoNode,
+      placement: EventPlacement,
+      unlinked: readonly TodoGoalLink[],
+    ) => {
       if (!push) return;
       const id = before.id;
       const patch = todoRestorePatch(before);
+      // What the last conversion took off, for the next undo.
+      let links = unlinked;
+      // A redo that failed may have left the Todo without them. Read then,
+      // they would be none, and this is the only record of what they were.
+      let linksMayBeGone = false;
+      // A failed undo is kept for another press. That press must not convert
+      // a row that is a Todo already, or what is left would never be written.
+      let todoIsBack = false;
       push("itemConversion", {
         label: UNDO_LABEL_TO_EVENT,
         undo: async () => {
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
             // Role first: tasks_payload does not exist until this lands, so
-            // the field patch would have nothing to write onto.
-            await dataService.convertEventToTodo(id, { order: before.order });
-            // The role is back even if the field patch fails (#3053).
-            notifyConverted();
+            // the field patch would have nothing to write onto, and a link
+            // can only point at a Todo.
+            if (!todoIsBack) {
+              await dataService.convertEventToTodo(id, { order: before.order });
+              todoIsBack = true;
+              // The role is back even if a write below fails (#3053).
+              notifyConverted();
+            }
             await dataService.updateTodo(id, patch);
+            for (const { goalId, chartOrder } of links) {
+              await dataService.linkGoalTodo(goalId, id);
+              if (chartOrder !== null)
+                await dataService.setGoalTodoLinkOrder(goalId, id, chartOrder);
+            }
             reload();
             await refetchTodos();
           } catch (err) {
@@ -299,6 +370,11 @@ export function useItemConversion({
               `undo convertTodoToEvent (${id})`,
               err,
             );
+            // The Todo is back without the rest: show what there is.
+            if (todoIsBack) {
+              reload();
+              void refetchTodos();
+            }
             throw err;
           } finally {
             endConvert(id);
@@ -307,7 +383,10 @@ export function useItemConversion({
         redo: async () => {
           if (!beginConvert(id)) throw stillInFlight(id);
           try {
-            await dataService.convertTodoToEvent(id, placement);
+            if (!linksMayBeGone) links = await withSavedLinks(id, unlinked);
+            await writeToEvent(dataService, id, placement, links);
+            linksMayBeGone = false;
+            todoIsBack = false;
             notifyConverted();
             reload();
             await refetchTodos();
@@ -317,6 +396,15 @@ export function useItemConversion({
               `redo convertTodoToEvent (${id})`,
               err,
             );
+            // The host only says that the redo failed. That the links went
+            // too is known here alone.
+            if (
+              err instanceof ItemConversionError &&
+              err.reason === "goalsUnlinked"
+            ) {
+              linksMayBeGone = true;
+              showToast("danger", t("itemConvert.failedGoalsUnlinked"));
+            }
             throw err;
           } finally {
             endConvert(id);
@@ -332,6 +420,9 @@ export function useItemConversion({
       beginConvert,
       endConvert,
       notifyConverted,
+      withSavedLinks,
+      showToast,
+      t,
     ],
   );
 
@@ -511,6 +602,74 @@ export function useItemConversion({
     [dataService],
   );
 
+  /** The question before Todo → Event: what it costs this Todo (#3256). */
+  const toEventQuestion = useCallback(
+    (todo: TodoNode, links: readonly TodoGoalLink[]) => {
+      const title = todo.title || t("common.untitled");
+      // A child Todo loses its parent link (events have no hierarchy), and
+      // the dialog is the only place that can say so before it happens.
+      const isChild = todo.parentId != null;
+      const cancelLabel = t("common.cancel");
+      if (links.length === 0) {
+        return {
+          message: t(
+            isChild
+              ? "itemConvert.toEventConfirmChild"
+              : "itemConvert.toEventConfirm",
+            { title },
+          ),
+          confirmLabel: t("itemConvert.toEvent"),
+          cancelLabel,
+        };
+      }
+      const [first, second] = links.map((l) => {
+        const goalTitle = l.goalTitle || t("common.untitled");
+        // Not on any screen, so the name alone would look like a mistake.
+        return l.goalInTrash
+          ? t("itemConvert.goalInTrash", { title: goalTitle })
+          : goalTitle;
+      });
+      const goals =
+        links.length === 1
+          ? t("itemConvert.goalsOne", { first })
+          : links.length === 2
+            ? t("itemConvert.goalsTwo", { first, second })
+            : t("itemConvert.goalsMore", { first, rest: links.length - 1 });
+      return {
+        message: t(
+          isChild
+            ? "itemConvert.toEventGoalConfirmChild"
+            : "itemConvert.toEventGoalConfirm",
+          { title, goals },
+        ),
+        confirmLabel: t("itemConvert.unlinkAndConvert"),
+        cancelLabel,
+      };
+    },
+    [t],
+  );
+
+  /** What to say when Todo → Event did not happen. */
+  const toEventFailure = useCallback(
+    (err: unknown): string => {
+      const reason = err instanceof ItemConversionError ? err.reason : null;
+      switch (reason) {
+        // The DB sees children the live tree cannot (trashed ones still hold
+        // the 0009 FK), so that refusal gets its own sentence — "conversion
+        // failed" would send the user looking for a network problem.
+        case "children":
+          return t("itemConvert.childrenBlockedServer");
+        case "goals":
+          return t("itemConvert.goalsChanged");
+        case "goalsUnlinked":
+          return t("itemConvert.failedGoalsUnlinked");
+        default:
+          return t("itemConvert.failed");
+      }
+    },
+    [t],
+  );
+
   const handleConvertToEvent = useCallback(
     (id: string) => {
       const todo = todoNodes.find((n) => n.id === id);
@@ -529,58 +688,57 @@ export function useItemConversion({
         });
         return;
       }
-      void askConfirm({
-        // A child Todo loses its parent link (events have no hierarchy), and
-        // the dialog is the only place that can say so before it happens.
-        message: t(
-          todo.parentId != null
-            ? "itemConvert.toEventConfirmChild"
-            : "itemConvert.toEventConfirm",
-          { title: todo.title || t("common.untitled") },
-        ),
-        confirmLabel: t("itemConvert.toEvent"),
-        cancelLabel: t("common.cancel"),
-      }).then((ok) => {
-        if (!ok) return;
-        if (!beginConvert(id)) return;
-        closePopover();
-        closeTodoDetail();
+      const convert = async (asked: readonly TodoGoalLink[]): Promise<void> => {
         // Computed once and reused by the redo, so the two can never disagree
         // about where the event landed.
         const placement = todoToEventPlacement(todo, listDate);
-        void withSavedPlace(todo)
-          .then(async (before) => {
-            await dataService.convertTodoToEvent(id, placement);
-            // Before the re-reads, for the #1637 reason spelled out on the
-            // Event → Todo branch above.
-            pushTodoToEventUndo(before, placement);
-            notifyConverted();
-            reload();
-            void refetchTodos();
-          })
+        try {
+          const before = await withSavedPlace(todo);
+          const links = await withSavedLinks(id, asked);
+          await writeToEvent(dataService, id, placement, links);
+          // Before the re-reads, for the #1637 reason spelled out on the
+          // Event → Todo branch above.
+          pushTodoToEventUndo(before, placement, links);
+          notifyConverted();
+          reload();
+          void refetchTodos();
           // #1642 P8 (K-11): the same word the Event → Todo branch above
           // says. This direction said nothing, so the only sign it worked
           // was the todo leaving the list the user was looking at.
-          .then(() => showToast("success", t("itemConvert.toEventDone")))
-          .catch((err) => {
+          showToast(
+            "success",
+            t(
+              links.length > 0
+                ? "itemConvert.toEventUnlinkedDone"
+                : "itemConvert.toEventDone",
+            ),
+          );
+        } catch (err) {
+          logServiceError("ItemConversion", `convertTodoToEvent (${id})`, err);
+          showToast("danger", toEventFailure(err));
+        }
+      };
+      if (!beginAsk(id)) return;
+      void dataService
+        .fetchGoalLinksOfTodo(id)
+        .finally(() => endAsk(id))
+        .then(
+          async (links) => {
+            if (!(await askConfirm(toEventQuestion(todo, links)))) return;
+            if (!beginConvert(id)) return;
+            closePopover();
+            closeTodoDetail();
+            await convert(links).finally(() => endConvert(id));
+          },
+          (err) => {
             logServiceError(
               "ItemConversion",
-              `convertTodoToEvent (${id})`,
+              `read the goal links of ${id}`,
               err,
             );
-            // The DB sees children the live tree cannot (trashed ones still
-            // hold the 0009 FK), so that refusal gets its own sentence —
-            // "conversion failed" would send the user looking for a network
-            // problem.
-            showToast(
-              "danger",
-              err instanceof ItemConversionError && err.reason === "children"
-                ? t("itemConvert.childrenBlockedServer")
-                : t("itemConvert.failed"),
-            );
-          })
-          .finally(() => endConvert(id));
-      });
+            showToast("danger", t("itemConvert.failed"));
+          },
+        );
     },
     [
       todoNodes,
@@ -593,8 +751,13 @@ export function useItemConversion({
       closePopover,
       closeTodoDetail,
       withSavedPlace,
+      withSavedLinks,
+      toEventQuestion,
+      toEventFailure,
       pushTodoToEventUndo,
       notifyConverted,
+      beginAsk,
+      endAsk,
       beginConvert,
       endConvert,
       t,

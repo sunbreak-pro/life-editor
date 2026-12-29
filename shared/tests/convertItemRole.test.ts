@@ -1,5 +1,5 @@
 // @vitest-environment node (#1079 — this suite touches no DOM)
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   SupabaseItemConversionService,
@@ -104,7 +104,7 @@ interface ClientOptions {
   /** Queued results per `table:kind`; the last one repeats once exhausted. */
   results: Record<
     string,
-    Array<{ data: unknown; error: { message: string } | null }>
+    Array<{ data: unknown; error: { message: string; code?: string } | null }>
   >;
 }
 
@@ -127,7 +127,12 @@ function makeClient(opts: ClientOptions) {
         op.filters.push([col, val]);
         return self;
       },
+      in: (col: string, vals: unknown) => {
+        op.filters.push([col, vals]);
+        return self;
+      },
       limit: () => self,
+      order: () => self,
       single: () => Promise.resolve(result()),
       maybeSingle: () => Promise.resolve(result()),
       then: (
@@ -169,13 +174,11 @@ describe("convertEventToTodo (#625)", () => {
   // A factory, not a constant: the mock SHIFTS its queues, so a shared array
   // would carry one test's consumption into the next.
   const happy = () => ({
-    "items_meta:select": [
-      { data: EVENT_META, error: null },
-      { data: TODO_META, error: null },
-    ],
+    // The one read before the write: the UPDATE hands the new row back.
+    "items_meta:select": [{ data: EVENT_META, error: null }],
     "events_payload:select": [{ data: EVENT_PAYLOAD, error: null }],
     "tasks_payload:upsert": [{ data: TODO_PAYLOAD, error: null }],
-    "items_meta:update": [{ data: [{ id: "item-1" }], error: null }],
+    "items_meta:update": [{ data: [TODO_META], error: null }],
     "events_payload:delete": [{ data: null, error: null }],
   });
 
@@ -393,11 +396,15 @@ describe("convertEventToTodo (#625)", () => {
     ).toBe(false);
   });
 
-  it("compensates the same way when the role UPDATE matches no row (lost race)", async () => {
+  it("compensates the same way when the role UPDATE matches no row", async () => {
     const { client, ops } = makeClient({
       results: {
         ...happy(),
-        // Zero rows matched: something else already re-roled this item.
+        // Zero rows matched, and none is there to read: the item is gone.
+        "items_meta:select": [
+          { data: EVENT_META, error: null },
+          { data: null, error: null },
+        ],
         "items_meta:update": [{ data: [], error: null }],
         "tasks_payload:delete": [{ data: null, error: null }],
       },
@@ -411,6 +418,60 @@ describe("convertEventToTodo (#625)", () => {
       "tasks_payload:upsert",
       "items_meta:update",
       "tasks_payload:delete",
+    ]);
+  });
+
+  it.each([
+    ["the answer to the role UPDATE was lost", { message: "Failed to fetch" }],
+    ["another device converted it first", null],
+  ])("keeps the new payload when %s", async (_case, error) => {
+    // The item is a Todo by now, so the row written here is all it has:
+    // deleting it would leave an item that no screen shows.
+    const { client, ops } = makeClient({
+      results: {
+        ...happy(),
+        "items_meta:select": [
+          { data: EVENT_META, error: null },
+          { data: TODO_META, error: null },
+        ],
+        "items_meta:update": [{ data: null, error }],
+      },
+    });
+    const svc = new SupabaseItemConversionService(client);
+
+    const node = await svc.convertEventToTodo("item-1", { order: 0 });
+
+    expect(node.id).toBe("item-1");
+    expect(writeSequence(ops)).toEqual([
+      "tasks_payload:upsert",
+      "items_meta:update",
+      "events_payload:delete",
+    ]);
+  });
+
+  it("leaves the new payload when the role cannot be read either", async () => {
+    // The role may have changed or not. A row too many is invisible; an item
+    // with no row at all is lost to every screen.
+    const { client, ops } = makeClient({
+      results: {
+        ...happy(),
+        "items_meta:select": [
+          { data: EVENT_META, error: null },
+          { data: null, error: { message: "Failed to fetch" } },
+        ],
+        "items_meta:update": [
+          { data: null, error: { message: "Failed to fetch" } },
+        ],
+      },
+    });
+    const svc = new SupabaseItemConversionService(client);
+
+    await expect(
+      svc.convertEventToTodo("item-1", { order: 0 }),
+    ).rejects.toThrow(/items_meta role/);
+    expect(writeSequence(ops)).toEqual([
+      "tasks_payload:upsert",
+      "items_meta:update",
     ]);
   });
 
@@ -442,17 +503,16 @@ describe("convertTodoToEvent (#625)", () => {
   };
 
   const happy = () => ({
-    "items_meta:select": [
-      { data: TODO_META, error: null },
-      { data: EVENT_META, error: null },
-    ],
+    "items_meta:select": [{ data: TODO_META, error: null }],
     // Two reads: the row itself, then the children probe (empty).
     "tasks_payload:select": [
       { data: TODO_PAYLOAD, error: null },
       { data: [], error: null },
     ],
+    // Never linked to a goal.
+    "goal_todo_links:select": [{ data: [], error: null }],
     "events_payload:upsert": [{ data: EVENT_PAYLOAD, error: null }],
-    "items_meta:update": [{ data: [{ id: "item-1" }], error: null }],
+    "items_meta:update": [{ data: [EVENT_META], error: null }],
     "tasks_payload:delete": [{ data: null, error: null }],
   });
 
@@ -532,6 +592,7 @@ describe("convertTodoToEvent (#625)", () => {
           { data: TODO_PAYLOAD, error: null },
           { data: [{ item_id: "child-1" }], error: null },
         ],
+        "goal_todo_links:select": [{ data: [], error: null }],
       },
     });
     const svc = new SupabaseItemConversionService(client);
@@ -566,5 +627,249 @@ describe("convertTodoToEvent (#625)", () => {
     expect(
       ops.some((o) => o.table === "tasks_payload" && o.kind === "delete"),
     ).toBe(false);
+  });
+
+  /*
+   * #3256: goal_todo_links points at (todo_id, 'task') by a composite FK
+   * (0034), so any row of the todo holds its role, a soft-deleted one too.
+   */
+  describe("a todo that was linked to a goal (#3256)", () => {
+    const row = (over: Record<string, unknown>) => ({
+      id: "goallink-a",
+      user_id: USER_ID,
+      goal_id: "goal-a",
+      todo_id: "item-1",
+      created_at: "2026-08-02T00:00:00.000Z",
+      updated_at: "2026-08-02T00:00:00.000Z",
+      is_deleted: false,
+      deleted_at: null,
+      chart_order: 4,
+      ...over,
+    });
+    const LIVE = row({});
+    const DEAD = row({ id: "goallink-b", goal_id: "goal-b", is_deleted: true });
+
+    const linked = (rows: unknown[]) => ({
+      ...happy(),
+      "goal_todo_links:select": [{ data: rows, error: null }],
+      "goal_todo_links:delete": [{ data: null, error: null }],
+      "goal_todo_links:upsert": [{ data: null, error: null }],
+      "events_payload:delete": [{ data: null, error: null }],
+    });
+    const start = (results: ClientOptions["results"]) => {
+      const { client, ops } = makeClient({ results });
+      return { ops, svc: new SupabaseItemConversionService(client) };
+    };
+    const linkOp = (ops: Op[], kind: Op["kind"]) =>
+      ops.find((o) => o.table === "goal_todo_links" && o.kind === kind)!;
+
+    it("deletes the links agreed to and the dead ones, before the role goes", async () => {
+      const { svc, ops } = start(linked([LIVE, DEAD]));
+      await svc.convertTodoToEvent("item-1", PLACEMENT, {
+        unlinkGoalIds: ["goal-a"],
+      });
+
+      expect(writeSequence(ops)).toEqual([
+        "events_payload:upsert",
+        "goal_todo_links:delete",
+        "items_meta:update",
+        "tasks_payload:delete",
+      ]);
+      // Every row of this todo, the dead ones too, and of no other.
+      expect(linkOp(ops, "select").filters).toEqual([["todo_id", "item-1"]]);
+      // By id: a link made since the read is not swept away with these.
+      expect(linkOp(ops, "delete").filters).toEqual([
+        ["id", ["goallink-a", "goallink-b"]],
+      ]);
+    });
+
+    it("needs no leave for links that were taken off already", async () => {
+      const { svc, ops } = start(linked([DEAD]));
+      await svc.convertTodoToEvent("item-1", PLACEMENT);
+      expect(linkOp(ops, "delete").filters).toEqual([["id", ["goallink-b"]]]);
+    });
+
+    it.each([
+      ["no goal", undefined],
+      ["another goal", { unlinkGoalIds: ["goal-b"] }],
+    ])(
+      "refuses before any write when the caller named %s",
+      async (_c, opts) => {
+        const { svc, ops } = start(linked([LIVE]));
+        await expect(
+          svc.convertTodoToEvent("item-1", PLACEMENT, opts),
+        ).rejects.toMatchObject({ reason: "goals" });
+        expect(writeSequence(ops)).toEqual([]);
+      },
+    );
+
+    it("puts the live links back as they were when the role UPDATE fails", async () => {
+      const { svc, ops } = start({
+        ...linked([LIVE, DEAD]),
+        "items_meta:update": [{ data: null, error: { message: "boom" } }],
+      });
+      await expect(
+        svc.convertTodoToEvent("item-1", PLACEMENT, {
+          unlinkGoalIds: ["goal-a"],
+        }),
+      ).rejects.toThrow(/items_meta role/);
+
+      expect(writeSequence(ops)).toEqual([
+        "events_payload:upsert",
+        "goal_todo_links:delete",
+        "items_meta:update",
+        "goal_todo_links:upsert",
+        "events_payload:delete",
+      ]);
+      expect(linkOp(ops, "upsert").values).toEqual({
+        id: "goallink-a",
+        goal_id: "goal-a",
+        todo_id: "item-1",
+        created_at: LIVE.created_at,
+        updated_at: expect.any(String),
+        chart_order: 4,
+      });
+    });
+
+    it("takes nothing back when only the answer to the role UPDATE was lost", async () => {
+      // Linking again would be refused, the item being an event by now, and
+      // the user told that the conversion had failed.
+      const { svc, ops } = start({
+        ...linked([LIVE]),
+        "items_meta:select": [
+          { data: TODO_META, error: null },
+          { data: EVENT_META, error: null },
+        ],
+        "items_meta:update": [
+          { data: null, error: { message: "Failed to fetch" } },
+        ],
+      });
+      await svc.convertTodoToEvent("item-1", PLACEMENT, {
+        unlinkGoalIds: ["goal-a"],
+      });
+      expect(writeSequence(ops)).toEqual([
+        "events_payload:upsert",
+        "goal_todo_links:delete",
+        "items_meta:update",
+        "tasks_payload:delete",
+      ]);
+    });
+
+    it("leaves the new payload when the role cannot be read either", async () => {
+      const { svc, ops } = start({
+        ...linked([LIVE]),
+        "items_meta:select": [
+          { data: TODO_META, error: null },
+          { data: null, error: { message: "Failed to fetch" } },
+        ],
+        "items_meta:update": [
+          { data: null, error: { message: "Failed to fetch" } },
+        ],
+      });
+      await expect(
+        svc.convertTodoToEvent("item-1", PLACEMENT, {
+          unlinkGoalIds: ["goal-a"],
+        }),
+      ).rejects.toThrow(/items_meta role/);
+      expect(writeSequence(ops)).toEqual([
+        "events_payload:upsert",
+        "goal_todo_links:delete",
+        "items_meta:update",
+        "goal_todo_links:upsert",
+      ]);
+    });
+
+    it("counts a pair that was linked again elsewhere as put back", async () => {
+      const { svc, ops } = start({
+        ...linked([LIVE, row({ id: "goallink-c", goal_id: "goal-c" })]),
+        "items_meta:update": [{ data: null, error: { message: "boom" } }],
+        "goal_todo_links:upsert": [
+          { data: null, error: { message: "duplicate", code: "23505" } },
+          { data: null, error: null },
+        ],
+      });
+      await expect(
+        svc.convertTodoToEvent("item-1", PLACEMENT, {
+          unlinkGoalIds: ["goal-a", "goal-c"],
+        }),
+      ).rejects.toThrow(/items_meta role/);
+      // On its own, so that the refusal of one leaves the other written.
+      expect(
+        ops.filter((o) => o.table === "goal_todo_links" && o.kind === "upsert"),
+      ).toHaveLength(2);
+    });
+
+    it("leaves the role alone when the links cannot be deleted", async () => {
+      const { svc, ops } = start({
+        ...linked([LIVE]),
+        "goal_todo_links:delete": [{ data: null, error: { message: "boom" } }],
+      });
+      await expect(
+        svc.convertTodoToEvent("item-1", PLACEMENT, {
+          unlinkGoalIds: ["goal-a"],
+        }),
+      ).rejects.toThrow(/goal_todo_links/);
+      expect(writeSequence(ops)).toEqual([
+        "events_payload:upsert",
+        "goal_todo_links:delete",
+        "goal_todo_links:upsert",
+        "events_payload:delete",
+      ]);
+    });
+
+    it("has its own refusal for links that could not be put back", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { svc } = start({
+        ...linked([LIVE]),
+        "items_meta:update": [{ data: null, error: { message: "boom" } }],
+        "goal_todo_links:upsert": [{ data: null, error: { message: "gone" } }],
+      });
+      await expect(
+        svc.convertTodoToEvent("item-1", PLACEMENT, {
+          unlinkGoalIds: ["goal-a"],
+        }),
+      ).rejects.toMatchObject({ reason: "goalsUnlinked" });
+    });
+
+    it("reads the live links with the names of their goals", async () => {
+      const { svc, ops } = start({
+        "goal_todo_links:select": [
+          {
+            data: [
+              LIVE,
+              row({ id: "goallink-c", goal_id: "goal-c", chart_order: null }),
+            ],
+            error: null,
+          },
+        ],
+        "items_meta:select": [
+          {
+            data: [
+              { id: "goal-c", title: "Savings", is_deleted: true },
+              { id: "goal-a", title: "English", is_deleted: false },
+            ],
+            error: null,
+          },
+        ],
+      });
+      expect(await svc.fetchGoalLinksOfTodo("item-1")).toEqual([
+        {
+          goalId: "goal-a",
+          goalTitle: "English",
+          goalInTrash: false,
+          chartOrder: 4,
+        },
+        {
+          goalId: "goal-c",
+          goalTitle: "Savings",
+          goalInTrash: true,
+          chartOrder: null,
+        },
+      ]);
+      expect(linkOp(ops, "select").filters).toEqual([
+        ["todo_id", "item-1"],
+        ["is_deleted", false],
+      ]);
+    });
   });
 });

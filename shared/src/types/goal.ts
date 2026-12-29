@@ -89,3 +89,16 @@ export interface GoalTodoLink {
   chartOrder?: number | null;
   isDeleted: boolean;
 }
+
+/**
+ * A live link seen from its todo (#3256): what the question before a
+ * conversion names, and what its undo puts back.
+ */
+export interface TodoGoalLink {
+  goalId: string;
+  goalTitle: string;
+  /** The goal is in Trash. Its links are left as they are, so one still counts. */
+  goalInTrash: boolean;
+  /** See GoalTodoLink. */
+  chartOrder: number | null;
+}

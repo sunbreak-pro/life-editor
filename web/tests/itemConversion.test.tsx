@@ -1,12 +1,15 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useCallback, useState } from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   UndoRedoManager,
+  ItemConversionError,
+  i18n,
   type DataService,
   type ScheduleItem,
   type ScheduleKindFilter,
   type TodoCalendarChip,
+  type TodoGoalLink,
   type TodoNode,
   type UndoCommand,
 } from "@life-editor/shared";
@@ -106,6 +109,8 @@ function setup(over?: {
     updateTodo,
     dismissScheduleItem,
     getTodoById: vi.fn(async () => null),
+    // Linked to no goal. #3256's own suite below links one.
+    fetchGoalLinksOfTodo: vi.fn(async () => []),
   } as unknown as DataService;
   // Typed through its parameter so a case can read the request back — the
   // presence of `cancelLabel` is what separates "decide this" from
@@ -240,7 +245,10 @@ describe("useItemConversion — Event → Todo", () => {
   });
 
   it("writes nothing and keeps the sheet open when the series question is cancelled (#2934)", async () => {
-    const h = setup({ items: [event({ routineId: "routine-1" })], scope: null });
+    const h = setup({
+      items: [event({ routineId: "routine-1" })],
+      scope: null,
+    });
     await act(async () => h.view.result.current.handleConvertToTodo("s-1"));
 
     expect(h.release).not.toHaveBeenCalled();
@@ -728,9 +736,12 @@ describe("useItemConversion — telling the host the role moved (#3053)", () => 
       push,
       onConverted: first,
     };
-    const view = renderHook((a: UseItemConversionArgs) => useItemConversion(a), {
-      initialProps: base,
-    });
+    const view = renderHook(
+      (a: UseItemConversionArgs) => useItemConversion(a),
+      {
+        initialProps: base,
+      },
+    );
     await act(async () => view.result.current.handleConvertToTodo("s-1"));
     await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     expect(first).toHaveBeenCalledTimes(1);
@@ -752,10 +763,7 @@ describe("useItemConversion — telling the host the role moved (#3053)", () => 
  * Putting task-2 first takes task-1 from 0 to 1.
  */
 describe("the place given by hand, after a conversion is undone (#3251)", () => {
-  const TREE = [
-    todo({ id: "task-1", chartOrder: 0 }),
-    todo({ id: "task-2" }),
-  ];
+  const TREE = [todo({ id: "task-1", chartOrder: 0 }), todo({ id: "task-2" })];
 
   /** A service that keeps its todos, beside the timechart's own save hook. */
   function setupWithTimechart() {
@@ -780,6 +788,7 @@ describe("the place given by hand, after a conversion is undone (#3251)", () => 
       updateTodo,
       convertTodoToEvent,
       getTodoById,
+      fetchGoalLinksOfTodo: vi.fn(async () => []),
       convertEventToTodo: vi.fn(async (id: string) => {
         rows = [...rows, todo({ id })];
       }),
@@ -833,7 +842,8 @@ describe("the place given by hand, after a conversion is undone (#3251)", () => 
           view.result.current.moveRow({
             group: { kind: "looseTodos" },
             id,
-            order: id === "task-1" ? ["task-1", "task-2"] : ["task-2", "task-1"],
+            order:
+              id === "task-1" ? ["task-1", "task-2"] : ["task-2", "task-1"],
           }),
         ),
       convertTask1: () =>
@@ -920,6 +930,400 @@ describe("the place given by hand, after a conversion is undone (#3251)", () => 
 });
 
 /*
+ * #3256 — a Todo linked to a goal. The links hold its role in the DB, so the
+ * service refuses to convert it until they go; the screen names the goals and
+ * offers to unlink and convert in one press. The service here keeps its links
+ * and refuses the way the real one does (pinned in convertItemRole.test.ts).
+ */
+describe("a Todo linked to a goal (#3256)", () => {
+  beforeEach(() => i18n.changeLanguage("ja"));
+  afterEach(() => i18n.changeLanguage("en"));
+
+  const link = (over?: Partial<TodoGoalLink>): TodoGoalLink => ({
+    goalId: "goal-a",
+    goalTitle: "英語",
+    goalInTrash: false,
+    chartOrder: null,
+    ...over,
+  });
+
+  function setupLinked(opts: {
+    links: TodoGoalLink[];
+    confirm?: boolean;
+    todo?: Partial<TodoNode>;
+    /** Runs while the question is open. */
+    whileAsked?: (links: Map<string, TodoGoalLink>) => void;
+  }) {
+    const links = new Map(opts.links.map((l) => [l.goalId, l]));
+    const state = { role: "task" as "task" | "event" };
+    const spies = {
+      fetchGoalLinksOfTodo: vi.fn(async () => [...links.values()]),
+      convertTodoToEvent: vi.fn(
+        async (
+          _id: string,
+          _placement: unknown,
+          options?: { unlinkGoalIds?: readonly string[] },
+        ) => {
+          if (state.role !== "task") throw new Error("not a todo");
+          const agreed = new Set(options?.unlinkGoalIds);
+          if ([...links.keys()].some((goalId) => !agreed.has(goalId)))
+            throw new ItemConversionError("goals", "linked");
+          links.clear();
+          state.role = "event";
+        },
+      ),
+      convertEventToTodo: vi.fn(async () => {
+        if (state.role !== "event") throw new Error("not an event");
+        state.role = "task";
+      }),
+      updateTodo: vi.fn(async () => ({})),
+      getTodoById: vi.fn(async () => null),
+      linkGoalTodo: vi.fn(async (goalId: string) => {
+        if (state.role !== "task") throw new Error("a link needs a todo");
+        links.set(goalId, link({ goalId }));
+      }),
+      setGoalTodoLinkOrder: vi.fn(
+        async (goalId: string, _todoId: string, chartOrder: number | null) => {
+          links.set(goalId, { ...links.get(goalId)!, chartOrder });
+        },
+      ),
+    };
+    const dataService = stubDataService(spies);
+    const askConfirm = vi.fn(
+      async (request: {
+        message: string;
+        confirmLabel: string;
+        cancelLabel?: string;
+      }) => {
+        void request;
+        opts.whileAsked?.(links);
+        return opts.confirm ?? true;
+      },
+    );
+    const push = vi.fn();
+    const showToast = vi.fn();
+    const closeTodoDetail = vi.fn();
+    const reload = vi.fn();
+    const view = renderHook(() =>
+      useItemConversion({
+        dataService,
+        rangeItems: [],
+        contextItems: [],
+        todoNodes: [todo(opts.todo)],
+        listDate: TODAY,
+        reload,
+        refetchTodos: async () => {},
+        showToast,
+        askConfirm,
+        seriesConversion: {
+          askScope: async () => null,
+          release: async () => null,
+        },
+        closePopover: () => {},
+        closeTodoDetail,
+        closeEditor: () => {},
+        push,
+      }),
+    );
+    return {
+      ...spies,
+      links,
+      state,
+      askConfirm,
+      push,
+      showToast,
+      closeTodoDetail,
+      reload,
+      press: (times = 1) =>
+        act(async () => {
+          for (let i = 0; i < times; i += 1)
+            view.result.current.handleConvertToEvent("task-1");
+        }),
+      question: () => askConfirm.mock.calls[0][0],
+    };
+  }
+
+  it("names the goal, and unlinks and converts on one yes", async () => {
+    const h = setupLinked({ links: [link()] });
+    await h.press();
+
+    expect(h.askConfirm).toHaveBeenCalledTimes(1);
+    expect(h.question()).toEqual({
+      message:
+        "「Write the report」は目標「英語」につながっているため、このままでは予定に変換できません。\n\n" +
+        "目標とのつながりを外して変換しますか？ ステータスは失われます。",
+      confirmLabel: "外して変換",
+      cancelLabel: "キャンセル",
+    });
+    expect(h.state.role).toBe("event");
+    expect(h.links.size).toBe(0);
+    expect(h.showToast.mock.calls).toEqual([
+      ["success", "つながりを外して、予定に変換しました"],
+    ]);
+  });
+
+  it("changes nothing when the answer is no", async () => {
+    const h = setupLinked({ links: [link()], confirm: false });
+    await h.press();
+
+    expect(h.convertTodoToEvent).not.toHaveBeenCalled();
+    expect(h.links.size).toBe(1);
+    expect(h.closeTodoDetail).not.toHaveBeenCalled();
+    expect(h.push).not.toHaveBeenCalled();
+    expect(h.showToast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["two goals", ["英語", "体力"], "目標「英語」と「体力」に"],
+    [
+      "three goals or more",
+      ["英語", "体力", "貯金"],
+      "目標「英語」ほか 2 件に",
+    ],
+    ["a goal with no name", [""], "目標「無題」に"],
+  ])("names %s", async (_case, titles, named) => {
+    const h = setupLinked({
+      links: titles.map((goalTitle, i) =>
+        link({ goalId: `goal-${i}`, goalTitle }),
+      ),
+      confirm: false,
+    });
+    await h.press();
+    expect(h.question().message).toContain(named);
+  });
+
+  it("says that a goal is in Trash, where no screen shows its link", async () => {
+    const h = setupLinked({
+      links: [link({ goalInTrash: true })],
+      confirm: false,
+    });
+    await h.press();
+    expect(h.question().message).toContain("目標「英語（ゴミ箱）」に");
+  });
+
+  it("also says that a child Todo loses its parent", async () => {
+    const h = setupLinked({
+      links: [link()],
+      todo: { parentId: "task-0" },
+      confirm: false,
+    });
+    await h.press();
+    expect(h.question().message).toContain("親 Todo との関係も解除されます");
+  });
+
+  it("asks the plain question of a Todo linked to nothing", async () => {
+    const h = setupLinked({ links: [] });
+    await h.press();
+    expect(h.question()).toEqual({
+      message:
+        "「Write the report」を予定に変換します。ステータスは失われます。よろしいですか？",
+      confirmLabel: "予定に変換",
+      cancelLabel: "キャンセル",
+    });
+    // As before: no third argument, and one read of the links.
+    expect(h.convertTodoToEvent.mock.calls[0]).toHaveLength(2);
+    expect(h.fetchGoalLinksOfTodo).toHaveBeenCalledTimes(1);
+    expect(h.showToast.mock.calls).toEqual([["success", "予定に変換しました"]]);
+  });
+
+  it("gives back the Todo, its links and their places on one undo, and redoes", async () => {
+    const h = setupLinked({
+      links: [
+        link({ chartOrder: 2 }),
+        link({ goalId: "goal-b", goalTitle: "体力" }),
+      ],
+    });
+    await h.press();
+    const command = pushedCommand(h.push);
+
+    await act(async () => command.undo());
+    expect(h.state.role).toBe("task");
+    expect([...h.links.values()].map((l) => [l.goalId, l.chartOrder])).toEqual([
+      ["goal-a", 2],
+      ["goal-b", null],
+    ]);
+    // Never arranged: nothing to write.
+    expect(h.setGoalTodoLinkOrder).toHaveBeenCalledTimes(1);
+
+    await act(async () => command.redo());
+    expect(h.state.role).toBe("event");
+    expect(h.links.size).toBe(0);
+
+    await act(async () => command.undo());
+    expect(h.links.size).toBe(2);
+  });
+
+  it("puts back the place that was saved while the question was open", async () => {
+    const h = setupLinked({
+      links: [link({ chartOrder: 0 })],
+      whileAsked: (links) => links.set("goal-a", link({ chartOrder: 3 })),
+    });
+    await h.press();
+    await act(async () => pushedCommand(h.push).undo());
+    expect(h.links.get("goal-a")?.chartOrder).toBe(3);
+  });
+
+  it("does not make a link again that was taken off elsewhere meanwhile", async () => {
+    const h = setupLinked({
+      links: [link(), link({ goalId: "goal-b", goalTitle: "体力" })],
+      whileAsked: (links) => links.delete("goal-b"),
+    });
+    await h.press();
+    await act(async () => pushedCommand(h.push).undo());
+    expect([...h.links.keys()]).toEqual(["goal-a"]);
+  });
+
+  it("still converts, and knows what to give back, when the second read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link({ chartOrder: 2 })] });
+    h.askConfirm.mockImplementationOnce(async () => {
+      h.fetchGoalLinksOfTodo.mockRejectedValueOnce(new Error("offline"));
+      return true;
+    });
+    await h.press();
+    expect(h.state.role).toBe("event");
+    await act(async () => pushedCommand(h.push).undo());
+    expect(h.links.get("goal-a")?.chartOrder).toBe(2);
+  });
+
+  it("gives back after a redo what that redo took, not what the first did", async () => {
+    const h = setupLinked({
+      links: [link(), link({ goalId: "goal-b", goalTitle: "体力" })],
+    });
+    await h.press();
+    const command = pushedCommand(h.push);
+    await act(async () => command.undo());
+
+    // Elsewhere, before the redo: one taken off, the other moved.
+    h.links.delete("goal-b");
+    h.links.set("goal-a", link({ chartOrder: 5 }));
+    await act(async () => command.redo());
+    await act(async () => command.undo());
+
+    expect([...h.links.values()].map((l) => [l.goalId, l.chartOrder])).toEqual([
+      ["goal-a", 5],
+    ]);
+  });
+
+  it("refuses a redo once the Todo is linked to a goal nobody was asked about", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link()] });
+    await h.press();
+    const command = pushedCommand(h.push);
+    await act(async () => command.undo());
+    h.links.set("goal-b", link({ goalId: "goal-b" }));
+
+    await act(async () => {
+      await expect(Promise.resolve(command.redo())).rejects.toThrow("linked");
+    });
+    expect(h.state.role).toBe("task");
+    expect(h.links.size).toBe(2);
+  });
+
+  it("says that a failed redo took the links with it, and still knows them", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link({ chartOrder: 2 })] });
+    await h.press();
+    const command = pushedCommand(h.push);
+    await act(async () => command.undo());
+    h.showToast.mockClear();
+
+    h.convertTodoToEvent.mockImplementationOnce(async () => {
+      h.links.clear();
+      throw new ItemConversionError("goalsUnlinked", "gone");
+    });
+    await act(async () => {
+      await expect(Promise.resolve(command.redo())).rejects.toThrow("gone");
+    });
+    expect(h.showToast.mock.calls).toEqual([
+      [
+        "danger",
+        "予定に変換できませんでした。目標とのつながりが外れたかもしれません。Todo の「つながる目標」を確かめてください。",
+      ],
+    ]);
+
+    // Pressed again, it must not take "no links" for what there was.
+    await act(async () => command.redo());
+    await act(async () => command.undo());
+    expect(h.links.get("goal-a")?.chartOrder).toBe(2);
+  });
+
+  it("does not unlink a goal the question did not name", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({
+      links: [link()],
+      whileAsked: (links) => links.set("goal-b", link({ goalId: "goal-b" })),
+    });
+    await h.press();
+
+    expect(h.state.role).toBe("task");
+    expect(h.links.size).toBe(2);
+    expect(h.push).not.toHaveBeenCalled();
+    expect(h.showToast.mock.calls).toEqual([
+      [
+        "danger",
+        "確認のあとに別の目標とつながったため、変換しませんでした。もう一度「予定に変換」を押してください。",
+      ],
+    ]);
+  });
+
+  it("writes what is left when an undo that failed half-way is pressed again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link({ chartOrder: 1 })] });
+    await h.press();
+    const command = pushedCommand(h.push);
+
+    h.linkGoalTodo.mockRejectedValueOnce(new Error("offline"));
+    h.reload.mockClear();
+    await act(async () => {
+      await expect(Promise.resolve(command.undo())).rejects.toThrow("offline");
+    });
+    expect(h.state.role).toBe("task");
+    expect(h.links.size).toBe(0);
+    // The screen must not go on showing the event that is a Todo again.
+    expect(h.reload).toHaveBeenCalled();
+
+    await act(async () => command.undo());
+    expect(h.convertEventToTodo).toHaveBeenCalledTimes(1);
+    expect(h.links.get("goal-a")?.chartOrder).toBe(1);
+  });
+
+  it("says that the links may be gone when they could not be put back", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link()] });
+    h.convertTodoToEvent.mockRejectedValueOnce(
+      new ItemConversionError("goalsUnlinked", "gone"),
+    );
+    await h.press();
+    expect(h.showToast.mock.calls).toEqual([
+      [
+        "danger",
+        "予定に変換できませんでした。目標とのつながりが外れたかもしれません。Todo の「つながる目標」を確かめてください。",
+      ],
+    ]);
+  });
+
+  it("asks nothing and says so when the links cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = setupLinked({ links: [link()] });
+    h.fetchGoalLinksOfTodo.mockRejectedValueOnce(new Error("offline"));
+    await h.press();
+    expect(h.askConfirm).not.toHaveBeenCalled();
+    expect(h.showToast.mock.calls).toEqual([["danger", "変換に失敗しました"]]);
+
+    // The press is not left claimed.
+    await h.press();
+    expect(h.askConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks once for a second press during the read", async () => {
+    const h = setupLinked({ links: [link()], confirm: false });
+    await h.press(2);
+    expect(h.askConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
  * #3053 end to end over the two hooks CalendarTab joins: the real kind filter
  * (useScheduleGridFilters) and the real conversion, wired the way the host
  * wires them (CalendarTab's `showEveryKind`). The store re-read is played by
@@ -952,6 +1356,7 @@ function convertUnderKind(opts: {
   const dataService = {
     convertEventToTodo: vi.fn(async () => ({})),
     convertTodoToEvent: vi.fn(async () => ({})),
+    fetchGoalLinksOfTodo: vi.fn(async () => []),
   } as unknown as DataService;
   const view = renderHook(() => {
     const [rows, setRows] = useState(opts.before);
@@ -1029,7 +1434,9 @@ describe("converting a row under a kind filter (#3053)", () => {
       after: TODO_DAY,
       kind: "events",
     });
-    await act(async () => view.result.current.conversion.handleConvertToTodo("s-1"));
+    await act(async () =>
+      view.result.current.conversion.handleConvertToTodo("s-1"),
+    );
 
     await waitFor(() => expect(view.result.current.filters.kind).toBe("all"));
     expect(shownOnTheDay(view, "todochip-s-1")).toEqual({
@@ -1059,11 +1466,11 @@ describe("converting a row under a kind filter (#3053)", () => {
       kind: "events",
       wired: false,
     });
-    await act(async () => view.result.current.conversion.handleConvertToTodo("s-1"));
-
-    await waitFor(() =>
-      expect(view.result.current.rows.chips).toHaveLength(1),
+    await act(async () =>
+      view.result.current.conversion.handleConvertToTodo("s-1"),
     );
+
+    await waitFor(() => expect(view.result.current.rows.chips).toHaveLength(1));
     expect(view.result.current.filters.kind).toBe("events");
     expect(shownOnTheDay(view, "todochip-s-1")).toEqual({
       grid: false,
@@ -1077,11 +1484,11 @@ describe("converting a row under a kind filter (#3053)", () => {
       after: TODO_DAY,
       kind: "all",
     });
-    await act(async () => view.result.current.conversion.handleConvertToTodo("s-1"));
-
-    await waitFor(() =>
-      expect(view.result.current.rows.chips).toHaveLength(1),
+    await act(async () =>
+      view.result.current.conversion.handleConvertToTodo("s-1"),
     );
+
+    await waitFor(() => expect(view.result.current.rows.chips).toHaveLength(1));
     expect(view.result.current.filters.kind).toBe("all");
     // setKind closes the bubble, which an undo may find open on another row.
     expect(setPopover).not.toHaveBeenCalled();
