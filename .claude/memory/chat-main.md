@@ -8,12 +8,21 @@
 **計画書**: `.claude/docs/vision/plans/2026-12-28-open-issues-round.md` と `2026-12-28-mobile-control-height.md`（どちらも IN PROGRESS）
 
 - 前回: 8 件と #3251 #3252 を main に入れて配った（Cloudflare の版 aafcb45b）。判断の回答の写しは計画書の Worklog。#2951 #3164 #2627 #2285 #3252 #3251 #3256 は閉じた
-- 現在（2026-12-29）: #3256 を main に入れ（PR #3260、67da83839）、公開 Web に配って（Cloudflare の版 0fb15ef7）、変換と「元に戻す」を確かめて閉じた。残りは iPhone の確認と、下のこうだいさんの作業
-- 次: (1) #3256 で残した弱いところと、変換を待つあいだ画面に何も出ない件は、Issue のコメントにある（起票していない）。(2) iPhone で見てもらう: 帯の 1 行目が読めるか（#3238）、キーボードを出したまま「追加」に届くか（#3212）、タイムチャートの行の長押し（#3213）、「予定を追加」の帯とホームの帯の間（#3214）、33px の部品の押し間違いと日付の欄の収まり（#3215）。(3) #2585 は、こうだいさんが確認用のノートでパスワードの設定と解除を試す。(4) #3255 は着手できる。#3253 #3254 は起票だけ（12/30 のあと）。(5) `SUPABASE_ACCESS_TOKEN` に日本語の仮の文字が入っていて、Supabase の MCP が動かない
+- 現在（2026-12-29）: #3256 を配って閉じた（Cloudflare の版 0fb15ef7）。#3255 も main に入れ（PR #3262、2601e101a）、配って（Cloudflare の版 b7ab090f）閉じた。残りは iPhone の確認と、下のこうだいさんの作業
+- 次: (1) #3256 で残した弱いところと、変換を待つあいだ画面に何も出ない件は、Issue のコメントにある（起票していない）。(2) iPhone で見てもらう: 帯の 1 行目が読めるか（#3238）、キーボードを出したまま「追加」に届くか（#3212）、タイムチャートの行の長押し（#3213）、「予定を追加」の帯とホームの帯の間（#3214）、33px の部品の押し間違いと日付の欄の収まり（#3215）。(3) #2585 は、こうだいさんが確認用のノートでパスワードの設定と解除を試す。(4) #3253 は 2026-12-31 から着手できる（Issue の本文に無い点の指示は、下の「#3253 で直すこと」）。#3254 は 12/30 のあとに着手できる（見せ方は「知らせて外すボタンを出す」に決まった。Issue のコメントにある）。(5) `SUPABASE_ACCESS_TOKEN` に日本語の仮の文字が入っていて、Supabase の MCP が動かない
+
+#### #3253 で直すこと（2026-12-31 以降。こうだいさんの指示、2026-12-29）
+
+- 実行中の操作は 2 つの配列の外にあるので、`expireDomain` の対象から漏れ、終わったあとに履歴へ戻る。同じ domain の操作がほかに無いときは今の main でも起き、配列の中身だけを変える形にすると、ほかの場合にも広がる
+- 実行中にその操作と同じ domain の `expireDomain` が呼ばれ、かつ操作に `expiresWithProvider` が付いているときだけ、成功しても失敗しても履歴に戻さない。`expireDomain` が 1 件も取り除かなかったときも同じ。それ以外の操作は今までどおり履歴に移す。両方の場合をテストで固定する
+- 実行中に `clear` が呼ばれた操作は、履歴に戻さない形を勧める（`TrashScreen.tsx` が、履歴を捨てるために `clear` を呼ぶため）。決めた形と理由を PR 本文に書く
+- `clear` は、2 つの配列がどちらも空だと何もせずに返る（`UndoRedoManager.ts`）。実行中の操作が 1 件だけのときも効くように、返る前に扱い、その場合をテストで固定する（別の役の確認で見つけた点。コードで確かめた。こうだいさんの指示には無い）
+- `push` が `redoStack` を差し替える動きは変えない
+- `useTimechartReorder.ts` の `forgetRefused` のコメントが古くなるので、コメントを直すためにこのファイルを Scope に足してよい。実行中は見送る動き（`queue.running > 0`）は残す
 
 ### 🔧 残りの Issue の片付けと、配布のあとの確認（着手日: 2026-12-14）
 
-**対象**: GitHub Issues（2026-12-29 に open は 46 件）・公開 Web・`.claude/memory/`
+**対象**: GitHub Issues（2026-12-29 に open は 43 件）・公開 Web・`.claude/memory/`
 **計画書**: なし。報告書は `.claude/docs/reports/2026-12-20-issue-rounds-result.html`（https://claude.ai/artifact/77s4m9ypB4gKnWgViJ6ArR。判断 5 つは 2026-12-20 に回答済み）と、回答のあとの結果 `.claude/docs/reports/2026-12-20-issue-rounds-after-answers.html`（https://claude.ai/artifact/LjGQk2ft84kRYN8crgookm。起票するかを選ぶ気づき 12 個の回答欄つき）。残りの作業の報告書は `.claude/docs/reports/2026-12-20-remaining-issues-and-open-work.html`（https://claude.ai/artifact/NUVAG18bYdW6JyrtpMUjNt。判断 7 つは 2026-12-25 に回答済み）、入力が途切れる原因の調査は `.claude/docs/reports/2026-12-25-weak-network-typing.html`（https://claude.ai/artifact/7CThcKpuYgotpCYDShZTGu。判断 1 つの回答待ち）。決定の記録は `decisions/2026-12-14-memo-diet-deploy-close-and-routine-prs.md` と `decisions/2026-12-25-defer-features-remove-offline-and-stop-report-prs.md`、#2762 の 3 点の回答は `decisions/2026-12-25-offline-removal-scope-and-offline-entry.md`、配る順番と圏外で開く動きの回答は `decisions/2026-12-25-save-failure-notices-before-deploy-and-offline-open.md`、知らせが出ない残りの 2 つの場合を起票しない回答は `decisions/2026-12-25-skip-issues-for-two-notice-gaps.md`
 
 - 前回: 2026-12-25 に残りの作業の判断 7 つを進め、圏外の読み書きの削除（#2762）と保存の失敗の知らせ（#3227 #3228）を実装して PR にした。詳細 = history 2026-12-25 と 2026-12-25 (2)〜(4)
@@ -49,9 +58,9 @@
 
 ## 直近の完了
 
+- [chat-main] **右パネルの読み込み中の帯をダークでも見えるようにし、配って閉じた（#3255、PR #3262）** ✅（2026-12-29）— 詳細 = history 2026-12-29 (3)
 - [chat-main] **目標につないだ Todo を予定に変換できるようにし、配って閉じた（#3256、PR #3260）** ✅（2026-12-29）— 詳細 = history 2026-12-29 (2)
 - [chat-main] **手で並べた順が「元に戻す」で消える漏れを直して配り、Issue 5 件を閉じた（#3251 #3252、PR #3259）** ✅（2026-12-29）— 詳細 = history 2026-12-29
-- [chat-main] **報告書の 6 つの回答を進めた（配布・4 件の close・4 件の確認・#3252 の直し・#3251〜#3256 の起票）** ✅（2026-12-28）— 詳細 = history 2026-12-28 (3)
 
 ## 予定
 
