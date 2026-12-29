@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "@life-editor/shared";
 import { NotePasswordDialog } from "../src/notes/NotePasswordDialog";
 
 /*
@@ -178,4 +179,37 @@ describe("NotePasswordDialog — the set warning (#1843)", () => {
       ).toBeNull();
     },
   );
+});
+
+/*
+ * #3252 — the phone's one control height. jsdom has no layout (CLAUDE.md §7.1),
+ * so the class contract is pinned, as in materialsTapTargets.test.tsx.
+ */
+describe("NotePasswordDialog — the phone's one control height (#3252)", () => {
+  /**
+   * The phone-only classes in order: exactly one constant and no other size.
+   * Off className, because classList would fold a repeat away.
+   */
+  const phoneClasses = (el: Element) =>
+    el.className.split(/\s+/).filter((c) => c.startsWith("max-md:"));
+
+  it("sizes both fields", () => {
+    renderDialog("set");
+    const fields = document.querySelectorAll('input[type="password"]');
+    expect(fields).toHaveLength(2);
+    for (const field of fields) {
+      expect(phoneClasses(field)).toEqual(CARD_BTN_TAP.split(" "));
+      // The Desktop height still comes from the padding.
+      expect(field.classList.contains("py-1.5")).toBe(true);
+    }
+  });
+
+  it("sizes both answers, and lets them grow if the label folds", () => {
+    renderDialog("verify");
+    for (const name of [LABELS.cancel, LABELS.submit]) {
+      const answer = screen.getByRole("button", { name });
+      expect(phoneClasses(answer)).toEqual(WRAP_BTN_TAP.split(" "));
+      expect(answer.classList.contains("py-1.5")).toBe(true);
+    }
+  });
 });

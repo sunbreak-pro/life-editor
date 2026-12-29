@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Palette } from "lucide-react";
 import { cn } from "./cn";
 import { ITEM_COLOR_PRESETS } from "./colorPresets";
+import { CARD_BTN_TAP, ICON_TAP_NARROW } from "./styleTokens";
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -170,7 +171,10 @@ export function ColorPicker({
             "mt-2 w-fit rounded-lg border border-lumen-border bg-lumen-bg p-2 shadow-lumen-md",
           )}
         >
-          <div className="grid grid-cols-6 gap-1.5">
+          {/* On a phone each swatch is an icon-sized button around the same
+              dot, as in TagHubEditBlock: the room left around the dot is the
+              gap between two of them, so the grid closes its own. */}
+          <div className="grid grid-cols-6 gap-1.5 max-md:gap-0">
             {presets.map((color) => {
               const active = current?.toLowerCase() === color.toLowerCase();
               return (
@@ -182,24 +186,40 @@ export function ColorPicker({
                   title={color}
                   onClick={() => pickPreset(color)}
                   className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded-md",
+                    "group/swatch flex h-6 w-6 items-center justify-center rounded-md",
+                    ICON_TAP_NARROW,
                     "transition-transform hover:scale-110",
-                    // Outside, so the ring never sits on the swatch's own
-                    // color and the selected ring does not flip inward. Raised, so
-                    // the next swatch cannot paint over it.
+                    // The dot fills the button on Desktop and would cover an
+                    // inset ring. Raised, so the next swatch cannot paint over it.
                     "focus-ring-outside focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
-                    active &&
-                      "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg",
+                    // The selected one is drawn at the icon-only floor on
+                    // Desktop. tokens.css gives that only to a button whose
+                    // direct child is the glyph, and here the dot is between.
+                    active && "min-h-lumen-tap-min min-w-lumen-tap-min",
                   )}
-                  style={{ backgroundColor: color }}
                 >
-                  {active && (
-                    <Check
-                      size={13}
-                      aria-hidden
-                      className="text-lumen-on-accent"
-                    />
-                  )}
+                  <span
+                    aria-hidden
+                    data-swatch-dot=""
+                    className={cn(
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
+                      active &&
+                        "ring-2 ring-lumen-text ring-offset-1 ring-offset-lumen-bg md:size-lumen-tap-min",
+                      // On Desktop the selected ring lies over the button's
+                      // focus ring, so it takes the focus color itself.
+                      active &&
+                        "md:group-focus-visible/swatch:ring-lumen-accent",
+                    )}
+                    style={{ backgroundColor: color }}
+                  >
+                    {active && (
+                      <Check
+                        size={13}
+                        aria-hidden
+                        className="text-lumen-on-accent"
+                      />
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -211,6 +231,7 @@ export function ColorPicker({
               "mt-2 flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1",
               "text-[0.75rem] font-medium text-lumen-text-secondary",
               "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
+              CARD_BTN_TAP,
             )}
           >
             <input
@@ -231,6 +252,7 @@ export function ColorPicker({
               "text-[0.75rem] font-medium text-lumen-text-secondary",
               "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+              CARD_BTN_TAP,
             )}
           >
             <Palette size={13} aria-hidden />

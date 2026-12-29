@@ -10,6 +10,7 @@ import {
   TemplateApplyPanel,
   TemplateEditPanel,
   TemplateListPanel,
+  TemplateSavedPanel,
 } from "../src/components";
 import {
   CARD_BTN_TAP,
@@ -403,5 +404,35 @@ describe("#3215 — the rest of the materials panels at the phone's one height",
       expectTap(answer, CARD_BTN_TAP);
       expect(answer).toHaveClass("py-1.5");
     }
+  });
+});
+
+describe("#3252 — the panel shown once a template is saved", () => {
+  it("stands the name field and the done button at one height", () => {
+    render(
+      <TemplateSavedPanel
+        open
+        name="Weekly review"
+        onNameChange={() => {}}
+        onNameCommit={() => {}}
+        onClose={() => {}}
+        labels={{
+          title: "Saved as a template",
+          hint: "Find it in the sidebar.",
+          nameLabel: "Name",
+          namePlaceholder: "Template name",
+          done: "Done",
+        }}
+      />,
+    );
+    const done = screen.getByRole("button", { name: "Done" });
+    // Exactly the one constant. Off className, because classList would fold a
+    // repeat away.
+    expect(
+      done.className.split(/\s+/).filter((c) => c.startsWith("max-md:")),
+    ).toEqual(CARD_BTN_TAP.split(" "));
+    // The Desktop height still comes from the padding.
+    expect(done).toHaveClass("py-1.5");
+    expectTap(screen.getByRole("textbox", { name: "Name" }), CARD_BTN_TAP);
   });
 });
