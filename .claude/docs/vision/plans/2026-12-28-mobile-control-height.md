@@ -1,5 +1,5 @@
 ---
-Status: IN PROGRESS # main に入り、残りは Scope の外の 3 ファイルと、配布のあとの iPhone の確認です
+Status: IN PROGRESS # Scope の外だった 3 ファイルも main に入り、残りは iPhone の確認です
 Created: 2026-12-28
 Branch: claude/mobile-control-height-3215
 Owner-chat: main
@@ -103,7 +103,7 @@ Issue の「決めること」の 2 つめ（文書にある下限の決まり�
 - [x] `shared/tests/tokensSteps.test.ts` が、高さの変数 `1.8333rem` を固定する
 - [x] `git grep -n -E "min-h-11|min-w-11|max-md:(h|size)-11|[^-]h-12|lumen-tap-touch|3\.75rem\+env" -- shared/src/components web/src` の残りが、PR 本文に理由を書いた行だけになる
 - [x] `node scripts/local-ci.mjs` が exit 0
-- [ ] 👀 375px 幅で、朝刊・予定・素材・つながり・設定の 1 行の部品の高さが、ヘッダーのタブと 1px 以内で一致する（Scope に入れていなかった `NotePasswordDialog.tsx`・`TemplateSavedPanel.tsx`・`ColorPicker.tsx` が残る）
+- [x] 👀 375px 幅で、朝刊・予定・素材・つながり・設定の 1 行の部品の高さが、ヘッダーのタブと 1px 以内で一致する（Scope に入れていなかった `NotePasswordDialog.tsx`・`TemplateSavedPanel.tsx`・`ColorPicker.tsx` は #3252 で直した）
 - [x] 👀 800px 幅の画面で、Desktop の部品の高さが今と変わらない
 - [ ] この計画書の Status を更新し、終えたら `.claude/archive/` へ移した
 - [ ] 👀 iPhone で、下のタブのアイコンがホームの帯に近すぎず、押し間違いが増えていない
@@ -346,6 +346,8 @@ web/tests/timechartChartList.test.tsx
 - 2026-12-28: main `909317bb` で、新しく作るものを除く一覧のファイルがすべてあることを確かめました。
 
 - 2026-12-28: PR #3249 を main に入れました（`58d79ed0`、188 ファイル）。375px 幅の 20 画面で 1 行の部品のべ 1,903 個が 33px から 1px 以内、800px と 1280px は直す前と同じ寸法でした。土台の指示文に「溝を含めた外側を 33px に」と書いた誤りで、ヘッダーのタブが一度 28.5px に縮み、溝を外した高さに直しました。
+
+- 2026-12-28: Scope の外に残っていた 3 ファイルを、こうだいさんの回答を受けて #3252 で直し、main に入れました（PR #3257、`28ec36e66`）。色の見本は、間を 4px 残す形から、先行例（`TagHubEditBlock`）と同じ「見える色は前の大きさ、押せる範囲だけ 33px」に直しました。決まりの例外（間をあけるアイコンの並び）を増やさないためです。
 
 乖離レビュー（2026-12-28 時点）:
 
