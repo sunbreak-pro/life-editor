@@ -363,6 +363,36 @@ function withOrders(
   }
 }
 
+/**
+ * `sources` once no order is being written any more: with the numbers of the
+ * turns that landed since, and without those of a refused one. Never rejects,
+ * as the queue's `tail` does not.
+ *
+ * For a change that takes a row's number away and keeps it for its undo
+ * (#3251). What is drawn will not do: a refused turn takes its numbers back,
+ * and the undo would write one that was never saved. The change waits, too,
+ * since a turn still on its way would find the row gone.
+ */
+export async function sourcesOnceSaved(
+  dataService: DataService,
+  sources: TimechartSources,
+): Promise<TimechartSources> {
+  const queue = queueOf(dataService);
+  let saved = sources;
+  const listener = (over: OrderTurn | null): void => {
+    if (over) saved = withOrders(saved, over);
+  };
+  queue.listeners.add(listener);
+  // Again while the wait let another turn in behind the last one.
+  let tail: Promise<void>;
+  do {
+    tail = queue.tail;
+    await tail;
+  } while (tail !== queue.tail);
+  queue.listeners.delete(listener);
+  return saved;
+}
+
 export function useTimechartReorder({
   dataService,
   sources,

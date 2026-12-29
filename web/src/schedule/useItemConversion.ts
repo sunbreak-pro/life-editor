@@ -19,6 +19,7 @@ import {
 import { scheduleItemById } from "./scheduleSelectionSurface";
 import type { SeriesReversal } from "./repeatSeriesWrites";
 import type { SeriesConversion } from "./useRepeatMutations";
+import { sourcesOnceSaved } from "./useTimechartReorder";
 
 /*
  * #625: Event <-> Todo conversion, lifted out of CalendarTab (#889).
@@ -476,6 +477,40 @@ export function useItemConversion({
     ],
   );
 
+  /**
+   * #3251: `todo` with the place it was given by hand on the timechart, for
+   * the undo to put back. The tree may still hold the place from before: a
+   * move is written past it, and reaches it with its next read. A move still
+   * being written goes first, for its write would find no todo row to put the
+   * number on, and be refused with the rest of its rows.
+   *
+   * A failure here does not stop the conversion the user asked for. The place
+   * then comes from what is known, and is at worst the one the tree holds.
+   */
+  const withSavedPlace = useCallback(
+    async (todo: TodoNode): Promise<TodoNode> => {
+      let known = todo;
+      try {
+        const { todos } = await sourcesOnceSaved(dataService, {
+          goals: [],
+          links: [],
+          todos: [todo],
+        });
+        known = todos[0] ?? todo;
+        const saved = await dataService.getTodoById(todo.id);
+        return saved ? { ...known, chartOrder: saved.chartOrder } : known;
+      } catch (err) {
+        logServiceError(
+          "ItemConversion",
+          `read the place of ${todo.id} before convertTodoToEvent`,
+          err,
+        );
+        return known;
+      }
+    },
+    [dataService],
+  );
+
   const handleConvertToEvent = useCallback(
     (id: string) => {
       const todo = todoNodes.find((n) => n.id === id);
@@ -513,12 +548,12 @@ export function useItemConversion({
         // Computed once and reused by the redo, so the two can never disagree
         // about where the event landed.
         const placement = todoToEventPlacement(todo, listDate);
-        void dataService
-          .convertTodoToEvent(id, placement)
-          .then(() => {
+        void withSavedPlace(todo)
+          .then(async (before) => {
+            await dataService.convertTodoToEvent(id, placement);
             // Before the re-reads, for the #1637 reason spelled out on the
             // Event → Todo branch above.
-            pushTodoToEventUndo(todo, placement);
+            pushTodoToEventUndo(before, placement);
             notifyConverted();
             reload();
             void refetchTodos();
@@ -557,6 +592,7 @@ export function useItemConversion({
       askConfirm,
       closePopover,
       closeTodoDetail,
+      withSavedPlace,
       pushTodoToEventUndo,
       notifyConverted,
       beginConvert,

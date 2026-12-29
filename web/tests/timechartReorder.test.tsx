@@ -153,7 +153,18 @@ function liveDS(seed: { goals?: Goal[] } = {}) {
     todos = todos.map((t) => (t.id === id ? { ...t, ...updates } : t));
     return todos.find((t) => t.id === id);
   });
+  // A link made again is a new row, which holds no order.
+  const linkGoalTodo = vi.fn(async (goalId: string, todoId: string) => {
+    const row = link(goalId, todoId);
+    links = [...links, row];
+    return row;
+  });
+  const unlinkGoalTodo = vi.fn(async (goalId: string, todoId: string) => {
+    links = links.filter((l) => l.goalId !== goalId || l.todoId !== todoId);
+  });
   const ds = stubDataService({
+    linkGoalTodo,
+    unlinkGoalTodo,
     fetchGoals: vi.fn(async () => goals.map((g) => ({ ...g }))),
     fetchTodoTree: vi.fn(async () => todos.map((t) => ({ ...t }))),
     fetchGoalTodoLinks: vi.fn(async () => links.map((l) => ({ ...l }))),
@@ -161,7 +172,14 @@ function liveDS(seed: { goals?: Goal[] } = {}) {
     setGoalTodoLinkOrder,
     updateTodo,
   });
-  return { ds, service, updateGoal, setGoalTodoLinkOrder, updateTodo };
+  return {
+    ds,
+    service,
+    updateGoal,
+    setGoalTodoLinkOrder,
+    updateTodo,
+    unlinkGoalTodo,
+  };
 }
 
 /** Stops every order at the service, to be let through one at a time. */
@@ -766,6 +784,113 @@ describe("undoing a move (#3213)", () => {
     await waitFor(() =>
       expect(drawnOf(TOP)).toEqual(["g:gb", "g:gc", "g:ga"]),
     );
+  });
+});
+
+describe("a todo linked or unlinked around a move (#3251)", () => {
+  /**
+   * Change one tick in the link dialog of ga's panel, and save. `whileSaving`
+   * runs between the press and the closing of the dialog.
+   */
+  async function toggleLinkToGa(
+    todoId: string,
+    whileSaving?: () => Promise<void>,
+  ): Promise<void> {
+    fireEvent.click(labelOf("g:ga"));
+    const open = i18n.t("goalLink.heading");
+    fireEvent.click(sidePanel().getByRole("button", { name: open }));
+    const dialog = within(screen.getByRole("dialog", { name: open }));
+    fireEvent.click(
+      dialog.getByRole("checkbox", { name: new RegExp(todoId) }),
+    );
+    fireEvent.click(
+      dialog.getByRole("button", { name: i18n.t("connect.goals.linkSave") }),
+    );
+    await wait(30);
+    await whileSaving?.();
+    await wait(30);
+    fireEvent.click(
+      dialog.getByRole("button", { name: i18n.t("goalLink.cancel") }),
+    );
+  }
+  const UNDER_GA = /^g:ga:t:/;
+  const undoTo = async (rows: string[]) => {
+    headerUndo();
+    await waitFor(() => expect(drawnOf(UNDER_GA)).toEqual(rows));
+    await wait(30);
+  };
+  const redoTo = async (rows: string[]) => {
+    headerRedo();
+    await waitFor(() => expect(drawnOf(UNDER_GA)).toEqual(rows));
+    await wait(30);
+  };
+
+  it("comes back to the place it was moved to, and then to the one before", async () => {
+    await mount(liveDS().ds);
+    drop("g:ga:t:a3", "g:ga:t:a1");
+    await wait(30);
+    await toggleLinkToGa("a3");
+    expect(drawnOf(UNDER_GA)).toEqual(["g:ga:t:a1", "g:ga:t:a2"]);
+
+    await undoTo(["g:ga:t:a3", "g:ga:t:a1", "g:ga:t:a2"]);
+    await undoTo(["g:ga:t:a1", "g:ga:t:a2", "g:ga:t:a3"]);
+  });
+
+  it("comes back to the place it was moved to when that was still being saved", async () => {
+    const { ds, service, setGoalTodoLinkOrder, unlinkGoalTodo } = liveDS();
+    await mount(ds);
+    const orders = holdOrders(service);
+    drop("g:ga:t:a3", "g:ga:t:a1");
+    await orders.arrives();
+    await toggleLinkToGa("a3", async () => {
+      // The link goes after the number that is on its way to it.
+      expect(unlinkGoalTodo).not.toHaveBeenCalled();
+      await orders.open();
+    });
+    expect(drawnOf(UNDER_GA)).toEqual(["g:ga:t:a1", "g:ga:t:a2"]);
+
+    await undoTo(["g:ga:t:a3", "g:ga:t:a1", "g:ga:t:a2"]);
+    expect(setGoalTodoLinkOrder.mock.lastCall).toEqual(["ga", "a3", 0]);
+    await undoTo(["g:ga:t:a1", "g:ga:t:a2", "g:ga:t:a3"]);
+  });
+
+  it("comes back to the last place that was saved when the move is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ds, service, setGoalTodoLinkOrder } = liveDS();
+    await mount(ds);
+    drop("g:ga:t:a2", "g:ga:t:a1");
+    await wait(30);
+    const orders = holdOrders(service);
+    // a3 to 0, which lands, and a2 from 0 to 1, which does not.
+    drop("g:ga:t:a3", "g:ga:t:a2");
+    await orders.pass();
+    await orders.arrives();
+    await toggleLinkToGa("a2", async () => {
+      await orders.refuse();
+      await orders.open();
+    });
+    await screen.findByText(i18n.t("timechart.reorderFailed"));
+    expect(drawnOf(UNDER_GA)).toEqual(["g:ga:t:a1", "g:ga:t:a3"]);
+
+    await undoTo(["g:ga:t:a2", "g:ga:t:a1", "g:ga:t:a3"]);
+    expect(setGoalTodoLinkOrder.mock.lastCall).toEqual(["ga", "a2", 0]);
+  });
+
+  it("is moved again by its own redo when the link was the thing undone", async () => {
+    await mount(liveDS().ds);
+    const before = ["g:ga:t:a1", "g:ga:t:a2", "g:ga:t:a3"];
+    await toggleLinkToGa("l1");
+    const linked = drawnOf(UNDER_GA);
+    expect(linked).toHaveLength(4);
+    drop("g:ga:t:l1", "g:ga:t:a1");
+    const moved = ["g:ga:t:l1", ...before];
+    expect(drawnOf(UNDER_GA)).toEqual(moved);
+    await wait(30);
+
+    await undoTo(linked);
+    await undoTo(before);
+    await redoTo(linked);
+    await redoTo(moved);
   });
 });
 
