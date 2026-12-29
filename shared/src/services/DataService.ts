@@ -18,7 +18,12 @@ import type {
 
 import type { TagGroupNode } from "../types/tagGroup";
 import type { RoutineNode } from "../types/routine";
-import type { Goal, GoalPeriodKind, GoalTodoLink } from "../types/goal";
+import type {
+  Goal,
+  GoalPeriodKind,
+  GoalTodoLink,
+  TodoGoalLink,
+} from "../types/goal";
 import type { GoalCreateInput, GoalUpdates } from "./goalMapper";
 import type { ScheduleItem } from "../types/schedule";
 import type {
@@ -613,6 +618,11 @@ export interface ItemConversionDataService {
    * first so the caller gets a reason instead of an FK error mid-sequence —
    * soft-deleted children count, since they hold the FK just the same. The
    * placement is the host's (`todoToEventPlacement`).
+   *
+   * A Todo linked to a goal is REJECTED too (reason "goals", #3256) unless
+   * every goal it is linked to is in `unlinkGoalIds`: the ones the user was
+   * shown and agreed to unlink. A goal linked on another device since then is
+   * not in it, and is not unlinked behind the user's back.
    */
   convertTodoToEvent(
     todoId: string,
@@ -622,7 +632,10 @@ export interface ItemConversionDataService {
       endTime: string;
       isAllDay: boolean;
     },
+    options?: { unlinkGoalIds?: readonly string[] },
   ): Promise<ScheduleItem>;
+  /** The goals a Todo is linked to, those in Trash included (#3256). */
+  fetchGoalLinksOfTodo(todoId: string): Promise<TodoGoalLink[]>;
 }
 
 // ---------------------------------------------------------------------------

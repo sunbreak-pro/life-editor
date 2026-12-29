@@ -2,6 +2,8 @@ import { type SupabaseClient } from "@supabase/supabase-js";
 import type { ItemConversionDataService } from "./DataService";
 import type { TodoNode } from "../types/todoTree";
 import type { ScheduleItem } from "../types/schedule";
+import type { TodoGoalLink } from "../types/goal";
+import { GOAL_TODO_LINK_COLUMNS, type GoalTodoLinkRow } from "./goalMapper";
 import {
   ITEMS_META_TASK_COLUMNS,
   TASKS_PAYLOAD_COLUMNS,
@@ -60,16 +62,27 @@ import { logServiceError } from "../utils/logError";
  *
  * Nothing in the schema forbids the overlap: both payload tables reference
  * `items_meta(id)` with a SINGLE-column FK (0008), not the composite one — the
- * role-carrying composite FKs are `tasks_payload.parent_item_id` (0009) and
- * `events_payload.routine_item_id` (0011), and this service refuses both of
- * the cases that could touch them (children / routine-derived) before it
- * writes anything.
+ * role-carrying composite FKs are `tasks_payload.parent_item_id` (0009),
+ * `events_payload.routine_item_id` (0011) and `goal_todo_links.todo_id`
+ * (0034). This service refuses the cases that could touch the first two
+ * (children / routine-derived) before it writes anything.
+ *
+ * GOAL LINKS (#3256)
+ * ==================
+ * The third holds the role of every todo that was EVER linked to a goal: a
+ * link taken off is only soft-deleted, and its row points at (todo_id,
+ * 'task') all the same. So Todo → Event deletes the todo's link rows for
+ * real, between steps 1 and 2. Live ones only go when the caller names their
+ * goals; the dead ones say nothing to anybody. Rows are deleted by the ids
+ * that were read, so a link made in between is not swept away with them: it
+ * holds the role, and step 2 fails.
  *
  * COMPENSATION
  * ============
- * One step, and only for the middle failure: if the role UPDATE does not land,
- * the just-written new payload is deleted again and the item is exactly as it
- * started. A failed step 3 needs NO compensation — the conversion has already
+ * Only for the middle failure: if the role UPDATE does not land, the live
+ * links are put back, the just-written new payload is deleted again, and the
+ * item is as it started. Links that cannot be put back get an error of their
+ * own ("goalsUnlinked"), since "failed" alone would say nothing was lost. A failed step 3 needs NO compensation — the conversion has already
  * happened as far as every reader is concerned, so reporting a failure there
  * would be a lie; the leftover row is logged and left for the §10.5 sweep.
  *
@@ -83,7 +96,16 @@ import { logServiceError } from "../utils/logError";
 
 /** A conversion refused by a rule rather than by an I/O failure (#625). */
 export class ItemConversionError extends Error {
-  readonly reason: "role" | "routine" | "children" | "trashed" | "missing";
+  readonly reason:
+    | "role"
+    | "routine"
+    | "children"
+    | "trashed"
+    | "missing"
+    /** Linked to a goal the caller did not name (#3256). */
+    | "goals"
+    /** Failed, and the goal links could not be put back (#3256). */
+    | "goalsUnlinked";
   constructor(reason: ItemConversionError["reason"], message: string) {
     super(message);
     this.name = "ItemConversionError";
@@ -153,6 +175,86 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
     } catch (e) {
       logServiceError("ItemConversion", label, e);
     }
+  }
+
+  /** Delete link rows for real (#3256) — see GOAL LINKS in the header. */
+  private async deleteLinks(links: readonly GoalTodoLinkRow[]): Promise<void> {
+    if (links.length === 0) return;
+    const { error } = await this.client
+      .from("goal_todo_links")
+      .delete()
+      .in(
+        "id",
+        links.map((l) => l.id),
+      );
+    if (error) throw new Error(`convert goal_todo_links: ${error.message}`);
+  }
+
+  /** Write deleted links again under their own ids. False when it failed. */
+  private async putLinksBack(
+    links: readonly GoalTodoLinkRow[],
+  ): Promise<boolean> {
+    if (links.length === 0) return true;
+    const now = new Date().toISOString();
+    try {
+      const { error } = await this.client.from("goal_todo_links").upsert(
+        links.map((l) => ({
+          id: l.id,
+          goal_id: l.goal_id,
+          todo_id: l.todo_id,
+          created_at: l.created_at,
+          updated_at: now,
+          chart_order: l.chart_order ?? null,
+        })),
+        { onConflict: "id" },
+      );
+      if (!error) return true;
+      logServiceError("ItemConversion", "put goal links back", error.message);
+    } catch (e) {
+      logServiceError("ItemConversion", "put goal links back", e);
+    }
+    return false;
+  }
+
+  /**
+   * The live links of one todo, for the question asked before a conversion
+   * (#3256). A goal in Trash keeps its links (softDeleteGoal), and taking one
+   * off would be noticed when the goal is restored, so those are named too.
+   */
+  async fetchGoalLinksOfTodo(todoId: string): Promise<TodoGoalLink[]> {
+    const { data, error } = await this.client
+      .from("goal_todo_links")
+      .select(GOAL_TODO_LINK_COLUMNS)
+      .eq("todo_id", todoId)
+      .eq("is_deleted", false)
+      .order("created_at");
+    if (error) throw new Error(`fetchGoalLinksOfTodo: ${error.message}`);
+    const links = (data ?? []) as unknown as GoalTodoLinkRow[];
+    if (links.length === 0) return [];
+
+    const { data: goalRows, error: goalErr } = await this.client
+      .from("items_meta")
+      .select("id, title, is_deleted")
+      .in(
+        "id",
+        links.map((l) => l.goal_id),
+      );
+    if (goalErr)
+      throw new Error(`fetchGoalLinksOfTodo goals: ${goalErr.message}`);
+    const goals = new Map(
+      (
+        (goalRows ?? []) as Pick<ItemsMetaRow, "id" | "title" | "is_deleted">[]
+      ).map((g) => [g.id, g]),
+    );
+    return links.map((l) => {
+      const goal = goals.get(l.goal_id);
+      return {
+        goalId: l.goal_id,
+        goalTitle: goal?.title ?? "",
+        goalInTrash: goal?.is_deleted ?? false,
+        chartOrder: l.chart_order ?? null,
+      };
+    });
   }
 
   /**
@@ -325,6 +427,9 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
    * `date` / `startTime` / `endTime` / `isAllDay` come from the host
    * (todoToEventPlacement): a placed Todo keeps its slot, an unplaced one
    * becomes an all-day item on the day the host is showing.
+   *
+   * A Todo linked to a goal outside `unlinkGoalIds` is refused before
+   * anything is written — see GOAL LINKS in the header.
    */
   async convertTodoToEvent(
     todoId: string,
@@ -334,6 +439,7 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       endTime: string;
       isAllDay: boolean;
     },
+    options?: { unlinkGoalIds?: readonly string[] },
   ): Promise<ScheduleItem> {
     const userId = await getAuthedUserId(this.client);
 
@@ -341,6 +447,7 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       { data: metaRow, error: metaErr },
       { data: payloadRow, error: payloadErr },
       { data: childRows, error: childErr },
+      { data: linkRows, error: linkErr },
     ] = await Promise.all([
       this.client
         .from("items_meta")
@@ -357,6 +464,10 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
         .select("item_id")
         .eq("parent_item_id", todoId)
         .limit(1),
+      this.client
+        .from("goal_todo_links")
+        .select(GOAL_TODO_LINK_COLUMNS)
+        .eq("todo_id", todoId),
     ]);
     if (metaErr)
       throw new Error(`convertTodoToEvent read items_meta: ${metaErr.message}`);
@@ -366,6 +477,8 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       );
     if (childErr)
       throw new Error(`convertTodoToEvent read children: ${childErr.message}`);
+    if (linkErr)
+      throw new Error(`convertTodoToEvent read links: ${linkErr.message}`);
     if (!metaRow || !payloadRow)
       throw new ItemConversionError(
         "missing",
@@ -388,6 +501,14 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       throw new ItemConversionError(
         "children",
         `convertTodoToEvent: ${todoId} still has child todos — move or delete them first`,
+      );
+    const links = (linkRows ?? []) as unknown as GoalTodoLinkRow[];
+    const liveLinks = links.filter((l) => !l.is_deleted);
+    const agreed = new Set(options?.unlinkGoalIds);
+    if (liveLinks.some((l) => !agreed.has(l.goal_id)))
+      throw new ItemConversionError(
+        "goals",
+        `convertTodoToEvent: ${todoId} is linked to a goal — unlink it first`,
       );
 
     const item: ScheduleItem = {
@@ -424,14 +545,23 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       "convertTodoToEvent insert events_payload",
     );
 
-    // 2. role flip (+ DB-Q2 bump).
+    // 2. the links that hold the role, then the role flip (+ DB-Q2 bump).
     try {
+      await this.deleteLinks(links);
       await this.reRole(todoId, "task", "event");
     } catch (err) {
+      // The delete may have landed even when it is what failed (a lost
+      // answer), so the links go back either way.
+      const linksAreBack = await this.putLinksBack(liveLinks);
       await this.bestEffort("convertTodoToEvent undo events_payload", () =>
         this.client.from("events_payload").delete().eq("item_id", todoId),
       );
-      throw err;
+      if (linksAreBack) throw err;
+      logServiceError("ItemConversion", `convertTodoToEvent (${todoId})`, err);
+      throw new ItemConversionError(
+        "goalsUnlinked",
+        `convertTodoToEvent: ${todoId} was not converted, and its goal links are gone`,
+      );
     }
 
     // 3. old payload out (logged, not thrown — the conversion has landed).
@@ -454,6 +584,7 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
 export const PHASE2_ITEM_CONVERSION_METHOD_NAMES = [
   "convertEventToTodo",
   "convertTodoToEvent",
+  "fetchGoalLinksOfTodo",
 ] as const;
 
 export type ItemConversionMethodName =

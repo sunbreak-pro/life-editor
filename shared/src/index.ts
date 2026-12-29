@@ -654,6 +654,7 @@ export {
   type EventSlot,
   type TodoChipSlot,
 } from "./utils/itemConversion";
+export type { TodoGoalLink } from "./types/goal";
 // A-3 (#298): "add from todos" selector for the Today's Todo tray.
 export {
   pickAddableTodos,
