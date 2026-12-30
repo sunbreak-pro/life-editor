@@ -1,5 +1,5 @@
 // @vitest-environment node (#1079 — this suite touches no DOM)
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   UndoRedoManager,
   MAX_HISTORY_SIZE,
@@ -161,5 +161,281 @@ describe("UndoRedoManager", () => {
     expect(outcome?.ok).toBe(false);
     expect(m.canUndo()).toBe(false);
     expect(m.canRedo()).toBe(true);
+  });
+});
+
+/*
+ * #3253 — a command that runs is on neither stack until its write is over, and
+ * the history can change in the meantime: a section unmounts, a refused move
+ * is taken off, the Trash screen drops everything. The write is held open by
+ * hand here, so each change lands exactly there.
+ */
+interface HeldWrite {
+  promise: Promise<void>;
+  land: () => void;
+  refuse: () => void;
+}
+
+function heldWrite(): HeldWrite {
+  let land!: () => void;
+  let refuse!: () => void;
+  const promise = new Promise<void>((resolve, reject) => {
+    land = resolve;
+    refuse = () => reject(new Error("refused"));
+  });
+  return { promise, land, refuse };
+}
+
+/** The kind `expireDomain` drops. */
+function snapshotCmd(name: string): UndoCommand {
+  return { ...cmd([], name), expiresWithProvider: true };
+}
+
+const ENDS = [
+  { end: "lands", ok: true },
+  { end: "is refused", ok: false },
+];
+
+describe("UndoRedoManager — history changed while a command runs (#3253)", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("offers the redo of an undo that lands after another domain expired", async () => {
+    const log: string[] = [];
+    const m = new UndoRedoManager();
+    const write = heldWrite();
+    m.push(snapshotCmd("snapshot"), "todoTree");
+    m.push({ ...cmd(log, "running"), undo: () => write.promise }, "goals");
+
+    const pending = m.undo();
+    m.expireDomain("todoTree");
+    expect(m.canUndo()).toBe(false);
+    write.land();
+
+    expect((await pending)?.ok).toBe(true);
+    expect(m.canRedo()).toBe(true);
+    await m.redo();
+    expect(log).toEqual(["redo:running"]);
+  });
+
+  it("keeps a refused undo to press again after another domain expired", async () => {
+    const m = new UndoRedoManager();
+    const write = heldWrite();
+    const undo = vi
+      .fn<() => Promise<void>>()
+      .mockReturnValueOnce(write.promise)
+      .mockResolvedValue(undefined);
+    m.push(snapshotCmd("snapshot"), "todoTree");
+    m.push({ ...cmd([], "running"), undo }, "goals");
+
+    const pending = m.undo();
+    m.expireDomain("todoTree");
+    write.refuse();
+
+    expect((await pending)?.ok).toBe(false);
+    expect(m.canUndo()).toBe(true);
+    expect(m.canRedo()).toBe(false);
+    expect((await m.undo())?.ok).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(2);
+    expect(m.canRedo()).toBe(true);
+  });
+
+  it("offers the undo of a redo that lands after another domain expired", async () => {
+    const log: string[] = [];
+    const m = new UndoRedoManager();
+    const write = heldWrite();
+    m.push(snapshotCmd("snapshot"), "todoTree");
+    m.push({ ...cmd(log, "running"), redo: () => write.promise }, "goals");
+    await m.undo();
+
+    const pending = m.redo();
+    m.expireDomain("todoTree");
+    expect(m.canUndo()).toBe(false);
+    write.land();
+
+    expect((await pending)?.ok).toBe(true);
+    expect(m.canUndo()).toBe(true);
+    await m.undo();
+    expect(log).toEqual(["undo:running", "undo:running"]);
+  });
+
+  it.each(ENDS)(
+    "drops a running snapshot command of the expired domain when its write $end",
+    async ({ ok }) => {
+      const m = new UndoRedoManager();
+      const listener = vi.fn();
+      const write = heldWrite();
+      m.push(
+        { ...snapshotCmd("running"), undo: () => write.promise },
+        "todoTree",
+      );
+      m.setListener(listener);
+
+      const pending = m.undo();
+      // Nothing on either stack to take off: only the running one is left.
+      m.expireDomain("todoTree");
+      expect(listener).not.toHaveBeenCalled();
+      if (ok) write.land();
+      else write.refuse();
+
+      // It did run, so it is still reported and the buttons still update.
+      const outcome = await pending;
+      expect(outcome?.ok).toBe(ok);
+      expect(outcome?.command.label).toBe("running");
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(m.canUndo()).toBe(false);
+      expect(m.canRedo()).toBe(false);
+    },
+  );
+
+  it.each(ENDS)(
+    "keeps a running by-id command of the expired domain when its write $end",
+    async ({ ok }) => {
+      const m = new UndoRedoManager();
+      const write = heldWrite();
+      m.push(snapshotCmd("snapshot"), "note");
+      m.push({ ...cmd([], "running"), undo: () => write.promise }, "note");
+
+      const pending = m.undo();
+      m.expireDomain("note");
+      if (ok) write.land();
+      else write.refuse();
+
+      await pending;
+      expect(m.canUndo()).toBe(!ok);
+      expect(m.canRedo()).toBe(ok);
+    },
+  );
+
+  it("tells apart two commands that run at once", async () => {
+    const m = new UndoRedoManager();
+    const writes = [heldWrite(), heldWrite()];
+    m.push({ ...cmd([], "by id"), undo: () => writes[0].promise }, "goals");
+    m.push(
+      { ...snapshotCmd("snapshot"), undo: () => writes[1].promise },
+      "todoTree",
+    );
+
+    const pending = [m.undo(), m.undo()];
+    m.expireDomain("todoTree");
+    for (const write of writes) write.land();
+
+    await Promise.all(pending);
+    expect((await m.redo())?.command.label).toBe("by id");
+    expect(m.canRedo()).toBe(false);
+  });
+
+  it.each(ENDS)(
+    "does not bring back the only command, cleared as it ran, when its write $end",
+    async ({ ok }) => {
+      const m = new UndoRedoManager();
+      const write = heldWrite();
+      m.push({ ...cmd([], "running"), undo: () => write.promise });
+
+      const pending = m.undo();
+      m.clear();
+      if (ok) write.land();
+      else write.refuse();
+
+      expect((await pending)?.ok).toBe(ok);
+      expect(m.canUndo()).toBe(false);
+      expect(m.canRedo()).toBe(false);
+    },
+  );
+
+  it.each(ENDS)(
+    "does not bring back a command cleared along with others when its write $end",
+    async ({ ok }) => {
+      const m = new UndoRedoManager();
+      const write = heldWrite();
+      m.push(cmd([], "older"));
+      m.push({ ...cmd([], "running"), undo: () => write.promise });
+      m.push(cmd([], "newer"));
+      await m.undo();
+      expect(m.canRedo()).toBe(true);
+
+      const pending = m.undo();
+      expect(m.canUndo()).toBe(true);
+      m.clear();
+      if (ok) write.land();
+      else write.refuse();
+
+      expect((await pending)?.ok).toBe(ok);
+      expect(m.canUndo()).toBe(false);
+      expect(m.canRedo()).toBe(false);
+    },
+  );
+
+  it("offers no redo of an undo that lands after a new command", async () => {
+    const m = new UndoRedoManager();
+    const write = heldWrite();
+    m.push({ ...cmd([], "running"), undo: () => write.promise });
+
+    const pending = m.undo();
+    m.push(cmd([], "newer"));
+    write.land();
+
+    expect((await pending)?.ok).toBe(true);
+    expect(m.canRedo()).toBe(false);
+    expect((await m.undo())?.command.label).toBe("newer");
+    expect(m.canUndo()).toBe(false);
+  });
+
+  describe("while the question is open", () => {
+    /** Ask about a command of "todoTree", change the history, answer yes. */
+    async function answerYesAfter(
+      change: (m: UndoRedoManager) => void,
+    ): Promise<{ m: UndoRedoManager; log: string[] }> {
+      const log: string[] = [];
+      const m = new UndoRedoManager();
+      let answerYes!: () => void;
+      m.setConfirmGate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answerYes = () => resolve(true);
+          }),
+      );
+      m.push(snapshotCmd("other"), "note");
+      m.push(
+        {
+          ...cmd(log, "asked"),
+          expiresWithProvider: true,
+          confirm: { kind: "repeat", scope: "all" },
+        },
+        "todoTree",
+      );
+      const pending = m.undo();
+      change(m);
+      answerYes();
+      await pending;
+      return { m, log };
+    }
+
+    it("runs nothing on a yes about a command that was cleared", async () => {
+      const { m, log } = await answerYesAfter((m) => m.clear());
+      expect(log).toEqual([]);
+      expect(m.canUndo()).toBe(false);
+      expect(m.canRedo()).toBe(false);
+    });
+
+    it("runs nothing on a yes about a command that expired", async () => {
+      const { m, log } = await answerYesAfter((m) =>
+        m.expireDomain("todoTree"),
+      );
+      expect(log).toEqual([]);
+      expect(m.canUndo()).toBe(true);
+      expect(m.canRedo()).toBe(false);
+    });
+
+    it("moves the command over once when another domain expired", async () => {
+      const { m, log } = await answerYesAfter((m) => m.expireDomain("note"));
+      expect(log).toEqual(["undo:asked"]);
+      expect(m.canUndo()).toBe(false);
+      expect(m.canRedo()).toBe(true);
+    });
   });
 });
