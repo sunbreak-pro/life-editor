@@ -87,6 +87,12 @@ interface HistoryEntry {
 export class UndoRedoManager {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
+  /**
+   * The commands off their stack while their write is on its way (#3253). One
+   * taken out of here meanwhile is not put back on either stack. A set, since
+   * a second press can start the next command before the first is over.
+   */
+  private running = new Set<HistoryEntry>();
   private listener: (() => void) | null = null;
   private confirmGate: UndoConfirmGate | null = null;
 
@@ -124,6 +130,8 @@ export class UndoRedoManager {
       seq: nextHistorySeq(),
       undoneAt: 0,
     });
+    // Replaced, not emptied: an undo still running puts its command down on the
+    // array it was given, and after this push that one must not be redone.
     this.redoStack = [];
     this.notify();
   }
@@ -137,23 +145,30 @@ export class UndoRedoManager {
    * A throwing undo does NOT move to redo (#1668): the write it stood for did
    * not happen, so offering "redo" would re-apply something that was never
    * reversed. The command goes back on top of the undo stack instead (the user
-   * can retry) and the error rides out on the outcome for the caller to show.
+   * can retry), unless the history dropped it as it ran (#3253), and the error
+   * rides out on the outcome for the caller to show.
    */
   async undo(): Promise<UndoOutcome | null> {
-    return this.apply(this.undoStack, this.redoStack, "undo");
+    return this.apply("undo");
   }
 
   /** Re-apply the most recently undone command. Mirror of {@link undo}. */
   async redo(): Promise<UndoOutcome | null> {
-    return this.apply(this.redoStack, this.undoStack, "redo");
+    return this.apply("redo");
   }
 
-  private async apply(
-    from: HistoryEntry[],
-    to: HistoryEntry[],
+  /** The stack a command is taken from, and the one it moves to. */
+  private stacks(
     direction: "undo" | "redo",
-  ): Promise<UndoOutcome | null> {
-    const next = from[from.length - 1];
+  ): [from: HistoryEntry[], to: HistoryEntry[]] {
+    return direction === "undo"
+      ? [this.undoStack, this.redoStack]
+      : [this.redoStack, this.undoStack];
+  }
+
+  private async apply(direction: "undo" | "redo"): Promise<UndoOutcome | null> {
+    const [offered] = this.stacks(direction);
+    const next = offered[offered.length - 1];
     if (!next) return null;
     if (next.command.confirm && this.confirmGate) {
       let ok: boolean;
@@ -176,24 +191,28 @@ export class UndoRedoManager {
         console.error(`[UndoRedo] ${direction} gate failed`, error);
         return { command: next.command, ok: false, error };
       }
-      // Nothing moves on a "no", and nothing moves either if the stack changed
-      // while the question was open — the answer was about THAT command, and
-      // another write can land on top while a dialog waits.
-      if (!ok || from[from.length - 1] !== next) return null;
+      if (!ok) return null;
     }
-    const entry = from.pop();
-    if (!entry) return null;
-    const { command } = entry;
+    // Nothing moves on a "no", and nothing moves either if the stack changed
+    // while the question was open — the answer was about THAT command, and
+    // another write can land on top while a dialog waits. The stacks are read
+    // after the answer, since `push` replaces the redo stack: the one from
+    // before still has the command on top when the history has let it go (#3253).
+    const [from, to] = this.stacks(direction);
+    if (from[from.length - 1] !== next) return null;
+    from.pop();
+    const { command } = next;
+    this.running.add(next);
     try {
       await command[direction]();
     } catch (error) {
       console.error(`[UndoRedo] ${direction} failed`, error);
-      from.push(entry);
+      if (this.running.delete(next)) from.push(next);
       this.notify();
       return { command, ok: false, error };
     }
-    if (direction === "undo") entry.undoneAt = nextHistorySeq();
-    to.push(entry);
+    if (direction === "undo") next.undoneAt = nextHistorySeq();
+    if (this.running.delete(next)) to.push(next);
     this.notify();
     return { command, ok: true };
   }
@@ -224,10 +243,18 @@ export class UndoRedoManager {
    * whenever they run, and the provider that comes back reads the result off
    * the server like any other change. Before this, navigation wiped the whole
    * app's history to keep the snapshot commands from replaying.
+   *
+   * A snapshot command that is running goes too: its write still ends, but it
+   * does not come back on either stack. The stacks are changed in place, since
+   * any other running command is put back on the array it was taken from or
+   * given (#3253).
    */
   expireDomain(domain: string): void {
     const survives = (e: HistoryEntry) =>
       !(e.domain === domain && e.command.expiresWithProvider);
+    for (const entry of this.running) {
+      if (!survives(entry)) this.running.delete(entry);
+    }
     const undo = this.undoStack.filter(survives);
     const redo = this.redoStack.filter(survives);
     if (
@@ -236,16 +263,21 @@ export class UndoRedoManager {
     ) {
       return;
     }
-    this.undoStack = undo;
-    this.redoStack = redo;
+    this.undoStack.splice(0, this.undoStack.length, ...undo);
+    this.redoStack.splice(0, this.redoStack.length, ...redo);
     this.notify();
   }
 
-  /** Drop all history (both directions). */
+  /**
+   * Drop all history (both directions), the running commands included: their
+   * writes still end, but none comes back on a stack (#3253). A yes to a
+   * question still open finds its command gone, and runs nothing.
+   */
   clear(): void {
+    this.running.clear();
     if (this.undoStack.length === 0 && this.redoStack.length === 0) return;
-    this.undoStack = [];
-    this.redoStack = [];
+    this.undoStack.length = 0;
+    this.redoStack.length = 0;
     this.notify();
   }
 }

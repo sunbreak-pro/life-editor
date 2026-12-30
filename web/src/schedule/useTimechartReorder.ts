@@ -259,9 +259,10 @@ async function putBack(
 }
 
 /**
- * Take the refused moves off the history. Not while an undo or a redo runs:
- * the history holds that command outside its two stacks, and `expireDomain`
- * replaces the stack it is to be put down on, which would lose it.
+ * Take the refused moves off the history: all of them together, once every
+ * undo and redo of a move is over and the history has put its command down.
+ * The wait keeps that to one step. It is not what keeps the other commands
+ * safe: `expireDomain` loses none of them while a command runs (#3253).
  */
 function forgetRefused(queue: OrderQueue): void {
   if (queue.running > 0) return;
