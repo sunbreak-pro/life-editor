@@ -370,6 +370,33 @@ describe("UndoRedoManager — history changed while a command runs (#3253)", () 
     },
   );
 
+  it.each([
+    {
+      change: "its domain expired",
+      drop: (m: UndoRedoManager) => m.expireDomain("todoTree"),
+    },
+    {
+      change: "the history was cleared",
+      drop: (m: UndoRedoManager) => m.clear(),
+    },
+  ])("does not bring back a running redo after $change", async ({ drop }) => {
+    const m = new UndoRedoManager();
+    const write = heldWrite();
+    m.push(
+      { ...snapshotCmd("running"), redo: () => write.promise },
+      "todoTree",
+    );
+    await m.undo();
+
+    const pending = m.redo();
+    drop(m);
+    write.land();
+
+    expect((await pending)?.ok).toBe(true);
+    expect(m.canUndo()).toBe(false);
+    expect(m.canRedo()).toBe(false);
+  });
+
   it("offers no redo of an undo that lands after a new command", async () => {
     const m = new UndoRedoManager();
     const write = heldWrite();
@@ -388,17 +415,12 @@ describe("UndoRedoManager — history changed while a command runs (#3253)", () 
   describe("while the question is open", () => {
     /** Ask about a command of "todoTree", change the history, answer yes. */
     async function answerYesAfter(
-      change: (m: UndoRedoManager) => void,
+      change: (m: UndoRedoManager) => unknown,
+      direction: "undo" | "redo" = "undo",
     ): Promise<{ m: UndoRedoManager; log: string[] }> {
       const log: string[] = [];
       const m = new UndoRedoManager();
       let answerYes!: () => void;
-      m.setConfirmGate(
-        () =>
-          new Promise<boolean>((resolve) => {
-            answerYes = () => resolve(true);
-          }),
-      );
       m.push(snapshotCmd("other"), "note");
       m.push(
         {
@@ -408,8 +430,17 @@ describe("UndoRedoManager — history changed while a command runs (#3253)", () 
         },
         "todoTree",
       );
-      const pending = m.undo();
-      change(m);
+      // No gate yet, so this one runs straight through.
+      if (direction === "redo") await m.undo();
+      m.setConfirmGate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answerYes = () => resolve(true);
+          }),
+      );
+      log.length = 0;
+      const pending = m[direction]();
+      await change(m);
       answerYes();
       await pending;
       return { m, log };
@@ -429,6 +460,37 @@ describe("UndoRedoManager — history changed while a command runs (#3253)", () 
       expect(log).toEqual([]);
       expect(m.canUndo()).toBe(true);
       expect(m.canRedo()).toBe(false);
+    });
+
+    it("redoes nothing on a yes after a new command", async () => {
+      const { m, log } = await answerYesAfter(
+        (m) => m.push(cmd([], "newer")),
+        "redo",
+      );
+      expect(log).toEqual([]);
+      expect(m.canRedo()).toBe(false);
+      expect((await m.undo())?.command.label).toBe("newer");
+    });
+
+    it("redoes nothing on a yes after a new command and a clear", async () => {
+      const { m, log } = await answerYesAfter((m) => {
+        m.push(cmd([], "newer"));
+        m.clear();
+      }, "redo");
+      expect(log).toEqual([]);
+      expect(m.canUndo()).toBe(false);
+      expect(m.canRedo()).toBe(false);
+    });
+
+    it("offers the redo when a new command came and went meanwhile", async () => {
+      const { m, log } = await answerYesAfter(async (m) => {
+        m.push(cmd([], "newer"));
+        await m.undo();
+      });
+      expect(log).toEqual(["undo:asked"]);
+      m.setConfirmGate(null);
+      expect((await m.redo())?.command.label).toBe("asked");
+      expect((await m.redo())?.command.label).toBe("newer");
     });
 
     it("moves the command over once when another domain expired", async () => {

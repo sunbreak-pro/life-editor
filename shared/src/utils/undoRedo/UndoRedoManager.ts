@@ -145,23 +145,30 @@ export class UndoRedoManager {
    * A throwing undo does NOT move to redo (#1668): the write it stood for did
    * not happen, so offering "redo" would re-apply something that was never
    * reversed. The command goes back on top of the undo stack instead (the user
-   * can retry) and the error rides out on the outcome for the caller to show.
+   * can retry), unless the history dropped it as it ran (#3253), and the error
+   * rides out on the outcome for the caller to show.
    */
   async undo(): Promise<UndoOutcome | null> {
-    return this.apply(this.undoStack, this.redoStack, "undo");
+    return this.apply("undo");
   }
 
   /** Re-apply the most recently undone command. Mirror of {@link undo}. */
   async redo(): Promise<UndoOutcome | null> {
-    return this.apply(this.redoStack, this.undoStack, "redo");
+    return this.apply("redo");
   }
 
-  private async apply(
-    from: HistoryEntry[],
-    to: HistoryEntry[],
+  /** The stack a command is taken from, and the one it moves to. */
+  private stacks(
     direction: "undo" | "redo",
-  ): Promise<UndoOutcome | null> {
-    const next = from[from.length - 1];
+  ): [from: HistoryEntry[], to: HistoryEntry[]] {
+    return direction === "undo"
+      ? [this.undoStack, this.redoStack]
+      : [this.redoStack, this.undoStack];
+  }
+
+  private async apply(direction: "undo" | "redo"): Promise<UndoOutcome | null> {
+    const [offered] = this.stacks(direction);
+    const next = offered[offered.length - 1];
     if (!next) return null;
     if (next.command.confirm && this.confirmGate) {
       let ok: boolean;
@@ -184,25 +191,28 @@ export class UndoRedoManager {
         console.error(`[UndoRedo] ${direction} gate failed`, error);
         return { command: next.command, ok: false, error };
       }
-      // Nothing moves on a "no", and nothing moves either if the stack changed
-      // while the question was open — the answer was about THAT command, and
-      // another write can land on top while a dialog waits.
-      if (!ok || from[from.length - 1] !== next) return null;
+      if (!ok) return null;
     }
-    const entry = from.pop();
-    if (!entry) return null;
-    const { command } = entry;
-    this.running.add(entry);
+    // Nothing moves on a "no", and nothing moves either if the stack changed
+    // while the question was open — the answer was about THAT command, and
+    // another write can land on top while a dialog waits. The stacks are read
+    // after the answer, since `push` replaces the redo stack: the one from
+    // before still has the command on top when the history has let it go (#3253).
+    const [from, to] = this.stacks(direction);
+    if (from[from.length - 1] !== next) return null;
+    from.pop();
+    const { command } = next;
+    this.running.add(next);
     try {
       await command[direction]();
     } catch (error) {
       console.error(`[UndoRedo] ${direction} failed`, error);
-      if (this.running.delete(entry)) from.push(entry);
+      if (this.running.delete(next)) from.push(next);
       this.notify();
       return { command, ok: false, error };
     }
-    if (direction === "undo") entry.undoneAt = nextHistorySeq();
-    if (this.running.delete(entry)) to.push(entry);
+    if (direction === "undo") next.undoneAt = nextHistorySeq();
+    if (this.running.delete(next)) to.push(next);
     this.notify();
     return { command, ok: true };
   }
@@ -260,8 +270,8 @@ export class UndoRedoManager {
 
   /**
    * Drop all history (both directions), the running commands included: their
-   * writes still end, but none comes back on a stack (#3253). In place, so a
-   * yes to a question still open finds its command gone and runs nothing.
+   * writes still end, but none comes back on a stack (#3253). A yes to a
+   * question still open finds its command gone, and runs nothing.
    */
   clear(): void {
     this.running.clear();

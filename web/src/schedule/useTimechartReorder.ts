@@ -261,8 +261,8 @@ async function putBack(
 /**
  * Take the refused moves off the history: all of them together, once every
  * undo and redo of a move is over and the history has put its command down.
- * `expireDomain` would be safe before that as well: called while a command
- * runs, it loses no other one (#3253).
+ * The wait keeps that to one step. It is not what keeps the other commands
+ * safe: `expireDomain` loses none of them while a command runs (#3253).
  */
 function forgetRefused(queue: OrderQueue): void {
   if (queue.running > 0) return;
