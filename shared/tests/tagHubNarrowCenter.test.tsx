@@ -102,8 +102,6 @@ describe("tag editor — folds into one column instead of squeezing (#2496)", ()
       expect(classesOf(el as Element)).toContain("whitespace-nowrap");
 
     noWrap(screen.getByRole("button", { name: L.iconMore }));
-    noWrap(screen.getByRole("button", { name: L.colorDefault }));
-    noWrap(screen.getByLabelText(L.colorCustom).closest("label"));
     noWrap(screen.getByRole("button", { name: L.deleteTag }));
     noWrap(screen.getByRole("button", { name: L.save }));
     noWrap(screen.getByRole("button", { name: L.cancel }));

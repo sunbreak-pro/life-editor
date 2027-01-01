@@ -2,8 +2,9 @@
  * Shared tag-icon resolution helper (#310 part 2).
  *
  * A wiki_tag may carry an optional `icon` string = a lucide-react icon name
- * (PascalCase, e.g. "Tag" / "Star"). This module turns that stored name into
- * a renderable component and exposes the curated picker choices.
+ * (PascalCase, e.g. "Tag" / "Star"), or an emoji (#3168). This module turns a
+ * stored name into a renderable component, tells an emoji from a name, and
+ * exposes the curated picker choices. The emoji on offer are in tagEmoji.ts.
  *
  * WHY a shared helper: the Tag edit modal (#310) picks an icon, and #311 (tag
  * headings) renders it — both must resolve the SAME name→component mapping.
@@ -34,10 +35,11 @@
  * returns null and the caller draws its default glyph. Checked against the
  * live DB before switching (`select distinct icon from wiki_tags where icon is
  * not null`): the only stored names are "Clock" and "File", both curated then
- * and still curated now. The picker is the only writer and it can only emit
- * these names, so no stored value can fall outside the map. If a future
- * feature needs free-form names, add them to TAG_ICONS rather than reaching
- * for the registry object again.
+ * and still curated now. The picker is the only writer, and it can only emit
+ * these names or an emoji (#3168), which is told apart before the map is asked,
+ * so no stored name can fall outside it. If a future feature needs free-form
+ * names, add them to TAG_ICONS rather than reaching for the registry object
+ * again.
  */
 
 import {
@@ -386,6 +388,40 @@ export function resolveTagIcon(name: string | null): LucideIcon | null {
   if (!name) return null;
   if (!Object.hasOwn(TAG_ICONS, name)) return null;
   return TAG_ICONS[name as keyof typeof TAG_ICONS];
+}
+
+/**
+ * Is this stored value an emoji rather than an icon name (#3168)?
+ *
+ * Every lucide name is ASCII, so one character outside ASCII tells them apart
+ * and the column needs no second field. An ASCII value nobody curated is still
+ * an unknown name, and the caller draws its default glyph.
+ */
+export function isEmojiGlyph(value: string | null): value is string {
+  return value !== null && /[\u0080-\u{10ffff}]/u.test(value);
+}
+
+/** Would this value draw as itself, and not as the default glyph? */
+export function isKnownGlyph(value: string): boolean {
+  return isEmojiGlyph(value) || resolveTagIcon(value) !== null;
+}
+
+/**
+ * The background of a tag chip that wears an emoji and has a colour (#3168).
+ *
+ * A line icon carries the tag's colour itself, and an emoji cannot be tinted,
+ * so the colour moves to the chip's face. Undefined for a line icon, whose chip
+ * stays neutral (#2391). Every caller's chip is `bg-lumen-bg-secondary`, which
+ * is also what an engine without `color-mix` is left with.
+ */
+export function emojiChipStyle(
+  icon: string | null,
+  color: string | null,
+): { backgroundColor: string } | undefined {
+  if (!color || !isEmojiGlyph(icon)) return undefined;
+  return {
+    backgroundColor: `color-mix(in srgb, ${color} 14%, var(--color-lumen-bg-secondary))`,
+  };
 }
 
 /**

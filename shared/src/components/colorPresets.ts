@@ -27,3 +27,19 @@ export const ITEM_COLOR_PRESETS: readonly string[] = [
   "#0f766e", // deep teal
   "#6b7280", // gray
 ];
+
+/**
+ * Near-twins of a colour that stays (sky, orange, indigo) and the dark teal.
+ * Without them the tag editors' row fits on one line (#3168).
+ */
+const LEFT_OUT_OF_THE_ROW: readonly string[] = [
+  "#0ea5e9",
+  "#f59e0b",
+  "#6366f1",
+  "#0f766e",
+];
+
+/** The eight colours <ColorRow> offers a tag. */
+export const TAG_ROW_COLORS: readonly string[] = ITEM_COLOR_PRESETS.filter(
+  (preset) => !LEFT_OUT_OF_THE_ROW.includes(preset),
+);

@@ -828,10 +828,12 @@ describe("ConnectScreen — the save button routes each field to its own patch",
 
     // Each swatch is labelled with its own hex, so the value asserted below is
     // read off the button that was pressed rather than restated here.
+    // The first button is the circle for no colour (#3168).
     const swatch = within(
       screen.getByRole("group", { name: "Color" }),
-    ).getAllByRole("button")[0];
+    ).getAllByRole("button")[1];
     const hex = swatch.getAttribute("aria-label");
+    expect(hex).toMatch(/^#[0-9a-f]{6}$/);
     fireEvent.click(swatch);
     save();
 
@@ -851,7 +853,7 @@ describe("ConnectScreen — the save button routes each field to its own patch",
     // field drives. Asking for buttons would hand back the "Default icon" row.
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     const choice = within(
-      screen.getByRole("dialog", { name: "Icon" }),
+      screen.getByRole("dialog", { name: "Emoji and icons" }),
     ).getAllByRole("option")[0];
     const icon = choice.getAttribute("aria-label");
     fireEvent.click(choice);
@@ -859,6 +861,51 @@ describe("ConnectScreen — the save button routes each field to its own patch",
 
     await waitFor(() => expect(writes.updateWikiTagUnified).toHaveBeenCalled());
     expectOnlyWrite(writes, "updateWikiTagUnified", ["t-work", { icon }]);
+  });
+
+  it("emoji → the same { icon } patch, and the tag wears it (#3168)", async () => {
+    const { ds, writes } = makeWritableDS();
+    writes.updateWikiTagUnified.mockImplementation(
+      async (_id: string, patch: object) => ({ ...TAGS[0], ...patch }),
+    );
+    await renderScreen(ds);
+    openTag("Work: 4 items");
+    openEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "すし" },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    // The draft is what the strip shows; nothing is written yet.
+    expect(writes.updateWikiTagUnified).not.toHaveBeenCalled();
+    save();
+
+    await waitFor(() => expect(writes.updateWikiTagUnified).toHaveBeenCalled());
+    expectOnlyWrite(writes, "updateWikiTagUnified", ["t-work", { icon: "🍣" }]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Work: 4 items" }).textContent,
+      ).toContain("🍣"),
+    );
+  });
+
+  it("icon name from the other tab → the same patch", async () => {
+    const { ds, writes } = makeWritableDS();
+    await renderScreen(ds);
+    openTag("Work: 4 items");
+    openEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Icons" }));
+    fireEvent.click(screen.getByRole("option", { name: "Dumbbell" }));
+    save();
+
+    await waitFor(() => expect(writes.updateWikiTagUnified).toHaveBeenCalled());
+    expectOnlyWrite(writes, "updateWikiTagUnified", [
+      "t-work",
+      { icon: "Dumbbell" },
+    ]);
   });
 
   it("keeps two moved fields in two patches, both aimed at the open tag", async () => {
@@ -872,7 +919,7 @@ describe("ConnectScreen — the save button routes each field to its own patch",
     });
     const swatch = within(
       screen.getByRole("group", { name: "Color" }),
-    ).getAllByRole("button")[0];
+    ).getAllByRole("button")[1];
     const hex = swatch.getAttribute("aria-label");
     fireEvent.click(swatch);
     save();
@@ -1028,14 +1075,14 @@ describe("ConnectScreen — the row's right-click menu", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit tag" }));
     const swatch = within(
       await screen.findByRole("group", { name: "Color" }),
-    ).getAllByRole("button")[0];
+    ).getAllByRole("button")[1];
     const hex = swatch.getAttribute("aria-label");
     fireEvent.click(swatch);
 
     // Through the panel, as above — see the note in the save-button suite.
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     const choice = within(
-      screen.getByRole("dialog", { name: "Icon" }),
+      screen.getByRole("dialog", { name: "Emoji and icons" }),
     ).getAllByRole("option")[0];
     const icon = choice.getAttribute("aria-label");
     fireEvent.click(choice);

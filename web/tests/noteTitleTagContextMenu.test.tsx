@@ -621,38 +621,33 @@ describe("Note title tags — the edit panel (#2395)", () => {
     screen.getByRole("dialog", { name: PANEL });
   });
 
-  it("offers the colours tags already wear, and saves the one picked", async () => {
-    state.tags = [WORK_TAG, LOOKS, { ...LOOKS, id: "tag-same", name: "Same" }];
+  // Until #3168 this row was the colours other tags wear. It is the same row as
+  // the tag screen's now, so a colour outside it is not offered a second time.
+  it("offers the one set of tag colours, and saves the one picked", async () => {
+    state.tags = [WORK_TAG, LOOKS];
     const panel = openPanel();
     const colours = within(panel).getByRole("group", {
       name: "connect.edit.colorLabel",
     });
 
-    expect(
-      within(colours)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
-    ).toEqual(["connect.edit.colorDefault", "#1e3a8a"]);
+    const names = within(colours)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    expect(names[0]).toBe("connect.edit.colorNone");
+    expect(names).toHaveLength(9);
+    expect(names).not.toContain(LOOKS.color);
+    within(colours).getByLabelText("connect.edit.colorOther");
 
-    fireEvent.click(within(colours).getByRole("button", { name: "#1e3a8a" }));
+    fireEvent.click(within(colours).getByRole("button", { name: names[3]! }));
     await pressSave();
 
     expect(state.setTagColor).toHaveBeenCalledExactlyOnceWith(
       "tag-work",
-      "#1e3a8a",
+      names[3],
     );
   });
 
-  it("falls back to the presets while no tag has a colour", () => {
-    const panel = openPanel();
-    const colours = within(panel).getByRole("group", {
-      name: "connect.edit.colorLabel",
-    });
-
-    expect(within(colours).getAllByRole("button").length).toBeGreaterThan(1);
-  });
-
-  it("keeps the panel up while an icon is picked from the full list", async () => {
+  it("keeps the panel up while an emoji is picked from the full list", async () => {
     openPanel();
 
     fireEvent.click(
@@ -667,6 +662,7 @@ describe("Note title tags — the edit panel (#2395)", () => {
 
     expect(screen.queryByRole("listbox")).toBeNull();
     await pressSave();
+    expect(icon).toMatch(/\p{Extended_Pictographic}/u);
     expect(state.setTagIcon).toHaveBeenCalledExactlyOnceWith("tag-work", icon);
   });
 
@@ -755,7 +751,7 @@ describe("Note title tags — a hold on narrow (#2395)", () => {
       "connect.edit.openInTags",
       "common.cancel",
       "connect.edit.save",
-      "connect.edit.colorDefault",
+      "connect.edit.colorNone",
     ]) {
       const button = screen.getByRole("button", { name });
       expect([...button.classList]).toContain(

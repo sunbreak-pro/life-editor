@@ -6,6 +6,7 @@ import {
   FRAMED_FIELD_NARROW,
   ICON_TAP_NARROW,
 } from "./styleTokens";
+import { emojiChipStyle } from "./tagIcon";
 import { TagHeadingIcon } from "./TagHeadingIcon";
 
 /*
@@ -31,7 +32,9 @@ import { TagHeadingIcon } from "./TagHeadingIcon";
  * colour on its glyph alone. The tinted face it used to wear is gone because a
  * note's links now sit in the same row as squares in their kind's colour, and
  * the two have to read apart at a glance: round is a tag, square is a link. The
- * text color stays lumen-text, which meets contrast on both themes.
+ * text color stays lumen-text, which meets contrast on both themes. An emoji
+ * cannot be tinted, so a tag that wears one shows its colour on the face after
+ * all, as a light wash (#3168).
  *
  * The remove handler is optional so the pill is reusable in read-only surfaces
  * (row-end summary) and in the editable TagPicker (with X).
@@ -39,7 +42,7 @@ import { TagHeadingIcon } from "./TagHeadingIcon";
 export interface TagPillProps {
   name: string;
   color: string | null;
-  /** Stored lucide icon name from `wiki_tags.icon`; null → the generic glyph. */
+  /** Icon name or emoji from `wiki_tags.icon`; null → the generic glyph. */
   icon?: string | null;
   onRemove?: () => void;
   /** Already-translated aria-label for the remove button (#412). */
@@ -131,8 +134,15 @@ export function TagPill({
   return (
     <span
       data-tag-choice={choice ? (checked ? "checked" : "") : undefined}
-      // The chosen chip wears its tag's colour as the border.
-      style={checked && color ? { borderColor: color } : undefined}
+      // The chosen chip wears its tag's colour as the border. The square already
+      // says the colour, so a chip that draws one gets no wash.
+      style={
+        swatch || choice
+          ? checked && color
+            ? { borderColor: color }
+            : undefined
+          : emojiChipStyle(icon, color)
+      }
       className={cn(
         "inline-flex items-center gap-1 rounded-lumen-full border bg-lumen-bg-secondary",
         checked && !color ? "border-lumen-border-strong" : "border-lumen-border",

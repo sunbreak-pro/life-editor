@@ -6,6 +6,7 @@ import {
   useTranslation,
   useWikiTagsUnifiedContext,
 } from "@life-editor/shared";
+import { glyphPickerLabels } from "../connect/glyphPickerLabels";
 
 /*
  * The edit panel under a tag chip in the note header (#2395). It replaces, for
@@ -113,12 +114,10 @@ export function useHeaderTagEdit({
       iconLabel: t("connect.edit.iconLabel"),
       colorLabel: t("connect.edit.colorLabel"),
       iconMore: t("connect.edit.iconMore"),
-      iconCount: t("connect.edit.iconCount"),
-      iconClose: t("connect.edit.iconClose"),
-      iconClear: t("connect.edit.iconClear"),
-      iconSearch: t("connect.edit.iconSearch"),
-      iconNoMatch: t("connect.edit.iconNoMatch"),
-      colorDefault: t("connect.edit.colorDefault"),
+      iconDefault: t("connect.edit.iconDefault"),
+      glyph: glyphPickerLabels(t),
+      colorNone: t("connect.edit.colorNone"),
+      colorOther: t("connect.edit.colorOther"),
       deleteTag: t("connect.deleteTag"),
       save: t("connect.edit.save"),
       saving: t("connect.edit.saving"),

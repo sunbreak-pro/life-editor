@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Modal, TagIconPicker } from "../src/components";
+import { TAG_ICON_LABELS } from "./tagHubLabels";
 
 /*
  * #1342 — Escape over the open icon picker took the whole surrounding dialog
@@ -22,29 +23,21 @@ import { Modal, TagIconPicker } from "../src/components";
  * being given a generic one.
  */
 
-const LABELS = {
-  iconLabel: "Icon",
-  clearIconLabel: "Default icon",
-  searchLabel: "Search icons",
-  noMatchLabel: "No icon matches that.",
-  moreLabel: "Show more",
-  countLabel: "{count} icons",
-  closeLabel: "Close the icon list",
-};
+const LABELS = TAG_ICON_LABELS;
 
 /*
  * #2389 swapped the picker's popover for a Modal panel. Escape ownership moved
  * from the picker's own layer to Modal's, but it is the same layer stack, so
  * the guarantee these cases pin is unchanged and they only needed new handles.
  *
- * The button under the strip opens the panel; the panel is a dialog named with
- * the picker's label, which is what tells it apart from the host dialog
+ * The button under the strip opens the panel; the panel is a dialog with a title
+ * of its own, which is what tells it apart from the host dialog
  * ("Tags") while both are on screen.
  */
 const iconTrigger = (): HTMLElement =>
   screen.getByRole("button", { name: LABELS.moreLabel });
 const pickerIsOpen = (): boolean =>
-  screen.queryByRole("dialog", { name: LABELS.iconLabel }) !== null;
+  screen.queryByRole("dialog", { name: LABELS.picker.title }) !== null;
 
 const pressEscape = (over: Record<string, unknown> = {}): void => {
   fireEvent.keyDown(document, { key: "Escape", ...over });
@@ -150,7 +143,7 @@ describe("TagIconPicker — Escape closes the picker before the dialog (#1342)",
     renderInDialog(onClose);
     fireEvent.click(iconTrigger());
     fireEvent.click(
-      screen.getByRole("button", { name: LABELS.clearIconLabel }),
+      screen.getByRole("button", { name: LABELS.picker.clear }),
     );
     expect(pickerIsOpen()).toBe(false);
 
