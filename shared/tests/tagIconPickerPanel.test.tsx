@@ -1,15 +1,26 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { TAG_ICON_CHOICES, TagIconPicker } from "../src/components";
+import {
+  TAG_EMOJI_CHOICES,
+  TAG_EMOJI_GROUPS,
+  TAG_ICON_CHOICES,
+  TagIconPicker,
+} from "../src/components";
 import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
+import {
+  clearRecentGlyphs,
+  recordGlyphPicked,
+} from "../src/hooks/useRecentGlyphs";
+import { TAG_ICON_LABELS } from "./tagHubLabels";
 
 /*
  * #2389 — the icon picker is a one-row strip with a centre panel behind
  * "Show more".
  *
- * The strip draws the current glyph first and a handful of the curated set
- * after it; the rest, the search field and the count live in a Modal that
- * opens in the middle of the screen. These cases pin the behaviour the issue's
+ * The strip draws the current glyph first and a handful of others after it: the
+ * ones picked last, and a fixed run of emoji until there are enough of those
+ * (#3168). The rest, the search field and the count live in a Modal that opens
+ * in the middle of the screen. These cases pin the behaviour the issue's
  * 完了条件 names: the strip is one row, the panel reaches every icon, a pick or
  * Esc or an outside press closes it, the search field takes focus and shows a
  * count, and a Japanese conversion's Enter picks nothing.
@@ -19,15 +30,10 @@ import { CARD_BTN_TAP, ICON_TAP_NARROW } from "../src/components/styleTokens";
  * glyphs drawn, never through a measured height.
  */
 
-const LABELS = {
-  iconLabel: "Icon",
-  clearIconLabel: "Default icon",
-  searchLabel: "Search icons",
-  noMatchLabel: "No icon matches that.",
-  moreLabel: "Show more",
-  countLabel: "{count} icons",
-  closeLabel: "Close the icon list",
-};
+const LABELS = TAG_ICON_LABELS;
+const PANEL = LABELS.picker;
+
+beforeEach(clearRecentGlyphs);
 
 function renderPicker(current: string | null = null, onPick = vi.fn()) {
   const view = render(
@@ -46,15 +52,17 @@ const strip = (): HTMLElement =>
 const moreButton = (): HTMLElement =>
   screen.getByRole("button", { name: LABELS.moreLabel });
 const panel = (): HTMLElement | null =>
-  screen.queryByRole("dialog", { name: LABELS.iconLabel });
+  screen.queryByRole("dialog", { name: PANEL.title });
 const openPanel = (): HTMLElement => {
   fireEvent.click(moreButton());
-  return screen.getByRole("dialog", { name: LABELS.iconLabel });
+  return screen.getByRole("dialog", { name: PANEL.title });
 };
 const searchField = (): HTMLInputElement =>
-  screen.getByRole<HTMLInputElement>("combobox", {
-    name: LABELS.searchLabel,
-  });
+  screen.getByRole<HTMLInputElement>("combobox");
+const stripLabels = (): (string | null)[] =>
+  [...strip().children].map((el) => el.getAttribute("aria-label"));
+/** What the strip offers before anything has been picked. */
+const STARTERS = TAG_EMOJI_GROUPS[0].items.map(([emoji]) => emoji);
 const classesOf = (el: Element): string[] =>
   el.getAttribute("class")?.split(/\s+/).filter(Boolean) ?? [];
 
@@ -72,12 +80,49 @@ describe("tag icon picker — it starts as one row", () => {
 
     const first = strip().children[0];
     expect(first.getAttribute("aria-label")).toBe("Dumbbell");
-    // And only there: the tail of the strip is the rest of the set, not a
-    // second copy of what is already selected.
-    const labels = [...strip().children].map((el) =>
-      el.getAttribute("aria-label"),
-    );
-    expect(labels.filter((l) => l === "Dumbbell")).toHaveLength(1);
+    expect(stripLabels().filter((l) => l === "Dumbbell")).toHaveLength(1);
+  });
+
+  it("puts the current emoji first, and not a second time in the run", () => {
+    // The tail of the strip is what else is on offer, not a second copy of what
+    // is already selected.
+    const current = STARTERS[2];
+    renderPicker(current);
+
+    expect(stripLabels()[0]).toBe(current);
+    expect(stripLabels().filter((l) => l === current)).toHaveLength(1);
+  });
+
+  it("offers a fixed run of emoji before anything has been picked", () => {
+    renderPicker();
+
+    expect(stripLabels()).toEqual([
+      LABELS.defaultLabel,
+      ...STARTERS.slice(0, 9),
+    ]);
+  });
+
+  it("offers what was picked last ahead of that run (#3168)", () => {
+    recordGlyphPicked("Star");
+    recordGlyphPicked(STARTERS[3]);
+    renderPicker();
+
+    expect(stripLabels()).toEqual([
+      LABELS.defaultLabel,
+      STARTERS[3],
+      "Star",
+      ...STARTERS.filter((glyph) => glyph !== STARTERS[3]).slice(0, 7),
+    ]);
+  });
+
+  it("remembers a pick made on the strip itself", () => {
+    const { onPick } = renderPicker();
+
+    fireEvent.click(screen.getByRole("button", { name: STARTERS[5] }));
+
+    expect(onPick).toHaveBeenCalledExactlyOnceWith(STARTERS[5]);
+    // The host has not fed the pick back, so it is still on offer: first now.
+    expect(stripLabels()[1]).toBe(STARTERS[5]);
   });
 
   it("puts the current icon first even when it is the last of the set", () => {
@@ -91,7 +136,7 @@ describe("tag icon picker — it starts as one row", () => {
     renderPicker(null);
 
     expect(strip().children[0].getAttribute("aria-label")).toBe(
-      LABELS.clearIconLabel,
+      LABELS.defaultLabel,
     );
   });
 
@@ -121,24 +166,30 @@ describe("tag icon picker — it starts as one row", () => {
     }
     // The tracks are as wide as the cells, and the gap closes with them
     // (#2673).
-    const grid = classesOf(screen.getByRole("listbox"));
+    const grid = classesOf(
+      screen.getAllByRole("option")[0].parentElement as HTMLElement,
+    );
     expect(grid).toContain("max-md:gap-0");
     expect(grid).toContain(
       "max-md:grid-cols-[repeat(auto-fill,minmax(var(--spacing-lumen-control-narrow),1fr))]",
     );
     // A row across the panel with no frame, not a button: it keeps its floor.
     expect(
-      classesOf(screen.getByRole("button", { name: LABELS.clearIconLabel })),
+      classesOf(screen.getByRole("button", { name: PANEL.clear })),
     ).toContain("max-md:min-h-11");
   });
 });
 
 describe("tag icon picker — the centre panel", () => {
-  it("reaches every icon from Show more", () => {
+  it("reaches every emoji and every icon from Show more", () => {
     renderPicker();
 
     openPanel();
 
+    expect(screen.getAllByRole("option")).toHaveLength(
+      TAG_EMOJI_CHOICES.length,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: PANEL.iconTab }));
     expect(screen.getAllByRole("option")).toHaveLength(TAG_ICON_CHOICES.length);
   });
 
@@ -160,20 +211,20 @@ describe("tag icon picker — the centre panel", () => {
   });
 
   it("shows how many icons it is listing, and updates as you type", () => {
-    renderPicker();
+    renderPicker("Dumbbell");
     openPanel();
 
     expect(
-      screen.getByText(`${TAG_ICON_CHOICES.length} icons`),
+      screen.getByText(`${TAG_ICON_CHOICES.length} found`),
     ).toBeInTheDocument();
 
     fireEvent.change(searchField(), { target: { value: "貯金" } });
 
-    expect(screen.getByText("1 icons")).toBeInTheDocument();
+    expect(screen.getByText("1 found")).toBeInTheDocument();
   });
 
   it("closes on a pick and hands the icon to the host", () => {
-    const { onPick } = renderPicker();
+    const { onPick } = renderPicker("Dumbbell");
     openPanel();
 
     fireEvent.click(screen.getByRole("option", { name: "PiggyBank" }));
@@ -186,7 +237,7 @@ describe("tag icon picker — the centre panel", () => {
     const { onPick } = renderPicker("Dumbbell");
     openPanel();
 
-    fireEvent.click(screen.getByRole("button", { name: LABELS.clearIconLabel }));
+    fireEvent.click(screen.getByRole("button", { name: PANEL.clear }));
 
     expect(onPick).toHaveBeenCalledWith(null);
     expect(panel()).toBeNull();
@@ -232,13 +283,15 @@ describe("tag icon picker — the centre panel", () => {
     openPanel();
 
     expect(searchField().value).toBe("");
-    expect(screen.getAllByRole("option")).toHaveLength(TAG_ICON_CHOICES.length);
+    expect(screen.getAllByRole("option")).toHaveLength(
+      TAG_EMOJI_CHOICES.length,
+    );
   });
 });
 
 describe("tag icon picker — Enter in the panel", () => {
   it("picks the one match and closes", () => {
-    const { onPick } = renderPicker();
+    const { onPick } = renderPicker("Dumbbell");
     openPanel();
     fireEvent.change(searchField(), { target: { value: "貯金" } });
 
@@ -249,7 +302,7 @@ describe("tag icon picker — Enter in the panel", () => {
   });
 
   it("does not pick on the Enter that confirms a Japanese conversion", () => {
-    const { onPick } = renderPicker();
+    const { onPick } = renderPicker("Dumbbell");
     openPanel();
     fireEvent.change(searchField(), { target: { value: "貯金" } });
 

@@ -3,7 +3,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { TAG_ICON_CHOICES, TagIconPicker } from "../src/components";
+import {
+  TAG_EMOJI_CHOICES,
+  TAG_ICON_CHOICES,
+  TagIconPicker,
+} from "../src/components";
+import { TAG_ICON_LABELS } from "./tagHubLabels";
 
 /*
  * #1289 / #552 / #1366 guarded the old popover: an absolutely positioned box
@@ -26,15 +31,7 @@ import { TAG_ICON_CHOICES, TagIconPicker } from "../src/components";
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(here, "../src/styles/tokens.css"), "utf8");
 
-const LABELS = {
-  iconLabel: "Icon",
-  clearIconLabel: "Default icon",
-  searchLabel: "Search icons",
-  noMatchLabel: "No icon matches that.",
-  moreLabel: "Show more",
-  countLabel: "{count} icons",
-  closeLabel: "Close the icon list",
-};
+const LABELS = TAG_ICON_LABELS;
 
 function renderPicker(): void {
   render(
@@ -50,7 +47,7 @@ function renderPicker(): void {
 function openPanel(): HTMLElement {
   renderPicker();
   fireEvent.click(screen.getByRole("button", { name: LABELS.moreLabel }));
-  return screen.getByRole("dialog", { name: LABELS.iconLabel });
+  return screen.getByRole("dialog", { name: LABELS.picker.title });
 }
 
 const strip = (): HTMLElement =>
@@ -100,10 +97,12 @@ describe("tag icon picker — the strip is one clipped row (#2389)", () => {
   it("draws a handful of glyphs, not the whole curated set", () => {
     renderPicker();
 
-    // 146 buttons in a clipped row would be 146 invisible tab stops.
+    // 296 buttons in a clipped row would be 296 invisible tab stops.
     const drawn = strip().children.length;
     expect(drawn).toBeGreaterThan(1);
-    expect(drawn).toBeLessThan(TAG_ICON_CHOICES.length / 4);
+    expect(drawn).toBeLessThan(
+      (TAG_EMOJI_CHOICES.length + TAG_ICON_CHOICES.length) / 4,
+    );
   });
 });
 
@@ -120,12 +119,14 @@ describe("tag icon picker — the panel's surface (#2389)", () => {
   it("draws every curated choice plus the clear row", () => {
     const panel = openPanel();
 
-    expect(screen.getAllByRole("option")).toHaveLength(TAG_ICON_CHOICES.length);
+    expect(screen.getAllByRole("option")).toHaveLength(
+      TAG_EMOJI_CHOICES.length,
+    );
     expect(
       panel.querySelector("button:not([role='option'])"),
     ).not.toBeNull();
     expect(
-      screen.getByRole("button", { name: LABELS.clearIconLabel }),
+      screen.getByRole("button", { name: LABELS.picker.clear }),
     ).toBeTruthy();
   });
 
@@ -154,8 +155,8 @@ describe("tag icon picker — the grid grows with the panel, not the list (#1366
     // the grid itself must stay uncapped — a second inner scroller would put a
     // scrollbar inside a scrollbar.
     expect(panel.className).toContain("max-h-[calc(100dvh-2rem)]");
-    expect(grid.className.split(/\s+/).some((c) => c.startsWith("max-h-"))).toBe(
-      false,
-    );
+    for (const box of [grid, ...grid.querySelectorAll("div")]) {
+      expect(box.className).not.toMatch(/max-h-|overflow-/);
+    }
   });
 });

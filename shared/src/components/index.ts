@@ -358,7 +358,8 @@ export {
   matchesTagIconQuery,
   TAG_ICON_ALIASES,
 } from "./tagIconAliases";
-// #3168 — the emoji a tag can wear.
+// #3168 — the emoji a tag can wear, the one panel an emoji or an icon is picked
+// from, and the one row a colour is.
 export {
   filterTagEmoji,
   TAG_EMOJI_CHOICES,
@@ -367,6 +368,13 @@ export {
   type TagEmojiGroup,
   type TagEmojiGroupId,
 } from "./tagEmoji";
+export {
+  GlyphPicker,
+  type GlyphKinds,
+  type GlyphPickerLabels,
+  type GlyphPickerProps,
+} from "./GlyphPicker";
+export { ColorRow, type ColorRowColor, type ColorRowProps } from "./ColorRow";
 // Item-kind display contract (#409) — the SSOT for how a cross-role item list
 // announces what each row is. Shared with #412's item-side tag picker so both
 // speak one visual language.

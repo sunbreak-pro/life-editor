@@ -8,7 +8,7 @@ import {
   type TagHubTagSummary,
 } from "../src/components";
 import { ICON_TAP_NARROW } from "../src/components/styleTokens";
-import { TAG_HUB_LABELS } from "./tagHubLabels";
+import { TAG_HUB_LABELS, TAG_ICON_LABELS } from "./tagHubLabels";
 
 /*
  * #2500 — at 390px the icon panel is 354 x 808, nearly the whole screen, and
@@ -22,15 +22,8 @@ import { TAG_HUB_LABELS } from "./tagHubLabels";
  * the phone's icon square under 768px by class, and it closes only the panel.
  */
 
-const LABELS = {
-  iconLabel: "Icon",
-  clearIconLabel: "Default icon",
-  searchLabel: "Search icons",
-  noMatchLabel: "No icon matches that.",
-  moreLabel: "Show more",
-  countLabel: "{count} icons",
-  closeLabel: "Close the icon list",
-};
+const LABELS = TAG_ICON_LABELS;
+const PANEL = LABELS.picker;
 
 const classesOf = (el: Element): string[] =>
   el.getAttribute("class")?.split(/\s+/).filter(Boolean) ?? [];
@@ -39,9 +32,9 @@ const openPanel = (): void => {
   fireEvent.click(screen.getByRole("button", { name: LABELS.moreLabel }));
 };
 const panel = (): HTMLElement | null =>
-  screen.queryByRole("dialog", { name: LABELS.iconLabel });
+  screen.queryByRole("dialog", { name: PANEL.title });
 const closeButton = (): HTMLElement =>
-  screen.getByRole("button", { name: LABELS.closeLabel });
+  screen.getByRole("button", { name: PANEL.close });
 
 function Picker() {
   return (
@@ -61,7 +54,7 @@ describe("TagIconPicker — the panel has a close button (#2500)", () => {
     render(<Picker />);
 
     expect(
-      screen.queryByRole("button", { name: LABELS.closeLabel }),
+      screen.queryByRole("button", { name: PANEL.close }),
     ).toBeNull();
   });
 
@@ -72,9 +65,9 @@ describe("TagIconPicker — the panel has a close button (#2500)", () => {
     const dialog = panel()!;
     const button = closeButton();
     // A direct child of the panel, not of the scrolling body: the button
-    // stays in reach while the 146-glyph grid scrolls under the heading.
+    // stays in reach while the grid scrolls under the heading.
     expect(button.parentElement).toBe(dialog);
-    expect(dialog.querySelector("h2")?.textContent).toBe(LABELS.iconLabel);
+    expect(dialog.querySelector("h2")?.textContent).toBe(PANEL.title);
   });
 
   it("is the phone's icon square under 768px and 32px on Desktop", () => {
@@ -154,7 +147,7 @@ describe("TagHubEditBlock — the tag edit block passes the close label through 
     isUntagged: false,
   };
 
-  it("names the panel's close button with the hub's iconClose copy", () => {
+  it("names the panel's close button with the host's copy", () => {
     render(
       <TagHubEditBlock
         tag={WORK}
@@ -173,11 +166,11 @@ describe("TagHubEditBlock — the tag edit block passes the close label through 
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: TAG_HUB_LABELS.edit.iconClose }),
+      screen.getByRole("button", { name: TAG_HUB_LABELS.edit.glyph.close }),
     );
 
     expect(
-      screen.queryByRole("dialog", { name: TAG_HUB_LABELS.edit.iconLabel }),
+      screen.queryByRole("dialog", { name: TAG_HUB_LABELS.edit.glyph.title }),
     ).toBeNull();
   });
 });

@@ -1188,6 +1188,31 @@
       "delete": "テンプレートを削除できませんでした。テンプレートは残っています。少し待ってからもう一度お試しください。"
     }
   },
+  "glyphPicker": {
+    "title": "絵文字とアイコン",
+    "close": "絵文字とアイコンの一覧を閉じる",
+    "tabs": "種類",
+    "emojiTab": "絵文字",
+    "iconTab": "アイコン",
+    "searchEmoji": "絵文字を検索（例: しごと）",
+    "searchIcon": "アイコンを検索（例: しごと）",
+    "noEmoji": "一致する絵文字がありません。",
+    "noIcon": "一致するアイコンがありません。",
+    "count": "{count} 件",
+    "recent": "最近使ったもの",
+    "clear": "既定のアイコンに戻す",
+    "groups": {
+      "frequent": "よく使う",
+      "faces": "顔と気持ち",
+      "people": "人と暮らし",
+      "nature": "動物と自然",
+      "food": "食べ物",
+      "activities": "活動と趣味",
+      "travel": "旅行と場所",
+      "work": "仕事と道具",
+      "symbols": "記号"
+    }
+  },
   "connect": {
     "tagsHeading": "タグ",
     "filterPlaceholder": "タグを絞り込む…",
@@ -1218,16 +1243,12 @@
     "unsavedSwitchConfirm": "このタグに未保存の変更があります。破棄して別のタグを開きますか？",
     "edit": {
       "nameLabel": "名前",
-      "iconLabel": "アイコン",
+      "iconLabel": "絵文字とアイコン",
       "colorLabel": "色",
       "iconMore": "もっと表示する",
-      "iconCount": "{count} 件",
-      "iconClose": "アイコンの一覧を閉じる",
-      "iconClear": "既定のアイコン",
-      "iconSearch": "アイコンを検索",
-      "iconNoMatch": "一致するアイコンがありません。",
-      "colorDefault": "デフォルト",
-      "colorCustom": "カスタム",
+      "iconDefault": "既定のアイコン",
+      "colorNone": "色なし",
+      "colorOther": "ほかの色",
       "saved": "保存済み",
       "unsaved": "未保存",
       "save": "保存",
