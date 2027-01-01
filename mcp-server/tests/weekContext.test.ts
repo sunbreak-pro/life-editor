@@ -204,6 +204,8 @@ describe("the week the caller asked for", () => {
     expect(week.days[0].events[0]).toEqual({
       id: "event-mon",
       title: "title:event-mon",
+      date: "2026-08-10",
+      endDate: null,
       startTime: "09:00",
       endTime: "10:00",
       isAllDay: false,
@@ -349,10 +351,14 @@ describe("nothing from outside the week gets in", () => {
 
     await getWeekContext({ start_date: MONDAY });
 
-    expect(callTo("events_payload").bounds).toMatchObject({
-      "start_at.gte": MONDAY,
+    // The near edge lets through an event that started before the week and is
+    // still running in it (#3181), so it is an `or` over both ends.
+    expect(callTo("events_payload").bounds).toEqual({
       "start_at.lte": "2026-08-16",
     });
+    expect(callTo("events_payload").or).toEqual([
+      `start_at.gte.${MONDAY},end_date.gte.${MONDAY}`,
+    ]);
     expect(callTo("events_payload").filters).toEqual({ is_dismissed: false });
     // [00:00 Mon JST, 00:00 next Mon JST) — the 7 local days as one instant
     // window, half-open so the following Monday is not swept in.
@@ -378,6 +384,60 @@ describe("nothing from outside the week gets in", () => {
 
     expect(week.days.flatMap((d) => d.events)).toEqual([]);
     expect(week.days.flatMap((d) => d.scheduledTodos)).toEqual([]);
+  });
+});
+
+describe("an event that runs over several days (#3181)", () => {
+  const daysWith = (week: Awaited<ReturnType<typeof getWeekContext>>) =>
+    week.days.filter((d) => d.events.length > 0).map((d) => d.date);
+
+  it("is listed on every day it covers, with its own first and last day", async () => {
+    install({
+      events: [
+        { ...event("event-trip", "2026-08-11"), end_date: "2026-08-13" },
+      ],
+    });
+
+    const week = await getWeekContext({ start_date: MONDAY });
+
+    expect(daysWith(week)).toEqual(["2026-08-11", "2026-08-12", "2026-08-13"]);
+    for (const day of week.days.slice(1, 4)) {
+      expect(day.events[0]).toMatchObject({
+        id: "event-trip",
+        date: "2026-08-11",
+        endDate: "2026-08-13",
+        startTime: "09:00",
+        endTime: "10:00",
+      });
+    }
+  });
+
+  it("counts from the week's edge when it started before the week", async () => {
+    install({
+      events: [
+        { ...event("event-trip", "2026-08-05"), end_date: "2026-08-11" },
+      ],
+    });
+
+    const week = await getWeekContext({ start_date: MONDAY });
+
+    expect(daysWith(week)).toEqual(["2026-08-10", "2026-08-11"]);
+  });
+
+  it("leaves out the last day of one that ends at 0:00", async () => {
+    install({
+      events: [
+        {
+          ...event("event-party", "2026-08-11", "20:00"),
+          end_time: "00:00",
+          end_date: "2026-08-12",
+        },
+      ],
+    });
+
+    const week = await getWeekContext({ start_date: MONDAY });
+
+    expect(daysWith(week)).toEqual(["2026-08-11"]);
   });
 });
 
@@ -479,7 +539,9 @@ describe("the default week", () => {
 
     expect(week.startDate).toBe(SUNDAY);
     expect(week.endDate).toBe("2026-08-15");
-    expect(callTo("events_payload").bounds["start_at.gte"]).toBe(SUNDAY);
+    expect(callTo("events_payload").or).toEqual([
+      `start_at.gte.${SUNDAY},end_date.gte.${SUNDAY}`,
+    ]);
   });
 
   it("still refuses a date it cannot read", async () => {

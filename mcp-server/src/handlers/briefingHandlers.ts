@@ -9,6 +9,11 @@ import {
 } from "../utils/localDate.js";
 import { readMorningComment } from "../utils/briefingSection.js";
 import {
+  eventEndDate,
+  eventOverlaps,
+  reachesDate,
+} from "../utils/eventSpan.js";
+import {
   FOCUS_NOTE_ID,
   FOCUS_NOTE_TITLE,
   mergeFocusSection,
@@ -133,6 +138,7 @@ function dailyMorningComment(row: DailiesPayloadRow | null): string[] | null {
 interface EventRow {
   item_id: string;
   start_at: string | null;
+  end_date: string | null;
   start_time: string | null;
   end_time: string | null;
   is_all_day: boolean;
@@ -157,7 +163,7 @@ interface OpenTodoRow {
 }
 
 const EVENT_COLUMNS =
-  "item_id, start_at, start_time, end_time, is_all_day, done, memo";
+  "item_id, start_at, end_date, start_time, end_time, is_all_day, done, memo";
 const SCHEDULED_TODO_COLUMNS =
   "item_id, scheduled_at, scheduled_end_at, is_all_day, status";
 const OPEN_TODO_COLUMNS = "item_id, due_at, status, priority, scheduled_at";
@@ -173,10 +179,17 @@ const OPEN_TODO_COLUMNS = "item_id, due_at, status, priority, scheduled_at";
  * also the liveness check — callers filter on `titleById.has(...)` first.
  */
 
+/*
+ * An event that runs over several days sits in every day it covers (#3181), so
+ * its own first and last day go with it: on any other day, `startTime` and
+ * `endTime` alone would read as the hours of the day being listed.
+ */
 function formatEvent(row: EventRow, titleById: Map<string, string>) {
   return {
     id: row.item_id,
     title: titleById.get(row.item_id),
+    date: row.start_at,
+    endDate: eventEndDate(row),
     startTime: row.start_time,
     endTime: row.end_time,
     isAllDay: row.is_all_day,
@@ -295,7 +308,8 @@ export async function getTodayContext(args: { date?: string }) {
     client
       .from("events_payload")
       .select(EVENT_COLUMNS)
-      .eq("start_at", date)
+      .lte("start_at", date)
+      .or(reachesDate(date))
       .eq("is_dismissed", false)
       .order("start_time", { ascending: true, nullsFirst: false }),
     client
@@ -328,7 +342,9 @@ export async function getTodayContext(args: { date?: string }) {
 
   // Collect the open todos and resolve titles + liveness via items_meta in one
   // shot.
-  const events = (eventPayloads ?? []) as EventRow[];
+  const events = ((eventPayloads ?? []) as EventRow[]).filter((e) =>
+    eventOverlaps(e, date, date),
+  );
   const scheduledTodos = (scheduledTodoRows ?? []) as ScheduledTodoRow[];
   const openTodoById = mergeOpenTodos((carryoverRows ?? []) as OpenTodoRow[]);
   const titleById = await resolveTitles([
@@ -406,8 +422,8 @@ export async function getWeekContext(args: { start_date?: string }) {
     client
       .from("events_payload")
       .select(EVENT_COLUMNS)
-      .gte("start_at", startDate)
       .lte("start_at", endDate)
+      .or(reachesDate(startDate))
       .eq("is_dismissed", false)
       .order("start_at", { ascending: true })
       .order("start_time", { ascending: true, nullsFirst: false }),
@@ -451,7 +467,6 @@ export async function getWeekContext(args: { start_date?: string }) {
     ...openTodoById.keys(),
   ]);
 
-  const eventsByDate = groupByDate(events, (e) => e.start_at);
   const todosByDate = groupByDate(scheduledTodos, (t) =>
     t.scheduled_at === null ? null : localDateKey(t.scheduled_at),
   );
@@ -468,8 +483,8 @@ export async function getWeekContext(args: { start_date?: string }) {
     const daily = dailyByDate.get(date) ?? null;
     days.push({
       date,
-      events: (eventsByDate.get(date) ?? [])
-        .filter((e) => titleById.has(e.item_id))
+      events: events
+        .filter((e) => eventOverlaps(e, date, date) && titleById.has(e.item_id))
         .map((e) => formatEvent(e, titleById)),
       scheduledTodos: (todosByDate.get(date) ?? [])
         .filter((t) => titleById.has(t.item_id))

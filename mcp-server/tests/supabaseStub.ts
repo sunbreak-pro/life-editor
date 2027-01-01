@@ -333,12 +333,38 @@ function applyBound(rows: StubRow[], key: string, value: unknown): StubRow[] {
         (r) => typeof r[column] === "string" && re.test(r[column] as string),
       );
     }
+    // `.not(column, "is", null)`, the one negation the handlers build.
+    case "not.is":
+      return rows.filter((r) => (r[column] ?? null) !== value);
     default:
-      // not.is is RECORDED by the builder but not executed here.
+      // An operator RECORDED by the builder but not executed here.
       // Ignoring it would hand a filtered read every row and quietly change
       // what the test proves, so refuse instead.
       throw new Error(`fromTables: unimplemented filter "${key}"`);
   }
+}
+
+/** The comparisons an `.or()` may be made of; anything else throws. */
+const OR_TERM = /^(\w+)\.(gte|lte|gt|lt|neq|is)\.([^(),]*)$/;
+
+/**
+ * Apply one `.or()` expression: the rows that pass any of its comma-separated
+ * comparisons (#3181). A nested group, a list or a pattern is not read here,
+ * and throws for the reason `applyBound` does.
+ */
+function applyOr(rows: StubRow[], expression: string): StubRow[] {
+  const terms = expression.split(",").map((term) => {
+    const match = OR_TERM.exec(term);
+    if (!match) throw new Error(`fromTables: unimplemented .or(${expression})`);
+    const [, column, operator, value] = match;
+    return {
+      key: `${column}.${operator}`,
+      value: value === "null" ? null : value,
+    };
+  });
+  return rows.filter((row) =>
+    terms.some(({ key, value }) => applyBound([row], key, value).length > 0),
+  );
 }
 
 /**
@@ -348,9 +374,6 @@ function applyBound(rows: StubRow[], key: string, value: unknown): StubRow[] {
  */
 export function fromTables(tables: StubTables): (call: QueryCall) => unknown {
   return (call: QueryCall): unknown => {
-    if (call.or.length > 0) {
-      throw new Error(`fromTables: unimplemented .or(${call.or[0]})`);
-    }
     let rows = [...(tables[call.table] ?? [])];
     for (const [column, value] of Object.entries(call.filters)) {
       rows = rows.filter((r) => r[column] === value);
@@ -358,6 +381,7 @@ export function fromTables(tables: StubTables): (call: QueryCall) => unknown {
     for (const [key, value] of Object.entries(call.bounds)) {
       rows = applyBound(rows, key, value);
     }
+    for (const expression of call.or) rows = applyOr(rows, expression);
     rows.sort((a, b) => {
       for (const { column, ascending } of call.orders) {
         const diff = compare(a[column], b[column]) * (ascending ? 1 : -1);

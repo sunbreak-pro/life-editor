@@ -140,6 +140,8 @@ describe("getTodayContext", () => {
         {
           id: "event-1",
           title: "title:event-1",
+          date: DATE,
+          endDate: null,
           startTime: "09:00",
           endTime: "10:00",
           isAllDay: false,
@@ -190,6 +192,53 @@ describe("getTodayContext", () => {
         { kind: "week", key: "2026-08-09", goals: [] },
       ],
     });
+  });
+
+  it("lists an event that started earlier and is still running (#3181)", async () => {
+    const running = {
+      start_time: "09:00",
+      end_time: "18:00",
+      is_all_day: false,
+      done: false,
+      memo: null,
+    };
+    install({
+      events: [
+        {
+          ...running,
+          item_id: "event-trip",
+          start_at: "2026-08-10",
+          end_date: "2026-08-15",
+        },
+        // Over at 0:00 today, so the calendar does not show it today.
+        {
+          ...running,
+          item_id: "event-party",
+          start_at: "2026-08-12",
+          end_date: DATE,
+          end_time: "00:00",
+        },
+      ],
+    });
+
+    const context = await getTodayContext({ date: DATE });
+
+    expect(context.events).toEqual([
+      {
+        id: "event-trip",
+        title: "title:event-trip",
+        date: "2026-08-10",
+        endDate: "2026-08-15",
+        startTime: "09:00",
+        endTime: "18:00",
+        isAllDay: false,
+        completed: false,
+        memo: null,
+      },
+    ]);
+    const call = stub.calls.find((c) => c.table === "events_payload");
+    expect(call?.bounds).toEqual({ "start_at.lte": DATE });
+    expect(call?.or).toEqual([`start_at.gte.${DATE},end_date.gte.${DATE}`]);
   });
 
   it("says a locked day is locked rather than empty", async () => {
