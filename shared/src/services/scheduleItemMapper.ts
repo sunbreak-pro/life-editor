@@ -1,4 +1,5 @@
 import type { ScheduleItem } from "../types/schedule";
+import { laterEndDate } from "../utils/scheduleSpan";
 import {
   ITEMS_META_COLUMNS,
   assertItemsMetaPair,
@@ -89,7 +90,7 @@ export type ItemsMetaEventUpdatePatch = ItemsMetaUpdatePatch;
  * UPDATE trigger on items_meta keeps it in sync) — clients never write
  * it either. The WRITE type below strips both.
  *
- * DATE/TIME CONTRACT: `start_at` ("YYYY-MM-DD") / `start_time` /
+ * DATE/TIME CONTRACT: `start_at` / `end_date` ("YYYY-MM-DD") / `start_time` /
  * `end_time` ("HH:MM") / `source_date` ("YYYY-MM-DD") are TEXT columns
  * (NOT date/timestamptz) — PostgREST would TZ-shift real date/time
  * types across the JST boundary. The mapper passes them through verbatim
@@ -104,6 +105,8 @@ export interface EventsPayloadRow {
   item_id: string;
   user_id: string;
   start_at: string | null;
+  /** Last day, inclusive (#3181 / 0049). NULL = a one-day event. */
+  end_date: string | null;
   start_time: string | null;
   end_time: string | null;
   is_all_day: boolean;
@@ -160,7 +163,8 @@ export const ITEMS_META_EVENT_COLUMNS = ITEMS_META_COLUMNS;
  * either (use `EventsPayloadWriteRow`).
  */
 export const EVENTS_PAYLOAD_COLUMNS =
-  "item_id, user_id, start_at, start_time, end_time, is_all_day, done, " +
+  "item_id, user_id, start_at, end_date, start_time, end_time, " +
+  "is_all_day, done, " +
   "completed_at, is_dismissed, reminder_at, reminder_offset_min, memo, " +
   "routine_item_id, " +
   "routine_item_role, source_date, is_deleted_cache";
@@ -179,6 +183,8 @@ export const EVENTS_PAYLOAD_COLUMNS =
  *     event surfaced to the frontend).
  *   - `startTime` <- payload.start_time (REQUIRED — same caveat).
  *   - `endTime`   <- payload.end_time   (REQUIRED — same caveat).
+ *   - `endDate`   <- payload.end_date, absent when null or not after
+ *     `start_at` (#3181).
  *   - `completed` <- payload.done.
  *   - `routineId` <- payload.routine_item_id (nullable).
  *   - `templateId` is always `null` (column intentionally omitted from
@@ -221,6 +227,8 @@ export function rowsToScheduleItem(
     updatedAt: meta.updated_at,
   };
 
+  const endDate = laterEndDate(item.date, payload.end_date);
+  if (endDate !== undefined) item.endDate = endDate;
   item.isDeleted = meta.is_deleted;
   if (meta.deleted_at !== null) item.deletedAt = meta.deleted_at;
   // #296: surface the generator's origin day so the cleanup can tell a
@@ -272,6 +280,7 @@ export function scheduleItemToRows(
     item_id: item.id,
     user_id: userId,
     start_at: item.date === "" ? null : item.date,
+    end_date: laterEndDate(item.date, item.endDate) ?? null,
     start_time: item.startTime === "" ? null : item.startTime,
     end_time: item.endTime === "" ? null : item.endTime,
     is_all_day: item.isAllDay ?? false,
@@ -310,6 +319,9 @@ export function scheduleItemToRows(
  * MUTABLE SURFACE (mirrors the Phase 2 frontend `ScheduleItemUpdate`):
  *   - title / startTime / endTime / completed / completedAt / memo /
  *     date / isAllDay / isDismissed / isDeleted / deletedAt
+ *   - endDate — writes events_payload.end_date (#3181). Decided by the key,
+ *     not the value: a present `undefined` writes NULL, which is how an undo
+ *     takes off an end date the event did not have.
  *   - reminderOffset — writes events_payload.reminder_offset_min;
  *     `null` clears it (#1374).
  *   - reminderEnabled — legacy flag; flipping FALSE also clears the
@@ -332,6 +344,7 @@ export function scheduleItemUpdatesToPatches(
       | "memo"
       | "content"
       | "date"
+      | "endDate"
       | "isAllDay"
       | "isDismissed"
       | "isDeleted"
@@ -372,6 +385,13 @@ export function scheduleItemUpdatesToPatches(
     payloadPatch.end_time = updates.endTime === "" ? null : updates.endTime;
   if ("date" in updates && updates.date !== undefined)
     payloadPatch.start_at = updates.date === "" ? null : updates.date;
+  // With no `date` beside it there is nothing to compare against here; the
+  // value goes out as it is and the CHECK on the table has the last word.
+  if ("endDate" in updates)
+    payloadPatch.end_date =
+      (updates.date === undefined
+        ? updates.endDate
+        : laterEndDate(updates.date, updates.endDate)) ?? null;
   if ("completed" in updates && updates.completed !== undefined)
     payloadPatch.done = updates.completed;
   if ("completedAt" in updates)

@@ -9,8 +9,9 @@ import type { DataService } from "../services/DataService";
 import { logServiceError } from "../utils/logError";
 import type { UndoConfirmSpec } from "../utils/undoRedo/UndoRedoManager";
 import { generateId } from "../utils/generateId";
+import { laterEndDate } from "../utils/scheduleSpan";
 import type { UndoRedoLike } from "./useTodoTreeHistory";
-import { isSameDate } from "./scheduleItemsHelpers";
+import { isOnDate } from "./scheduleItemsHelpers";
 import {
   applyCreateReminder,
   resolveCreateReminderOffset,
@@ -160,6 +161,8 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       endTime: string,
       opts?: {
         isAllDay?: boolean;
+        /** Last day, inclusive (#3181). Not after `itemDate` = one day. */
+        endDate?: string;
         content?: string;
         noteId?: string;
         memo?: string;
@@ -204,12 +207,14 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         opts?.isAllDay ?? false,
         opts?.reminderOffset,
       );
+      const endDate = laterEndDate(itemDate, opts?.endDate);
       const optimistic: ScheduleItem = {
         id,
         date: itemDate,
         title,
         startTime,
         endTime,
+        ...(endDate !== undefined ? { endDate } : {}),
         completed: false,
         completedAt: null,
         routineId: null,
@@ -228,7 +233,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       };
       // Only reflect the optimistic row if it belongs to the anchored
       // date (a create for another day still persists, just off-screen).
-      if (isSameDate(optimistic, date)) {
+      if (isOnDate(optimistic, date)) {
         setItems((prev) => [...prev, optimistic]);
       }
       /*
@@ -254,7 +259,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         };
         const putOn = () => {
           setItems((prev) =>
-            isSameDate(saved, dateRef.current) ? [...prev, saved] : prev,
+            isOnDate(saved, dateRef.current) ? [...prev, saved] : prev,
           );
           mirror.upsert(saved);
         };
@@ -296,6 +301,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         opts?.isAllDay,
         opts?.content,
         opts?.memo,
+        endDate,
       )
         .then((saved) => {
           // The row exists from here on, so the history entry is owed whatever
@@ -309,7 +315,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
           // a row it just wrote.
           return applyCreateReminder(ds, saved, reminderOffset).then(
             (withReminder) => {
-              if (isSameDate(withReminder, date)) {
+              if (isOnDate(withReminder, date)) {
                 setItems((prev) =>
                   prev.map((i) => (i.id === id ? withReminder : i)),
                 );
@@ -343,7 +349,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
   const updateScheduleItem = useCallback(
     (
       id: string,
-      updates: Partial<
+      requested: Partial<
         Pick<
           ScheduleItem,
           | "title"
@@ -355,6 +361,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
           | "isAllDay"
           | "content"
           | "date"
+          | "endDate"
           | "reminderOffset"
         >
       >,
@@ -363,6 +370,17 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       // #568: reads the host's range store too — an edit on any day other than
       // the anchored one used to find nothing here and push no undo command.
       const prev = findItem(id);
+      // #3181: an end date brought back to the start day is the end of a
+      // one-day event, which is stored as none. The row's own day is known
+      // here; the mapper only ever sees the patch.
+      const startDate = requested.date ?? prev?.date;
+      const updates =
+        "endDate" in requested && startDate !== undefined
+          ? {
+              ...requested,
+              endDate: laterEndDate(startDate, requested.endDate),
+            }
+          : requested;
       setItems((p) =>
         p.map((i) =>
           i.id === id
@@ -375,6 +393,9 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       );
 
       if (prev && !opts?.skipUndo) {
+        // A field the row did not have comes out as a key holding undefined,
+        // and the key has to stay: for `endDate` it is what makes the mapper
+        // write NULL, so that undoing "give it an end date" takes it off.
         const prevValues: typeof updates = {};
         for (const key of Object.keys(updates) as Array<keyof typeof updates>) {
           (prevValues as Record<string, unknown>)[key] = prev[key];
@@ -606,7 +627,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       if (target && !opts?.skipUndo) {
         const putBack = () => {
           setItems((prev) =>
-            isSameDate(target, dateRef.current) ? [...prev, target] : prev,
+            isOnDate(target, dateRef.current) ? [...prev, target] : prev,
           );
           // #568: back onto the grid as well, with the delete flags cleared
           // (the snapshot was taken before the soft delete, so they are
@@ -672,7 +693,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         const putBack = (rows: ScheduleItem[]) => {
           setItems((prev) => [
             ...prev,
-            ...rows.filter((t) => isSameDate(t, dateRef.current)),
+            ...rows.filter((t) => isOnDate(t, dateRef.current)),
           ]);
           for (const row of rows) {
             mirror.upsert({ ...row, isDeleted: false, deletedAt: null });

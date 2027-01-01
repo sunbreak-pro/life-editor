@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { ScheduleItem } from "../types/schedule";
 import type { DataService } from "../services/DataService";
 import { logServiceError } from "../utils/logError";
-import { isSameDate } from "./scheduleItemsHelpers";
+import { isOnDate } from "./scheduleItemsHelpers";
 import { isScheduleRestoreConflict } from "../services/scheduleRestoreConflict";
 
 /**
@@ -85,7 +85,7 @@ export function useScheduleItemsTrash(params: UseScheduleItemsTrashParams) {
             isDeleted: false,
             deletedAt: null,
           };
-          if (isSameDate(restored, date)) {
+          if (isOnDate(restored, date)) {
             setItems((i) => [...i, restored]);
           }
         }

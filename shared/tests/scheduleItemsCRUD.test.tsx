@@ -6,6 +6,7 @@ import type { UndoRedoLike } from "../src/hooks/useTodoTreeHistory";
 import { createBumpableSync } from "./helpers/bumpableSync";
 import type { ScheduleItem } from "../src/types/schedule";
 import type { DataService } from "../src/services/DataService";
+import { scheduleItemUpdatesToPatches } from "../src/services/scheduleItemMapper";
 import { DEFAULT_REMINDER_LEAD_MINUTES } from "../src/utils/reminderSchedule";
 
 /*
@@ -160,12 +161,14 @@ describe("create", () => {
       false,
       undefined,
       "daily",
+      // #3181: the last day, which a one-day event does not have.
+      undefined,
     );
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].id).toBe(id);
     expect(hook.result.current.items).toHaveLength(1);
     // #1374: the create-time reminder default lands as a follow-up patch
-    // rather than a 12th positional argument on the create signature.
+    // rather than one more positional argument on the create signature.
     expect(ds.updateScheduleItem).toHaveBeenCalledWith(id, {
       reminderOffset: DEFAULT_REMINDER_LEAD_MINUTES,
     });
@@ -299,6 +302,127 @@ describe("create", () => {
     expect(hook.result.current.items).toEqual([]);
     // The DB write still happens — the row exists again, it is just off-screen.
     expect(ds.restoreScheduleItem).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an event's last day (#3181)", () => {
+  /** What the DB would be sent for the nth update. */
+  const sent = (ds: DataService, call: number) => {
+    const [, updates] = vi.mocked(ds.updateScheduleItem).mock.calls[call];
+    return scheduleItemUpdatesToPatches(updates, "user-1", "now").payloadPatch;
+  };
+
+  async function renderWith(row: ScheduleItem, date = TODAY) {
+    const { ds } = makeDS({
+      fetchScheduleItemsByDateAll: vi.fn(() => Promise.resolve([row])),
+    });
+    const { undoRedo, commands } = makeHistory();
+    const hook = await renderAPI(ds, undoRedo, date);
+    return { ds, commands, hook };
+  }
+
+  it("goes to the service with the create, and onto the optimistic row", async () => {
+    const { ds } = makeDS();
+    const { undoRedo } = makeHistory();
+    const hook = await renderAPI(ds, undoRedo);
+
+    act(() => {
+      hook.result.current.createScheduleItem(TODAY, "trip", "22:00", "06:00", {
+        endDate: "2026-08-15",
+      });
+    });
+
+    expect(hook.result.current.items[0].endDate).toBe("2026-08-15");
+    expect(vi.mocked(ds.createScheduleItem).mock.calls[0][11]).toBe(
+      "2026-08-15",
+    );
+    await act(async () => {});
+  });
+
+  it("is not kept when it is the first day", async () => {
+    const { ds } = makeDS();
+    const { undoRedo } = makeHistory();
+    const hook = await renderAPI(ds, undoRedo);
+
+    act(() => {
+      hook.result.current.createScheduleItem(TODAY, "one", "09:00", "10:00", {
+        endDate: TODAY,
+      });
+    });
+
+    expect("endDate" in hook.result.current.items[0]).toBe(false);
+    expect(
+      vi.mocked(ds.createScheduleItem).mock.calls[0][11],
+    ).toBeUndefined();
+    await act(async () => {});
+  });
+
+  it("shows a create that started earlier and runs over the anchored day", async () => {
+    const { ds } = makeDS();
+    const { undoRedo } = makeHistory();
+    const hook = await renderAPI(ds, undoRedo);
+
+    act(() => {
+      hook.result.current.createScheduleItem(
+        "2026-08-11",
+        "trip",
+        "09:00",
+        "10:00",
+        { endDate: "2026-08-14" },
+      );
+    });
+
+    expect(hook.result.current.items.map((i) => i.title)).toEqual(["trip"]);
+    await act(async () => {});
+  });
+
+  it("is written as NULL again by the undo of giving one to a one-day event", async () => {
+    const { ds, commands, hook } = await renderWith(item("s-1"));
+
+    act(() => {
+      hook.result.current.updateScheduleItem("s-1", { endDate: "2026-08-15" });
+    });
+    await act(async () => {});
+    expect(sent(ds, 0)).toEqual({ end_date: "2026-08-15" });
+    expect(hook.result.current.items[0].endDate).toBe("2026-08-15");
+
+    await act(() => commands[0].undo());
+    expect(sent(ds, 1)).toEqual({ end_date: null });
+    expect(hook.result.current.items[0].endDate).toBeUndefined();
+
+    await act(() => commands[0].redo());
+    expect(sent(ds, 2)).toEqual({ end_date: "2026-08-15" });
+  });
+
+  it("comes back with the first day when a move is undone", async () => {
+    const { ds, commands, hook } = await renderWith(
+      item("s-1", { endDate: "2026-08-15" }),
+    );
+
+    act(() => {
+      hook.result.current.updateScheduleItem("s-1", {
+        date: "2026-08-20",
+        endDate: "2026-08-22",
+      });
+    });
+    await act(async () => {});
+    await act(() => commands[0].undo());
+
+    expect(sent(ds, 1)).toEqual({ start_at: TODAY, end_date: "2026-08-15" });
+  });
+
+  it("is cleared by a patch that brings it back to the first day", async () => {
+    const { ds, hook } = await renderWith(
+      item("s-1", { endDate: "2026-08-15" }),
+    );
+
+    act(() => {
+      hook.result.current.updateScheduleItem("s-1", { endDate: TODAY });
+    });
+    await act(async () => {});
+
+    expect(sent(ds, 0)).toEqual({ end_date: null });
+    expect(hook.result.current.items[0].endDate).toBeUndefined();
   });
 });
 

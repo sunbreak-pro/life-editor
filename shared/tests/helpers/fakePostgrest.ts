@@ -9,19 +9,23 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * so this one keeps real tables and runs every query against them.
  *
  * What it reproduces, because the services lean on it:
- *   - `eq` / `in` / `is` / `gte` / `lte` filters, `range` paging, `single`,
- *     and `update(...).select()` / `insert(...)` returning the rows written;
+ *   - `eq` / `in` / `is` / `gte` / `lte` filters, an `or` of `gte`s, `range`
+ *     paging, `single`, and `update(...).select()` / `insert(...)` returning
+ *     the rows written;
  *   - the 0008 trigger that mirrors `items_meta.is_deleted` into
  *     `events_payload.is_deleted_cache`;
  *   - the Issue-011 partial UNIQUE `uq_events_payload_routine_date`
  *     (routine_item_id, source_date) WHERE routine_item_id IS NOT NULL AND
- *     NOT is_deleted_cache, raised as 23505 on insert and update.
+ *     NOT is_deleted_cache, raised as 23505 on insert and update;
+ *   - the 0049 CHECKs on `events_payload.end_date` (#3181), raised as 23514 on
+ *     insert and update, each naming the constraint it stands for.
  *
  * `order` is accepted and ignored: rows come back in insertion order, which
  * is stable across the pages of one read.
  *
  * #2934 adds `tasks_payload`, `maybeSingle` and `upsert`, so the Event →
  * Todo conversion can run on the same rows as the split and the generator.
+ * #3181 adds `limit` and `goal_todo_links` for the way back.
  */
 
 export type Row = Record<string, unknown>;
@@ -32,6 +36,7 @@ export interface FakeTables {
   routines_payload: Row[];
   wiki_tag_assignments: Row[];
   tasks_payload: Row[];
+  goal_todo_links: Row[];
 }
 
 export interface FakePostgrest {
@@ -60,6 +65,30 @@ const PAIR_VIOLATION = {
   message:
     'duplicate key value violates unique constraint "uq_events_payload_routine_date"',
 };
+
+/** The 0049 CHECKs, by name; null when every row passes. */
+function endDateViolation(
+  rows: Row[],
+): { code: string; message: string } | null {
+  const failed = (r: Row): string | null => {
+    const end = r.end_date;
+    if (end == null) return null;
+    if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(end)))
+      return "events_payload_end_date_shape";
+    if (r.start_at == null || String(end) < String(r.start_at))
+      return "events_payload_end_date_range";
+    return r.routine_item_id == null ? null : "events_payload_end_date_one_off";
+  };
+  for (const r of rows) {
+    const name = failed(r);
+    if (name !== null)
+      return {
+        code: "23514",
+        message: `new row for relation "events_payload" violates check constraint "${name}"`,
+      };
+  }
+  return null;
+}
 
 function pairTaken(rows: Row[]): boolean {
   const seen = new Set<string>();
@@ -130,7 +159,23 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     this.filters.push((r) => r[col] != null && String(r[col]) <= val);
     return this;
   }
+  /** `col.gte.value` terms only; anything else throws rather than pass. */
+  or(expression: string): this {
+    const terms = expression.split(",").map((term) => {
+      const match = /^(\w+)\.gte\.([\d-]+)$/.exec(term);
+      if (!match) throw new Error(`fake PostgREST: .or(${expression})`);
+      return { col: match[1], val: match[2] };
+    });
+    this.filters.push((r) =>
+      terms.some((t) => r[t.col] != null && String(r[t.col]) >= t.val),
+    );
+    return this;
+  }
   order(): this {
+    return this;
+  }
+  limit(count: number): this {
+    this.window = [0, count - 1];
     return this;
   }
   range(from: number, to: number): this {
@@ -196,12 +241,15 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
           );
           c.is_deleted_cache = meta?.is_deleted === true;
         }
+        const violation = endDateViolation(copies);
+        if (violation) return { data: null, error: violation };
         if (pairTaken([...this.table, ...copies])) {
           return { data: null, error: PAIR_VIOLATION };
         }
       }
       this.table.push(...copies);
-      return { data: copies.map((c) => ({ ...c })), error: null };
+      const data = copies.map((c) => ({ ...c }));
+      return { data: this.one ? (data[0] ?? null) : data, error: null };
     }
     if (this.op === "update") {
       const hit = this.matching();
@@ -210,12 +258,17 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
       if (this.name === "items_meta" && "is_deleted" in this.patch) {
         this.mirrorDeleted(new Set(hit.map((r) => r.id)));
       }
-      if (this.name === "events_payload" && pairTaken(this.table)) {
-        hit.forEach((r, i) => {
-          for (const key of Object.keys(r)) delete r[key];
-          Object.assign(r, before[i]);
-        });
-        return { data: null, error: PAIR_VIOLATION };
+      if (this.name === "events_payload") {
+        const violation =
+          endDateViolation(hit) ??
+          (pairTaken(this.table) ? PAIR_VIOLATION : null);
+        if (violation) {
+          hit.forEach((r, i) => {
+            for (const key of Object.keys(r)) delete r[key];
+            Object.assign(r, before[i]);
+          });
+          return { data: null, error: violation };
+        }
       }
       return { data: hit.map((r) => ({ ...r })), error: null };
     }
@@ -268,6 +321,7 @@ export function makeFakePostgrest(userId = "user-1"): FakePostgrest {
       routines_payload: [],
       wiki_tag_assignments: [],
       tasks_payload: [],
+      goal_todo_links: [],
     },
     beforeInsert: { current: null },
     failWrite: { current: null },

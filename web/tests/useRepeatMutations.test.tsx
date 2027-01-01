@@ -970,6 +970,25 @@ describe("what lands on the undo history", () => {
     expect(h.convertEventToRoutine).toHaveBeenCalledTimes(2);
   });
 
+  it("gives the seed its last day back in the detach that undoes the repeat (#3181)", async () => {
+    const h = renderRepeat({
+      selected: occurrence({ routineId: null, endDate: "2099-01-03" }),
+    });
+
+    await act(async () => {
+      h.hook.result.current.handleChangeRepeat({ frequencyType: "daily" });
+    });
+    await waitFor(() => expect(h.pushed).toHaveLength(1));
+    await act(async () => {
+      await h.pushed[0].command.undo();
+    });
+
+    expect(h.detachRoutine).toHaveBeenCalledWith("routine-new", undefined, {
+      keepItemIds: ["occ-1"],
+      restoreEndDate: { itemId: "occ-1", endDate: "2099-01-03" },
+    });
+  });
+
   it("records turning a repeat OFF as one command that converts back on undo", async () => {
     const h = renderRepeat();
 

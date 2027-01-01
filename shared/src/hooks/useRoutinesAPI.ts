@@ -1,6 +1,10 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import type { RoutineNode, FrequencyType } from "../types/routine";
-import type { DataService, DetachedOccurrence } from "../services/DataService";
+import type {
+  DataService,
+  DetachedOccurrence,
+  DetachRoutineOptions,
+} from "../services/DataService";
 import { addDaysKey } from "../utils/scheduleGridLayout";
 import { logServiceError } from "../utils/logError";
 import { isRoutineSplitPartial } from "../services/routineSplitPartial";
@@ -426,8 +430,7 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
     async (
       id: string,
       fromDate?: string,
-      opts?: {
-        keepItemIds?: string[];
+      opts?: DetachRoutineOptions & {
         /** Return the restore-the-rows-then-the-routine reversal. */
         reversible?: boolean;
       },
@@ -454,6 +457,7 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
       try {
         result = await ds.detachRoutine(id, fromDate, {
           keepItemIds: opts?.keepItemIds,
+          restoreEndDate: opts?.restoreEndDate,
         });
       } catch (e) {
         logServiceError("Routines", "detach", e);

@@ -652,6 +652,19 @@ export function addDaysKey(key: string, delta: number): string {
 }
 
 /**
+ * Calendar days from `from` to `to`; negative when `to` is the earlier one.
+ * Counted in UTC, where every day is 24 hours: across a DST change two local
+ * midnights are 23 or 25 hours apart.
+ */
+export function daysBetweenKeys(from: string, to: string): number {
+  const utcDay = (key: string): number => {
+    const { y, m, d } = parseDateKey(key);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utcDay(to) - utcDay(from)) / 86_400_000);
+}
+
+/**
  * Week start day: 0 = Sunday, 1 = Monday.
  *
  * The app runs on Sunday and nothing switches it (#1102) — the stored

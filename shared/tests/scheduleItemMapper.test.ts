@@ -264,6 +264,7 @@ describe("reminder offset round-trip (#1374)", () => {
       item_id: id,
       user_id: TEST_USER_ID,
       start_at: "2026-05-24",
+      end_date: null,
       start_time: "10:00",
       end_time: "11:00",
       is_all_day: false,
@@ -335,6 +336,85 @@ describe("reminder offset round-trip (#1374)", () => {
       NOW,
     );
     expect(payloadPatch.reminder_at).toBeNull();
+  });
+});
+
+describe("the last day of an event (#3181)", () => {
+  const trip: ScheduleItem = {
+    id: "event-trip",
+    date: "2026-05-24",
+    title: "Trip",
+    startTime: "22:00",
+    endTime: "06:00",
+    endDate: "2026-05-26",
+    completed: false,
+    completedAt: null,
+    routineId: null,
+    templateId: null,
+    memo: null,
+    noteId: null,
+    content: null,
+    isDeleted: false,
+    isDismissed: false,
+    isAllDay: false,
+    reminderEnabled: false,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+  const stored = (endDate: string | null): ScheduleItem => {
+    const { meta, payload } = scheduleItemToRows(trip, TEST_USER_ID);
+    return rowsToScheduleItem(reattachMetaServerCols(meta, trip), {
+      ...reattachPayloadServerCols(payload, false),
+      end_date: endDate,
+    });
+  };
+  const patchOf = (
+    updates: Parameters<typeof scheduleItemUpdatesToPatches>[0],
+  ) => scheduleItemUpdatesToPatches(updates, TEST_USER_ID, NOW);
+
+  it("round-trips", () => {
+    expect(roundtrip(trip)).toEqual(trip);
+  });
+
+  it.each([
+    ["NULL", null],
+    ["the first day", "2026-05-24"],
+    ["a day before the first", "2026-05-20"],
+  ])("is ABSENT when the column holds %s", (_name, endDate) => {
+    expect("endDate" in stored(endDate)).toBe(false);
+  });
+
+  it.each([
+    ["absent", undefined],
+    ["the first day", "2026-05-24"],
+    ["before the first day", "2026-05-20"],
+  ])("INSERT writes NULL when it is %s", (_name, endDate) => {
+    const { payload } = scheduleItemToRows({ ...trip, endDate }, TEST_USER_ID);
+    expect(payload.end_date).toBeNull();
+  });
+
+  it("UPDATE writes it and bumps items_meta.updated_at (DB-Q2)", () => {
+    const { metaPatch, payloadPatch } = patchOf({ endDate: "2026-05-27" });
+    expect(payloadPatch).toEqual({ end_date: "2026-05-27" });
+    expect(metaPatch.updated_at).toBe(NOW);
+  });
+
+  it("UPDATE with the key present and undefined CLEARS it", () => {
+    expect(patchOf({ endDate: undefined }).payloadPatch).toEqual({
+      end_date: null,
+    });
+  });
+
+  it("UPDATE without the key leaves the column alone", () => {
+    expect("end_date" in patchOf({ date: "2026-05-25" }).payloadPatch).toBe(
+      false,
+    );
+  });
+
+  it("UPDATE of both writes NULL when they are the same day", () => {
+    expect(
+      patchOf({ date: "2026-05-27", endDate: "2026-05-27" }).payloadPatch,
+    ).toEqual({ start_at: "2026-05-27", end_date: null });
   });
 });
 
@@ -473,6 +553,7 @@ describe("defensive validation", () => {
       item_id: "event-mismatch-b",
       user_id: TEST_USER_ID,
       start_at: null,
+      end_date: null,
       start_time: null,
       end_time: null,
       is_all_day: false,

@@ -214,6 +214,7 @@ export {
   // Re-exported from here so the name keeps its import path.
   agendaRowHeightPx,
   addDaysKey,
+  daysBetweenKeys,
   startOfWeekKey,
   weekDayKeys,
   dayOfWeek,

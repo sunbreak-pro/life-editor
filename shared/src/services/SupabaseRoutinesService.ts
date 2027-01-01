@@ -1,5 +1,9 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
-import type { DetachedOccurrence, RoutinesDataService } from "./DataService";
+import type {
+  DetachedOccurrence,
+  DetachRoutineOptions,
+  RoutinesDataService,
+} from "./DataService";
 import { isRoutinePairViolation } from "./scheduleRestoreConflict";
 import { RoutineSplitPartialError } from "./routineSplitPartial";
 import type { RoutineNode } from "../types/routine";
@@ -26,6 +30,7 @@ import { logServiceError } from "../utils/logError";
 import { generateId } from "../utils/generateId";
 import { todayDateKey } from "../utils/dateKey";
 import { addDaysKey } from "../utils/scheduleGridLayout";
+import { laterEndDate } from "../utils/scheduleSpan";
 import {
   DEFAULT_ROUTINE_END_TIME,
   DEFAULT_ROUTINE_START_TIME,
@@ -363,6 +368,9 @@ export class SupabaseRoutinesService implements RoutinesDataService {
    * LIVE with no referencing seed: a zombie that kept generating occurrences.
    * With the `.is()` filter the late conversion matches zero rows, rolls its
    * routine back and surfaces as a plain failed conversion.
+   *
+   * #3181: `end_date` goes in the same UPDATE. An occurrence stands for one day
+   * of its series, and the 0049 CHECK refuses a row that has both.
    */
   private async attachSeed(
     eventId: string,
@@ -371,7 +379,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
   ): Promise<void> {
     const { data: attached, error: pErr } = await this.client
       .from("events_payload")
-      .update({ routine_item_id: routineId, source_date: sourceDate })
+      .update({
+        routine_item_id: routineId,
+        source_date: sourceDate,
+        end_date: null,
+      })
       .eq("item_id", eventId)
       .is("routine_item_id", null)
       .select("item_id");
@@ -806,7 +818,7 @@ export class SupabaseRoutinesService implements RoutinesDataService {
   async detachRoutine(
     id: string,
     today: string = todayDateKey(),
-    opts?: { keepItemIds?: string[] },
+    opts?: DetachRoutineOptions,
   ): Promise<{
     deletedScheduleItemIds: string[];
     detachedItems: DetachedOccurrence[];
@@ -872,16 +884,34 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     // 3. Detach the survivors: NULL the routine link on events_payload, then
     //    bump each survivor's items_meta.updated_at (payload carries no own
     //    updated_at — the meta bump is the LWW signal for the payload edit).
+    //    #3181: the row that gets its end date back has a patch of its own, so
+    //    the date lands with the unlink or not at all.
     if (detachIds.length > 0) {
-      await forEachIdChunk(
-        detachIds,
-        (chunk) =>
-          this.client
-            .from("events_payload")
-            .update({ routine_item_id: null, source_date: null })
-            .in("item_id", chunk),
-        "detachRoutine survivors payload",
+      const unlink = { routine_item_id: null, source_date: null };
+      const restore = opts?.restoreEndDate;
+      const endDate = laterEndDate(
+        rows.find((r) => r.item_id === restore?.itemId)?.start_at ?? "",
+        restore?.endDate,
       );
+      const regains = (itemId: string) =>
+        endDate !== undefined && itemId === restore?.itemId;
+      for (const { ids, patch } of [
+        {
+          ids: detachIds.filter(regains),
+          patch: { ...unlink, end_date: endDate },
+        },
+        { ids: detachIds.filter((i) => !regains(i)), patch: unlink },
+      ]) {
+        await forEachIdChunk(
+          ids,
+          (chunk) =>
+            this.client
+              .from("events_payload")
+              .update(patch)
+              .in("item_id", chunk),
+          "detachRoutine survivors payload",
+        );
+      }
       await forEachIdChunk(
         detachIds,
         (chunk) =>
@@ -933,6 +963,8 @@ export class SupabaseRoutinesService implements RoutinesDataService {
   /**
    * Undo half of detachRoutine's step 3 (#2319): link the survivors back to
    * the routine, each with the `source_date` it had, and bump their meta.
+   * An end date the row was given while it was on its own goes (#3181): the
+   * occurrence it was had none, and the 0049 CHECK refuses the pair.
    *
    * One UPDATE per row because each row restores its own `source_date`;
    * PostgREST has no per-row values in a single filtered UPDATE. A row whose
@@ -956,7 +988,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       // a repeat of its own is not taken back from it.
       const { data, error } = await this.client
         .from("events_payload")
-        .update({ routine_item_id: routineId, source_date: item.sourceDate })
+        .update({
+          routine_item_id: routineId,
+          source_date: item.sourceDate,
+          end_date: null,
+        })
         .eq("item_id", item.id)
         .is("routine_item_id", null)
         .select("item_id");

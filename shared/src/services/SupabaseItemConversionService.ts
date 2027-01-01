@@ -313,7 +313,8 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
    * symmetric — Todo→Event already kept the chip's slot.
    *
    * What is still dropped: the reminder (a Todo's reminder is an offset from a
-   * due date, not an absolute instant, so there is nothing to map it onto).
+   * due date, not an absolute instant, so there is nothing to map it onto) and
+   * the end date (#3181: a Todo sits on one day, the event's first).
    * What survives besides the slot: the memo (as the todo body) and the
    * completion state (a done event becomes a DONE Todo, keeping its
    * completed_at).
@@ -393,6 +394,7 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       date: payload.start_at,
       startTime: payload.start_time,
       endTime: payload.end_time,
+      endDate: payload.end_date,
       isAllDay: payload.is_all_day,
     });
     const node: TodoNode = {
@@ -472,7 +474,8 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
    *
    * `date` / `startTime` / `endTime` / `isAllDay` come from the host
    * (todoToEventPlacement): a placed Todo keeps its slot, an unplaced one
-   * becomes an all-day item on the day the host is showing.
+   * becomes an all-day item on the day the host is showing. `endDate` comes
+   * only from the undo of Event → Todo (eventRestore, #3181).
    *
    * A Todo linked to a goal outside `unlinkGoalIds` is refused before
    * anything is written — see GOAL LINKS in the header.
@@ -483,6 +486,7 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       date: string;
       startTime: string;
       endTime: string;
+      endDate?: string;
       isAllDay: boolean;
     },
     options?: { unlinkGoalIds?: readonly string[] },
@@ -563,6 +567,7 @@ export class SupabaseItemConversionService implements ItemConversionDataService 
       title: meta.title,
       startTime: init.startTime,
       endTime: init.endTime,
+      endDate: init.endDate,
       completed: payload.status === "DONE",
       completedAt: payload.completed_at,
       routineId: null,

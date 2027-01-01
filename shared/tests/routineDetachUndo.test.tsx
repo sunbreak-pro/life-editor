@@ -171,6 +171,25 @@ describe("splitting a series off is undoable (#1801)", () => {
     expect(entries).toHaveLength(0);
   });
 
+  it("passes on the end date the undo of a conversion gives back (#3181)", async () => {
+    const fixture = makeDS();
+    const { view } = await mountAndSplit(fixture.ds);
+    const opts = {
+      keepItemIds: ["si-1"],
+      restoreEndDate: { itemId: "si-1", endDate: "2026-09-26" },
+    };
+
+    await act(async () => {
+      await view.result.current.detachRoutine("routine-1", undefined, opts);
+    });
+
+    expect(fixture.detachRoutine).toHaveBeenLastCalledWith(
+      "routine-1",
+      undefined,
+      opts,
+    );
+  });
+
   it("restores the trashed occurrences by their original ids, links the survivors back, then the repeat", async () => {
     const fixture = makeDS();
     const { view, reversal } = await mountAndSplit(fixture.ds);

@@ -273,6 +273,19 @@ export interface DetachedOccurrence {
   sourceDate: string | null;
 }
 
+/** What detachRoutine may be told about the rows it unlinks. */
+export interface DetachRoutineOptions {
+  /** #296: occurrences that stay as one-off events whatever their day. */
+  keepItemIds?: string[];
+  /**
+   * #3181: the end date one of the unlinked rows gets back, for the undo of a
+   * conversion that took it off. Written by the same UPDATE as the unlink, so
+   * the row is never one without the other. Left out when the row has since
+   * been moved to that day or past it, where the end date no longer fits.
+   */
+  restoreEndDate?: { itemId: string; endDate: string };
+}
+
 export interface RoutinesDataService {
   fetchAllRoutines(): Promise<RoutineNode[]>;
   createRoutine(
@@ -333,6 +346,8 @@ export interface RoutinesDataService {
    * link is gone, so leaving them on the routine would empty it. A detach
    * with no pin has no seed to hand them to and moves nothing.
    *
+   * `opts.restoreEndDate` (#3181): see DetachRoutineOptions.
+   *
    * `detachedItems` (#2319) are the survivors it unlinked, with the
    * `source_date` each one had — what reattachRoutineOccurrences needs to put
    * them back under the routine when the split is undone.
@@ -340,7 +355,7 @@ export interface RoutinesDataService {
   detachRoutine(
     id: string,
     today?: string,
-    opts?: { keepItemIds?: string[] },
+    opts?: DetachRoutineOptions,
   ): Promise<{
     deletedScheduleItemIds: string[];
     detachedItems: DetachedOccurrence[];
@@ -403,11 +418,12 @@ export interface RoutinesDataService {
    * the EXISTING seed event to it (events_payload.routine_item_id +
    * source_date = the seed's own day) as its first materialised occurrence.
    * The seed row is never deleted — its id, memo, completion state and
-   * selection survive the conversion. Writes are sequenced (routine INSERT
-   * settles before the attach UPDATE) so the attach cannot lose the 0011
-   * composite-FK race; if the attach fails the just-created routine is
-   * rolled back and the seed is left untouched (the conversion simply did
-   * not happen — nothing is lost).
+   * selection survive the conversion. Its end date does not (#3181): one
+   * occurrence stands for one day of the series. Writes are sequenced
+   * (routine INSERT settles before the attach UPDATE) so the attach cannot
+   * lose the 0011 composite-FK race; if the attach fails the just-created
+   * routine is rolled back and the seed is left untouched (the conversion
+   * simply did not happen — nothing is lost).
    *
    * #407: the attach is CONDITIONAL on the seed still being unattached
    * (routine_item_id IS NULL). A conversion that loses that race — the
@@ -472,6 +488,12 @@ export interface ScheduleRestoreResult {
 }
 
 export interface ScheduleItemsDataService {
+  /*
+   * The three reads by day return every event SHOWN on a day asked for
+   * (#3181), including one that started earlier and is still running. Each
+   * comes back once, whole as it is stored; `expandScheduleItems` cuts it into
+   * the days a calendar draws.
+   */
   fetchScheduleItemsByDate(date: string): Promise<ScheduleItem[]>;
   fetchScheduleItemsByDateAll(date: string): Promise<ScheduleItem[]>;
   fetchScheduleItemsByDateRange(
@@ -490,6 +512,8 @@ export interface ScheduleItemsDataService {
     isAllDay?: boolean,
     content?: string,
     memo?: string,
+    /** Last day, inclusive (#3181). Omitted, or not after `date` = one day. */
+    endDate?: string,
   ): Promise<ScheduleItem>;
   updateScheduleItem(
     id: string,
@@ -505,6 +529,7 @@ export interface ScheduleItemsDataService {
         | "isAllDay"
         | "content"
         | "date"
+        | "endDate"
         | "reminderOffset"
       >
     >,
@@ -630,6 +655,8 @@ export interface ItemConversionDataService {
       date: string;
       startTime: string;
       endTime: string;
+      /** Only an undo has one to give: the event's own (#3181). */
+      endDate?: string;
       isAllDay: boolean;
     },
     options?: { unlinkGoalIds?: readonly string[] },

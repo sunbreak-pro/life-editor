@@ -740,9 +740,12 @@ describe("detachRoutine → reattachRoutineOccurrences (#2319)", () => {
       conflictedIds: [],
     });
     const payload = updates.filter((u) => u.table === "events_payload");
+    // #3181: an end date given while the row was on its own goes in the same
+    // UPDATE, since the 0049 CHECK refuses a row that has both.
+    const linked = { routine_item_id: ROUTINE, end_date: null };
     expect(payload.map((u) => [u.filter.val, u.patch])).toEqual([
-      ["e-past", { routine_item_id: ROUTINE, source_date: "2026-07-01" }],
-      ["e-pastdone", { routine_item_id: ROUTINE, source_date: "2026-07-02" }],
+      ["e-past", { ...linked, source_date: "2026-07-01" }],
+      ["e-pastdone", { ...linked, source_date: "2026-07-02" }],
     ]);
     // DB-Q2: the payload edit's LWW signal is the meta bump.
     const bump = updates.find((u) => u.table === "items_meta");
