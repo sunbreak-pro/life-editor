@@ -54,6 +54,21 @@ export function allDayEndDate(row: EventSpanRow): string | null {
 }
 
 /**
+ * The same as it gets its times back, `row` holding the ones it will have: an
+ * end at 0:00 is the end of the last day shown, so it belongs to the day after.
+ * One day holding 0:00 twice is an event that never had times, and stays one.
+ */
+export function timedEndDate(
+  row: EventSpanRow & { start_time: string | null },
+): string | null {
+  const last = eventEndDate(row);
+  const hasSpan = last !== null || (row.start_time ?? "") > "00:00";
+  return row.start_at !== null && hasSpan && row.end_time === "00:00"
+    ? addDays(last ?? row.start_at, 1)
+    : last;
+}
+
+/**
  * Whether the calendar shows the event on any day of [startDate, endDate]. The
  * query cannot tell a last day hidden by an end at 0:00 (`allDayEndDate`),
  * which is why rows are checked again after it.

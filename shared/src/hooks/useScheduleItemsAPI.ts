@@ -141,23 +141,6 @@ export function useScheduleItemsAPI(options: UseScheduleItemsAPIOptions) {
     [ds, options.date, date, setError],
   );
 
-  /*
-   * The anchored day again, after a write that did not land (#3181). Apart from
-   * `loadDate` because this read fails too while offline, and `error` has the
-   * calendar give its whole screen to a load error. The failed edit has its own
-   * notice, and reconnecting reads the day again.
-   */
-  const reread = useCallback(async () => {
-    const target = dateRef.current;
-    try {
-      const list = await ds.fetchScheduleItemsByDateAll(target);
-      // The view may have moved to another day while the read was out.
-      if (target === dateRef.current) setItems(list);
-    } catch (e) {
-      logServiceError("ScheduleItems", "fetch", e);
-    }
-  }, [ds]);
-
   // #296: re-throws on failure instead of returning []. The old
   // swallow-into-empty made a transient fetch failure indistinguishable
   // from a genuinely empty week — the visible-range store then rendered
@@ -194,7 +177,6 @@ export function useScheduleItemsAPI(options: UseScheduleItemsAPIOptions) {
     setItems,
     setDeletedItems,
     mirror,
-    reread,
   });
 
   const {

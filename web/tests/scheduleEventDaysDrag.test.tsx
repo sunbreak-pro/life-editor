@@ -56,7 +56,7 @@ const TRIP: ScheduleItem = {
   updatedAt: "2026-06-01T00:00:00.000Z",
 };
 
-const loadDateRange = async () => [TRIP];
+const loadDateRange = vi.fn(async () => [TRIP]);
 
 let undo: () => void = () => {};
 const onUpdateFailed = vi.fn();
@@ -133,9 +133,12 @@ function Week() {
   );
 }
 
-function setup(updateScheduleItem = vi.fn(async () => TRIP)) {
+function setup(
+  updateScheduleItem = vi.fn(async () => TRIP),
+  anchoredDay: ScheduleItem[] = [],
+) {
   const ds = stubDataService({
-    fetchScheduleItemsByDateAll: vi.fn(async () => []),
+    fetchScheduleItemsByDateAll: vi.fn(async () => anchoredDay),
     fetchDeletedScheduleItems: vi.fn(async () => []),
     updateScheduleItem,
   }) as DataService;
@@ -226,4 +229,38 @@ describe("dropping a middle day one day later (#3181)", () => {
     await waitFor(() => expect(daysDrawn(container)).toEqual(before));
     expect(onUpdateFailed).toHaveBeenCalledTimes(1);
   });
+
+  /*
+   * With the connection gone the reload after the refusal fails too, and the
+   * lists are all there is to know where the event was.
+   */
+  it.each([
+    ["in the anchored day's list too", [TRIP]],
+    ["on the grid alone", []],
+  ])(
+    "undoes the next drop to the saved days when nothing could be read (%s)",
+    async (_name, anchoredDay) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const offline = new Error("Failed to fetch");
+      const { ds, container } = setup(
+        vi.fn(async () => TRIP).mockRejectedValueOnce(offline),
+        anchoredDay,
+      );
+      await waitFor(() => expect(daysDrawn(container)).toEqual(before));
+
+      loadDateRange.mockClear().mockRejectedValueOnce(offline);
+      await dropMiddleDayOneLater(container);
+      expect(loadDateRange).toHaveBeenCalledTimes(1);
+      expect(daysDrawn(container)).toEqual(before);
+
+      await dropMiddleDayOneLater(container);
+      await act(async () => undo());
+      expect(ds.updateScheduleItem).toHaveBeenCalledTimes(3);
+      expect(ds.updateScheduleItem).toHaveBeenLastCalledWith("trip", {
+        date: TRIP.date,
+        endDate: TRIP.endDate,
+      });
+      expect(daysDrawn(container)).toEqual(before);
+    },
+  );
 });

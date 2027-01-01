@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useRef,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -50,13 +51,6 @@ export interface UseScheduleItemsCRUDParams {
   setItems: Dispatch<SetStateAction<ScheduleItem[]>>;
   setDeletedItems: Dispatch<SetStateAction<ScheduleItem[]>>;
   mirror: ScheduleItemsMirrorAccess;
-  /**
-   * Read the anchored day again (#3181). A refused edit stays painted in
-   * `items`, which `findItem` looks in first, so the next edit of that row
-   * would record a value that was never stored as the one to undo to. Never
-   * rejects.
-   */
-  reread: () => Promise<void>;
 }
 
 /**
@@ -123,6 +117,25 @@ function reversible(
 }
 
 /**
+ * What takes a refused edit off `row` again: each field it wrote, as it was
+ * `before`. A field that holds something else by now belongs to a later edit
+ * and is left out. Read by value, so a field the row lacks counts as
+ * undefined, which is what an edit that takes the end date off wrote.
+ */
+function fieldsToPutBack(
+  row: ScheduleItem,
+  written: Partial<ScheduleItem>,
+  before: ScheduleItem,
+): Partial<ScheduleItem> {
+  const back: Partial<ScheduleItem> = {};
+  for (const key of Object.keys(written) as Array<keyof ScheduleItem>) {
+    if (row[key] === written[key])
+      (back as Record<string, unknown>)[key] = before[key];
+  }
+  return back;
+}
+
+/**
  * The two faces of a skipped day, for the dismiss / undismiss commands. Each
  * direction paints one and, if its write fails, paints the other back.
  * `mirror.restore` takes the snapshot because the host drops dismissed rows
@@ -155,9 +168,16 @@ function dismissPaint(
 }
 
 export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
-  const { ds, push, date, dateRef, setItems, setDeletedItems, mirror, reread } =
-    params;
+  const { ds, push, date, dateRef, setItems, setDeletedItems, mirror } = params;
   const { findItem } = mirror;
+
+  /*
+   * The edits whose writes are still out, each with the rows that edits made
+   * meanwhile will be undone to (#3181). Such a row was copied off the screen
+   * with the unsettled value in it, which has to come out of there as well if
+   * the write is refused.
+   */
+  const unsettledRef = useRef(new Set<{ id: string; later: ScheduleItem[] }>());
 
   // ── Create (manual item: routineId stays null — generator is S4-5) ──
 
@@ -376,11 +396,9 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       opts?: {
         skipUndo?: boolean;
         /**
-         * The write did not all land (#3181). The title and the dates are two
-         * writes, and the second can be refused after the first is saved, so
-         * the row on screen is neither what was asked for nor what it was. Only
-         * the host can say so and read its own list again; this hook reads its
-         * own.
+         * The write did not all land (#3181). The fields are back to what they
+         * were by then, on both lists; only the host can say so, and read its
+         * own list again.
          */
         onFailed?: () => void;
       },
@@ -406,24 +424,56 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
             : i,
         ),
       );
-      ds.updateScheduleItem(id, updates).catch((e) => {
-        logServiceError("ScheduleItems", "update", e);
-        void reread();
-        opts?.onFailed?.();
-      });
+      // A copy, because a refused earlier edit still changes it. The host's
+      // copy of the row can hold an end on the start day, which the table
+      // refuses.
+      const before = prev && {
+        ...prev,
+        endDate: laterEndDate(prev.date, prev.endDate),
+      };
+      if (before) {
+        for (const earlier of unsettledRef.current)
+          if (earlier.id === id) earlier.later.push(before);
+      }
+      const edit = { id, later: [] as ScheduleItem[] };
+      unsettledRef.current.add(edit);
+      ds.updateScheduleItem(id, updates)
+        .catch((e) => {
+          logServiceError("ScheduleItems", "update", e);
+          /*
+           * #3181: left on screen, a refused value is what the next edit takes
+           * for the one to undo to. Put back here rather than read again, as
+           * the read after a lost write is likely lost too. The title and the
+           * dates are two writes, so a title saved before the dates were
+           * refused goes back as well, until the next sync brings it.
+           */
+          if (before) {
+            setItems((p) =>
+              p.map((i) =>
+                i.id === id
+                  ? { ...i, ...fieldsToPutBack(i, updates, before) }
+                  : i,
+              ),
+            );
+            // The host painted the patch as it was asked for.
+            mirror.patch(id, (row) => fieldsToPutBack(row, requested, before));
+            for (const later of edit.later)
+              Object.assign(later, fieldsToPutBack(later, updates, before));
+          }
+          opts?.onFailed?.();
+        })
+        .finally(() => unsettledRef.current.delete(edit));
 
-      if (prev && !opts?.skipUndo) {
+      if (before && !opts?.skipUndo) {
         // A field the row did not have comes out as a key holding undefined,
         // and the key has to stay: for `endDate` it is what makes the mapper
         // write NULL, so that undoing "give it an end date" takes it off.
-        const prevValues: typeof updates = {};
-        for (const key of Object.keys(updates) as Array<keyof typeof updates>) {
-          (prevValues as Record<string, unknown>)[key] = prev[key];
-        }
-        // The host's copy of the row can hold an end on the start day, which
-        // the table refuses.
-        if ("endDate" in prevValues)
-          prevValues.endDate = laterEndDate(prev.date, prev.endDate);
+        const prevValues = (): typeof updates => {
+          const values: typeof updates = {};
+          for (const key of Object.keys(updates) as Array<keyof typeof updates>)
+            (values as Record<string, unknown>)[key] = before[key];
+          return values;
+        };
         const paint = (values: typeof updates) => {
           setItems((p) =>
             p.map((i) =>
@@ -438,18 +488,18 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         };
         push("scheduleItem", {
           label: "updateScheduleItem",
-          confirm: repeatConfirm(prev),
+          confirm: repeatConfirm(before),
           ...reversible(
-            () => paint(prevValues),
+            () => paint(prevValues()),
             () => paint(updates),
-            () => ds.updateScheduleItem(id, prevValues),
+            () => ds.updateScheduleItem(id, prevValues()),
             () => ds.updateScheduleItem(id, updates),
             "Update",
           ),
         });
       }
     },
-    [ds, push, findItem, setItems, mirror, reread],
+    [ds, push, findItem, setItems, mirror],
   );
 
   // ── Complete toggle ─────────────────────────────────────────────────

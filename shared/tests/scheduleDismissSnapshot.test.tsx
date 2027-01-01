@@ -76,7 +76,6 @@ function setup(rows: ScheduleItem[]) {
       setItems,
       setDeletedItems,
       mirror,
-      reread: () => Promise.resolve(),
     });
   });
   return {

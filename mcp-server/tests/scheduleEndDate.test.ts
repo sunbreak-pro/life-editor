@@ -230,6 +230,93 @@ describe("update_schedule_item on an event that runs over several days", () => {
     assertChecksHold();
   });
 
+  describe("given its times back", () => {
+    const night = { start_time: "22:00", end_time: "00:00" };
+    const allDay = (over: Record<string, unknown> = {}) =>
+      event("si-1", "2026-09-10", { is_all_day: true, ...night, ...over });
+
+    it("ends where it did before it was all-day", async () => {
+      install([
+        event("si-1", "2026-09-10", { ...night, end_date: "2026-09-13" }),
+      ]);
+
+      await callTool("update_schedule_item", { id: "si-1", is_all_day: true });
+      expect(row("si-1")).toMatchObject({
+        end_date: "2026-09-12",
+        end_time: null,
+      });
+
+      await callTool("update_schedule_item", {
+        id: "si-1",
+        is_all_day: false,
+        ...night,
+      });
+      expect(row("si-1")).toMatchObject({ ...night, end_date: "2026-09-13" });
+      assertChecksHold();
+    });
+
+    // The app keeps the times of an all-day event, so none have to be given.
+    it.each([
+      [
+        "at 0:00 after the last day",
+        { end_date: "2026-09-12" },
+        {},
+        "2026-09-13",
+      ],
+      ["at 0:00 after its one day", {}, {}, "2026-09-11"],
+      [
+        "as many days on, moved with date",
+        { end_date: "2026-09-12" },
+        { date: "2026-09-20" },
+        "2026-09-23",
+      ],
+      [
+        "on the end_date it is given",
+        { end_date: "2026-09-12" },
+        { end_date: "2026-09-12" },
+        "2026-09-12",
+      ],
+      [
+        "on the last day for the end_time it is given",
+        { end_date: "2026-09-12" },
+        { end_time: "09:00" },
+        "2026-09-12",
+      ],
+      [
+        "on its one day when it never had times",
+        { start_time: "00:00" },
+        {},
+        null,
+      ],
+      [
+        "on its one day as an occurrence of a repeat",
+        { routine_item_id: "routine-1", source_date: "2026-09-10" },
+        {},
+        null,
+      ],
+    ])("ends %s", async (_name, over, args, end) => {
+      install([allDay(over)]);
+
+      const updated = await call("update_schedule_item", {
+        id: "si-1",
+        is_all_day: false,
+        ...args,
+      });
+
+      expect(updated.endDate).toBe(end);
+      expect(row("si-1").end_date).toBe(end);
+      assertChecksHold();
+    });
+
+    it("keeps its end date when it had its times all along", async () => {
+      install([allDay({ is_all_day: false, end_date: "2026-09-13" })]);
+
+      await callTool("update_schedule_item", { id: "si-1", is_all_day: false });
+
+      expect(row("si-1").end_date).toBe("2026-09-13");
+    });
+  });
+
   it("leaves end_date out of a patch that moves nothing", async () => {
     install([trip()]);
 

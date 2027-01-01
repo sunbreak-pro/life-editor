@@ -62,7 +62,12 @@ export interface ScheduleItemsMirrorAccess {
    */
   findItem: (id: string) => ScheduleItem | undefined;
   upsert: (item: ScheduleItem) => void;
-  patch: (id: string, patch: Partial<ScheduleItem>) => void;
+  /** Given a function, the patch is made from the row the host holds. */
+  patch: (
+    id: string,
+    patch:
+      Partial<ScheduleItem> | ((row: ScheduleItem) => Partial<ScheduleItem>),
+  ) => void;
   remove: (id: string) => void;
   /**
    * Put a row back on screen: replace it wholesale when the caller still holds
@@ -108,8 +113,14 @@ export function useScheduleItemsViewMirror(
     viewMirrorRef.current?.upsert(item);
   }, []);
 
-  const patch = useCallback((id: string, next: Partial<ScheduleItem>) => {
-    viewMirrorRef.current?.patch(id, next);
+  const patch = useCallback<ScheduleItemsMirrorAccess["patch"]>((id, next) => {
+    const mirror = viewMirrorRef.current;
+    if (typeof next !== "function") {
+      mirror?.patch(id, next);
+      return;
+    }
+    const row = mirror?.find(id);
+    if (row) mirror?.patch(id, next(row));
   }, []);
 
   const remove = useCallback((id: string) => {

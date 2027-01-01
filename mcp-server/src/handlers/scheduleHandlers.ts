@@ -12,6 +12,7 @@ import {
   eventOverlaps,
   reachesDate,
   shiftEndDate,
+  timedEndDate,
 } from "../utils/eventSpan.js";
 import {
   META_COLUMNS,
@@ -361,6 +362,7 @@ async function insertScheduleItem(
  * does in the app. Both columns go out in one UPDATE, so the table's CHECK
  * never sees a start past the end. Turned all-day, the event stays on the days
  * the calendar shows it on, which drops a last day hidden by an end at 0:00.
+ * Given times again, one that ends at 0:00 gets that day back.
  *
  * An occurrence of a repeating event is refused before anything is written:
  * it stands for one day of its series, and the same CHECK would answer with a
@@ -372,7 +374,20 @@ function endDateChange(
 ): string | null | undefined {
   if (args.end_date === undefined) {
     const currentEnd = eventEndDate(current);
-    const end = args.is_all_day ? allDayEndDate(current) : currentEnd;
+    let end = currentEnd;
+    if (args.is_all_day) {
+      end = allDayEndDate(current);
+    } else if (
+      args.is_all_day === false &&
+      current.is_all_day &&
+      current.routine_item_id === null
+    ) {
+      end = timedEndDate({
+        ...current,
+        start_time: args.start_time ?? current.start_time,
+        end_time: args.end_time ?? current.end_time,
+      });
+    }
     if (args.date !== undefined && current.start_at !== null && end !== null) {
       return shiftEndDate(end, current.start_at, args.date);
     }

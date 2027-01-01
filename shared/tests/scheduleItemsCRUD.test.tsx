@@ -440,77 +440,6 @@ describe("an event's last day (#3181)", () => {
     expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
-  /*
-   * The grid's own list is read again by the host, and that is the one the
-   * user drags from. This hook looks in its own list first.
-   */
-  it("undoes an edit to what was stored, not to a move that was refused", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ds, commands, hook } = await renderWith(item("s-1"));
-    const move = (date: string) =>
-      act(async () => {
-        hook.result.current.updateScheduleItem("s-1", { date });
-      });
-
-    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(
-      new Error("Failed to fetch"),
-    );
-    await move("2026-08-15");
-    expect(hook.result.current.items[0].date).toBe(TODAY);
-
-    await move("2026-08-14");
-    await act(() => commands[1].undo());
-    expect(sent(ds, 2)).toEqual({ start_at: TODAY });
-  });
-
-  // Offline, the read after the write fails as well. `error` would have the
-  // calendar replaced by a load error, over an edit that has its own notice.
-  it("raises no load error when the day cannot be read again either", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ds, hook } = await renderWith(item("s-1"));
-    const offline = new Error("Failed to fetch");
-    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(offline);
-    vi.mocked(ds.fetchScheduleItemsByDateAll).mockRejectedValueOnce(offline);
-    const onFailed = vi.fn();
-    await act(async () => {
-      hook.result.current.updateScheduleItem(
-        "s-1",
-        { title: "renamed" },
-        { onFailed },
-      );
-    });
-
-    expect(ds.fetchScheduleItemsByDateAll).toHaveBeenCalledTimes(2);
-    expect(onFailed).toHaveBeenCalledTimes(1);
-    expect(hook.result.current.error).toBeNull();
-    expect(hook.result.current.items).toHaveLength(1);
-  });
-
-  it("does not put the day it left back on screen when that read is late", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ds, hook } = await renderWith(item("s-1"));
-    let answer: (rows: ScheduleItem[]) => void = () => {};
-    vi.mocked(ds.fetchScheduleItemsByDateAll).mockImplementation((date) =>
-      date === TODAY
-        ? new Promise((resolve) => {
-            answer = resolve;
-          })
-        : Promise.resolve([item("s-2", { date })]),
-    );
-    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(
-      new Error("Failed to fetch"),
-    );
-    await act(async () => {
-      hook.result.current.updateScheduleItem("s-1", { title: "renamed" });
-    });
-
-    hook.rerender({ d: "2026-08-20" });
-    await waitFor(() => expect(hook.result.current.items[0].id).toBe("s-2"));
-    await act(async () => answer([item("s-1")]));
-
-    expect(hook.result.current.items.map((i) => i.id)).toEqual(["s-2"]);
-  });
-
   it("undoes to none when the row it had ended on its first day", async () => {
     const { ds, commands, hook } = await renderWith(
       item("s-1", { endDate: TODAY }),
@@ -595,6 +524,156 @@ describe("an event's last day (#3181)", () => {
 
     expect(sent(ds, 0)).toEqual({ end_date: null });
     expect(hook.result.current.items[0].endDate).toBeUndefined();
+  });
+});
+
+/*
+ * #3181 — an edit whose write is refused. What it painted comes off both lists
+ * again, or the next edit would take it for the value to undo to. No list is
+ * read again here: after a lost write, that read is likely lost too.
+ */
+describe("an edit that did not land", () => {
+  const offline = () => new Error("Failed to fetch");
+
+  /** The row in the grid's list, and in the anchored day's only on TODAY. */
+  async function renderOnGrid(row: ScheduleItem) {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ds } = makeDS({
+      fetchScheduleItemsByDateAll: vi.fn(() =>
+        Promise.resolve(row.date === TODAY ? [row] : []),
+      ),
+    });
+    const { undoRedo, commands } = makeHistory();
+    const hook = await renderAPI(ds, undoRedo);
+    const { mirror, rows } = makeFakeMirror([row]);
+    act(() => {
+      hook.result.current.registerViewMirror(mirror);
+    });
+    return {
+      ds,
+      commands,
+      mirror,
+      /** The host's order: the hook first, then its own list. */
+      edit: (
+        patch: Partial<ScheduleItem>,
+        opts?: { skipUndo?: boolean; onFailed?: () => void },
+      ) =>
+        act(async () => {
+          hook.result.current.updateScheduleItem(row.id, patch, opts);
+          mirror.patch(row.id, patch);
+        }),
+      /** The row in every list that holds it. */
+      shown: () => [...hook.result.current.items, ...rows()],
+      /** The next write, left open until the test settles it. */
+      holdWrite: () => {
+        let refuse: () => void = () => {};
+        vi.mocked(ds.updateScheduleItem).mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              refuse = () => reject(offline());
+            }),
+        );
+        return () => act(async () => refuse());
+      },
+      written: () =>
+        vi.mocked(ds.updateScheduleItem).mock.calls.map(([, u]) => u),
+    };
+  }
+
+  const expectShown = (
+    rows: ScheduleItem[],
+    count: number,
+    fields: Partial<ScheduleItem>,
+  ) => {
+    expect(rows).toHaveLength(count);
+    for (const row of rows) expect(row).toMatchObject(fields);
+  };
+
+  describe.each([
+    ["today", TODAY, 2],
+    ["another day", "2026-08-20", 1],
+  ])("on %s", (_name, date, lists) => {
+    it("leaves the next edit to be undone to what was stored", async () => {
+      const grid = await renderOnGrid(item("s-1", { date }));
+      vi.mocked(grid.ds.updateScheduleItem).mockRejectedValueOnce(offline());
+      vi.mocked(grid.ds.fetchScheduleItemsByDateAll).mockRejectedValue(
+        offline(),
+      );
+
+      await grid.edit({ date: "2026-08-25" });
+      expectShown(grid.shown(), lists, { date });
+
+      await grid.edit({ date: "2026-08-24" });
+      await act(() => grid.commands[1].undo());
+      expect(grid.written()[2]).toEqual({ date });
+      expectShown(grid.shown(), lists, { date });
+    });
+
+    it("keeps a newer value of the same field, undone to what was stored", async () => {
+      const grid = await renderOnGrid(item("s-1", { date }));
+      const refuse = grid.holdWrite();
+      await grid.edit({ date: "2026-08-25" });
+      await grid.edit({ date: "2026-08-24" });
+
+      await refuse();
+      expectShown(grid.shown(), lists, { date: "2026-08-24" });
+
+      // Copied off the screen while the refused day was still on it.
+      await act(() => grid.commands[1].undo());
+      expect(grid.written()[2]).toEqual({ date });
+    });
+
+    it("keeps another field saved meanwhile", async () => {
+      const grid = await renderOnGrid(item("s-1", { date }));
+      const refuse = grid.holdWrite();
+      await grid.edit({ date: "2026-08-25" });
+      await grid.edit({ memo: "passport" });
+
+      await refuse();
+      expectShown(grid.shown(), lists, { date, memo: "passport" });
+    });
+  });
+
+  it.each([
+    ["in the order they were made", [0, 1]],
+    ["in the other order", [1, 0]],
+  ])("is back to what was stored when two are refused %s", async (_n, order) => {
+    const grid = await renderOnGrid(item("s-1"));
+    const refusals = [grid.holdWrite()];
+    await grid.edit({ date: "2026-08-15" });
+    refusals.push(grid.holdWrite());
+    await grid.edit({ date: "2026-08-14" });
+
+    for (const i of order) await refusals[i]();
+    expectShown(grid.shown(), 2, { date: TODAY });
+  });
+
+  it("gets its end date back, on a copy that lost the field as well", async () => {
+    const grid = await renderOnGrid(item("s-1", { endDate: "2026-08-15" }));
+    const refuse = grid.holdWrite();
+    await grid.edit({ endDate: undefined });
+    act(() => grid.mirror.upsert(item("s-1")));
+
+    await refuse();
+    expectShown(grid.shown(), 2, { endDate: "2026-08-15" });
+  });
+
+  it("is put back before the host is told, undoable or not", async () => {
+    const grid = await renderOnGrid(item("s-1"));
+    vi.mocked(grid.ds.updateScheduleItem).mockRejectedValueOnce(offline());
+    let told: string | undefined;
+    await grid.edit(
+      { title: "renamed" },
+      {
+        skipUndo: true,
+        onFailed: () => {
+          told = grid.mirror.find("s-1")?.title;
+        },
+      },
+    );
+    expect(told).toBe("s-1");
+    expectShown(grid.shown(), 2, { title: "s-1" });
+    expect(grid.commands).toEqual([]);
   });
 });
 
