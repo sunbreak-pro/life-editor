@@ -46,7 +46,7 @@ import { clipboardTextSerializer } from "./clipboardText";
 /*
  * Lean web Notes rich-text editor (S3). A deliberately reduced
  * re-implementation of frontend/src/components/shared/RichTextEditor.tsx
- * — the marks/blocks Notes needs: headings (1-3), bullet/ordered/checkbox
+ * — the marks/blocks Notes needs: headings (1-4), bullet/ordered/checkbox
  * (todo) lists, blockquote, inline code + code block, bold / italic /
  * strike, links. A "/" slash-command menu inserts the block types
  * (slashCommand.ts); checkbox lists also accept the "[] " input shortcut
@@ -471,6 +471,7 @@ export function RichTextEditor({
                   heading1: t("blockMenu.turnIntoItems.heading1"),
                   heading2: t("blockMenu.turnIntoItems.heading2"),
                   heading3: t("blockMenu.turnIntoItems.heading3"),
+                  heading4: t("blockMenu.turnIntoItems.heading4"),
                   bulletList: t("blockMenu.turnIntoItems.bulletList"),
                   orderedList: t("blockMenu.turnIntoItems.orderedList"),
                   taskList: t("blockMenu.turnIntoItems.taskList"),
