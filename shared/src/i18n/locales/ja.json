@@ -405,7 +405,24 @@
         "untitled": "無題の折りたたみ"
       },
       "callout": {
-        "openPicker": "コールアウトの絵文字と色を選ぶ"
+        "openPicker": "コールアウトの絵文字と色を選ぶ",
+        "title": "コールアウト",
+        "close": "コールアウトの設定を閉じる",
+        "emoji": "絵文字",
+        "moreEmoji": "もっと表示する",
+        "closeEmoji": "絵文字の一覧を閉じる",
+        "noEmoji": "絵文字なし",
+        "color": "背景の色",
+        "colors": {
+          "default": "灰",
+          "blue": "青",
+          "green": "緑",
+          "yellow": "黄",
+          "red": "赤",
+          "purple": "紫"
+        },
+        "unwrap": "囲みだけを外す",
+        "delete": "中身ごと消す"
       },
       "conflict": {
         "message": "編集中に、このノートが別の場所で更新されました。あなたの最新の変更はまだ保存されていません。残す内容を選んでください。",

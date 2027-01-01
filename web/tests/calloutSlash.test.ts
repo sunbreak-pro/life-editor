@@ -57,9 +57,9 @@ describe("the slash menu's callout (#3148)", () => {
 
   it("sits between the lists and the table, named in both languages", () => {
     const ids = buildSlashItems(labelsOf(en)).map((i) => i.id);
-    expect(ids.slice(ids.indexOf("taskList"), ids.indexOf("table") + 1)).toEqual(
-      ["taskList", "callout", "table"],
-    );
+    expect(
+      ids.slice(ids.indexOf("taskList"), ids.indexOf("table") + 1),
+    ).toEqual(["taskList", "callout", "table"]);
     const title = (catalog: typeof en | typeof ja) =>
       buildSlashItems(labelsOf(catalog)).find((i) => i.id === "callout")?.title;
     expect(title(en)).toBe("Callout");
@@ -138,6 +138,13 @@ describe("the callout's look (#3148)", () => {
     expect(box).toMatch(/gap:\s*0\.625rem;/);
     expect(box).not.toMatch(/border-left|border-inline/);
     expect(rule(`${CALLOUT}__glyph`)).toMatch(/font-size:\s*1\.125rem;/);
+  });
+
+  it("gives the emoji and the plus that stands for none one width", () => {
+    const width = /min-width:\s*([\d.]+)rem;/.exec(rule(`${CALLOUT}__emoji`));
+    // Segoe UI Emoji advances 1.37 of the glyph's 1.125rem.
+    expect(Number(width?.[1])).toBeGreaterThanOrEqual(1.37 * 1.125);
+    expect(rule(`${CALLOUT}__emoji[data-empty]`)).not.toMatch(/width|padding/);
   });
 
   it("mixes 12% of each colour's tone into the page", () => {

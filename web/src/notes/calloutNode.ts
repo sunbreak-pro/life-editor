@@ -26,7 +26,7 @@ import { FOCUS_RING, isImeComposing } from "@life-editor/shared";
  * and attachment (#1404) are: a note authored through one surface has to open
  * on every other one, so the schema must know the node everywhere.
  *
- *   attrs.color     one of default / blue / green / yellow / purple / red
+ *   attrs.color     one of default / blue / green / yellow / red / purple
  *   attrs.emoji     the emoji at the top left, null for none
  *   attrs.showIcon  false on old callouts whose emoji was switched off
  *   attrs.iconName  lucide icon name the MCP writer chose (default "Lightbulb")
@@ -60,19 +60,20 @@ import { FOCUS_RING, isImeComposing } from "@life-editor/shared";
 export const CALLOUT_NODE_TYPE = "callout";
 
 /**
- * The colours a callout can be given: "default" for a new one, and the five
- * `markdownToTiptap`'s ALERT_MAP writes. An unknown value is kept in the JSON
- * and simply falls back to the neutral treatment in CSS, because notes written
- * by the retired `generate_content` (#3044) can hold a free-form string and
- * must never cost the user their document.
+ * The colours a callout can be given, in the order the picker shows them:
+ * "default" for a new one, and the five `markdownToTiptap`'s ALERT_MAP writes.
+ * An unknown value is kept in the JSON and simply falls back to the neutral
+ * treatment in CSS, because notes written by the retired `generate_content`
+ * (#3044) can hold a free-form string and must never cost the user their
+ * document.
  */
 export const CALLOUT_COLORS = [
   "default",
   "blue",
   "green",
   "yellow",
-  "purple",
   "red",
+  "purple",
 ] as const;
 
 export type CalloutColor = (typeof CALLOUT_COLORS)[number];
@@ -91,6 +92,7 @@ export function calloutEmojiOf(node: ProseMirrorNode): string | null {
 export interface CalloutPickerRequest {
   /** Where the callout starts in the document, at the time of the press. */
   pos: number;
+  /** The button. A second press on the same one closes what the first opened. */
   anchor: HTMLElement;
 }
 

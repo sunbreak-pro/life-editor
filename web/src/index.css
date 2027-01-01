@@ -231,6 +231,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* Room for an emoji, which a font draws wider than its size (Segoe UI Emoji:
+     1.37 of it). The plus is narrower, and the text would move when the one
+     takes the other's place. */
+  min-width: 1.5625rem;
   /* One line of text high, so the emoji sits on the callout's first line. */
   height: 1.6em;
   padding: 0;

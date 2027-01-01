@@ -406,7 +406,24 @@
         "untitled": "Untitled toggle"
       },
       "callout": {
-        "openPicker": "Choose the callout's emoji and colour"
+        "openPicker": "Choose the callout's emoji and colour",
+        "title": "Callout",
+        "close": "Close the callout's settings",
+        "emoji": "Emoji",
+        "moreEmoji": "Show more",
+        "closeEmoji": "Close the emoji list",
+        "noEmoji": "No emoji",
+        "color": "Background colour",
+        "colors": {
+          "default": "Grey",
+          "blue": "Blue",
+          "green": "Green",
+          "yellow": "Yellow",
+          "red": "Red",
+          "purple": "Purple"
+        },
+        "unwrap": "Remove the box only",
+        "delete": "Delete with its contents"
       },
       "conflict": {
         "message": "This note was changed somewhere else while you were editing it. Your latest changes are not saved yet. Choose what to keep.",
