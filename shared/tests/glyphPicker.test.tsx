@@ -11,6 +11,8 @@ import {
   clearRecentGlyphs,
   recordGlyphPicked,
 } from "../src/hooks/useRecentGlyphs";
+import en from "../src/i18n/locales/en.json";
+import ja from "../src/i18n/locales/ja.json";
 import { GLYPH_PICKER_LABELS as L } from "./tagHubLabels";
 
 /*
@@ -133,6 +135,105 @@ describe("GlyphPicker — the tabs", () => {
     expect(screen.queryAllByRole("option", { selected: true })).toEqual([]);
     fireEvent.keyDown(search(), { key: "Enter" });
     expect(onPick).not.toHaveBeenCalled();
+  });
+});
+
+describe("GlyphPicker — the example in the search field", () => {
+  // The word has to answer on the tab that shows it, or the field advertises a
+  // search that finds nothing.
+  const exampleIn = (text: string): string => {
+    const word = /(?:e\.g\.|例:)\s*([^)）]+)[)）]/.exec(text)?.[1];
+    if (!word) throw new Error(`no example in ${text}`);
+    return word;
+  };
+
+  it.each([
+    ["en", "emoji", en.glyphPicker.searchEmoji, L.emojiTab],
+    ["en", "icon", en.glyphPicker.searchIcon, L.iconTab],
+    ["ja", "emoji", ja.glyphPicker.searchEmoji, L.emojiTab],
+    ["ja", "icon", ja.glyphPicker.searchIcon, L.iconTab],
+  ])("finds something in %s on the %s tab", (_lang, _kind, text, name) => {
+    renderPicker();
+    fireEvent.click(tab(name));
+
+    type(exampleIn(text));
+
+    expect(shown()).not.toEqual([]);
+  });
+});
+
+/*
+ * jsdom has no scrollIntoView and measures every box as 0, so the call is a stub
+ * and the two bars are given their heights. Where the cell ends up is a browser
+ * check; what is pinned is which cell is asked for, and what it has to clear.
+ */
+describe("GlyphPicker — the keyboard cursor stays in view", () => {
+  const scrolled: { name: string | null; top: string; bottom: string }[] = [];
+  const last = () => scrolled[scrolled.length - 1];
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (this: HTMLElement, options) {
+      expect(options).toEqual({ block: "nearest" });
+      scrolled.push({
+        name: this.getAttribute("aria-label"),
+        top: this.style.scrollMarginTop,
+        bottom: this.style.scrollMarginBottom,
+      });
+    };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const height = this.classList.contains("sticky")
+          ? this.contains(screen.queryByRole("combobox"))
+            ? 96.5
+            : 36
+          : 0;
+        return { height } as DOMRect;
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    // @ts-expect-error -- put back jsdom's own state: there is no such method.
+    delete Element.prototype.scrollIntoView;
+  });
+
+  it("follows the arrows, clear of the bars at the top and the foot", () => {
+    renderPicker();
+
+    fireEvent.keyDown(search(), { key: "ArrowUp" });
+    expect(last()).toEqual({
+      name: TAG_EMOJI_CHOICES[TAG_EMOJI_CHOICES.length - 1],
+      top: "96.5px",
+      bottom: "36px",
+    });
+
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    expect(last().name).toBe(TAG_EMOJI_CHOICES[0]);
+    expect(scrolled).toHaveLength(2);
+  });
+
+  it("goes to the first match, also when typing on leaves it the same", () => {
+    renderPicker();
+
+    type("すし");
+    expect(last().name).toBe("🍣");
+
+    // The list may have been scrolled by hand between the two.
+    type("すし ");
+    expect(scrolled).toHaveLength(2);
+  });
+
+  it("leaves the grid alone for a mouse", () => {
+    renderPicker();
+    const cell = screen.getByRole("option", { name: "🍣" });
+
+    fireEvent.mouseOver(cell);
+    fireEvent.mouseDown(cell);
+    fireEvent.click(tab(L.iconTab));
+
+    expect(scrolled).toEqual([]);
   });
 });
 
@@ -303,6 +404,16 @@ describe("GlyphPicker — its frame", () => {
 
     expect(onPick).toHaveBeenCalledExactlyOnceWith("🍣");
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("overlaps the edge of the scrolling area with both bars", () => {
+    renderPicker();
+
+    // By 1px: the phone's sheet is a fraction of a pixel tall, and the glyphs
+    // passing behind showed as a line between the bar and the edge.
+    const [head, foot] = dialog().querySelectorAll(".sticky");
+    expect(head).toHaveClass("-top-px", "pt-px", "bg-lumen-bg");
+    expect(foot).toHaveClass("-bottom-px", "pb-px", "bg-lumen-bg");
   });
 
   it("draws nothing while closed, and starts afresh on the next open", () => {

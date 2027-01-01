@@ -35,10 +35,11 @@
  * returns null and the caller draws its default glyph. Checked against the
  * live DB before switching (`select distinct icon from wiki_tags where icon is
  * not null`): the only stored names are "Clock" and "File", both curated then
- * and still curated now. The picker is the only writer and it can only emit
- * these names, so no stored value can fall outside the map. If a future
- * feature needs free-form names, add them to TAG_ICONS rather than reaching
- * for the registry object again.
+ * and still curated now. The picker is the only writer, and it can only emit
+ * these names or an emoji (#3168), which is told apart before the map is asked,
+ * so no stored name can fall outside it. If a future feature needs free-form
+ * names, add them to TAG_ICONS rather than reaching for the registry object
+ * again.
  */
 
 import {

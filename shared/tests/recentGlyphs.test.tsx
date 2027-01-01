@@ -54,6 +54,52 @@ describe("recent glyphs", () => {
     expect(result.current).toEqual(["🔥"]);
   });
 
+  it("keeps what another tab picked in the meantime", () => {
+    recordGlyphPicked("🔥");
+    // The other tab's write: this one is told nothing until the event below.
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["🍣", "🔥"]));
+
+    recordGlyphPicked("Star");
+
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual([
+      "Star",
+      "🍣",
+      "🔥",
+    ]);
+  });
+
+  it("shows another tab's pick, and its clearing, as they happen", () => {
+    const { result, unmount } = renderHook(() => useRecentGlyphs());
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["🍣"]));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
+    });
+    expect(result.current).toEqual(["🍣"]);
+
+    localStorage.clear();
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(result.current).toEqual([]);
+
+    const remove = vi.spyOn(window, "removeEventListener");
+    unmount();
+    expect(remove).toHaveBeenCalledWith("storage", expect.any(Function));
+  });
+
+  it("keeps the session's picks when storage is full", () => {
+    recordGlyphPicked("🔥");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+
+    recordGlyphPicked("🍣");
+    recordGlyphPicked("Star");
+
+    expect(recent()).toEqual(["Star", "🍣", "🔥"]);
+  });
+
   it("is read back after a restart, and swept by a settings reset", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(["🍣", "Star"]));
     expect(recent()).toEqual(["🍣", "Star"]);

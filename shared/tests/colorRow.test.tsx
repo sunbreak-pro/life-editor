@@ -136,17 +136,16 @@ describe("ColorRow — the chosen one", () => {
 });
 
 describe("ColorRow — one line, at the phone's control height", () => {
-  it("narrows its columns instead of wrapping", () => {
+  it("narrows its columns, and wraps only once one would pass 1.5rem", () => {
     renderRow();
 
     expect(row()).toHaveClass(
       "grid",
-      "grid-flow-col",
       "min-w-0",
-      "auto-cols-[minmax(0,2rem)]",
-      "max-md:auto-cols-[minmax(0,var(--spacing-lumen-control-narrow))]",
+      "grid-cols-[repeat(auto-fit,minmax(1.5rem,1fr))]",
     );
-    expect(row().className).not.toMatch(/wrap|grid-cols-|gap-/);
+    // A gap would eat into the columns on a 360px phone.
+    expect(row().className).not.toMatch(/gap-/);
     for (const cell of row().children) {
       // A width floor of its own would push the last circle past the sheet.
       expect(cell).toHaveClass("min-w-0", "w-full", ...CARD_BTN_TAP.split(" "));
@@ -159,6 +158,20 @@ describe("ColorRow — one line, at the phone's control height", () => {
         "rounded-full",
       );
     }
+  });
+
+  it.each([
+    ["the tag editors' ten", {}, "10"],
+    ["a host's row without the two ends", { noneLabel: undefined, otherLabel: undefined }, "8"],
+  ])("is never wider than its circles: %s", (_what, over, count) => {
+    renderRow(over);
+
+    expect(row().children).toHaveLength(Number(count));
+    expect(row().style.getPropertyValue("--color-row-cells")).toBe(count);
+    expect(row()).toHaveClass(
+      "max-w-[calc(var(--color-row-cells)*2rem)]",
+      "max-md:max-w-[calc(var(--color-row-cells)*var(--spacing-lumen-control-narrow))]",
+    );
   });
 
   it("paints the colour and the ring on the dot, not on the hit area", () => {

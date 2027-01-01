@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "./cn";
 import { TAG_ROW_COLORS } from "./colorPresets";
@@ -8,10 +9,13 @@ import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "./styleTokens";
  * offer, and any other one. Both tag editors draw it, and a host with colours
  * of its own passes them in `colors`.
  *
- * It stays on ONE line at any width. Ten circles at the phone's control size
- * need 18.3rem, and a tag editor in a sheet on a 360px phone has less, so each
- * column has that size as its ceiling and narrows with the row, and the circle
- * narrows with its column. The height stays at the phone's control height.
+ * It is ONE line in every sheet and panel it was drawn for. Ten circles at the
+ * phone's control size need 18.3rem, and a tag editor in a sheet on a 360px phone
+ * has less, so each column has that size as its ceiling and narrows with the row,
+ * and the circle narrows with its column. The height stays at the phone's control
+ * height. The columns stop at 1.5rem and the row wraps below that: the tag
+ * screen's editor is under 10rem wide in a small Desktop window, and one line
+ * there left circles too small to tell apart or to hit.
  *
  * Pure presentation (§6.4): copy is injected, lumen-* tokens only. The colours
  * themselves are user data, applied inline.
@@ -84,14 +88,22 @@ export function ColorRow({
 }: ColorRowProps): React.JSX.Element {
   const isOther =
     value !== null && !colors.some((color) => sameColor(color.value, value));
+  const cells =
+    colors.length +
+    (noneLabel === undefined ? 0 : 1) +
+    (otherLabel === undefined ? 0 : 1);
 
   return (
     <div
       role="group"
       aria-label={label}
+      // The ceiling sits on the row and not in the tracks: `auto-fit` counts
+      // columns by a track's fixed maximum, so a 2rem one there would wrap the
+      // row as soon as ten of those no longer fit.
+      style={{ "--color-row-cells": cells } as CSSProperties}
       className={cn(
-        "grid w-full min-w-0 grid-flow-col justify-start",
-        "auto-cols-[minmax(0,2rem)] max-md:auto-cols-[minmax(0,var(--spacing-lumen-control-narrow))]",
+        "grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(1.5rem,1fr))]",
+        "max-w-[calc(var(--color-row-cells)*2rem)] max-md:max-w-[calc(var(--color-row-cells)*var(--spacing-lumen-control-narrow))]",
       )}
     >
       {noneLabel !== undefined && (

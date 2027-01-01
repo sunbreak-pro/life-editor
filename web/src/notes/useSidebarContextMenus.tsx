@@ -305,9 +305,9 @@ export function useSidebarContextMenus({
             y: tagMenu.anchorPoint?.y ?? 0,
           }}
           label={`${editTag.name}: ${t("connect.editTag")}`}
-          // #1886 — 320 squeezed the name field, the icon row and the twelve
-          // swatches together. The panel may spill over the main column; the
-          // popover's viewport clamp keeps it on screen at the new width.
+          // #1886 — 320 squeezed the name field, the icon row and the color row
+          // together. The panel may spill over the main column; the popover's
+          // viewport clamp keeps it on screen at the new width.
           width={TAG_EDIT_PANEL_WIDTH}
           summary={editBlock}
           // The glyph picker is a dialog of its own and has to draw over this.

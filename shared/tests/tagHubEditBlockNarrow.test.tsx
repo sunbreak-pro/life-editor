@@ -52,7 +52,6 @@ describe("tag edit block — sizes on narrow (#2499, #3215)", () => {
     const row = screen.getByRole("group", { name: LABELS.colorLabel });
 
     // How the row sizes itself is pinned in colorRow.test.tsx.
-    expect(row).toHaveClass("grid-flow-col");
     expect(
       within(row)
         .getAllByRole("button")

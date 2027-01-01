@@ -234,6 +234,28 @@ function GlyphPanel({
     section.choices.map((glyph) => ({ glyph, id: cellId(section, glyph) })),
   );
   const activeCell = active === null ? undefined : cells[active];
+  const activeId = activeCell?.id;
+
+  /*
+   * Bring the cell Enter would take into view: focus stays in the field, so the
+   * browser scrolls nothing by itself. Both bars lie over the grid, so the cell
+   * has to clear them as well, and their heights are read off the page because
+   * they follow the font-size setting. Only the cursor and the query run this;
+   * a user scrolling with the mouse is left alone. The optional call is for
+   * jsdom, which has no scrollIntoView.
+   */
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const footRef = useRef<HTMLDivElement | null>(null);
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const cell = activeRef.current;
+    if (activeId === undefined || !cell) return;
+    const height = (bar: HTMLElement | null) =>
+      `${bar?.getBoundingClientRect().height ?? 0}px`;
+    cell.style.scrollMarginTop = height(headRef.current);
+    cell.style.scrollMarginBottom = height(footRef.current);
+    cell.scrollIntoView?.({ block: "nearest" });
+  }, [activeId, query]);
 
   // The field is the first thing the panel is for. Done here, on mount, rather
   // than left to the dialog's own "first focusable" pass: that pass runs a frame
@@ -288,8 +310,13 @@ function GlyphPanel({
     <div className="flex min-h-full flex-col">
       {/* Sticky so the tabs, the field and the count stay put while the grid
           scrolls under them inside the frame's body. The background is the
-          opaque panel token, never a translucent one: the glyphs pass behind. */}
-      <div className="sticky top-0 z-10 bg-lumen-bg pb-2">
+          opaque panel token, never a translucent one: the glyphs pass behind.
+          Both bars reach 1px past the edge: the frame's height is a fraction of
+          a pixel on a phone, and a line of glyphs showed through the gap. */}
+      <div
+        ref={headRef}
+        className="sticky -top-px z-10 bg-lumen-bg pb-2 pt-px"
+      >
         {kinds === "both" && (
           <SegmentedControl
             label={labels.tabs}
@@ -321,7 +348,7 @@ function GlyphPanel({
             aria-expanded
             aria-controls={gridId}
             aria-label={searchLabel}
-            aria-activedescendant={activeCell?.id}
+            aria-activedescendant={activeId}
             autoComplete="off"
             placeholder={searchLabel}
             value={query}
@@ -404,10 +431,11 @@ function GlyphPanel({
                 {section.choices.map((glyph) => {
                   const id = cellId(section, glyph);
                   const isCurrent = value === glyph;
-                  const isActive = id === activeCell?.id;
+                  const isActive = id === activeId;
                   return (
                     <button
                       key={glyph}
+                      ref={isActive ? activeRef : undefined}
                       id={id}
                       type="button"
                       role="option"
@@ -452,7 +480,10 @@ function GlyphPanel({
 
       {/* Held at the foot like the tabs at the top: under 150 glyphs the way
           back to the default would otherwise be a scroll away. */}
-      <div className="sticky bottom-0 z-10 mt-auto bg-lumen-bg pt-2">
+      <div
+        ref={footRef}
+        className="sticky -bottom-px z-10 mt-auto bg-lumen-bg pb-px pt-2"
+      >
         <button
           type="button"
           onClick={() => onPick(null)}
