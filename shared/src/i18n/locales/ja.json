@@ -814,6 +814,7 @@
     "editDetail": "詳細を編集",
     "itemActionsLabel": "予定の操作",
     "bubbleWhen": "{{month}}月{{day}}日（{{weekday}}）・{{time}}",
+    "bubbleDay": "{{month}}月{{day}}日（{{weekday}}）",
     "todoActionsLabel": "Todo の操作",
     "holidayActionsLabel": "祝日の操作",
     "todoOthersHeading": "その他の Todo",

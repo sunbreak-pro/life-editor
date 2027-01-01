@@ -820,6 +820,7 @@
     "editDetail": "Edit details",
     "itemActionsLabel": "Event actions",
     "bubbleWhen": "{{weekday}}, {{monthName}} {{day}} · {{time}}",
+    "bubbleDay": "{{weekday}}, {{monthName}} {{day}}",
     "todoActionsLabel": "Todo actions",
     "holidayActionsLabel": "Holiday actions",
     "todoOthersHeading": "Other todos",
