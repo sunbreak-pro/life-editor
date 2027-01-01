@@ -310,6 +310,8 @@ export function useSidebarContextMenus({
           // popover's viewport clamp keeps it on screen at the new width.
           width={TAG_EDIT_PANEL_WIDTH}
           summary={editBlock}
+          // The glyph picker is a dialog of its own and has to draw over this.
+          hostsDialogs
           onClose={() => setEditTagId(null)}
         />
       )}

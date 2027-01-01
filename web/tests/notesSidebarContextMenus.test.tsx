@@ -230,6 +230,11 @@ describe("Notes sidebar — right-clicking a tag (#1677)", () => {
       screen.getByRole("button", { name: "connect.edit.iconMore" }),
     );
 
+    // Under the picker (z-50), not over it.
+    expect(
+      screen.getByRole("dialog", { name: "Work: connect.editTag" }).className,
+    ).toContain("z-40");
+
     const option = screen.getByRole("option", { name: "🍣" });
     // The press the panel would take for one outside it.
     fireEvent.mouseDown(option);
