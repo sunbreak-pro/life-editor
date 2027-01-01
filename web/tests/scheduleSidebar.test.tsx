@@ -513,6 +513,86 @@ describe("ScheduleSidebar — 「その他の Todo」 (#2990)", () => {
     expect(screen.getByText("scheduleScreen.todoEmptyOthers")).toBeTruthy();
   });
 
+  /*
+   * #3254: the todo just made, while the tag filter hides it. When it is handed
+   * over is todoAddHiddenNotice.test.tsx's; here is what the column draws.
+   */
+  describe("the new todo the tag filter hides (#3254)", () => {
+    const hidden = (onClearFilter = vi.fn()) => ({
+      hiddenNew: { title: "Buy milk", onClearFilter },
+    });
+    const CLEAR = { name: "scheduleScreen.todoHiddenClearTags" };
+
+    it.each([
+      ["rows", OTHER, "Book the dentist"],
+      ["no rows", [], "scheduleScreen.todoEmptyOthers"],
+    ])("is said between the heading and a list with %s", (_name, addable, first) => {
+      render(<ScheduleSidebar {...withTodos({ addable, ...hidden() })} />);
+      const line = screen.getByText("scheduleScreen.todoHiddenByTags");
+      expect(
+        follows(screen.getByText("scheduleScreen.todoOthersHeading"), line),
+      ).toBe(true);
+      expect(follows(line, screen.getByText(first))).toBe(true);
+    });
+
+    it.each([true, false])("drops the filter from its button (wide: %s)", (isWide) => {
+      const onClearFilter = vi.fn();
+      render(
+        <ScheduleSidebar {...withTodos(hidden(onClearFilter), isWide)} />,
+      );
+      const button = screen.getByRole("button", CLEAR);
+      expect(button.className.split(" ")).toEqual(
+        expect.arrayContaining(CARD_BTN_TAP.split(" ")),
+      );
+      fireEvent.click(button);
+      expect(onClearFilter).toHaveBeenCalledTimes(1);
+    });
+
+    it("arrives in a live region that was already there", () => {
+      const view = render(<ScheduleSidebar {...withTodos()} />);
+      const region = screen.getByRole("status");
+      expect(region.textContent).toBe("");
+
+      view.rerender(<ScheduleSidebar {...withTodos(hidden())} />);
+      expect(screen.getByRole("status")).toBe(region);
+      expect(region.textContent).toContain("scheduleScreen.todoHiddenByTags");
+
+      view.rerender(<ScheduleSidebar {...withTodos({ hiddenNew: null })} />);
+      expect(region.textContent).toBe("");
+    });
+
+    it.each(["all", "events"] as const)(
+      "is not drawn under the %s kind, like the list it is about",
+      (value) => {
+        render(
+          <ScheduleSidebar
+            {...makeProps({ kind: { value }, todo: hidden() })}
+          />,
+        );
+        expect(screen.queryByText("scheduleScreen.todoHiddenByTags")).toBeNull();
+      },
+    );
+
+    it.each([
+      [
+        "ja",
+        "「牛乳を買う」は、タグの絞り込みで隠れています。",
+        "絞り込みを外す",
+      ],
+      [
+        "en",
+        "“牛乳を買う” is hidden by the tag filter.",
+        "Clear tag filter",
+      ],
+    ])("reads as a sentence in %s", (lng, line, button) => {
+      const t = i18n.getFixedT(lng);
+      expect(t("scheduleScreen.todoHiddenByTags", { title: "牛乳を買う" })).toBe(
+        line,
+      );
+      expect(t("scheduleScreen.todoHiddenClearTags")).toBe(button);
+    });
+  });
+
   // #2393: the todo a link pointed at, above the list, whatever the tag
   // filter left of the rows.
   it("shows the todo a link pointed at above the list", () => {

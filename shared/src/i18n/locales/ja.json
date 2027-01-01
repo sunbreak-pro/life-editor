@@ -769,6 +769,8 @@
     "holidayActionsLabel": "祝日の操作",
     "todoOthersHeading": "その他の Todo",
     "todoEmptyOthers": "その他の Todo はありません",
+    "todoHiddenByTags": "「{{title}}」は、タグの絞り込みで隠れています。",
+    "todoHiddenClearTags": "絞り込みを外す",
     "todoMoveToToday": "本日分へ移す",
     "todoRowEdit": "この Todo を編集",
     "todoRowMoveToTodayHint": "この Todo を本日分へ移します",

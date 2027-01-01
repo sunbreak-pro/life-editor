@@ -780,6 +780,43 @@ describe("TodayTodoTray heading actions", () => {
     ).toBe(true);
   });
 
+  // #3254: Schedule says there that the filter hides the todo just made.
+  describe("the notice over the other list", () => {
+    const renderWithNotice = (over: Partial<TodayTodoTrayProps> = {}) =>
+      render(
+        <TodayTodoTray
+          {...rows}
+          onToggleComplete={noop}
+          onOpenTodo={noop}
+          onAddCandidate={noop}
+          addableNotice={<p>hidden by the filter</p>}
+          labels={labels}
+          {...over}
+        />,
+      );
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it.each<[string, Partial<TodayTodoTrayProps>, () => Element]>([
+      ["its rows", {}, () => screen.getByText("Addable")],
+      [
+        "its empty line",
+        { addable: [] },
+        () => screen.getByText("empty addable"),
+      ],
+    ])("sits between the heading and %s", (_name, over, list) => {
+      renderWithNotice(over);
+      const notice = screen.getByText("hidden by the filter");
+      expect(follows(screen.getByText("add"), notice)).toBe(true);
+      expect(follows(notice, list())).toBe(true);
+    });
+
+    it("goes with the list when the list is filtered away", () => {
+      renderWithNotice({ hideOther: true });
+      expect(screen.queryByText("hidden by the filter")).toBeNull();
+    });
+  });
+
   // #2568: Schedule's headings are bold and primary; Briefing keeps the muted.
   it("draws strong headings only for a host that asks", () => {
     const { rerender } = render(
