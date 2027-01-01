@@ -1,6 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { markdownToTiptap } from "../src/utils/markdownToTiptap.js";
-import { table, type TipTapNode } from "../src/utils/tiptapJsonBuilder.js";
+import {
+  doc,
+  heading,
+  table,
+  type TipTapNode,
+} from "../src/utils/tiptapJsonBuilder.js";
+import {
+  roundTripsThroughMarkdown,
+  tiptapToMarkdown,
+} from "../src/utils/tiptapToMarkdown.js";
 
 /*
  * GFM tables in the Markdown every body writer takes (#3044). Before this,
@@ -135,5 +144,43 @@ describe("markdownToTiptap — headings need a space after # (#3116)", () => {
 
   it("keeps ###Title as paragraph text", () => {
     expect(markdownToTiptap("###Title").content[0].type).toBe("paragraph");
+  });
+});
+
+describe("markdownToTiptap — four heading levels (#3155)", () => {
+  it("reads one # to four as levels 1 to 4", () => {
+    for (const level of [1, 2, 3, 4] as const) {
+      expect(markdownToTiptap(`${"#".repeat(level)} 題`).content).toEqual([
+        heading(level, "題"),
+      ]);
+    }
+  });
+
+  it("takes ##### and ###### down to level 4, the last the app offers", () => {
+    for (const hashes of ["#####", "######"]) {
+      expect(markdownToTiptap(`${hashes} 題`).content).toEqual([
+        heading(4, "題"),
+      ]);
+    }
+  });
+
+  it("keeps #### through Markdown → TipTap → Markdown", () => {
+    const body = "### 親\n#### 題\n本文";
+    const stored = markdownToTiptap(body);
+    expect(tiptapToMarkdown(stored)).toBe(body);
+    expect(roundTripsThroughMarkdown(stored)).toBe(true);
+  });
+
+  it("still flags a stored level 5 or 6, which would come back as 4", () => {
+    // The editor's schema takes six levels, so a pasted h5 can be stored.
+    for (const level of [5, 6]) {
+      const stored = doc({
+        type: "heading",
+        attrs: { level },
+        content: [{ type: "text", text: "題" }],
+      });
+      expect(tiptapToMarkdown(stored)).toBe(`${"#".repeat(level)} 題`);
+      expect(roundTripsThroughMarkdown(stored)).toBe(false);
+    }
   });
 });

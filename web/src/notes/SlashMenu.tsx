@@ -11,7 +11,7 @@ import type { Editor, Range } from "@tiptap/core";
 
 /*
  * Slash-command menu (web Notes/Daily editor). The floating panel shown when the
- * user types "/" — headings 1–3 + bullet / ordered / checkbox lists. Pure
+ * user types "/" — headings 1–4 + bullet / ordered / checkbox lists. Pure
  * presentation + keyboard nav; the actual block transform lives on each item's
  * `command` (wired in slashCommand.ts). Labels are injected (i18n stays host-
  * side), lumen-* tokens only.
