@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useMemo,
   useRef,
   type Dispatch,
   type RefObject,
@@ -117,6 +118,35 @@ function reversible(
 }
 
 /**
+ * `service` with every call through it counted (#3181). This hook calls it for
+ * writes alone, so counting here covers all of them, undo and redo included,
+ * and one added later cannot be forgotten.
+ */
+function countWrites(service: DataService): {
+  ds: DataService;
+  writes: { started: number; open: number };
+} {
+  const writes = { started: 0, open: 0 };
+  const ds = new Proxy(service, {
+    get(target, name) {
+      const method: unknown = Reflect.get(target, name);
+      if (typeof method !== "function") return method;
+      return (...args: unknown[]): Promise<unknown> => {
+        const sent = method.apply(target, args) as Promise<unknown>;
+        writes.started += 1;
+        writes.open += 1;
+        const settle = () => {
+          writes.open -= 1;
+        };
+        sent.then(settle, settle);
+        return sent;
+      };
+    },
+  });
+  return { ds, writes };
+}
+
+/**
  * What takes a refused edit off `row` again: each field it wrote, as it was
  * `before`. A field that holds something else by now belongs to a later edit
  * and is left out. Read by value, so a field the row lacks counts as
@@ -168,8 +198,17 @@ function dismissPaint(
 }
 
 export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
-  const { ds, push, date, dateRef, setItems, setDeletedItems, mirror } = params;
+  const {
+    ds: service,
+    push,
+    date,
+    dateRef,
+    setItems,
+    setDeletedItems,
+    mirror,
+  } = params;
   const { findItem } = mirror;
+  const { ds, writes } = useMemo(() => countWrites(service), [service]);
 
   /*
    * The edits whose writes are still out, each with the rows that edits made
@@ -178,6 +217,30 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
    * the write is refused.
    */
   const unsettledRef = useRef(new Set<{ id: string; later: ScheduleItem[] }>());
+
+  /*
+   * The anchored day as it is stored, for after a failed edit (#3181): one that
+   * landed and only lost its answer is stored all the same, and the fields put
+   * back are the wrong ones. The host reads its own list.
+   *
+   * Any other write of this hook makes the answer void. It may have been read
+   * before that write and would take it off the screen; the next sync brings
+   * the day instead, as it does when this read fails too. Apart from the
+   * provider's `loadDate` because that one sets `error`, for which the calendar
+   * gives its whole screen to a load error, and being offline is enough.
+   */
+  const rereadDay = useCallback(async () => {
+    if (writes.open > 0) return;
+    const { started } = writes;
+    const target = dateRef.current;
+    try {
+      const list = await service.fetchScheduleItemsByDateAll(target);
+      if (writes.started === started && target === dateRef.current)
+        setItems(list);
+    } catch (e) {
+      logServiceError("ScheduleItems", "fetch", e);
+    }
+  }, [service, writes, dateRef, setItems]);
 
   // ── Create (manual item: routineId stays null — generator is S4-5) ──
 
@@ -442,10 +505,10 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
           logServiceError("ScheduleItems", "update", e);
           /*
            * #3181: left on screen, a refused value is what the next edit takes
-           * for the one to undo to. Put back here rather than read again, as
+           * for the one to undo to. Put back here and not only read again, as
            * the read after a lost write is likely lost too. The title and the
            * dates are two writes, so a title saved before the dates were
-           * refused goes back as well, until the next sync brings it.
+           * refused goes back as well, until a read brings it.
            */
           if (before) {
             setItems((p) =>
@@ -460,6 +523,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
             for (const later of edit.later)
               Object.assign(later, fieldsToPutBack(later, updates, before));
           }
+          void rereadDay();
           opts?.onFailed?.();
         })
         .finally(() => unsettledRef.current.delete(edit));
@@ -499,7 +563,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         });
       }
     },
-    [ds, push, findItem, setItems, mirror],
+    [ds, push, findItem, setItems, mirror, rereadDay],
   );
 
   // ── Complete toggle ─────────────────────────────────────────────────

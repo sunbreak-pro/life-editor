@@ -249,6 +249,7 @@ describe("dropping a middle day one day later (#3181)", () => {
       await waitFor(() => expect(daysDrawn(container)).toEqual(before));
 
       loadDateRange.mockClear().mockRejectedValueOnce(offline);
+      vi.mocked(ds.fetchScheduleItemsByDateAll).mockRejectedValueOnce(offline);
       await dropMiddleDayOneLater(container);
       expect(loadDateRange).toHaveBeenCalledTimes(1);
       expect(daysDrawn(container)).toEqual(before);
