@@ -138,6 +138,7 @@ const GRID_HANDLERS = {
   // web/tests/calendarLayouts.test.tsx is where the panel is asserted.
   onCreateAt: NOOP,
   onMoveItem: NOOP,
+  onShiftItem: NOOP,
   onResizeItem: NOOP,
   onDropAllDay: NOOP,
 };

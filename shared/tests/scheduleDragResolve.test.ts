@@ -155,6 +155,90 @@ describe("resolveDrag — move", () => {
   });
 });
 
+describe("resolveDrag — one day of an event of several (#3181)", () => {
+  /** The first day of 22:30 → 07:10: its block runs to midnight. */
+  const firstDay = origin({
+    edge: "start",
+    origStartMin: 22 * 60 + 30,
+    durationMin: 90,
+  });
+  /** The last day of the same event: its block starts at midnight. */
+  const lastDay = origin({
+    edge: "end",
+    origStartMin: 0,
+    durationMin: 7 * 60 + 10,
+  });
+
+  it("slides the start on the first day, its block still ending at midnight", () => {
+    // +48px = +60min. The block is 90 minutes long, so the plain move's clamp
+    // would not have let it down at all.
+    const out = resolveDrag(firstDay, { x: 500, y: 424 }, geometry());
+    expect(out).toMatchObject({
+      dateISO: "2026-08-12",
+      startMin: 23 * 60,
+      endMin: 24 * 60,
+      shift: { days: 0, minutes: 30 },
+    });
+  });
+
+  it("slides the end on the last day, its block still starting at midnight", () => {
+    const out = resolveDrag(lastDay, { x: 500, y: 448 }, geometry());
+    expect(out).toMatchObject({
+      startMin: 0,
+      endMin: 8 * 60 + 10,
+      shift: { days: 0, minutes: 60 },
+    });
+  });
+
+  it("keeps the minutes of a plain sideways drag as they are", () => {
+    // 07:10 is off the 30-minute grid. The travel snaps, not the time.
+    const out = resolveDrag(lastDay, { x: 600, y: 403 }, geometry());
+    expect(out).toMatchObject({
+      dateISO: "2026-08-13",
+      endMin: 7 * 60 + 10,
+      shift: { days: 1, minutes: 0 },
+    });
+  });
+
+  it("stops each end at the edge of the day it was grabbed on", () => {
+    const late = resolveDrag(firstDay, { x: 500, y: 4000 }, geometry());
+    expect(late?.startMin).toBe(23 * 60 + 30);
+    const early = resolveDrag(lastDay, { x: 500, y: -4000 }, geometry());
+    expect(early?.endMin).toBe(30);
+  });
+
+  it("does not pull back an end that already sits past that edge", () => {
+    const out = resolveDrag(
+      { ...firstDay, origStartMin: 23 * 60 + 45, durationMin: 15 },
+      { x: 600, y: 400 },
+      geometry(),
+    );
+    expect(out?.shift).toEqual({ days: 1, minutes: 0 });
+  });
+
+  it("still turns all-day over the lane", () => {
+    const out = resolveDrag(
+      lastDay,
+      { x: 600, y: 50 },
+      geometry({ allDayLaneBottom: 80, canDropAllDay: true }),
+    );
+    expect(out).toMatchObject({ allDay: true, dateISO: "2026-08-13" });
+  });
+
+  it("moves a whole day by days only, wherever the pointer ends up", () => {
+    const out = resolveDrag(
+      origin({ mode: "shift", origStartMin: 0, durationMin: 24 * 60 }),
+      { x: 400, y: 700 },
+      geometry({ allDayLaneBottom: 80, timeGridTop: 80, canDropAllDay: true }),
+    );
+    expect(out).toMatchObject({
+      dateISO: "2026-08-11",
+      allDay: false,
+      shift: { days: -1, minutes: 0 },
+    });
+  });
+});
+
 describe("resolveDrag — resize", () => {
   it("moves only the end edge", () => {
     const out = resolveDrag(

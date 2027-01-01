@@ -326,6 +326,11 @@ export interface ItemCreateSlot {
    */
   isAllDay: boolean;
   /**
+   * #3181: the last day of an event that runs over several, always later than
+   * `date`. Absent for a one-day event, for a repeat and for a todo.
+   */
+  endDate?: string;
+  /**
    * #2406: the repeat picked for a new EVENT. Absent for "no repeat", and
    * always absent on the todo tab — a todo has no repeat to hold. The host
    * turns the saved row into a series once it exists.

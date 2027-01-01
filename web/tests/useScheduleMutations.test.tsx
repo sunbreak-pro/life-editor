@@ -82,6 +82,7 @@ function setup(over?: {
   let lastCreateOpts:
     | {
         isAllDay?: boolean;
+        endDate?: string;
         content?: string;
         noteId?: string;
         memo?: string;
@@ -99,6 +100,7 @@ function setup(over?: {
       endTime: string,
       opts?: {
         isAllDay?: boolean;
+        endDate?: string;
         content?: string;
         noteId?: string;
         memo?: string;
@@ -492,6 +494,161 @@ describe("handleDropAllDay", () => {
       "provider:s-1:date+isAllDay",
       "range:s-1:date+isAllDay",
     ]);
+  });
+});
+
+/*
+ * #3181 — an event of several days. What arrives is a distance or a day, off a
+ * row that is only a drawn part of the event; what is written starts from the
+ * event itself, last day included, so the DB's "ends on or after it starts"
+ * never refuses it and one undo puts both days back.
+ */
+describe("an event of several days (#3181)", () => {
+  const BUS = item({
+    date: "2026-09-15",
+    startTime: "22:30",
+    endDate: "2026-09-16",
+    endTime: "07:10",
+  });
+  const TRIP = item({
+    date: "2026-09-14",
+    startTime: "09:00",
+    endDate: "2026-09-17",
+    endTime: "10:00",
+    isAllDay: true,
+  });
+
+  it("moves the whole of it by the days one of them was dragged", () => {
+    const h = setup({ rangeItems: [TRIP] });
+    act(() =>
+      h.view.result.current.handleShiftItem("s-1", { days: 1, minutes: 0 }),
+    );
+    expect(h.updateScheduleItem).toHaveBeenCalledWith(
+      "s-1",
+      { date: "2026-09-15", endDate: "2026-09-18" },
+      undefined,
+    );
+    expect(h.order).toEqual([
+      "provider:s-1:date+endDate",
+      "range:s-1:date+endDate",
+    ]);
+  });
+
+  it("moves both ends by the same minutes, over midnight too", () => {
+    const h = setup({ rangeItems: [BUS] });
+    act(() =>
+      h.view.result.current.handleShiftItem("s-1", { days: 0, minutes: 120 }),
+    );
+    expect(h.updateScheduleItem).toHaveBeenCalledWith(
+      "s-1",
+      {
+        date: "2026-09-16",
+        startTime: "00:30",
+        endDate: undefined,
+        endTime: "09:10",
+      },
+      undefined,
+    );
+    // The key is there although the value is not: that is what clears it.
+    expect("endDate" in h.updateScheduleItem.mock.calls[0][1]).toBe(true);
+  });
+
+  it("goes all-day over as many days, from the day it was grabbed on", () => {
+    const h = setup({ rangeItems: [BUS] });
+    // Its second day, dropped one column to the right.
+    act(() =>
+      h.view.result.current.handleDropAllDay(
+        "s-1",
+        "2026-09-17",
+        "2026-09-16",
+      ),
+    );
+    expect(h.updateScheduleItem).toHaveBeenCalledWith(
+      "s-1",
+      { date: "2026-09-16", endDate: "2026-09-17", isAllDay: true },
+      undefined,
+    );
+  });
+
+  it("gains no day when one that ended at midnight goes all-day", () => {
+    const h = setup({
+      rangeItems: [item({ ...BUS, endTime: "00:00" })],
+    });
+    act(() =>
+      h.view.result.current.handleDropAllDay(
+        "s-1",
+        "2026-09-15",
+        "2026-09-15",
+      ),
+    );
+    expect(h.updateScheduleItem).toHaveBeenCalledWith(
+      "s-1",
+      { date: "2026-09-15", endDate: undefined, isAllDay: true },
+      undefined,
+    );
+  });
+
+  it("ends on the day whose bottom edge was pulled", () => {
+    const h = setup({ rangeItems: [BUS] });
+    act(() =>
+      h.view.result.current.handleResizeItem("s-1", "08:30", "2026-09-16"),
+    );
+    expect(h.updateScheduleItem).toHaveBeenLastCalledWith(
+      "s-1",
+      { endTime: "08:30", endDate: "2026-09-16" },
+      undefined,
+    );
+    // 22:30 → 0:00 is drawn on its first day alone. Pulled up there, it is a
+    // one-day event from then on.
+    const midnight = setup({
+      rangeItems: [item({ ...BUS, endTime: "00:00" })],
+    });
+    act(() =>
+      midnight.view.result.current.handleResizeItem(
+        "s-1",
+        "23:30",
+        "2026-09-15",
+      ),
+    );
+    expect(midnight.updateScheduleItem).toHaveBeenLastCalledWith(
+      "s-1",
+      { endTime: "23:30", endDate: undefined },
+      undefined,
+    );
+  });
+
+  it("is created with its last day, on the grid as well as in the write", () => {
+    const h = setup();
+    act(() => {
+      h.view.result.current.handleCreate(
+        {
+          date: "2026-09-15",
+          start: "22:30",
+          end: "07:10",
+          isAllDay: false,
+          endDate: "2026-09-16",
+        },
+        "Night bus",
+      );
+    });
+    expect(h.createOpts()).toMatchObject({ endDate: "2026-09-16" });
+    expect(h.rows()[0].endDate).toBe("2026-09-16");
+  });
+
+  it("is copied over as many days, on its own day or from another", () => {
+    const h = setup({ rangeItems: [TRIP] });
+    act(() => h.view.result.current.handleDuplicate("s-1"));
+    expect(h.createOpts()).toMatchObject({ endDate: "2026-09-17" });
+
+    // 「既存から選ぶ」: the new first day plus the source's length.
+    act(() => {
+      h.view.result.current.handleDuplicateOnto(TRIP, "2026-09-30");
+    });
+    expect(h.createOpts()).toMatchObject({ endDate: "2026-10-03" });
+    expect(h.rows().at(-1)).toMatchObject({
+      date: "2026-09-30",
+      endDate: "2026-10-03",
+    });
   });
 });
 

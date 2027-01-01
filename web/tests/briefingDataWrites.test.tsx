@@ -66,11 +66,12 @@ const DAILY_ROUTINE: RoutineNode = {
 const slot = (
   start: string,
   end: string,
-  over?: { date?: string; isAllDay?: boolean },
+  over?: { date?: string; isAllDay?: boolean; endDate?: string },
 ) => ({
   date: over?.date ?? TODAY,
   start,
   end,
+  endDate: over?.endDate,
   isAllDay: over?.isAllDay ?? false,
 });
 
@@ -276,6 +277,9 @@ describe("useBriefingData — schedule writes (#892)", () => {
       undefined,
       undefined,
       false,
+      undefined,
+      undefined,
+      undefined,
     );
     // On the paper without waiting for the Realtime bump.
     await waitFor(() =>
@@ -309,6 +313,38 @@ describe("useBriefingData — schedule writes (#892)", () => {
     expect(result.current.data.schedule.map((s) => s.id)).not.toContain(
       "s-new",
     );
+  });
+
+  it("prints one that started earlier and runs over today (#3181)", async () => {
+    const saved = scheduleItem({
+      id: "s-trip",
+      date: "2026-08-13",
+      endDate: "2026-08-16",
+      title: "Trip",
+      isAllDay: true,
+    });
+    const { result, ds } = renderData(
+      {},
+      { createScheduleItem: vi.fn().mockResolvedValue(saved) },
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () =>
+      result.current.handleCreateEvent(
+        "Trip",
+        slot("09:00", "10:00", {
+          date: "2026-08-13",
+          endDate: "2026-08-16",
+          isAllDay: true,
+        }),
+        [],
+      ),
+    );
+
+    expect(mockOf(ds, "createScheduleItem").mock.calls[0][11]).toBe(
+      "2026-08-16",
+    );
+    expect(result.current.data.schedule.map((s) => s.id)).toContain("s-trip");
   });
 
   it("files an undo for the created event, naming the saved row (#1768)", async () => {

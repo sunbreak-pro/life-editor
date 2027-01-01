@@ -412,7 +412,13 @@ export function useRepeatEditorMutations({
         onRepeatConvertFailed(attachFailure);
         return null;
       }
-      patchRange(seed.id, { routineId, sourceDate: seed.date });
+      // #3181: an occurrence has one day. The write above cleared the column,
+      // and a range row still holding its last day would draw the others.
+      patchRange(seed.id, {
+        routineId,
+        sourceDate: seed.date,
+        endDate: undefined,
+      });
       const frequency = {
         frequencyType: type,
         frequencyDays,

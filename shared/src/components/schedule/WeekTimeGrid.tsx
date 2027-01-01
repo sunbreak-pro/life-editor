@@ -193,10 +193,18 @@ export interface WeekTimeGridHandlers {
     endISO: string,
   ) => void;
   /**
-   * Event bottom-handle drag (resize) committed on pointer-up. Only the end
-   * time changes. When omitted, no resize handle is rendered.
+   * A drag of one day of an event that runs over several (#3181), committed on
+   * pointer-up as how far it went. The whole event moves by that much, so the
+   * host works from the event and never from the row that was grabbed. When
+   * omitted, those rows are not draggable.
    */
-  onResizeItem?: (id: string, endISO: string) => void;
+  onShiftItem?: (id: string, by: { days: number; minutes: number }) => void;
+  /**
+   * Event bottom-handle drag (resize) committed on pointer-up. Only the end
+   * time changes. When omitted, no resize handle is rendered. An event of
+   * several days has the handle on its last day only, and names that day.
+   */
+  onResizeItem?: (id: string, endISO: string, rowDateISO?: string) => void;
   /**
    * A timed block dragged UP out of the time body and released over the
    * all-day lane / header turns back into an all-day item (#562 — the reverse
@@ -204,8 +212,10 @@ export interface WeekTimeGridHandlers {
    * original: a horizontal drag still remaps the day). When omitted, the drop
    * keeps the pre-#562 semantics: the time is clamped inside the visible
    * window instead of ever writing an inverted 00:00/00:00 span.
+   * `fromDateISO` is the day the block was grabbed on, given for one day of an
+   * event of several: the event goes as far as the block did.
    */
-  onDropAllDay?: (id: string, dateISO: string) => void;
+  onDropAllDay?: (id: string, dateISO: string, fromDateISO?: string) => void;
   /**
    * A todo dragged in from OUTSIDE the grid (the Schedule sidebar's "その他"
    * list — #1627, todoCalendarDrag.ts) was dropped. A day column hands over
@@ -373,6 +383,7 @@ export function WeekTimeGrid({
     onItemContextMenu,
     onCreateAt,
     onMoveItem,
+    onShiftItem,
     onResizeItem,
     onDropAllDay,
     onDropTodo,
@@ -537,6 +548,7 @@ export function WeekTimeGrid({
     snapMinutesStep,
     defaultCreateDuration,
     onMoveItem,
+    onShiftItem,
     onResizeItem,
     onDropAllDay,
     onSelectItem,
@@ -858,9 +870,13 @@ export function WeekTimeGrid({
                   // A-3 (#298): an all-day todo chip can be dragged down into
                   // the time body to gain a start time (only todo chips, only
                   // when the host opts in via todoInteractive + onMoveItem).
-                  // Events/routines in the lane have no drag at all.
+                  // A one-day event or a routine in the lane has no drag.
                   const placeable =
                     it.variant === "task" && todoInteractive && !!onMoveItem;
+                  // #3181: a whole day of an event of several moves the event
+                  // to other days.
+                  const shiftable = !!it.daySpan && !!onShiftItem;
+                  const draggable = placeable || shiftable;
                   // #2563: the month chip's colouring (#2623) — the kind's
                   // light face and ink, the 3px left line in the tag's
                   // colour when one speaks for the item.
@@ -873,14 +889,20 @@ export function WeekTimeGrid({
                       onPointerDown={(e) => {
                         notePress(it);
                         if (placeable) beginDrag(e, it, "place");
+                        else if (shiftable) beginDrag(e, it, "shift");
                       }}
                       // A placeable chip activates from the drag's pointer-up
                       // instead (the #297 no-movement guard), so wiring
-                      // onClick here as well would fire twice.
+                      // onClick here as well would fire twice. A shiftable one
+                      // does the same, and keeps the click a key press makes
+                      // (detail 0), which no pointer-up stands in for.
                       onClick={
                         placeable
                           ? undefined
-                          : (e) => activateItem(it.id, e.clientX, e.clientY)
+                          : (e) => {
+                              if (shiftable && e.detail !== 0) return;
+                              activateItem(it.id, e.clientX, e.clientY);
+                            }
                       }
                       // Double-click stays wired for EVERY chip (#564). It
                       // used to be dropped for placeable ones alongside
@@ -907,7 +929,7 @@ export function WeekTimeGrid({
                         face.className,
                         selected && SCHEDULE_SELECTED_RING,
                         it.id === markedId && "le-focus-mark",
-                        placeable && "cursor-grab",
+                        draggable && "cursor-grab",
                         // Gated on the variant (#1373), and the month
                         // chip's form of it.
                         it.variant === "task" &&
@@ -915,7 +937,7 @@ export function WeekTimeGrid({
                           "line-through opacity-55",
                       )}
                       style={
-                        placeable
+                        draggable
                           ? { ...face.style, touchAction: "none" }
                           : face.style
                       }
@@ -1081,7 +1103,14 @@ export function WeekTimeGrid({
                   // routines are always movable when the callback is present.
                   const interactiveVariant =
                     variant !== "task" || todoInteractive;
-                  const movable = !!onMoveItem && interactiveVariant;
+                  const movable = it.daySpan
+                    ? !!onShiftItem
+                    : !!onMoveItem && interactiveVariant;
+                  // The end of an event of several days is on its last day.
+                  const resizable =
+                    !!onResizeItem &&
+                    interactiveVariant &&
+                    (!it.daySpan || it.daySpan.day === it.daySpan.days);
                   return (
                     <button
                       key={weekItemRowKey(it)}
@@ -1209,7 +1238,7 @@ export function WeekTimeGrid({
                       </span>
                       {/* Resize handle (bottom edge) — only when host opts in.
                           Todo chips resize only when todoInteractive (A-2). */}
-                      {onResizeItem && interactiveVariant && (
+                      {resizable && (
                         <span
                           aria-hidden
                           onPointerDown={(e) => {

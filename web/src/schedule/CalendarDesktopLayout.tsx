@@ -145,6 +145,8 @@ export interface CalendarDesktopHandlers {
   onMonthCreate: (dateKey: string) => void;
   onCreateAt: NonNullable<WeekTimeGridHandlers["onCreateAt"]>;
   onMoveItem: NonNullable<WeekTimeGridHandlers["onMoveItem"]>;
+  /** A day of an event that runs over several was dragged (#3181). */
+  onShiftItem: NonNullable<WeekTimeGridHandlers["onShiftItem"]>;
   onResizeItem: NonNullable<WeekTimeGridHandlers["onResizeItem"]>;
   onDropAllDay: NonNullable<WeekTimeGridHandlers["onDropAllDay"]>;
   /**
@@ -390,6 +392,7 @@ export function CalendarDesktopLayout({
               onItemContextMenu: handlers.onItemContextMenu,
               onCreateAt: handlers.onCreateAt,
               onMoveItem: handlers.onMoveItem,
+              onShiftItem: handlers.onShiftItem,
               onResizeItem: handlers.onResizeItem,
               onDropAllDay: handlers.onDropAllDay,
               onDropTodo: handlers.onDropTodo,

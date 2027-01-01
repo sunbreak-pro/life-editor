@@ -3,6 +3,7 @@ import {
   expandScheduleItems,
   frequencyLabel,
   isTodoChip,
+  scheduleItemOverlaps,
   unwrapTodoChipId,
   type AgendaItem,
   type FrequencyLabelCopy,
@@ -111,9 +112,18 @@ export function useScheduleTodayAgenda({
     [tagColors],
   );
 
+  // The day is asked as well (#3181): an event just dragged off today stays in
+  // the provider's list until its refetch, and the agenda below draws only
+  // today's part of each row. Counting it here would read as "filtered out".
   const todayItems = useMemo(
-    () => contextItems.filter((i) => !i.isDeleted && !i.isDismissed),
-    [contextItems],
+    () =>
+      contextItems.filter(
+        (i) =>
+          !i.isDeleted &&
+          !i.isDismissed &&
+          scheduleItemOverlaps(i, today, today),
+      ),
+    [contextItems, today],
   );
   // "この予定のみ削除" dismisses the row; pre-#296 nothing surfaced it again
   // (not in Trash, no undismiss UI — effectively unrecoverable). The flow

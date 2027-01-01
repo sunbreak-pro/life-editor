@@ -979,6 +979,12 @@ describe("what lands on the undo history", () => {
       h.hook.result.current.handleChangeRepeat({ frequencyType: "daily" });
     });
     await waitFor(() => expect(h.pushed).toHaveLength(1));
+    // On the grid it is a one-day occurrence at once, as it is in the DB.
+    expect(h.patchRange).toHaveBeenCalledWith(
+      "occ-1",
+      expect.objectContaining({ routineId: "routine-new", endDate: undefined }),
+    );
+    expect("endDate" in h.patchRange.mock.calls[0][1]).toBe(true);
     await act(async () => {
       await h.pushed[0].command.undo();
     });

@@ -341,8 +341,15 @@ export function blockTitleFit(
  */
 export interface DragOrigin {
   /** "move" = whole block, "resize" = bottom edge, "place" = all-day chip
-   *  dropped into the time body (#298 — no time origin of its own). */
-  mode: "move" | "resize" | "place";
+   *  dropped into the time body (#298 — no time origin of its own), "shift" =
+   *  a whole-day chip of a several-day event, which moves by days only. */
+  mode: "move" | "resize" | "place" | "shift";
+  /**
+   * The block is the first or the last day of an event of several days
+   * (#3181), and this is the one end of the event it shows. Its other edge is
+   * only midnight, so a "move" slides this end and the host carries the rest.
+   */
+  edge?: "start" | "end";
   startX: number;
   startY: number;
   /**
@@ -390,6 +397,8 @@ export interface DragResolution {
   /** What the optimistic preview should claim about all-day-ness; undefined
    *  leaves the item's own value alone. */
   previewIsAllDay: boolean | undefined;
+  /** How far an event of several days has moved, as a whole. */
+  shift?: { days: number; minutes: number };
 }
 
 /**
@@ -426,6 +435,18 @@ export function resolveDrag(
   const dateOf = (idx: number): string =>
     geo.dayKeys[idx] ?? geo.dayKeys[drag.origDayIdx];
 
+  if (drag.mode === "shift") {
+    const idx = remapDay();
+    return {
+      dateISO: dateOf(idx),
+      startMin: drag.origStartMin,
+      endMin: drag.origStartMin + drag.durationMin,
+      allDay: false,
+      previewIsAllDay: undefined,
+      shift: { days: idx - drag.origDayIdx, minutes: 0 },
+    };
+  }
+
   // All-day zone (#562): the pointer left the time body upward, i.e. it is over
   // the all-day lane (or the header just above it). A "move" becomes a
   // drop-to-all-day when the host opted in; a "place" reverts — the chip is
@@ -443,6 +464,32 @@ export function resolveDrag(
       endMin: 0,
       allDay: true,
       previewIsAllDay: true,
+    };
+  }
+
+  if (drag.mode === "move" && drag.edge) {
+    const idx = remapDay();
+    const origEndMin = drag.origStartMin + drag.durationMin;
+    const origin = drag.edge === "start" ? drag.origStartMin : origEndMin;
+    // The end stays on the day it was grabbed on, with a slot of the block
+    // left to hold. An end already past that line may stay where it is, or a
+    // plain sideways drag would pull it back.
+    const min = startHour * 60 + (drag.edge === "end" ? geo.snapStep : 0);
+    const max = endHour * 60 - (drag.edge === "start" ? geo.snapStep : 0);
+    // The TRAVEL is what snaps, not the end itself: 07:10 dragged to another
+    // day is still 07:10.
+    const moved = clamp(
+      origin + snapMinutes(deltaMin, geo.snapStep),
+      Math.min(min, origin),
+      Math.max(max, origin),
+    );
+    return {
+      dateISO: dateOf(idx),
+      startMin: drag.edge === "start" ? moved : drag.origStartMin,
+      endMin: drag.edge === "end" ? moved : origEndMin,
+      allDay: false,
+      previewIsAllDay: undefined,
+      shift: { days: idx - drag.origDayIdx, minutes: moved - origin },
     };
   }
 

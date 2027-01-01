@@ -47,10 +47,18 @@ export function weekItemRowKey(
  * time is read from the ABSOLUTE pointer Y over the scroll body; the day comes
  * from the horizontal travel exactly as a "move" 's does (#1831), and the
  * write reuses `onMoveItem`.
+ *
+ * "shift" (#3181): the same lane, for a whole-day chip of an event of several
+ * days. It only changes days, and the event moves as one.
  */
 interface DragState {
   id: string;
-  mode: "move" | "resize" | "place";
+  /** The one row that was grabbed: the event's other days stay put. */
+  rowKey: string;
+  /** That row's own day, set only for an event of several days. */
+  spanDate: string | undefined;
+  edge: "start" | "end" | undefined;
+  mode: WeekTimeGridDragMode;
   startX: number;
   startY: number;
   /** Width of one day column in px (move = horizontal day mapping). */
@@ -68,12 +76,13 @@ interface DragState {
     startMin: number;
     endMin: number;
     allDay: boolean;
+    shift?: { days: number; minutes: number };
   } | null;
 }
 
 /** Optimistic preview applied to one item during a live drag. */
 interface DragPreview {
-  id: string;
+  rowKey: string;
   date: string;
   startTime: string;
   endTime: string;
@@ -81,7 +90,7 @@ interface DragPreview {
   isAllDay?: boolean;
 }
 
-export type WeekTimeGridDragMode = "move" | "resize" | "place";
+export type WeekTimeGridDragMode = "move" | "resize" | "place" | "shift";
 
 export interface UseWeekTimeGridDragParams {
   items: WeekTimeGridItem[];
@@ -98,8 +107,10 @@ export interface UseWeekTimeGridDragParams {
     startISO: string,
     endISO: string,
   ) => void;
-  onResizeItem?: (id: string, endISO: string) => void;
-  onDropAllDay?: (id: string, dateISO: string) => void;
+  /** See WeekTimeGridHandlers, whose members these are. */
+  onShiftItem?: (id: string, by: { days: number; minutes: number }) => void;
+  onResizeItem?: (id: string, endISO: string, rowDateISO?: string) => void;
+  onDropAllDay?: (id: string, dateISO: string, fromDateISO?: string) => void;
   onSelectItem?: (id: string) => void;
   onItemActivate?: (id: string, pos: { x: number; y: number }) => void;
 }
@@ -137,6 +148,7 @@ export function useWeekTimeGridDrag({
   snapMinutesStep,
   defaultCreateDuration,
   onMoveItem,
+  onShiftItem,
   onResizeItem,
   onDropAllDay,
   onSelectItem,
@@ -149,14 +161,14 @@ export function useWeekTimeGridDrag({
   const dragRef = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
-  const dragInteractive = !!(onMoveItem || onResizeItem);
+  const dragInteractive = !!(onMoveItem || onShiftItem || onResizeItem);
 
   // Merge any live drag preview onto the source items so both the bucketing and
   // the absolute layout reflect the optimistic position during a drag.
   const effectiveItems = useMemo(() => {
     if (!dragPreview) return items;
     return items.map((it) =>
-      it.id === dragPreview.id
+      weekItemRowKey(it) === dragPreview.rowKey
         ? {
             ...it,
             date: dragPreview.date,
@@ -177,9 +189,16 @@ export function useWeekTimeGridDrag({
   ) => {
     if (e.button !== 0) return;
     // move/resize act on timed blocks only; "place" is the sole path allowed to
-    // start on an all-day chip (it gives it a time — A-3 / #298).
-    if (mode !== "place" && item.isAllDay) return;
-    if ((mode === "move" || mode === "place") && !onMoveItem) return;
+    // start on an all-day chip (it gives it a time — A-3 / #298), beside
+    // "shift", which starts nowhere else.
+    if (mode !== "place" && mode !== "shift" && item.isAllDay) return;
+    // An event of several days always moves as one, so its rows answer to
+    // `onShiftItem` and never to the one-day write.
+    const span = item.daySpan;
+    if (mode === "shift" && !span) return;
+    if (mode === "move" || mode === "shift" || mode === "place") {
+      if (span ? !onShiftItem : !onMoveItem) return;
+    }
     if (mode === "resize" && !onResizeItem) return;
     e.stopPropagation();
     /*
@@ -198,7 +217,7 @@ export function useWeekTimeGridDrag({
      */
     const target = e.currentTarget as HTMLElement;
     const col =
-      mode === "place"
+      mode === "place" || mode === "shift"
         ? target.closest<HTMLElement>("[data-week-grid-allday]")
         : (target.offsetParent as HTMLElement | null);
     // "place": an all-day chip has no time origin — seed a default block anchored
@@ -216,6 +235,10 @@ export function useWeekTimeGridDrag({
           ) - startMin;
     dragRef.current = {
       id: item.id,
+      rowKey: weekItemRowKey(item),
+      spanDate: span ? item.date : undefined,
+      // A last day shows the end; every other timed row is the first one.
+      edge: span ? (span.day === 1 ? "start" : "end") : undefined,
       mode,
       startX: e.clientX,
       startY: e.clientY,
@@ -262,9 +285,10 @@ export function useWeekTimeGridDrag({
         startMin: next.startMin,
         endMin: next.endMin,
         allDay: next.allDay,
+        shift: next.shift,
       };
       setDragPreview({
-        id: d.id,
+        rowKey: d.rowKey,
         date: next.dateISO,
         startTime: minutesToTime(next.startMin),
         endTime: minutesToTime(next.endMin),
@@ -279,7 +303,17 @@ export function useWeekTimeGridDrag({
             // #562: released over the all-day lane. "move" hands the item to
             // the host to flip back to all-day; "place" writes nothing — the
             // chip never stopped being all-day.
-            if (d.mode === "move") onDropAllDay?.(d.id, d.final.dateISO);
+            if (d.mode === "move") {
+              if (d.spanDate === undefined)
+                onDropAllDay?.(d.id, d.final.dateISO);
+              else onDropAllDay?.(d.id, d.final.dateISO, d.spanDate);
+            }
+          } else if (d.final.shift) {
+            const { days, minutes } = d.final.shift;
+            // Back where it was picked up: nothing to write, and nothing for
+            // an undo to take back.
+            if (days !== 0 || minutes !== 0)
+              onShiftItem?.(d.id, { days, minutes });
           } else if (d.mode === "move" || d.mode === "place") {
             // "place" writes through the same host callback as move — the host
             // routes a todo chip to updateNode(scheduledAt/…, isAllDay:false),
@@ -291,7 +325,9 @@ export function useWeekTimeGridDrag({
               minutesToTime(d.final.endMin),
             );
           } else {
-            onResizeItem?.(d.id, minutesToTime(d.final.endMin));
+            const endISO = minutesToTime(d.final.endMin);
+            if (d.spanDate === undefined) onResizeItem?.(d.id, endISO);
+            else onResizeItem?.(d.id, endISO, d.spanDate);
           }
         } else {
           // Non-drag pointer-up = a click on a movable block (#297 guard). Open
@@ -323,6 +359,7 @@ export function useWeekTimeGridDrag({
     endHour,
     snapMinutesStep,
     onMoveItem,
+    onShiftItem,
     onResizeItem,
     onDropAllDay,
     onSelectItem,

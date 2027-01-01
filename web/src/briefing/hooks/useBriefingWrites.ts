@@ -11,6 +11,7 @@ import {
   localDateTimeToISO,
   planRepeatScopeChoice,
   resolveCreateReminderOffset,
+  scheduleItemOverlaps,
   useScheduleItemsRoutineSync,
   useToastOptional,
   useTranslation,
@@ -280,13 +281,19 @@ export function useBriefingWrites({
           undefined,
           undefined,
           slot.isAllDay,
+          undefined,
+          undefined,
+          slot.endDate,
         )
         // The row exists once the create resolves; the reminder patch never
         // rejects, so a failed patch still leaves an event (without a
         // reminder) on the paper and on the undo stack.
         .then((created) => applyCreateReminder(ds, created, reminderOffset))
         .then((saved) => {
-          if (saved.date === todayKey) {
+          // #3181: an event of several days belongs on today's paper when
+          // any of its days is today.
+          const coversToday = scheduleItemOverlaps(saved, todayKey, todayKey);
+          if (coversToday) {
             setScheduleItems((prev) => [...prev, saved]);
           }
           attachNote(saved.id, notes);
@@ -309,7 +316,7 @@ export function useBriefingWrites({
               await ds.softDeleteScheduleItem(saved.id);
             },
             redo: async () => {
-              if (saved.date === todayKey) {
+              if (coversToday) {
                 setScheduleItems((prev) =>
                   prev.some((s) => s.id === saved.id) ? prev : [...prev, saved],
                 );
