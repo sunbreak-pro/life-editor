@@ -16,7 +16,7 @@ export function doc(...content: TipTapNode[]): TipTapDoc {
 }
 
 export function heading(
-  level: 1 | 2 | 3,
+  level: 1 | 2 | 3 | 4,
   text: string,
   fontSize?: string,
 ): TipTapNode {

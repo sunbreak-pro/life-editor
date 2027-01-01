@@ -254,7 +254,7 @@ export function markdownToTiptap(text: string): TipTapDoc {
     const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
       const rawLevel = headingMatch[1].length;
-      const level = Math.min(rawLevel, 3) as 1 | 2 | 3;
+      const level = Math.min(rawLevel, 4) as 1 | 2 | 3 | 4;
       const headingContent = parseInlineMarks(headingMatch[2]);
       content.push({
         type: "heading",
