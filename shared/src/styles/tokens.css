@@ -416,6 +416,11 @@
   --color-lumen-chip-event-bg: var(--color-chip-event-bg);
   --color-lumen-chip-event-fg: var(--color-chip-event-fg);
   --color-lumen-chip-event-dot: var(--color-chip-event-dot);
+  /* The purple callout's tone (#3148), mixed 12% into the page by
+     web/src/index.css. One value for both themes, which no existing purple is:
+     the event purples go lighter in Dark. It is here and not in the theme
+     blocks, like the other theme-invariant values below. */
+  --color-lumen-callout-purple: #8b5cf6;
   /* Elevation tokens → shadow-lumen-sm / -md / -lg utilities. Theme-aware
      (the underlying --shadow-elevation-* vars switch with [data-theme]). */
   --shadow-lumen-sm: var(--shadow-elevation-sm);

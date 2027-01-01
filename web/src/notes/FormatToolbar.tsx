@@ -13,6 +13,7 @@ import {
   Heading1,
   Heading2,
   Italic,
+  Lightbulb,
   Link2,
   List,
   ListOrdered,
@@ -21,6 +22,8 @@ import {
   Strikethrough,
 } from "lucide-react";
 import { cn, FOCUS_RING, ICON_TAP_NARROW } from "@life-editor/shared";
+import { canWrapInCallout, wrapInCallout } from "./calloutEdits";
+import { CALLOUT_NODE_TYPE } from "./calloutNode";
 import { FORMAT_BUBBLE_OPTIONS } from "./formatBubbleOptions";
 import { hasItemLinkPicker } from "./itemLinkSuggestion";
 
@@ -37,6 +40,9 @@ import { hasItemLinkPicker } from "./itemLinkSuggestion";
  * numbered and Todo. Each turns every line the selection touches into that
  * list, and the same button on that list turns the lines back into
  * paragraphs. A list button is drawn only when the editor has the list.
+ *
+ * #3148 added "wrap in a callout", which puts the selected lines in one box.
+ * It is not a toggle: pressed inside a callout, it nests another.
  *
  * #2227: they no longer sit in the note header. `FormatBubbleMenu` below
  * floats them over the text the user has selected, and hides them again when
@@ -58,8 +64,8 @@ import { hasItemLinkPicker } from "./itemLinkSuggestion";
  * Toggles, not setters: H1 on an H1 line turns it back into a paragraph, bold
  * on bold text takes the bold off, and with no selection the mark is stored
  * for the next characters typed (TipTap's own toggle behaviour). Each toggle
- * reports `aria-pressed` from the editor's state; the divider is an insert,
- * so it carries no pressed state.
+ * reports `aria-pressed` from the editor's state; the divider and the callout
+ * only add, so they carry no pressed state.
  *
  * Copy is injected (§6.4). lumen-* only.
  */
@@ -76,6 +82,8 @@ export interface FormatToolbarLabels {
   bulletList: string;
   orderedList: string;
   taskList: string;
+  /** Put the selected lines in a callout (#3148). */
+  callout: string;
   horizontalRule: string;
   /** Turn the selected text into a link to an item (#2288). */
   itemLink: string;
@@ -132,6 +140,13 @@ function innermostList(editor: Editor): string | null {
   return null;
 }
 
+/** Whether the body registers the node at all. */
+function hasNode(editor: Editor, name: string): boolean {
+  return editor.extensionManager.extensions.some(
+    (extension) => extension.name === name,
+  );
+}
+
 function listAction(
   type: ListType,
   icon: ReactNode,
@@ -147,10 +162,7 @@ function listAction(
     isActive: (editor) =>
       editor.isActive(type) && innermostList(editor) === type,
     // The task list is not in StarterKit; a body without it gets no button.
-    isOffered: (editor) =>
-      editor.extensionManager.extensions.some(
-        (extension) => extension.name === type,
-      ),
+    isOffered: (editor) => hasNode(editor, type),
   };
 }
 
@@ -211,6 +223,17 @@ const ACTIONS: readonly FormatAction[] = [
   listAction("taskList", <ListTodo size={ICON_SIZE} />, (chain) =>
     chain.toggleTaskList(),
   ),
+  {
+    key: "callout",
+    group: 3,
+    label: (l) => l.callout,
+    icon: <Lightbulb size={ICON_SIZE} />,
+    apply: (chain) =>
+      chain.command(({ state }) => wrapInCallout(state) !== null),
+    isOffered: (editor) => hasNode(editor, CALLOUT_NODE_TYPE),
+    canRun: (editor) =>
+      hasNode(editor, CALLOUT_NODE_TYPE) && canWrapInCallout(editor.state),
+  },
   {
     key: "horizontalRule",
     group: 3,
@@ -300,9 +323,10 @@ export function FormatToolbar({
       role="toolbar"
       aria-label={labels.label}
       data-format-toolbar=""
-      // #2308: below the breakpoint the seven squares sit edge to edge; with
-      // the gaps the bar ran past a 390px screen. `flex-wrap` takes
-      // a larger Settings font step onto a second row instead of off the side.
+      // #2308: below the breakpoint the squares sit edge to edge; with the
+      // gaps the bar ran past a 390px screen. `flex-wrap` takes what does not
+      // fit one row (every button offered, a larger Settings font step) onto a
+      // second one instead of off the side.
       className="flex items-center gap-1 max-md:flex-wrap max-md:gap-0"
     >
       {drawn.map(({ action, i, name }, at) => {
@@ -320,7 +344,7 @@ export function FormatToolbar({
                 role="separator"
                 aria-orientation="vertical"
                 // Below the breakpoint the bar has no gaps (#2308), so the
-                // rule brings its own: 2 × 10px stays inside a 390px screen.
+                // rule brings its own.
                 className="h-4 w-px shrink-0 bg-lumen-border max-md:mx-1 max-md:h-6"
               />
             )}
