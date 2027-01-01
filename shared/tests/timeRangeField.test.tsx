@@ -267,58 +267,7 @@ describe("TimeRangeField", () => {
     });
   });
 
-  /*
-   * #3212: the quick add sheet puts the start beside the day and the end on
-   * the row under it. The host places the two inputs; the range rule and the
-   * single payload stay in the field.
-   */
-  describe("renderRows", () => {
-    function renderRowsField() {
-      const onChange = vi.fn();
-      const { container } = render(
-        <TimeRangeField
-          start="09:00"
-          end="10:00"
-          onChange={onChange}
-          labels={{ start: "Start", end: "End" }}
-          className="unused"
-          renderRows={(fields) => (
-            <>
-              <p data-testid="first">{fields.start}</p>
-              <p data-testid="second">{fields.end}</p>
-            </>
-          )}
-        />,
-      );
-      return { onChange, container };
-    }
-
-    it("puts each input where the host asks, with no wrapper or caption", () => {
-      const { container } = renderRowsField();
-      expect(Array.from(container.children)).toEqual([
-        screen.getByTestId("first"),
-        screen.getByTestId("second"),
-      ]);
-      within(screen.getByTestId("first")).getByRole("combobox", {
-        name: "Start",
-      });
-      within(screen.getByTestId("second")).getByRole("combobox", {
-        name: "End",
-      });
-      expect(container.querySelector("label")).toBeNull();
-      expect(container.textContent).toBe("");
-    });
-
-    it("keeps the end behind the start in one payload", () => {
-      const { onChange } = renderRowsField();
-      const start = screen.getByRole("combobox", { name: "Start" });
-      fireEvent.change(start, { target: { value: "1430" } });
-      fireEvent.keyDown(start, { key: "Enter" });
-      expect(onChange.mock.calls).toEqual([[{ start: "14:30", end: "15:30" }]]);
-    });
-  });
-
-  it("captions both inputs in one row without renderRows", () => {
+  it("captions both inputs in one row", () => {
     const { startInput, endInput } = renderField();
     const start = startInput.closest("label");
     const end = endInput.closest("label");

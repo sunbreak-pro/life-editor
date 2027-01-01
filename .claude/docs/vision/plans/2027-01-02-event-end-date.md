@@ -56,8 +56,12 @@ shared/src/types/**
 shared/src/hooks/**
 shared/src/utils/**
 shared/src/index.ts
+shared/src/state/persistentCache.ts
+shared/src/generated/mcpToolCatalog.json
 shared/src/components/schedule/**
 shared/src/components/briefing/**
+shared/src/components/TimeRangeField.tsx
+shared/src/components/itemActions/ItemActionPopover.tsx
 shared/src/i18n/locales/en.json
 shared/src/i18n/locales/ja.json
 web/src/schedule/**
@@ -105,10 +109,11 @@ mcp-server/tests/**
 ## Risks
 
 - **列の無い DB に配ると予定が全部読めません**。PR の本文の先頭に、merge の前に db push が要ると書きます。
-- **古いタブが開始日だけを動かす**と、終了日より後ろへ動かした更新を DB が断ります。予定は元の日に残るので、データは壊れません。
+- **古いタブが開始日だけを動かす**と、終了日より後ろへ動かした更新を DB が断ります。予定は元の日に残るので、データは壊れません。終了日以前の日へ動かしたときは断られず、日数が知らせなしに変わります。push のあとは、Web と Worker を続けて配布します。
 - **同じ id の行が複数の日に並びます**。id だけで 1 件を引く所（ドラッグの控え・スクロール・選択）は、id と日の組で見ます。
 - 保存に広げた行を渡すと、24:00 や途中の日が開始日として保存されます。書き込みは、必ずもとの予定を id で引いてから行います。
 
 ## Worklog
 
 - 2027-01-02: Issue・こうだいさんの回答・試作・今のコードを調べて、この計画書を書きました。1 Issue = 1 PR のまま、commit を層ごとに分けます。
+- 2027-01-02: Scope に 4 ファイルを足しました。時刻の欄（`TimeRangeField`）と予定の吹き出し（`ItemActionPopover`）は予定の画面の部品ですが `components/schedule/` の外にあり、キャッシュの番号（`persistentCache`）と MCP の道具の一覧（`mcpToolCatalog.json`）は型と道具の説明を変えると必ず変わるためです。監査の指摘の直し（保存の失敗の知らせ・繰り返しの取り消し・MCP の書き込みの条件）は、もとの Scope の中に収まっています。

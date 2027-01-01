@@ -341,6 +341,7 @@ export function CalendarTab({
     handleDuplicateError,
     handleDuplicateTagsError,
     handleCreateError,
+    handleUpdateError,
   } = useScheduleWriteErrors(showToast);
   // #2005: the tags a duplicate can carry, on the create's one undo entry.
   const { tagCountOf, tagsOf, liveTagIdsOf, copyTagsFrom } =
@@ -677,6 +678,7 @@ export function CalendarTab({
     onRepeatConvertFailed: handleRepeatConvertError,
     onDuplicateFailed: handleDuplicateError,
     onCreateFailed: handleCreateError,
+    onUpdateFailed: handleUpdateError,
     copyTagsFrom,
     // #1638: the repeat layer records its own history — turning a repeat on or
     // off, the rhythm change and the series-wide edits, one command per act.

@@ -365,7 +365,16 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
           | "reminderOffset"
         >
       >,
-      opts?: { skipUndo?: boolean },
+      opts?: {
+        skipUndo?: boolean;
+        /**
+         * The write did not all land (#3181). The title and the dates are two
+         * writes, and the second can be refused after the first is saved, so
+         * the row on screen is neither what was asked for nor what it was. Only
+         * the host can say so and read its own list again.
+         */
+        onFailed?: () => void;
+      },
     ) => {
       // #568: reads the host's range store too — an edit on any day other than
       // the anchored one used to find nothing here and push no undo command.
@@ -388,9 +397,10 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
             : i,
         ),
       );
-      ds.updateScheduleItem(id, updates).catch((e) =>
-        logServiceError("ScheduleItems", "update", e),
-      );
+      ds.updateScheduleItem(id, updates).catch((e) => {
+        logServiceError("ScheduleItems", "update", e);
+        opts?.onFailed?.();
+      });
 
       if (prev && !opts?.skipUndo) {
         // A field the row did not have comes out as a key holding undefined,

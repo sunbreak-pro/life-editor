@@ -69,6 +69,12 @@ function item(over?: Partial<ScheduleItem>): ScheduleItem {
   } as ScheduleItem;
 }
 
+/**
+ * What a single-row write hands the provider beside its patch: how to report a
+ * failure, and no `skipUndo` (#1638), since it owns its own history entry.
+ */
+const OWN_ENTRY = { onFailed: expect.any(Function) };
+
 function setup(over?: {
   rangeItems?: ScheduleItem[];
   contextItems?: ScheduleItem[];
@@ -116,11 +122,11 @@ function setup(over?: {
       return NEW_ID;
     },
   );
-  const updateScheduleItem = vi.fn(
-    (id: string, updates: Partial<ScheduleItem>) => {
-      order.push(`provider:${id}:${Object.keys(updates).sort().join("+")}`);
-    },
-  );
+  const updateScheduleItem = vi.fn<
+    UseScheduleMutationsArgs["updateScheduleItem"]
+  >((id, updates) => {
+    order.push(`provider:${id}:${Object.keys(updates).sort().join("+")}`);
+  });
   const patchRange = vi.fn((id: string, patch: Partial<ScheduleItem>) => {
     order.push(`range:${id}:${Object.keys(patch).sort().join("+")}`);
   });
@@ -150,6 +156,12 @@ function setup(over?: {
   const onCreateFailed = vi.fn(() => {
     order.push("createFailed");
   });
+  const onUpdateFailed = vi.fn(() => {
+    order.push("updateFailed");
+  });
+  const reload = vi.fn(() => {
+    order.push("reload");
+  });
   // #2005: the companion the host builds from the source row. A marker, so a
   // case can tell it was THIS one the create was handed.
   const tagCompanion = vi.fn(async () => null);
@@ -176,7 +188,7 @@ function setup(over?: {
     contextItems: over?.contextItems ?? [],
     setRangeItems,
     patchRange,
-    reload: vi.fn(),
+    reload,
     rangeStart: "2026-09-13",
     rangeEnd: "2026-09-19",
     today: TODAY,
@@ -210,6 +222,7 @@ function setup(over?: {
     onRepeatConvertFailed: vi.fn(),
     onDuplicateFailed,
     onCreateFailed,
+    onUpdateFailed,
     copyTagsFrom,
     copySuffix: COPY_SUFFIX,
   };
@@ -231,6 +244,7 @@ function setup(over?: {
     onDropTodoChipAllDay,
     onDuplicateFailed,
     onCreateFailed,
+    onUpdateFailed,
     copyTagsFrom,
     tagCompanion,
     createOpts: () => lastCreateOpts,
@@ -480,21 +494,36 @@ describe("handleDropAllDay", () => {
     // #469: the template has no isAllDay to propagate to, so no dialog even
     // here. The times are left alone so an all-day OFF flip restores them.
     expect(h.view.result.current.scopeRequest).toBeNull();
-    // The third argument is the #1638 `skipUndo` bag, undefined here: this is
-    // a single-row write that owns its own history entry.
     expect(h.updateScheduleItem).toHaveBeenCalledWith(
       "s-1",
       {
         date: "2026-09-18",
         isAllDay: true,
       },
-      undefined,
+      OWN_ENTRY,
     );
     expect(h.order).toEqual([
       "provider:s-1:date+isAllDay",
       "range:s-1:date+isAllDay",
     ]);
   });
+});
+
+// #3181. The date can be refused after the title is saved, and a refused date
+// stayed on the grid as if it were stored.
+it("reads the range again and says so when an edit does not land", () => {
+  const h = setup({ rangeItems: [item()] });
+  act(() => h.view.result.current.handleUpdate("s-1", { title: "Retitled" }));
+  expect(h.onUpdateFailed).not.toHaveBeenCalled();
+
+  act(() => h.updateScheduleItem.mock.calls[0][2]?.onFailed?.());
+
+  expect(h.order).toEqual([
+    "provider:s-1:title",
+    "range:s-1:title",
+    "reload",
+    "updateFailed",
+  ]);
 });
 
 /*
@@ -526,7 +555,7 @@ describe("an event of several days (#3181)", () => {
     expect(h.updateScheduleItem).toHaveBeenCalledWith(
       "s-1",
       { date: "2026-09-15", endDate: "2026-09-18" },
-      undefined,
+      OWN_ENTRY,
     );
     expect(h.order).toEqual([
       "provider:s-1:date+endDate",
@@ -547,7 +576,7 @@ describe("an event of several days (#3181)", () => {
         endDate: undefined,
         endTime: "09:10",
       },
-      undefined,
+      OWN_ENTRY,
     );
     // The key is there although the value is not: that is what clears it.
     expect("endDate" in h.updateScheduleItem.mock.calls[0][1]).toBe(true);
@@ -566,7 +595,7 @@ describe("an event of several days (#3181)", () => {
     expect(h.updateScheduleItem).toHaveBeenCalledWith(
       "s-1",
       { date: "2026-09-16", endDate: "2026-09-17", isAllDay: true },
-      undefined,
+      OWN_ENTRY,
     );
   });
 
@@ -584,7 +613,7 @@ describe("an event of several days (#3181)", () => {
     expect(h.updateScheduleItem).toHaveBeenCalledWith(
       "s-1",
       { date: "2026-09-15", endDate: undefined, isAllDay: true },
-      undefined,
+      OWN_ENTRY,
     );
   });
 
@@ -596,7 +625,7 @@ describe("an event of several days (#3181)", () => {
     expect(h.updateScheduleItem).toHaveBeenLastCalledWith(
       "s-1",
       { endTime: "08:30", endDate: "2026-09-16" },
-      undefined,
+      OWN_ENTRY,
     );
     act(() =>
       h.view.result.current.handleResizeItem("s-1", "24:00", "2026-09-16"),
@@ -604,7 +633,7 @@ describe("an event of several days (#3181)", () => {
     expect(h.updateScheduleItem).toHaveBeenLastCalledWith(
       "s-1",
       { endTime: "00:00", endDate: "2026-09-17" },
-      undefined,
+      OWN_ENTRY,
     );
     // 22:30 → 0:00 is drawn on its first day alone. Pulled up there, it is a
     // one-day event from then on.
@@ -621,7 +650,7 @@ describe("an event of several days (#3181)", () => {
     expect(midnight.updateScheduleItem).toHaveBeenLastCalledWith(
       "s-1",
       { endTime: "23:30", endDate: undefined },
-      undefined,
+      OWN_ENTRY,
     );
   });
 

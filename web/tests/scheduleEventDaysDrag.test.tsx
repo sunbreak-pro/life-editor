@@ -59,6 +59,7 @@ const TRIP: ScheduleItem = {
 const loadDateRange = async () => [TRIP];
 
 let undo: () => void = () => {};
+const onUpdateFailed = vi.fn();
 
 function Week() {
   const items = useScheduleItemsContext();
@@ -108,6 +109,7 @@ function Week() {
     onRepeatConvertFailed: vi.fn(),
     onDuplicateFailed: vi.fn(),
     onCreateFailed: vi.fn(),
+    onUpdateFailed,
     copyTagsFrom: vi.fn(),
     push: history.push,
     copySuffix: " (copy)",
@@ -131,11 +133,11 @@ function Week() {
   );
 }
 
-function setup() {
+function setup(updateScheduleItem = vi.fn(async () => TRIP)) {
   const ds = stubDataService({
     fetchScheduleItemsByDateAll: vi.fn(async () => []),
     fetchDeletedScheduleItems: vi.fn(async () => []),
-    updateScheduleItem: vi.fn(async () => TRIP),
+    updateScheduleItem,
   }) as DataService;
   const { wrapper: SyncWrapper } = createBumpableSync();
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -155,34 +157,40 @@ const daysDrawn = (container: HTMLElement) =>
     .filter((cell) => cell.textContent?.includes("Trip"))
     .map((cell) => cell.getAttribute("data-week-grid-allday"));
 
+/** The real gesture, on the middle day's bar. */
+async function dropMiddleDayOneLater(container: HTMLElement): Promise<void> {
+  const middle = container.querySelector<HTMLElement>(
+    '[data-week-grid-allday="2026-06-16"]',
+  )!;
+  middle.getBoundingClientRect = () => ({ width: 100 }) as DOMRect;
+  act(() => {
+    middle.querySelector("button")!.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        clientX: 250,
+        clientY: 10,
+      }),
+    );
+  });
+  act(() => {
+    window.dispatchEvent(
+      new MouseEvent("pointermove", { clientX: 350, clientY: 10 }),
+    );
+  });
+  await act(async () => {
+    window.dispatchEvent(new MouseEvent("pointerup", {}));
+  });
+}
+
+const before = ["2026-06-15", "2026-06-16", "2026-06-17"];
+
 describe("dropping a middle day one day later (#3181)", () => {
   it("moves both ends of the event, and Ctrl+Z brings both back", async () => {
     const { ds, container } = setup();
-    const before = ["2026-06-15", "2026-06-16", "2026-06-17"];
     await waitFor(() => expect(daysDrawn(container)).toEqual(before));
 
-    const middle = container.querySelector<HTMLElement>(
-      '[data-week-grid-allday="2026-06-16"]',
-    )!;
-    middle.getBoundingClientRect = () => ({ width: 100 }) as DOMRect;
-    act(() => {
-      middle.querySelector("button")!.dispatchEvent(
-        new MouseEvent("pointerdown", {
-          bubbles: true,
-          button: 0,
-          clientX: 250,
-          clientY: 10,
-        }),
-      );
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent("pointermove", { clientX: 350, clientY: 10 }),
-      );
-    });
-    await act(async () => {
-      window.dispatchEvent(new MouseEvent("pointerup", {}));
-    });
+    await dropMiddleDayOneLater(container);
 
     expect(ds.updateScheduleItem).toHaveBeenLastCalledWith("trip", {
       date: "2026-06-16",
@@ -201,5 +209,21 @@ describe("dropping a middle day one day later (#3181)", () => {
       endDate: TRIP.endDate,
     });
     expect(daysDrawn(container)).toEqual(before);
+  });
+
+  it("goes back to the saved days, and says so, when the write is refused", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    onUpdateFailed.mockClear();
+    const { container } = setup(
+      vi.fn(async () => {
+        throw new Error("violates check constraint");
+      }),
+    );
+    await waitFor(() => expect(daysDrawn(container)).toEqual(before));
+
+    await dropMiddleDayOneLater(container);
+
+    await waitFor(() => expect(daysDrawn(container)).toEqual(before));
+    expect(onUpdateFailed).toHaveBeenCalledTimes(1);
   });
 });

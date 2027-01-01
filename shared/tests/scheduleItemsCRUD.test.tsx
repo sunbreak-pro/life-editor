@@ -411,6 +411,30 @@ describe("an event's last day (#3181)", () => {
     expect(sent(ds, 1)).toEqual({ start_at: TODAY, end_date: "2026-08-15" });
   });
 
+  // The DB can refuse the dates after the title of the same save is stored.
+  it("tells the caller when the write did not land, and only then", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ds, hook } = await renderWith(item("s-1"));
+    const onFailed = vi.fn();
+    const edit = () =>
+      act(async () => {
+        hook.result.current.updateScheduleItem(
+          "s-1",
+          { title: "trip", endDate: "2026-08-15" },
+          { onFailed },
+        );
+      });
+
+    await edit();
+    expect(onFailed).not.toHaveBeenCalled();
+
+    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(
+      new Error("violates check constraint"),
+    );
+    await edit();
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
   it("is cleared by a patch that brings it back to the first day", async () => {
     const { ds, hook } = await renderWith(
       item("s-1", { endDate: "2026-08-15" }),

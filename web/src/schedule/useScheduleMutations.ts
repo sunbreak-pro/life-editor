@@ -93,7 +93,7 @@ export interface UseScheduleMutationsArgs
     updates: Partial<ScheduleItem>,
     // #1638: a series edit pushes ONE command from the repeat layer, so the
     // single-row write it performs on the way stays out of the history.
-    opts?: { skipUndo?: boolean },
+    opts?: { skipUndo?: boolean; onFailed?: () => void },
   ) => void;
   dismiss: (id: string) => void;
   deleteScheduleItem: (id: string) => void;
@@ -127,6 +127,12 @@ export interface UseScheduleMutationsArgs
    * runs, so the words are about what did not happen.
    */
   onCreateFailed: () => void;
+  /**
+   * An edit, move or resize of one event did not all land (#3181). By the time
+   * this runs the range is being read again, so what the grid shows is what
+   * was saved and the words only have to say that it is not what was asked for.
+   */
+  onUpdateFailed: () => void;
   /**
    * The companion that puts a source row's tags on its duplicate (#2005 —
    * see useDuplicateTagCopy). Only asked for when the user chose to carry
@@ -171,6 +177,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     onRepeatConvertFailed,
     onDuplicateFailed,
     onCreateFailed,
+    onUpdateFailed,
     copyTagsFrom,
     push,
     copySuffix,
@@ -203,10 +210,17 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
       patch: Partial<ScheduleItem>,
       opts?: { skipUndo?: boolean },
     ) => {
-      updateScheduleItem(id, patch, opts);
+      updateScheduleItem(id, patch, {
+        ...opts,
+        // #3181: a refused date used to stay on the grid as if it were saved.
+        onFailed: () => {
+          reload();
+          onUpdateFailed();
+        },
+      });
       patchRange(id, patch);
     },
-    [patchRange, updateScheduleItem],
+    [patchRange, updateScheduleItem, reload, onUpdateFailed],
   );
 
   const handleDismiss = useCallback(

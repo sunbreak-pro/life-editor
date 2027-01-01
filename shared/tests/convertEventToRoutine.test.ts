@@ -80,7 +80,12 @@ function makeClient(
           },
           then: (resolve: (v: { data: unknown; error: unknown }) => unknown) =>
             resolve({
-              data: (opts.assignments ?? []).filter((r) =>
+              data: (table === "wiki_tag_assignments"
+                ? (opts.assignments ?? [])
+                : // #3181: the seed's end date, read before the attach takes
+                  // it off. What goes back is scheduleEndDate.test.ts's.
+                  []
+              ).filter((r) =>
                 eqs.every(
                   (f) =>
                     (r as unknown as Record<string, unknown>)[f.col] === f.val,

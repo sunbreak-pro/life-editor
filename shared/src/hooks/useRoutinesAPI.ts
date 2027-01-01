@@ -436,6 +436,8 @@ export function useRoutinesAPI(options: UseRoutinesAPIOptions) {
       },
     ): Promise<{
       deletedScheduleItemIds: string[];
+      /** #3181: `restoreEndDate` was asked for and did not fit any more. */
+      endDateNotRestored?: boolean;
       /**
        * Null unless `reversible` was asked for. Each body throws on a lost
        * write (#1668), and moves the occurrences only in the DataService —

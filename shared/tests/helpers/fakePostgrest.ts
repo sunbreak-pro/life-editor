@@ -18,7 +18,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *     (routine_item_id, source_date) WHERE routine_item_id IS NOT NULL AND
  *     NOT is_deleted_cache, raised as 23505 on insert and update;
  *   - the 0049 CHECKs on `events_payload.end_date` (#3181), raised as 23514 on
- *     insert and update, each naming the constraint it stands for.
+ *     insert and update, each naming the constraint it stands for;
+ *   - the 0011 composite FK from `events_payload.routine_item_id`, ON DELETE NO
+ *     ACTION, raised as 23503 when a routine still referenced is deleted.
  *
  * `order` is accepted and ignored: rows come back in insertion order, which
  * is stable across the pages of one read.
@@ -58,7 +60,21 @@ export interface FakePostgrest {
         ) => { code?: string; message: string } | null)
       | null;
   };
+  /**
+   * Asked after every write that went through; an error returned is answered in
+   * place of the result, over rows that HAVE changed — a response lost on the
+   * way back, which the caller cannot tell from a write that failed (#3181).
+   */
+  loseAnswer: {
+    current: FakePostgrest["failWrite"]["current"];
+  };
 }
+
+const ROUTINE_FK_VIOLATION = {
+  code: "23503",
+  message:
+    'update or delete on table "items_meta" violates foreign key constraint "events_payload_routine_fk" on table "events_payload"',
+};
 
 const PAIR_VIOLATION = {
   code: "23505",
@@ -211,13 +227,21 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   }
 
   private run(): { data: unknown; error: unknown } {
-    if (this.op !== "select") {
-      const values = this.op === "update" ? this.patch : (this.values[0] ?? {});
-      // An upsert is asked about as the insert it stands in for.
-      const op = this.op === "upsert" ? "insert" : this.op;
-      const refused = this.fake.failWrite.current?.(this.name, op, values);
-      if (refused) return { data: null, error: refused };
-    }
+    if (this.op === "select") return this.apply();
+    const values = this.op === "update" ? this.patch : (this.values[0] ?? {});
+    // An upsert is asked about as the insert it stands in for.
+    const op = this.op === "upsert" ? "insert" : this.op;
+    const refused = this.fake.failWrite.current?.(this.name, op, values);
+    if (refused) return { data: null, error: refused };
+    const result = this.apply();
+    const lost =
+      result.error === null
+        ? this.fake.loseAnswer.current?.(this.name, op, values)
+        : null;
+    return lost ? { data: null, error: lost } : result;
+  }
+
+  private apply(): { data: unknown; error: unknown } {
     if (this.op === "upsert") {
       const key = this.conflictKey;
       const copies = this.values.map((v) => ({ ...v }));
@@ -274,6 +298,16 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     }
     if (this.op === "delete") {
       const hit = new Set(this.matching());
+      if (this.name === "items_meta") {
+        const gone = new Set([...hit].map((r) => r.id));
+        const held = this.fake.tables.events_payload.some(
+          (p) =>
+            p.routine_item_id != null &&
+            gone.has(p.routine_item_id) &&
+            !gone.has(p.item_id),
+        );
+        if (held) return { data: null, error: ROUTINE_FK_VIOLATION };
+      }
       const kept = this.table.filter((r) => !hit.has(r));
       this.table.length = 0;
       this.table.push(...kept);
@@ -325,6 +359,7 @@ export function makeFakePostgrest(userId = "user-1"): FakePostgrest {
     },
     beforeInsert: { current: null },
     failWrite: { current: null },
+    loseAnswer: { current: null },
   };
   fake.client = {
     from: (table: keyof FakeTables) => new Query(table, fake),

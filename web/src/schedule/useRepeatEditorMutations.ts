@@ -447,7 +447,9 @@ export function useRepeatEditorMutations({
        *
        * #3181: the conversion took the seed's end date off, since an
        * occurrence has one day. It goes back in the same call, so a detach
-       * that lands never leaves the event short of its last days.
+       * that lands never leaves the event short of its last days, unless the
+       * event has been moved since to where they do not fit. The undo did
+       * happen then, so it is said as a notice and not thrown.
        */
       const backToOneOff: DetachRoutineOptions = {
         keepItemIds: [seed.id],
@@ -460,7 +462,12 @@ export function useRepeatEditorMutations({
         liveRoutineId: () => liveRoutineId,
         reversal: {
           undo: async () => {
-            await detachRoutine(liveRoutineId, undefined, backToOneOff);
+            const { endDateNotRestored } = await detachRoutine(
+              liveRoutineId,
+              undefined,
+              backToOneOff,
+            );
+            if (endDateNotRestored) onRepeatConvertFailed("end-date");
           },
           redo: async () => {
             liveRoutineId = await convertEventToRoutine(seed.id, {

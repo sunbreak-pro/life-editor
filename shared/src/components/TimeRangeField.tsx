@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import { cn } from "./cn";
 import { FIELD, FIELD_LABEL } from "./styleTokens";
@@ -63,12 +62,6 @@ export interface TimeRangeFieldLabels {
   end: string;
 }
 
-/** The two time inputs, handed to a host that places them itself (#3212). */
-export interface TimeRangeRowFields {
-  start: ReactNode;
-  end: ReactNode;
-}
-
 export interface TimeRangeFieldProps {
   start: string;
   end: string;
@@ -92,15 +85,6 @@ export interface TimeRangeFieldProps {
    * Omit to render the bare times.
    */
   formatDuration?: (minutes: number) => string;
-  /**
-   * Lets the host put the two inputs into rows of its own (#3212: the quick
-   * add sheet sets the start time beside the day and the end time under it).
-   * No wrapper and no visible captions are drawn then, so `className` has
-   * nothing to land on; each input keeps its name from `labels`. The range
-   * rule stays here, which is why this hands out inputs rather than letting a
-   * host mount two single-time fields.
-   */
-  renderRows?: (fields: TimeRangeRowFields) => ReactNode;
   /**
    * The edge the option lists hang from. Default "left". An end option is
    * wider than a narrow input ("10:15 (1 h 15 min)"), so an input sitting at
@@ -289,7 +273,6 @@ export function TimeRangeField({
   endsOnLaterDay = false,
   stepMinutes = 15,
   formatDuration,
-  renderRows,
   listAlign = "left",
   className,
 }: TimeRangeFieldProps) {
@@ -427,8 +410,6 @@ export function TimeRangeField({
       listAlign={listAlign}
     />
   );
-
-  if (renderRows) return renderRows({ start: startCombo, end: endCombo });
 
   /*
    * `min-w-0` is what lets the pair fit a phone (#1036). A flex item defaults

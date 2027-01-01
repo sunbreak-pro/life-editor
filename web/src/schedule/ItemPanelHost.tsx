@@ -186,6 +186,7 @@ function ItemPanelSurface({
     handleDuplicateError,
     handleDuplicateTagsError,
     handleCreateError,
+    handleUpdateError,
   } = useScheduleWriteErrors(showToast);
   const { tagCountOf, copyTagsFrom } = useDuplicateTagCopy(
     handleDuplicateTagsError,
@@ -349,6 +350,7 @@ function ItemPanelSurface({
     onRepeatConvertFailed: handleRepeatConvertError,
     onDuplicateFailed: handleDuplicateError,
     onCreateFailed: handleCreateError,
+    onUpdateFailed: handleUpdateError,
     copyTagsFrom,
     push: undoRedo?.push,
     copySuffix: t("scheduleScreen.copySuffix"),

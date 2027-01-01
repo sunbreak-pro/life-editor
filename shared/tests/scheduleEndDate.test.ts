@@ -1,5 +1,5 @@
 // @vitest-environment node (#1079 — this suite touches no DOM)
-import { beforeEach, describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import {
   SupabaseRoutinesService,
   SupabaseScheduleItemsService,
@@ -201,12 +201,53 @@ describe("turning an event into a repeat, and back", () => {
     });
   });
 
+  /*
+   * The host says "this event is unchanged" on any failure, so it has to be.
+   * The FK is what made it stick: a routine the seed still references cannot
+   * be deleted, and both stayed.
+   */
+  it.each([
+    ["an end date", "2026-10-13"],
+    ["no end date", undefined],
+  ])(
+    "leaves an event with %s as it was when the link lands but its answer is lost",
+    async (_name, endDate) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      await events.updateScheduleItem("trip", { endDate });
+      const before = { ...row("trip") };
+      fake.loseAnswer.current = (table, _op, values) =>
+        table === "events_payload" && values.routine_item_id === routineId
+          ? { message: "TypeError: Failed to fetch" }
+          : null;
+
+      await expect(convert()).rejects.toThrow(/attach: .*Failed to fetch/);
+
+      expect(row("trip")).toEqual(before);
+      expect(fake.tables.items_meta.map((m) => m.id)).toEqual(["trip"]);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    },
+  );
+
+  it("leaves the event to the routine that has it when a second link is refused", async () => {
+    await convert();
+    const linked = { ...row("trip") };
+    await expect(
+      routines.convertEventToRoutine("trip", "routine-2", {
+        title: "Trip",
+        sourceDate: "2026-10-10",
+      }),
+    ).rejects.toThrow(/#407/);
+    expect(row("trip")).toEqual(linked);
+  });
+
   it("gives it back as the undo unlinks the row", async () => {
     await convert();
-    await routines.detachRoutine(routineId, "2026-10-01", {
+    const result = await routines.detachRoutine(routineId, "2026-10-01", {
       keepItemIds: ["trip"],
       restoreEndDate: { itemId: "trip", endDate: "2026-10-13" },
     });
+    expect(result.endDateNotRestored).toBeUndefined();
     expect(row("trip")).toMatchObject({
       routine_item_id: null,
       source_date: null,
@@ -232,18 +273,35 @@ describe("turning an event into a repeat, and back", () => {
     expect(row("trip").end_date).toBe("2026-10-13");
   });
 
-  it("still unlinks a row that has been moved past that day", async () => {
+  it.each([
+    ["moved to that day", "2026-10-13"],
+    ["moved past that day", "2026-10-20"],
+  ])("still unlinks a row %s, and says so", async (_name, date) => {
     await convert();
-    await events.updateScheduleItem("trip", { date: "2026-10-20" });
-    await routines.detachRoutine(routineId, "2026-10-01", {
+    await events.updateScheduleItem("trip", { date });
+    const result = await routines.detachRoutine(routineId, "2026-10-01", {
       keepItemIds: ["trip"],
       restoreEndDate: { itemId: "trip", endDate: "2026-10-13" },
     });
+    expect(result.endDateNotRestored).toBe(true);
     expect(row("trip")).toMatchObject({
-      start_at: "2026-10-20",
+      start_at: date,
       routine_item_id: null,
       end_date: null,
     });
+  });
+
+  it("says so too when the row is no longer the repeat's", async () => {
+    await convert();
+    const undo = () =>
+      routines.detachRoutine(routineId, "2026-10-01", {
+        keepItemIds: ["trip"],
+        restoreEndDate: { itemId: "trip", endDate: "2026-10-13" },
+      });
+    await routines.detachRoutine(routineId, "2026-10-01", {
+      keepItemIds: ["trip"],
+    });
+    expect((await undo()).endDateNotRestored).toBe(true);
   });
 
   it("links a detached row back though it has been given an end date since", async () => {

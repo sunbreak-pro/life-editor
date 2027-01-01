@@ -281,7 +281,8 @@ export interface DetachRoutineOptions {
    * #3181: the end date one of the unlinked rows gets back, for the undo of a
    * conversion that took it off. Written by the same UPDATE as the unlink, so
    * the row is never one without the other. Left out when the row has since
-   * been moved to that day or past it, where the end date no longer fits.
+   * been moved to that day or past it, where the end date no longer fits, or
+   * is no longer the routine's; the answer then says `endDateNotRestored`.
    */
   restoreEndDate?: { itemId: string; endDate: string };
 }
@@ -351,6 +352,10 @@ export interface RoutinesDataService {
    * `detachedItems` (#2319) are the survivors it unlinked, with the
    * `source_date` each one had — what reattachRoutineOccurrences needs to put
    * them back under the routine when the split is undone.
+   *
+   * `endDateNotRestored` (#3181) is true when `restoreEndDate` was asked for
+   * and not written. The split itself still landed, so this is an answer for
+   * the caller to pass on and not an error.
    */
   detachRoutine(
     id: string,
@@ -359,6 +364,7 @@ export interface RoutinesDataService {
   ): Promise<{
     deletedScheduleItemIds: string[];
     detachedItems: DetachedOccurrence[];
+    endDateNotRestored?: boolean;
   }>;
   /**
    * The undo half of detachRoutine's unlink (#2319): link these occurrences

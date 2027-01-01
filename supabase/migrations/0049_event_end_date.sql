@@ -36,9 +36,9 @@
 --       同じ UPDATE で end_date を NULL にする（SupabaseRoutinesService の
 --       attachSeed と reattachRoutineOccurrences）。
 --
--- RLS は列単位ではないので、events_payload の既存の owner-only ポリシー（0008 /
--- 0011）が新しい列も覆う。Realtime も events_payload は加入済み。どちらもここでは
--- 重ねて書かない。
+-- RLS は列単位ではないので、events_payload の既存の owner-only ポリシーが新しい列も
+-- 覆う（作ったのは 0008。今の定義は、SELECT と DELETE が 0011、INSERT と UPDATE が
+-- 0016）。Realtime も events_payload は加入済み。どちらもここでは重ねて書かない。
 --
 -- 同期（CLAUDE.md §3.3）: payload は updated_at を持たない。終了日だけの書き込みでも
 --   items_meta.updated_at を上げる（scheduleItemUpdatesToPatches と MCP の
@@ -56,6 +56,10 @@
 -- 読み書きするので、Worker の deploy も push のあとにする。
 -- 列を足したあとに古いコードが動いていても、読み込みは壊れない。古い画面で開始日だけを
 -- 終了日より後ろへ動かすと、CHECK が断り、予定は元の日に残る。
+-- CHECK が断らない形もある。古い画面や古い MCP が、終了日の付いた予定の開始日だけを
+-- 終了日以前の日へ動かすと、CHECK を通り、予定の日数が知らせなしに変わる（3 日間の
+-- 予定を 1 日早めると 4 日間になる）。**push のあとは、Web と Worker を続けて配布し、
+-- 片方だけが新しい時間を作らない**こと。
 -- ─────────────────────────────────────────────────────────────────────────
 --
 -- ATOMICITY: begin/commit でアトミック化。列は add column if not exists、CHECK は

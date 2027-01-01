@@ -88,6 +88,7 @@ export interface DetachRepeatSeriesArgs {
     opts?: { keepItemIds?: string[]; reversible?: boolean },
   ) => Promise<{
     deletedScheduleItemIds: string[];
+    endDateNotRestored?: boolean;
     reversal: SeriesReversal | null;
   }>;
   setRangeItems: Dispatch<SetStateAction<ScheduleItem[]>>;
