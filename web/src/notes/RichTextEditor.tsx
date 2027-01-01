@@ -21,12 +21,15 @@ import TodoList from "@tiptap/extension-task-list";
 import TodoItem from "@tiptap/extension-task-item";
 import {
   EditorHistoryOrder,
+  useMediaQuery,
   useTranslation,
   useUndoRedoOptional,
+  WIDE_QUERY,
   type EditorHistory,
 } from "@life-editor/shared";
 import { createSlashCommand } from "./slashCommand";
 import { TableControls } from "./TableControls";
+import { TableGrips } from "./TableGrips";
 import { createItemLinkNode } from "./itemLinkNode";
 import { createItemLinkSuggestion } from "./itemLinkSuggestion";
 import { createAttachmentNode } from "./attachmentNode";
@@ -54,8 +57,9 @@ import { clipboardTextSerializer } from "./clipboardText";
  * Heavier extensions (color, highlight, bubble/context menus) are still NOT
  * ported — they land in a later S-step if needed (scope-creep guard). Tables
  * are in the schema (tableNodes.ts) so a table the MCP server wrote opens and
- * round-trips (#1579), and since #1903 the "/" menu inserts one as well, with
- * TableControls for the rows and columns. Collapsible toggles are in the
+ * round-trips (#1579), and since #1903 the "/" menu inserts one as well. Its
+ * rows and columns are edited from the grips beside it (TableGrips, #3165), or
+ * on a phone from the bar above it (TableControls). Collapsible toggles are in the
  * schema for the same reason (toggleNodes.ts, #3059).
  *
  * Like the source, the StarterKit built-ins for the customised marks are
@@ -530,7 +534,14 @@ export function RichTextEditor({
         // did not know the four nodes, so the whole document failed the check
         // and was autosaved away as blank (#1579). Since #1903 the "/" menu
         // makes one too, and the two arrive in the same shape.
-        ...createTableNodes(),
+        ...createTableNodes({
+          labels: {
+            name: t("materials.notes.tableControls.nameLabel"),
+            namePlaceholder: t("materials.notes.tableControls.namePlaceholder"),
+            addRow: t("materials.notes.tableGrips.addRow"),
+            addColumn: t("materials.notes.tableGrips.addColumn"),
+          },
+        }),
         // toggle container + summary + content — registered unconditionally
         // for the same failure as callout and table above: the MCP server
         // writes toggles (a `<details>` block in markdown) and a schema that
@@ -823,35 +834,82 @@ export function RichTextEditor({
     return () => onEditorChangeRef.current?.(null);
   }, [editor]);
 
+  // #3165: a table is edited from grips that show under the mouse, so they
+  // need a pointer that can rest on a cell as well as the room beside it. A
+  // phone, and a tablet however wide, keeps the bar.
+  const isWide = useMediaQuery(WIDE_QUERY, true);
+  const canHover = useMediaQuery("(hover: hover)", true);
+  const tableGrips = isWide && canHover;
+
   return (
     <div
-      className={`note-editor ${currentLineHint !== undefined ? "note-editor--line-hint " : ""}${className}`}
+      className={`note-editor ${currentLineHint !== undefined ? "note-editor--line-hint " : ""}${tableGrips ? "note-editor--table-grips " : ""}${className}`}
     >
       {/* #1903 — draws itself only while the caret is inside a table, and
           never on a read-only surface. */}
-      <TableControls
-        editor={editor}
-        labels={{
-          label: t("materials.notes.tableControls.label"),
-          rowGroup: t("materials.notes.tableControls.rowGroup"),
-          columnGroup: t("materials.notes.tableControls.columnGroup"),
-          addRowAbove: t("materials.notes.tableControls.addRowAbove"),
-          addRow: t("materials.notes.tableControls.addRow"),
-          addColumnLeft: t("materials.notes.tableControls.addColumnLeft"),
-          addColumn: t("materials.notes.tableControls.addColumn"),
-          deleteRow: t("materials.notes.tableControls.deleteRow"),
-          deleteColumn: t("materials.notes.tableControls.deleteColumn"),
-          deleteTable: t("materials.notes.tableControls.deleteTable"),
-          addAbove: t("materials.notes.tableControls.addAbove"),
-          addBelow: t("materials.notes.tableControls.addBelow"),
-          addLeft: t("materials.notes.tableControls.addLeft"),
-          addRight: t("materials.notes.tableControls.addRight"),
-          remove: t("materials.notes.tableControls.remove"),
-          nameLabel: t("materials.notes.tableControls.nameLabel"),
-          namePlaceholder: t("materials.notes.tableControls.namePlaceholder"),
-        }}
-      />
+      {!tableGrips && (
+        <TableControls
+          editor={editor}
+          labels={{
+            label: t("materials.notes.tableControls.label"),
+            rowGroup: t("materials.notes.tableControls.rowGroup"),
+            columnGroup: t("materials.notes.tableControls.columnGroup"),
+            addRowAbove: t("materials.notes.tableControls.addRowAbove"),
+            addRow: t("materials.notes.tableControls.addRow"),
+            addColumnLeft: t("materials.notes.tableControls.addColumnLeft"),
+            addColumn: t("materials.notes.tableControls.addColumn"),
+            deleteRow: t("materials.notes.tableControls.deleteRow"),
+            deleteColumn: t("materials.notes.tableControls.deleteColumn"),
+            deleteTable: t("materials.notes.tableControls.deleteTable"),
+            addAbove: t("materials.notes.tableControls.addAbove"),
+            addBelow: t("materials.notes.tableControls.addBelow"),
+            addLeft: t("materials.notes.tableControls.addLeft"),
+            addRight: t("materials.notes.tableControls.addRight"),
+            remove: t("materials.notes.tableControls.remove"),
+            nameLabel: t("materials.notes.tableControls.nameLabel"),
+            namePlaceholder: t("materials.notes.tableControls.namePlaceholder"),
+          }}
+        />
+      )}
       <EditorContent editor={editor} />
+      {/* After the body: its box is measured once the body is in the page. */}
+      {tableGrips && editable && (
+        <TableGrips
+          editor={editor}
+          labels={{
+            rowGrip: t("materials.notes.tableGrips.rowGrip"),
+            rowGripHint: t("materials.notes.tableGrips.rowGripHint"),
+            columnGrip: t("materials.notes.tableGrips.columnGrip"),
+            columnGripHint: t("materials.notes.tableGrips.columnGripHint"),
+            tableGrip: t("materials.notes.tableGrips.tableGrip"),
+            tableGripHint: t("materials.notes.tableGrips.tableGripHint"),
+            rowMenu: t("materials.notes.tableControls.rowGroup"),
+            columnMenu: t("materials.notes.tableControls.columnGroup"),
+            tableMenu: t("materials.notes.tableGrips.tableMenu"),
+            insertRowAbove: t("materials.notes.tableGrips.insertRowAbove"),
+            insertRowBelow: t("materials.notes.tableGrips.insertRowBelow"),
+            duplicateRow: t("materials.notes.tableGrips.duplicateRow"),
+            clearRow: t("materials.notes.tableGrips.clearRow"),
+            deleteRow: t("materials.notes.tableControls.deleteRow"),
+            columnName: t("materials.notes.tableGrips.columnName"),
+            sortAscending: t("materials.notes.tableGrips.sortAscending"),
+            sortDescending: t("materials.notes.tableGrips.sortDescending"),
+            insertColumnLeft: t("materials.notes.tableGrips.insertColumnLeft"),
+            insertColumnRight: t(
+              "materials.notes.tableGrips.insertColumnRight",
+            ),
+            duplicateColumn: t("materials.notes.tableGrips.duplicateColumn"),
+            deleteColumn: t("materials.notes.tableControls.deleteColumn"),
+            addRow: t("materials.notes.tableGrips.addRow"),
+            addColumn: t("materials.notes.tableGrips.addColumn"),
+            duplicateTable: t("materials.notes.tableGrips.duplicateTable"),
+            deleteTable: t("materials.notes.tableControls.deleteTable"),
+            lastRow: t("materials.notes.tableGrips.lastRow"),
+            lastColumn: t("materials.notes.tableGrips.lastColumn"),
+            mergedCells: t("materials.notes.tableGrips.mergedCells"),
+          }}
+        />
+      )}
     </div>
   );
 }

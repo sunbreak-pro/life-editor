@@ -37,13 +37,21 @@ const LABELS = {
   namePlaceholder: "Name this table",
 };
 
+/** The copy of the parts the table draws itself (#3165). */
+const NODE_LABELS = {
+  name: LABELS.nameLabel,
+  namePlaceholder: LABELS.namePlaceholder,
+  addRow: "Add row",
+  addColumn: "Add column",
+};
+
 function makeEditor(withTable: boolean, editable = true): Editor {
   const element = document.createElement("div");
   document.body.appendChild(element);
   const editor = new Editor({
     element,
     editable,
-    extensions: [StarterKit, ...createTableNodes()],
+    extensions: [StarterKit, ...createTableNodes({ labels: NODE_LABELS })],
     content: { type: "doc", content: [{ type: "paragraph" }] },
   });
   if (withTable) {
@@ -137,7 +145,10 @@ describe("TableControls (#1903)", () => {
     const editor = makeEditor(true);
     try {
       render(<TableControls editor={editor} labels={LABELS} />);
-      const buttons = screen.getAllByRole("button");
+      // The bar's own: the table draws two buttons too, which index.css hides
+      // wherever this bar is (pinned in tableGrips.test.tsx).
+      const bar = within(screen.getByRole("toolbar"));
+      const buttons = bar.getAllByRole("button");
       expect(buttons.map((b) => b.getAttribute("data-table-action"))).toEqual([
         "add-row-before",
         "add-row",
@@ -162,7 +173,7 @@ describe("TableControls (#1903)", () => {
           .map((b) => b.textContent),
       ).toEqual(["Left", "Right", "Delete"]);
       for (const control of [
-        screen.getByRole("textbox", { name: "Table name" }),
+        bar.getByRole("textbox", { name: "Table name" }),
         ...buttons,
       ]) {
         // Desktop keeps the drawn height it had.

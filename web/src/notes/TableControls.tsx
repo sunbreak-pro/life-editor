@@ -22,10 +22,15 @@ import {
   isImeComposing,
   NOTE_STICKY_HEADER_HEIGHT_VAR,
 } from "@life-editor/shared";
+import { renameTable } from "./tableEdits";
 import { tableNameOf } from "./tableNodes";
 
 /*
  * The panel for a table in the note body (#1903, rebuilt by #2011).
+ *
+ * Since #3165 it is the phone's: RichTextEditor draws it below the app's
+ * breakpoint and on a screen with no pointer that can hover. Elsewhere the
+ * grips beside the table do its work (TableGrips).
  *
  * #1903 shipped five icon-only buttons, and the icons were a row glyph or a
  * column glyph with a tiny "+" or "×" in the corner: at 14px nobody could
@@ -225,15 +230,10 @@ export function TableControls({
   });
 
   const commitName = (value: string) => {
-    const next = value.trim() === "" ? null : value.trim();
-    // The position was read at render. Anything may have moved since, so it
-    // is only written to while it still holds a table.
-    const node = editor.state.doc.nodeAt(tablePos);
-    if (!node || node.type.name !== "table") return;
-    if ((tableNameOf(node) ?? null) === next) return;
-    editor.view.dispatch(
-      editor.state.tr.setNodeAttribute(tablePos, "name", next),
-    );
+    // The position was read at render and anything may have moved since.
+    // renameTable answers null where there is no table any more.
+    const tr = renameTable(editor.state, tablePos, value);
+    if (tr) editor.view.dispatch(tr);
   };
 
   const button = (

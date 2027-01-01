@@ -35,6 +35,14 @@ const LABELS = {
   namePlaceholder: "Name this table",
 };
 
+/** The copy of the parts the table draws itself (#3165). */
+const NODE_LABELS = {
+  name: LABELS.nameLabel,
+  namePlaceholder: LABELS.namePlaceholder,
+  addRow: "Add row",
+  addColumn: "Add column",
+};
+
 /** tiptapJsonBuilder.table()'s shape, with the attributes given. */
 function docWithTable(attrs: Record<string, unknown>) {
   const cell = (type: string, text: string) => ({
@@ -112,7 +120,7 @@ describe("a body saved with a table's old tableId (#2761)", () => {
     document.body.appendChild(element);
     const editor = new Editor({
       element,
-      extensions: [StarterKit, ...createTableNodes()],
+      extensions: [StarterKit, ...createTableNodes({ labels: NODE_LABELS })],
       content: JSON.parse(docWithTable({ tableId: "table-1" })),
     });
     try {

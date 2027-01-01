@@ -377,6 +377,31 @@
         "nameLabel": "Table name",
         "namePlaceholder": "Name this table"
       },
+      "tableGrips": {
+        "rowGrip": "Actions for this row",
+        "rowGripHint": "Drag to move, click for row actions",
+        "columnGrip": "Actions for this column",
+        "columnGripHint": "Drag to move, click for column actions",
+        "tableGrip": "Actions for this table",
+        "tableGripHint": "Click for table actions",
+        "tableMenu": "Table",
+        "insertRowAbove": "Insert row above",
+        "insertRowBelow": "Insert row below",
+        "duplicateRow": "Duplicate row",
+        "clearRow": "Clear contents",
+        "columnName": "Column name",
+        "sortAscending": "Sort ascending",
+        "sortDescending": "Sort descending",
+        "insertColumnLeft": "Insert column left",
+        "insertColumnRight": "Insert column right",
+        "duplicateColumn": "Duplicate column",
+        "addRow": "Add row",
+        "addColumn": "Add column",
+        "duplicateTable": "Duplicate table",
+        "lastRow": "The last row cannot be deleted",
+        "lastColumn": "The last column cannot be deleted",
+        "mergedCells": "Not available for a table with merged cells"
+      },
       "toggle": {
         "untitled": "Untitled toggle"
       },
