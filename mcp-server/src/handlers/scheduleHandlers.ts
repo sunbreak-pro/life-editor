@@ -391,7 +391,7 @@ function endDateChange(
   return storedEndDate(date, args.end_date);
 }
 
-export async function updateScheduleItem(args: {
+interface UpdateScheduleArgs {
   id: string;
   title?: string;
   date?: string;
@@ -400,21 +400,13 @@ export async function updateScheduleItem(args: {
   end_time?: string;
   memo?: string;
   is_all_day?: boolean;
-}) {
-  // #702 ②: same formats as create_schedule_item, checked the same way —
-  // and before the not-found round trip, since a malformed argument is
-  // wrong whether or not the item exists.
-  if (args.date !== undefined) assertDateKey(args.date);
-  if (args.end_date != null) assertDateKey(args.end_date);
-  if (args.start_time !== undefined)
-    assertTimeOfDay(args.start_time, "start_time");
-  if (args.end_time !== undefined) assertTimeOfDay(args.end_time, "end_time");
+}
 
-  const { payload: current } = await getEvent(args.id); // not-found guard
-
-  const metaPatch: Record<string, unknown> = {};
-  if (args.title !== undefined) metaPatch.title = args.title;
-
+/** The `events_payload` columns an update writes, given the row as it is. */
+function eventPayloadPatch(
+  args: UpdateScheduleArgs,
+  current: EventsPayloadRow,
+): Record<string, unknown> {
   const payloadPatch: Record<string, unknown> = {};
   if (args.date !== undefined) payloadPatch.start_at = args.date;
   const endDate = endDateChange(args, current);
@@ -447,25 +439,62 @@ export async function updateScheduleItem(args: {
       payloadPatch.end_time = end;
     }
   }
+  return payloadPatch;
+}
 
-  // §10.2: the updated_at bump is unconditional, even for a call that names
-  // no field at all. `updatePayload` would treat "nothing to change" as a
-  // no-op, so the field-less case goes straight to `bumpMeta` and keeps the
-  // LWW cursor moving exactly as this tool always has.
-  if (Object.keys(payloadPatch).length > 0) {
-    await updatePayload(
-      "events_payload",
-      args.id,
-      "event",
-      payloadPatch,
-      metaPatch,
-    );
-  } else {
-    await bumpMeta(args.id, "event", metaPatch);
+/** A second read and write settles one edit made in between; more is a fight. */
+const UPDATE_ATTEMPTS = 2;
+
+export async function updateScheduleItem(args: UpdateScheduleArgs) {
+  // #702 ②: same formats as create_schedule_item, checked the same way —
+  // and before the not-found round trip, since a malformed argument is
+  // wrong whether or not the item exists.
+  if (args.date !== undefined) assertDateKey(args.date);
+  if (args.end_date != null) assertDateKey(args.end_date);
+  if (args.start_time !== undefined)
+    assertTimeOfDay(args.start_time, "start_time");
+  if (args.end_time !== undefined) assertTimeOfDay(args.end_time, "end_time");
+
+  const metaPatch: Record<string, unknown> = {};
+  if (args.title !== undefined) metaPatch.title = args.title;
+
+  for (let attempt = 0; attempt < UPDATE_ATTEMPTS; attempt++) {
+    const { payload: current } = await getEvent(args.id); // not-found guard
+    const payloadPatch = eventPayloadPatch(args, current);
+
+    // §10.2: the updated_at bump is unconditional, even for a call that names
+    // no field at all. `updatePayload` would treat "nothing to change" as a
+    // no-op, so the field-less case goes straight to `bumpMeta` and keeps the
+    // LWW cursor moving exactly as this tool always has.
+    if (Object.keys(payloadPatch).length === 0) {
+      await bumpMeta(args.id, "event", metaPatch);
+    } else {
+      // #3181: the two days are worked out from each other, so they are written
+      // only over the days that were read. Otherwise an end date set in the app
+      // in between is overwritten by one shifted from the days before it.
+      const movesDays =
+        "start_at" in payloadPatch || "end_date" in payloadPatch;
+      const written = await updatePayload(
+        "events_payload",
+        args.id,
+        "event",
+        payloadPatch,
+        metaPatch,
+        movesDays
+          ? { start_at: current.start_at, end_date: current.end_date }
+          : undefined,
+      );
+      if (!written) continue;
+    }
+
+    const { meta, payload } = await getEvent(args.id);
+    return formatItem(meta, payload);
   }
-
-  const { meta, payload } = await getEvent(args.id);
-  return formatItem(meta, payload);
+  throw new Error(
+    `Event ${args.id} had its days changed somewhere else while this update was being written. ` +
+      "Nothing was written. Read it again with list_schedule, then call " +
+      "update_schedule_item with the days it should have now.",
+  );
 }
 
 /**

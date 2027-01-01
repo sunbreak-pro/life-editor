@@ -301,6 +301,11 @@ function compare(a: unknown, b: unknown): number {
   return String(a) < String(b) ? -1 : 1;
 }
 
+/** `.eq()` as SQL reads it: `= NULL` is never true, so null needs `.is()`. */
+function equals(row: StubRow, column: string, value: unknown): boolean {
+  return value !== null && row[column] === value;
+}
+
 /** Apply one recorded `bounds` entry. Unknown operator = loud failure. */
 function applyBound(rows: StubRow[], key: string, value: unknown): StubRow[] {
   const dot = key.indexOf("."); // NOT lastIndexOf: `.not()` keys are
@@ -376,7 +381,7 @@ export function fromTables(tables: StubTables): (call: QueryCall) => unknown {
   return (call: QueryCall): unknown => {
     let rows = [...(tables[call.table] ?? [])];
     for (const [column, value] of Object.entries(call.filters)) {
-      rows = rows.filter((r) => r[column] === value);
+      rows = rows.filter((r) => equals(r, column, value));
     }
     for (const [key, value] of Object.entries(call.bounds)) {
       rows = applyBound(rows, key, value);
@@ -403,8 +408,9 @@ export function fromTables(tables: StubTables): (call: QueryCall) => unknown {
  * `fromTables` answers reads from fixture rows and drops writes; a create that
  * is called twice cannot be checked against that, because the second call
  * would never see the first. This applies each awaited insert, update and
- * delete to the rows (by the `.eq()` filters the handler built), so the second
- * call reads what the first wrote.
+ * delete to the rows its filters name, so the second call reads what the first
+ * wrote. A write that chains `.select()` gets back the rows it wrote, as they
+ * are after it — none when its filters matched none (#3181).
  *
  * `unique` names column sets that must stay unique per table; an insert that
  * would repeat one fails with PostgREST's 23505, which is how a lost race on
@@ -421,10 +427,14 @@ export function createWritableStub(
     /** Column values the database fills in when an insert leaves them out. */
     defaults?: Record<string, StubRow>;
     rpc?: RpcAnswer;
+    /** Runs before each write is applied: a test's way in for a race. */
+    beforeWrite?: (call: QueryCall) => void;
   } = {},
 ): SupabaseStub {
   const read = fromTables(tables);
+  const written = new Map<QueryCall, StubRow[]>();
   const onWrite: OnWrite = (call) => {
+    options.beforeWrite?.(call);
     const rows = (tables[call.table] ??= []);
     if (call.op === "insert") {
       const row = { ...options.defaults?.[call.table], ...call.values };
@@ -444,18 +454,25 @@ export function createWritableStub(
         }
       }
       rows.push(row);
+      written.set(call, [row]);
       return;
     }
-    const hit = rows.filter((r) =>
-      Object.entries(call.filters).every(([c, v]) => r[c] === v),
+    let hit = rows.filter((r) =>
+      Object.entries(call.filters).every(([c, v]) => equals(r, c, v)),
     );
+    for (const [key, value] of Object.entries(call.bounds)) {
+      hit = applyBound(hit, key, value);
+    }
+    written.set(call, hit);
     if (call.op === "update") {
       for (const r of hit) Object.assign(r, call.values);
     } else if (call.op === "delete") {
       tables[call.table] = rows.filter((r) => !hit.includes(r));
     }
   };
-  return createSupabaseStub(read, options.rpc, onWrite);
+  const answer = (call: QueryCall): unknown =>
+    call.op === "select" ? read(call) : (written.get(call) ?? []);
+  return createSupabaseStub(answer, options.rpc, onWrite);
 }
 
 /*

@@ -52,13 +52,18 @@ const event = (id: string, date: string, over: StubRow = {}): StubRow => ({
   ...over,
 });
 
-function install(events: StubRow[]): void {
+/** `beforeWrite`: what the app does between a tool's read and its write. */
+function install(events: StubRow[], beforeWrite?: () => void): void {
   tables = {
     items_meta: events.map((e) => meta(e.item_id as string)),
     events_payload: events,
     tasks_payload: [],
   };
-  stub = createWritableStub(tables);
+  stub = createWritableStub(tables, {
+    beforeWrite: (write) => {
+      if (write.table === "events_payload") beforeWrite?.();
+    },
+  });
 }
 
 interface ListedItem {
@@ -278,6 +283,79 @@ describe("update_schedule_item on an event that runs over several days", () => {
     expect(row("si-occurrence")).toMatchObject({
       start_at: "2026-09-11",
       end_date: null,
+    });
+  });
+});
+
+describe("update_schedule_item while the app changes the same event", () => {
+  /** The app sets these, one per write the tool attempts. */
+  const appSets =
+    (id: string, ...ends: string[]) =>
+    () => {
+      const end = ends.shift();
+      if (end !== undefined) row(id).end_date = end;
+    };
+
+  it.each([
+    ["moved", "2026-09-14", "2026-09-16", "2026-09-26"],
+    ["given to an event that had none", null, "2026-09-12", "2026-09-22"],
+  ])(
+    "moves the last day it was %s, not the one it read",
+    async (_n, read, set, end) => {
+      install(
+        [event("si-1", "2026-09-10", { end_date: read })],
+        appSets("si-1", set),
+      );
+
+      const moved = await call("update_schedule_item", {
+        id: "si-1",
+        date: "2026-09-20",
+      });
+
+      expect(moved).toMatchObject({ date: "2026-09-20", endDate: end });
+      expect(row("si-1")).toMatchObject({
+        start_at: "2026-09-20",
+        end_date: end,
+      });
+      assertChecksHold();
+    },
+  );
+
+  it("gives up when the days change again, and writes nothing", async () => {
+    install(
+      [event("si-1", "2026-09-10", { end_date: "2026-09-14" })],
+      appSets("si-1", "2026-09-15", "2026-09-16"),
+    );
+
+    const error = await rejection(
+      callTool("update_schedule_item", {
+        id: "si-1",
+        title: "renamed",
+        date: "2026-09-20",
+      }),
+    );
+
+    expect(error.message).toMatch(
+      /changed somewhere else.*Nothing was written/,
+    );
+    expect(row("si-1")).toMatchObject({
+      start_at: "2026-09-10",
+      end_date: "2026-09-16",
+    });
+    expect(tables.items_meta).toEqual([meta("si-1")]);
+  });
+
+  it("does not ask about the days for a patch that leaves them alone", async () => {
+    install(
+      [event("si-1", "2026-09-10", { end_date: "2026-09-14" })],
+      appSets("si-1", "2026-09-15", "2026-09-16"),
+    );
+
+    await callTool("update_schedule_item", { id: "si-1", memo: "passport" });
+
+    expect(row("si-1")).toMatchObject({
+      memo: "passport",
+      end_date: "2026-09-15",
     });
   });
 });
