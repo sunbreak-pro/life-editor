@@ -2,12 +2,8 @@ import { useEffect, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "../Button";
 import { cn } from "../cn";
-import { ITEM_COLOR_PRESETS } from "../colorPresets";
-import {
-  CARD_BTN_TAP,
-  FOCUS_RING_TIGHT,
-  ICON_TAP_NARROW,
-} from "../styleTokens";
+import { ColorRow } from "../ColorRow";
+import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { TagIconPicker } from "./TagIconPicker";
 import { type TagRowEdits } from "./tagRowPatch";
@@ -36,8 +32,7 @@ import { type TagHubEditLabels, type TagHubTagSummary } from "./types";
  * silently, which is the exact loss the save button exists to prevent.
  *
  * Pure presentation: copy injected (§6.4), lumen-* tokens only, opaque surface
- * (§5). The swatch hexes are user DATA (colorPresets.ts), applied inline — the
- * no-hardcoded-colour rule is about theme chrome.
+ * (§5).
  */
 
 /*
@@ -172,12 +167,9 @@ export function TagHubEditBlock({
               onPick={(next) => onEdit({ icon: next })}
               labels={{
                 iconLabel: labels.iconLabel,
-                clearIconLabel: labels.iconClear,
-                searchLabel: labels.iconSearch,
-                noMatchLabel: labels.iconNoMatch,
+                defaultLabel: labels.iconDefault,
                 moreLabel: labels.iconMore,
-                countLabel: labels.iconCount,
-                closeLabel: labels.iconClose,
+                picker: labels.glyph,
               }}
             />
           </div>
@@ -186,92 +178,18 @@ export function TagHubEditBlock({
         <div className={FIELD}>
           <span>{labels.colorLabel}</span>
           {/*
-           * The swatches are laid out INLINE rather than behind the shared
+           * The colours are laid out INLINE rather than behind the shared
            * ColorPicker's trigger (D7): the block is already the disclosure — you
-           * opened it to change this tag — so a second one would put the twelve
-           * colours two clicks away from the pencil that exists to reach them.
+           * opened it to change this tag — so a second one would put them two
+           * clicks away from the pencil that exists to reach them.
            */}
-          <div className="flex flex-wrap items-center gap-4 max-md:items-start">
-            {/*
-             * On narrow each swatch is an icon-sized button around the same
-             * 24px dot (#2499, #2673): the dot stays the size it is and the
-             * cell's own padding is the gap between the dots, so the grid
-             * closes its own. Four columns, because the two buttons beside the
-             * grid need the rest of the sheet's width at 390px.
-             */}
-            <div
-              role="group"
-              aria-label={labels.colorLabel}
-              className="grid grid-cols-6 gap-2 max-md:grid-cols-4 max-md:gap-0"
-            >
-              {ITEM_COLOR_PRESETS.map((preset) => {
-                const active = color?.toLowerCase() === preset.toLowerCase();
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-label={preset}
-                    aria-pressed={active}
-                    title={preset}
-                    onClick={() => onEdit({ color: preset })}
-                    className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded-full",
-                      ICON_TAP_NARROW,
-                      // The dot fills the button and would cover an inset ring.
-                      // Raised, or the next dot paints over the ring where they touch.
-                      "focus-ring-outside focus-visible:relative focus-visible:z-10",
-                      FOCUS_RING_TIGHT,
-                    )}
-                  >
-                    <span
-                      aria-hidden
-                      data-swatch-dot=""
-                      className={cn(
-                        "h-6 w-6 shrink-0 rounded-full",
-                        active &&
-                          "ring-2 ring-lumen-text ring-offset-2 ring-offset-lumen-bg-secondary",
-                      )}
-                      style={{ backgroundColor: preset }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => onEdit({ color: null })}
-                className={cn(
-                  "whitespace-nowrap rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2.5 py-1 text-xs text-lumen-text-secondary",
-                  "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
-                  FOCUS_RING_TIGHT,
-                  CARD_BTN_TAP,
-                )}
-              >
-                {labels.colorDefault}
-              </button>
-              {/* The free-form hue. A <label> wrapping the native input, so the
-                whole pill is the hit area and the swatch the browser paints
-                stays out of the row's rhythm. */}
-              <label
-                className={cn(
-                  "flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lumen-md border border-lumen-border-strong bg-lumen-bg",
-                  "px-2.5 py-1 text-xs text-lumen-text-secondary",
-                  "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
-                  CARD_BTN_TAP,
-                )}
-              >
-                <input
-                  type="color"
-                  value={color ?? ITEM_COLOR_PRESETS[0]}
-                  onChange={(e) => onEdit({ color: e.target.value })}
-                  aria-label={labels.colorCustom}
-                  className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border border-lumen-border bg-transparent p-0"
-                />
-                {labels.colorCustom}
-              </label>
-            </div>
-          </div>
+          <ColorRow
+            value={color}
+            onPick={(next) => onEdit({ color: next })}
+            label={labels.colorLabel}
+            noneLabel={labels.colorNone}
+            otherLabel={labels.colorOther}
+          />
         </div>
       </div>
 

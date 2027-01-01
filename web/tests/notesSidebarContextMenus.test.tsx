@@ -219,6 +219,33 @@ describe("Notes sidebar — right-clicking a tag (#1677)", () => {
     );
   });
 
+  it("stays up through a pick from the glyph picker, and saves the emoji (#3168)", async () => {
+    render(<NotesView />);
+    showAllTagGroups();
+    rightClick(groupHeading("Work"));
+    fireEvent.click(
+      within(screen.getByRole("menu")).getByText("connect.editTagMenu"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "connect.edit.iconMore" }),
+    );
+
+    // Under the picker (z-50), not over it.
+    expect(
+      screen.getByRole("dialog", { name: "Work: connect.editTag" }).className,
+    ).toContain("z-40");
+
+    const option = screen.getByRole("option", { name: "🍣" });
+    // The press the panel would take for one outside it.
+    fireEvent.mouseDown(option);
+    fireEvent.click(option);
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    screen.getByRole("dialog", { name: "Work: connect.editTag" });
+    fireEvent.click(screen.getByRole("button", { name: "connect.edit.save" }));
+    expect(state.setTagIcon).toHaveBeenCalledExactlyOnceWith("tag-work", "🍣");
+  });
+
   it("asks before deleting the tag", async () => {
     render(<NotesView />);
     showAllTagGroups();

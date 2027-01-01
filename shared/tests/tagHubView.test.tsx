@@ -507,19 +507,20 @@ describe("TagHubView — editing a tag", () => {
     const { spies, props } = editProps();
     renderHub({ selectedTagId: "t-work", editOpen: true, ...props });
 
+    // The circle before it stands for no colour (#3168).
     const swatch = within(
       screen.getByRole("group", { name: "Color" }),
-    ).getAllByRole("button")[0];
+    ).getAllByRole("button")[1];
+    const hex = swatch.getAttribute("aria-label");
+    expect(hex).toMatch(/^#[0-9a-f]{6}$/);
     fireEvent.click(swatch);
-    expect(spies.onEditChange).toHaveBeenCalledWith({
-      color: swatch.getAttribute("aria-label"),
-    });
+    expect(spies.onEditChange).toHaveBeenCalledWith({ color: hex });
   });
 
-  it("clears the colour rather than sending a hex for 'default'", () => {
+  it("clears the colour, rather than sending a hex, for the empty circle", () => {
     const { spies, props } = editProps();
     renderHub({ selectedTagId: "t-work", editOpen: true, ...props });
-    fireEvent.click(screen.getByRole("button", { name: "Default" }));
+    fireEvent.click(screen.getByRole("button", { name: "No color" }));
     expect(spies.onEditChange).toHaveBeenCalledWith({ color: null });
   });
 

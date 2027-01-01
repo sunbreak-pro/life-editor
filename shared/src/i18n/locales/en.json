@@ -1199,6 +1199,31 @@
       "delete": "Couldn't delete the template. It is still here — please try again in a moment."
     }
   },
+  "glyphPicker": {
+    "title": "Emoji and icons",
+    "close": "Close the emoji and icon list",
+    "tabs": "Kind",
+    "emojiTab": "Emoji",
+    "iconTab": "Icons",
+    "searchEmoji": "Search emoji (e.g. star)",
+    "searchIcon": "Search icons (e.g. star)",
+    "noEmoji": "No emoji matches that.",
+    "noIcon": "No icon matches that.",
+    "count": "{count} found",
+    "recent": "Recently used",
+    "clear": "Back to the default icon",
+    "groups": {
+      "frequent": "Frequently used",
+      "faces": "Faces and feelings",
+      "people": "People and home",
+      "nature": "Animals and nature",
+      "food": "Food and drink",
+      "activities": "Activities and hobbies",
+      "travel": "Travel and places",
+      "work": "Work and tools",
+      "symbols": "Symbols"
+    }
+  },
   "connect": {
     "tagsHeading": "Tags",
     "filterPlaceholder": "Filter tags…",
@@ -1231,16 +1256,12 @@
     "unsavedSwitchConfirm": "This tag has unsaved changes. Discard them and open another tag?",
     "edit": {
       "nameLabel": "Name",
-      "iconLabel": "Icon",
+      "iconLabel": "Emoji and icon",
       "colorLabel": "Color",
       "iconMore": "Show more",
-      "iconCount": "{count} icons",
-      "iconClose": "Close the icon list",
-      "iconClear": "Default icon",
-      "iconSearch": "Search icons",
-      "iconNoMatch": "No icon matches that.",
-      "colorDefault": "Default",
-      "colorCustom": "Custom",
+      "iconDefault": "Default icon",
+      "colorNone": "No color",
+      "colorOther": "Another color",
       "saved": "Saved",
       "unsaved": "Unsaved",
       "save": "Save",

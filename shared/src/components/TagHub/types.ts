@@ -11,6 +11,7 @@
  * tint and the grouping order for "task / event / note / daily", and the whole
  * point of the hub is to look like the surfaces it links to.
  */
+import type { GlyphPickerLabels } from "../GlyphPicker";
 import type { ItemRole, ItemRoleLabels } from "../items/itemRole";
 import type { TodoStatus } from "../../types/todoTree";
 import type { StatusLabelSet } from "../todoStatusVisuals";
@@ -109,7 +110,7 @@ export interface TagHubTagSummary {
   readonly name: string;
   /** `wiki_tags.color` — the tint TagHeadingIcon paints the glyph with. */
   readonly color: string | null;
-  /** `wiki_tags.icon` — a curated lucide name, resolved by TagHeadingIcon. */
+  /** `wiki_tags.icon` — a curated lucide name or an emoji (TagHeadingIcon). */
   readonly icon: string | null;
   /**
    * How many items this tag holds IN THE HUB. Derived from the grouped rows
@@ -232,20 +233,15 @@ export interface TagHubEditLabels {
   nameLabel: string;
   iconLabel: string;
   colorLabel: string;
-  /** The button under the icon strip that opens the centre panel (#2389). */
+  /** The button under the icon strip that opens the panel (#2389). */
   iconMore: string;
-  /** Match count above the panel's grid; one `{count}` slot (#2389). */
-  iconCount: string;
-  /** Close (×) on that panel, for a phone with no Esc key (#2500). */
-  iconClose: string;
-  /** "Default / no icon" inside that grid. */
-  iconClear: string;
-  /** Placeholder in that grid's search field, and its empty result (#1701). */
-  iconSearch: string;
-  iconNoMatch: string;
-  /** The two buttons beside the swatch grid. */
-  colorDefault: string;
-  colorCustom: string;
+  /** Names the strip's first cell while the tag wears the default icon. */
+  iconDefault: string;
+  /** That panel's own strings. */
+  glyph: GlyphPickerLabels;
+  /** The first and the last circle of the colour row. */
+  colorNone: string;
+  colorOther: string;
   /** Footer: the destructive link at the left, then Cancel and Save (#2603). */
   deleteTag: string;
   cancel: string;

@@ -1,4 +1,43 @@
-import type { TagHubLabels } from "../src/components";
+import type {
+  GlyphPickerLabels,
+  TagHubLabels,
+  TagIconPickerLabels,
+} from "../src/components";
+
+/** The panel an emoji or an icon is picked from (#3168). */
+export const GLYPH_PICKER_LABELS: GlyphPickerLabels = {
+  title: "Emoji and icons",
+  close: "Close the glyph list",
+  tabs: "Kind",
+  emojiTab: "Emoji",
+  iconTab: "Icons",
+  searchEmoji: "Search emoji",
+  searchIcon: "Search icons",
+  noEmoji: "No emoji matches that.",
+  noIcon: "No icon matches that.",
+  count: "{count} found",
+  recent: "Recently used",
+  clear: "Back to the default icon",
+  groups: {
+    frequent: "Frequently used",
+    faces: "Faces",
+    people: "People",
+    nature: "Nature",
+    food: "Food",
+    activities: "Activities",
+    travel: "Travel",
+    work: "Work tools",
+    symbols: "Symbols",
+  },
+};
+
+/** The strip in the tag editors, with that panel behind its button. */
+export const TAG_ICON_LABELS: TagIconPickerLabels = {
+  iconLabel: "Icon",
+  defaultLabel: "Default icon",
+  moreLabel: "Show more",
+  picker: GLYPH_PICKER_LABELS,
+};
 
 /*
  * One TagHubLabels bag for every suite that renders the hub (#1643).
@@ -38,13 +77,10 @@ export const TAG_HUB_LABELS: TagHubLabels = {
     iconLabel: "Icon",
     colorLabel: "Color",
     iconMore: "Show more",
-    iconCount: "{count} icons",
-    iconClose: "Close the icon list",
-    iconClear: "Default icon",
-    iconSearch: "Search icons",
-    iconNoMatch: "No icon matches that.",
-    colorDefault: "Default",
-    colorCustom: "Custom",
+    iconDefault: "Default icon",
+    glyph: GLYPH_PICKER_LABELS,
+    colorNone: "No color",
+    colorOther: "Another color",
     deleteTag: "Delete tag",
     cancel: "Cancel",
     save: "Save",

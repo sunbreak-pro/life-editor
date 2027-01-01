@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  emojiChipStyle,
   TagHeadingIcon,
   tagGroupKey as groupKey,
   cn,
@@ -285,6 +286,7 @@ export const DesktopNoteRow = memo(function DesktopNoteRow({
                 <span
                   data-testid="note-row-tag"
                   className="flex min-w-0 items-center gap-1 rounded-full border border-lumen-border bg-lumen-bg-secondary px-1.5 text-lumen-text-secondary"
+                  style={emojiChipStyle(tagIcon ?? null, tagColor ?? null)}
                 >
                   <TagHeadingIcon
                     icon={tagIcon ?? null}

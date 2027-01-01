@@ -1,14 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "../Button";
 import { cn } from "../cn";
-import { ITEM_COLOR_PRESETS } from "../colorPresets";
+import { ColorRow } from "../ColorRow";
 import { ItemActionPopover } from "../itemActions/ItemActionPopover";
-import {
-  CARD_BTN_TAP,
-  FOCUS_RING_TIGHT,
-  ICON_TAP_NARROW,
-} from "../styleTokens";
+import { CARD_BTN_TAP, FOCUS_RING_TIGHT } from "../styleTokens";
 import { isImeComposing } from "../../utils/imeGuard";
 import { TagIconPicker } from "./TagIconPicker";
 import { type TagHubEditLabels } from "./types";
@@ -26,18 +22,16 @@ import {
  * It rides ItemActionPopover for the portal, the viewport clamp and the Escape +
  * outside-press dismissal. The host works out the point under the tag row and
  * passes it as `position`, so nothing about that placement needed a panel of its
- * own. `hostsDialogs` is what lets the icon picker's Modal, and the host's
- * question before a delete, open on top of it.
+ * own. `hostsDialogs` is what lets the glyph picker's dialog or sheet, and the
+ * host's question before a delete, open on top of it.
  *
  * ONE COMMIT (#715). The drafts are useTagEditDrafts' overlay, and they live and
  * die with this component: closing it any way but 保存 forgets them. The hub keeps
  * drafts in its host because its rail can unmount a row mid-edit. Nothing here
  * unmounts until the panel itself closes.
  *
- * COLOUR is picked from the colours tags already wear, which is what the design
- * asks for. The twelve presets and the free hue stay on the tag screen, one
- * button away. Only when no tag has a colour yet do the presets stand in, because
- * an empty row would leave the first colour impossible to give from here.
+ * COLOUR is the same row the tag screen has (#3168). It used to offer only the
+ * colours tags already wear (#2395).
  *
  * DELETE is the same contract as TagHubEditBlock and TagActionsMenu: the button
  * only reports the press, and the host asks first. The design had no delete, and
@@ -49,7 +43,7 @@ import {
  * an empty name.
  *
  * Pure presentation (§6.4): copy and writers are injected, lumen-* tokens only,
- * opaque surface (§5). The swatch hexes are user data, applied inline.
+ * opaque surface (§5).
  */
 
 export type TagQuickEditLabels = Pick<
@@ -58,12 +52,10 @@ export type TagQuickEditLabels = Pick<
   | "iconLabel"
   | "colorLabel"
   | "iconMore"
-  | "iconCount"
-  | "iconClose"
-  | "iconClear"
-  | "iconSearch"
-  | "iconNoMatch"
-  | "colorDefault"
+  | "iconDefault"
+  | "glyph"
+  | "colorNone"
+  | "colorOther"
   | "deleteTag"
   | "save"
   | "duplicateName"
@@ -77,7 +69,7 @@ export type TagQuickEditLabels = Pick<
 export interface TagQuickEditPopoverProps {
   /** The live tag being edited. */
   tag: TagEditDraftTarget;
-  /** Every tag: for the duplicate-name check and the colours in use. */
+  /** Every tag, for the duplicate-name check. */
   tags: readonly TagEditDraftTarget[];
   writers: TagEditWriters;
   /** Viewport point for the panel's top-left corner. */
@@ -107,17 +99,6 @@ const VIEWPORT_MARGIN = 16;
 
 const FIELD_LABEL = "text-xs text-lumen-text-secondary";
 
-/** Distinct colours in use, first-seen order, compared case-insensitively. */
-function swatchesFrom(tags: readonly TagEditDraftTarget[]): readonly string[] {
-  const seen = new Map<string, string>();
-  for (const { color } of tags) {
-    if (color && !seen.has(color.toLowerCase())) {
-      seen.set(color.toLowerCase(), color);
-    }
-  }
-  return seen.size > 0 ? [...seen.values()] : ITEM_COLOR_PRESETS;
-}
-
 export function TagQuickEditPopover({
   tag,
   tags,
@@ -140,8 +121,6 @@ export function TagQuickEditPopover({
   const color = edits.color !== undefined ? edits.color : tag.color;
   const icon = edits.icon !== undefined ? edits.icon : tag.icon;
   const canSave = name.trim().length > 0;
-
-  const swatches = useMemo(() => swatchesFrom(tags), [tags]);
 
   const failure = drafts.errorFor(tag.id);
   const error =
@@ -245,76 +224,22 @@ export function TagQuickEditPopover({
               onPick={(next) => drafts.edit(tag.id, { icon: next })}
               labels={{
                 iconLabel: labels.iconLabel,
-                clearIconLabel: labels.iconClear,
-                searchLabel: labels.iconSearch,
-                noMatchLabel: labels.iconNoMatch,
+                defaultLabel: labels.iconDefault,
                 moreLabel: labels.iconMore,
-                countLabel: labels.iconCount,
-                closeLabel: labels.iconClose,
+                picker: labels.glyph,
               }}
             />
           </div>
 
           <div className="flex flex-col gap-1">
             <span className={FIELD_LABEL}>{labels.colorLabel}</span>
-            <div
-              role="group"
-              aria-label={labels.colorLabel}
-              className="flex flex-wrap items-center gap-2 p-0.5 max-md:gap-0"
-            >
-              <button
-                type="button"
-                aria-pressed={color === null}
-                onClick={() => drafts.edit(tag.id, { color: null })}
-                className={cn(
-                  "rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2 py-1 text-xs text-lumen-text-secondary",
-                  "transition-colors hover:bg-lumen-hover hover:text-lumen-text",
-                  color === null && "ring-2 ring-lumen-text",
-                  // Focus must not flip the selected ring from outside to in.
-                  "focus-ring-outside",
-                  FOCUS_RING_TIGHT,
-                  CARD_BTN_TAP,
-                )}
-              >
-                {labels.colorDefault}
-              </button>
-              {swatches.map((swatch) => {
-                const active = color?.toLowerCase() === swatch.toLowerCase();
-                return (
-                  <button
-                    key={swatch}
-                    type="button"
-                    aria-label={swatch}
-                    aria-pressed={active}
-                    title={swatch}
-                    onClick={() => drafts.edit(tag.id, { color: swatch })}
-                    className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded-full",
-                      // The dot fills the button and would cover an inset ring.
-                      // Raised, or the next dot paints over the ring where they touch.
-                      "focus-ring-outside focus-visible:relative focus-visible:z-10",
-                      FOCUS_RING_TIGHT,
-                      ICON_TAP_NARROW,
-                    )}
-                  >
-                    {/* The colour is a dot inside the button, as in
-                        TagHubEditBlock (#2499): with the gap closed on a phone
-                        (#2673), button-sized discs would touch and the
-                        selected one's ring would run over its neighbours. */}
-                    <span
-                      aria-hidden
-                      data-swatch-dot=""
-                      className={cn(
-                        "h-6 w-6 shrink-0 rounded-full",
-                        active &&
-                          "ring-2 ring-lumen-text ring-offset-2 ring-offset-lumen-bg",
-                      )}
-                      style={{ backgroundColor: swatch }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            <ColorRow
+              value={color}
+              onPick={(next) => drafts.edit(tag.id, { color: next })}
+              label={labels.colorLabel}
+              noneLabel={labels.colorNone}
+              otherLabel={labels.colorOther}
+            />
           </div>
 
           {error && (

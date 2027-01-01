@@ -1,19 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { TagHubEditBlock, type TagHubTagSummary } from "../src/components";
-import { ITEM_COLOR_PRESETS } from "../src/components/colorPresets";
-import {
-  CARD_BTN_TAP,
-  ICON_TAP_NARROW,
-  WRAP_BTN_TAP,
-} from "../src/components/styleTokens";
+import { TAG_ROW_COLORS } from "../src/components/colorPresets";
+import { CARD_BTN_TAP, WRAP_BTN_TAP } from "../src/components/styleTokens";
 import { TAG_HUB_LABELS } from "./tagHubLabels";
 
 /*
  * #2499 — at 390px the tag edit sheet's colour swatches were 27px and the name
  * field 38px, under the touch floor (#1561), and the "Icon" / "Color"
  * labels sat halfway down their rows instead of beside the first line. #2603
- * then put each label on top of its field, which retires the label heights.
+ * then put each label on top of its field, which retires the label heights, and
+ * #3168 moved the swatches into a part of their own (colorRow.test.tsx).
  *
  * jsdom has no layout (CLAUDE.md §7.1), so sizes and label positions are
  * checked in a real browser. What is pinned here is the class chain that
@@ -25,7 +22,7 @@ const LABELS = TAG_HUB_LABELS.edit;
 const WORK: TagHubTagSummary = {
   id: "t-work",
   name: "Work",
-  color: ITEM_COLOR_PRESETS[0],
+  color: TAG_ROW_COLORS[0],
   icon: null,
   count: 1,
   isUntagged: false,
@@ -47,53 +44,23 @@ function renderBlock(): void {
   );
 }
 
-const swatches = (): HTMLElement[] =>
-  ITEM_COLOR_PRESETS.map((preset) =>
-    screen.getByRole("button", { name: preset }),
-  );
-
 beforeEach(cleanup);
 
 describe("tag edit block — sizes on narrow (#2499, #3215)", () => {
-  it("gives every swatch the icon-only square around the same 24px dot", () => {
+  it("draws the colours as the one shared row, by its words (#3168)", () => {
     renderBlock();
+    const row = screen.getByRole("group", { name: LABELS.colorLabel });
 
-    for (const swatch of swatches()) {
-      // Desktop size kept; the phone size is a max-md: override.
-      expect(swatch).toHaveClass("h-6", "w-6", ...ICON_TAP_NARROW.split(" "));
-      // It is emitted after the square above and would win over it.
-      expect(swatch).not.toHaveClass("max-md:size-lumen-tap-touch");
-      const dot = swatch.querySelector("[data-swatch-dot]") as HTMLElement;
-      expect(dot).not.toBeNull();
-      expect(dot).toHaveClass("h-6", "w-6", "rounded-full");
-      expect(dot.className).not.toMatch(/max-md:/);
-    }
-  });
-
-  it("paints the colour and the active ring on the dot, not the hit area", () => {
-    renderBlock();
-    const [first, second] = swatches();
-    const firstDot = first.querySelector("[data-swatch-dot]") as HTMLElement;
-    const secondDot = second.querySelector("[data-swatch-dot]") as HTMLElement;
-
-    expect(first).toHaveAttribute("aria-pressed", "true");
-    expect(firstDot).toHaveClass("ring-2");
-    expect(first).not.toHaveClass("ring-2");
-    expect(secondDot).not.toHaveClass("ring-2");
-    expect(firstDot.style.backgroundColor).not.toBe("");
-    expect(first.style.backgroundColor).toBe("");
-  });
-
-  it("drops the swatch grid to four columns with no gap on narrow", () => {
-    renderBlock();
-    const grid = screen.getByRole("group", { name: LABELS.colorLabel });
-
-    expect(grid).toHaveClass(
-      "grid-cols-6",
-      "gap-2",
-      "max-md:grid-cols-4",
-      "max-md:gap-0",
-    );
+    // How the row sizes itself is pinned in colorRow.test.tsx.
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual([LABELS.colorNone, ...TAG_ROW_COLORS]);
+    expect(within(row).getByLabelText(LABELS.colorOther)).toBeTruthy();
+    expect(
+      within(row).getByRole("button", { pressed: true }),
+    ).toHaveAccessibleName(TAG_ROW_COLORS[0]);
   });
 
   it("draws the name field at the one control height on narrow", () => {
