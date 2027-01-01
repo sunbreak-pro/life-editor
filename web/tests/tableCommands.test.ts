@@ -20,6 +20,7 @@ const LABELS: SlashMenuLabels = {
   heading1: "H1",
   heading2: "H2",
   heading3: "H3",
+  heading4: "H4",
   bulletList: "Bullets",
   orderedList: "Numbers",
   taskList: "Todos",

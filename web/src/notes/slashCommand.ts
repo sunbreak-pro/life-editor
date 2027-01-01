@@ -6,6 +6,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   List,
   ListOrdered,
   ListTodo,
@@ -24,7 +25,7 @@ import type { AttachmentKind, AttachmentWiring } from "./useAttachmentUpload";
 
 /*
  * Slash-command extension (web Notes/Daily editor). Types "/" to open a block
- * picker: headings 1–3 + bullet / ordered / checkbox (todo) lists. Built on
+ * picker: headings 1–4 + bullet / ordered / checkbox (todo) lists. Built on
  * TipTap's Suggestion util; the floating menu is a ReactRenderer positioned
  * against the caret rect (no tippy dependency). Labels are injected by the host
  * (i18n stays out of the shared editor); the transforms delete the typed
@@ -35,6 +36,7 @@ export interface SlashMenuLabels {
   heading1: string;
   heading2: string;
   heading3: string;
+  heading4: string;
   bulletList: string;
   orderedList: string;
   taskList: string;
@@ -170,6 +172,20 @@ export function buildSlashItems(
           .focus()
           .deleteRange(range)
           .setNode("heading", { level: 3 })
+          .run(),
+    },
+    {
+      id: "heading4",
+      title: labels.heading4,
+      Icon: Heading4,
+      // Neither the id nor either language's label contains "h4".
+      keywords: ["h4"],
+      command: ({ editor, range }) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .setNode("heading", { level: 4 })
           .run(),
     },
     {
