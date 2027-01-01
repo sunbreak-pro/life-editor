@@ -41,6 +41,7 @@ import {
 import { formatDayParts } from "./scheduleCopy";
 import {
   SCHEDULE_ITEM_PANEL_WIDTH,
+  endsOnLaterDay,
   eventQuickEditPatch,
   eventQuickEditValue,
   todoChipPanelModel,
@@ -495,6 +496,7 @@ export function ScheduleOverlays({
                 value: selectedQuickEdit,
                 labels: quickEditLabels,
                 formatDuration: create.formatDuration,
+                endsOnLaterDay: endsOnLaterDay(popover.selected),
                 onCommit: (next) => {
                   const patch = eventQuickEditPatch(popover.selected!, next);
                   if (patch)

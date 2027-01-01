@@ -598,6 +598,14 @@ describe("an event of several days (#3181)", () => {
       { endTime: "08:30", endDate: "2026-09-16" },
       undefined,
     );
+    act(() =>
+      h.view.result.current.handleResizeItem("s-1", "24:00", "2026-09-16"),
+    );
+    expect(h.updateScheduleItem).toHaveBeenLastCalledWith(
+      "s-1",
+      { endTime: "00:00", endDate: "2026-09-17" },
+      undefined,
+    );
     // 22:30 → 0:00 is drawn on its first day alone. Pulled up there, it is a
     // one-day event from then on.
     const midnight = setup({

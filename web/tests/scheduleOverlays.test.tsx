@@ -425,6 +425,32 @@ describe("ScheduleOverlays — the single-click bubble", () => {
     });
   });
 
+  // #3181: 07:10 is the next morning, so the field must not "heal" it to
+  // fifteen minutes after the start the way it does within one day.
+  it("takes an end before the start for an event that ends on a later day", () => {
+    const { itemActions } = renderOverlays({
+      popover: {
+        state: POPOVER,
+        selected: {
+          ...ITEM,
+          startTime: "22:30",
+          endTime: "07:10",
+          endDate: "2099-01-01",
+        },
+      },
+    });
+    fireEvent.doubleClick(screen.getByText(ITEM.title));
+    const end = screen.getByLabelText("scheduleScreen.endTime");
+    expect((end as HTMLInputElement).value).toBe("07:10");
+    fireEvent.change(end, { target: { value: "6:40" } });
+    fireEvent.blur(end);
+    fireEvent.click(screen.getByText("scheduleScreen.save"));
+
+    expect(itemActions.onQuickEdit).toHaveBeenCalledWith(ITEM.id, {
+      endTime: "06:40",
+    });
+  });
+
   it("backs out on Escape without writing", () => {
     const { itemActions, props } = renderOverlays({
       popover: { state: POPOVER, selected: ITEM },

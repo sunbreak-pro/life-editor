@@ -476,9 +476,16 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
       // days, because the new end is a time of THAT day. On the event's own
       // first day (an end at 0:00 draws no second one) it ends there.
       if (item && rowDateISO !== undefined) {
+        if (rowDateISO <= item.date) {
+          applyOccurrencePatch(id, { endTime: endISO, endDate: undefined });
+          return;
+        }
+        // Pulled to the bottom edge, it ends as the day after begins, which is
+        // how an end at midnight is stored once there is an end date.
+        const midnight = endISO === "24:00";
         applyOccurrencePatch(id, {
-          endTime: endISO,
-          endDate: rowDateISO > item.date ? rowDateISO : undefined,
+          endTime: midnight ? "00:00" : endISO,
+          endDate: midnight ? addDaysKey(rowDateISO, 1) : rowDateISO,
         });
         return;
       }

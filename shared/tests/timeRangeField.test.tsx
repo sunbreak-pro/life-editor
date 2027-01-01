@@ -15,6 +15,7 @@ function renderField(props?: {
   start?: string;
   end?: string;
   allowOvernight?: boolean;
+  endsOnLaterDay?: boolean;
 }) {
   const onChange = vi.fn();
   render(
@@ -22,6 +23,7 @@ function renderField(props?: {
       start={props?.start ?? "09:00"}
       end={props?.end ?? "10:00"}
       allowOvernight={props?.allowOvernight}
+      endsOnLaterDay={props?.endsOnLaterDay}
       onChange={onChange}
       labels={{ start: "Start", end: "End" }}
       formatDuration={(min) => `${min}m`}
@@ -223,6 +225,45 @@ describe("TimeRangeField", () => {
       expect(
         moveStart({ start: "22:00", end: "00:00" }, "21:00"),
       ).toHaveBeenCalledWith({ start: "21:00", end: "21:15" });
+    });
+  });
+
+  /*
+   * #3181: an event of several days. The days are the host's, so neither time
+   * is measured against the other.
+   */
+  describe("endsOnLaterDay", () => {
+    const BUS = { start: "22:30", end: "07:10", endsOnLaterDay: true };
+
+    it("takes an end before the start as it was typed", () => {
+      const { onChange, endInput } = renderField(BUS);
+      fireEvent.change(endInput, { target: { value: "6:45" } });
+      fireEvent.keyDown(endInput, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith({ start: "22:30", end: "06:45" });
+    });
+
+    it("leaves the end where it is when the start moves", () => {
+      const { onChange, startInput } = renderField(BUS);
+      fireEvent.change(startInput, { target: { value: "20:00" } });
+      fireEvent.keyDown(startInput, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith({ start: "20:00", end: "07:10" });
+    });
+
+    it("steps an end that sits before the start", () => {
+      const { onChange, endInput } = renderField(BUS);
+      fireEvent.keyDown(endInput, { key: "ArrowDown" });
+      expect(onChange).toHaveBeenCalledWith({ start: "22:30", end: "07:00" });
+    });
+
+    it("offers every time of the day as an end, with no length on it", () => {
+      const { endInput } = renderField(BUS);
+      fireEvent.focus(endInput);
+      const options = screen.getAllByRole("option");
+      expect(options).toHaveLength(96);
+      expect(options[0]).toHaveTextContent(/^00:00$/);
+      expect(screen.getByRole("option", { selected: true })).toHaveTextContent(
+        /^07:00$/,
+      );
     });
   });
 

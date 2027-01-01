@@ -1,7 +1,10 @@
 import {
   HOLIDAY_ITEM_PREFIX,
   contentExcerpt,
+  daysBetweenKeys,
   isTodoChip,
+  scheduleItemLastDate,
+  shiftScheduleItem,
   unwrapTodoChipId,
 } from "@life-editor/shared";
 import type {
@@ -271,22 +274,40 @@ export function eventQuickEditValue(
   };
 }
 
+/** An event of several days: its end time belongs to a later day (#3181). */
+export function endsOnLaterDay(
+  item: Pick<ScheduleItem, "date" | "endDate">,
+): boolean {
+  return scheduleItemLastDate(item) !== item.date;
+}
+
 /**
  * The form's save as one patch for the host's update path, or null when
  * nothing changed. One patch rather than a rename plus a retime, so a routine
  * occurrence asks its this / future / all question once.
+ *
+ * #3181: the form shows the first day alone, so a new one moves an event of
+ * several days as a whole. A one-day event's patch names no end date.
  */
 export function eventQuickEditPatch(
-  item: Pick<ScheduleItem, "title" | "date" | "startTime" | "endTime">,
+  item: Pick<
+    ScheduleItem,
+    "title" | "date" | "startTime" | "endTime" | "endDate"
+  >,
   next: QuickEditValue,
 ): Partial<
-  Pick<ScheduleItem, "title" | "date" | "startTime" | "endTime">
+  Pick<ScheduleItem, "title" | "date" | "startTime" | "endTime" | "endDate">
 > | null {
-  const patch: Partial<
-    Pick<ScheduleItem, "title" | "date" | "startTime" | "endTime">
-  > = {};
+  const patch: NonNullable<ReturnType<typeof eventQuickEditPatch>> = {};
   if (next.title !== item.title) patch.title = next.title;
-  if (next.date != null && next.date !== item.date) patch.date = next.date;
+  if (next.date != null && next.date !== item.date) {
+    patch.date = next.date;
+    if (endsOnLaterDay(item)) {
+      patch.endDate = shiftScheduleItem(item, {
+        days: daysBetweenKeys(item.date, next.date),
+      }).endDate;
+    }
+  }
   if (next.start != null && next.start !== item.startTime)
     patch.startTime = next.start;
   if (next.end != null && next.end !== item.endTime) patch.endTime = next.end;
