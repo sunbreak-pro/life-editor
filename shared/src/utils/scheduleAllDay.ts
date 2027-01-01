@@ -53,3 +53,17 @@ export function timedSpanForAllDayOff(
   const endMin = Math.min(startMin + DEFAULT_DURATION_MIN, LAST_MINUTE_OF_DAY);
   return { startTime: start, endTime: minutesToTime(endMin) };
 }
+
+/**
+ * The times of an event brought back to one day (#3181). It may still hold the
+ * end of its last day, as in 22:30 → 07:10, which one day cannot have; times
+ * that do fit come back untouched ("24:00" included).
+ */
+export function timesWithinOneDay(
+  startTime: string,
+  endTime: string,
+): { startTime: string; endTime: string } {
+  return endTime > startTime
+    ? { startTime, endTime }
+    : timedSpanForAllDayOff(startTime, endTime);
+}

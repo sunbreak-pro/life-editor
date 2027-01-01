@@ -86,7 +86,7 @@ export type RepeatEditorMutationsArgs = Pick<
 export type RepeatSaveFields = Partial<
   Pick<
     ScheduleItem,
-    "title" | "date" | "startTime" | "endTime" | "reminderOffset"
+    "title" | "date" | "endDate" | "startTime" | "endTime" | "reminderOffset"
   >
 >;
 
@@ -101,6 +101,9 @@ function definedSeedFields(fields?: RepeatSaveFields): RepeatSaveFields {
   if (!fields) return out;
   if (fields.title !== undefined) out.title = fields.title;
   if (fields.date !== undefined) out.date = fields.date;
+  // #3181: undefined is an edit here. The same press moved the first day, so
+  // the old last one may be before it, and an undo must not write it back.
+  if ("endDate" in fields) out.endDate = fields.endDate;
   if (fields.startTime !== undefined) out.startTime = fields.startTime;
   if (fields.endTime !== undefined) out.endTime = fields.endTime;
   // null is an edit here (the press cleared the reminder), not "untouched".

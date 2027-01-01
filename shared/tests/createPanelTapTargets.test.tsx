@@ -41,6 +41,8 @@ const LABELS: ItemCreatePanelLabels = {
   eventPlaceholder: "Event title",
   todoPlaceholder: "Todo title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All day",
   startTime: "Start",
   endTime: "End",
@@ -179,7 +181,8 @@ describe("the add dialog's controls on a phone (#2427, #3215)", () => {
   it("gives the title and date fields the one control height", () => {
     renderPanel();
     expectControlHeightOnNarrow(screen.getByRole("textbox", { name: "Title" }));
-    expectControlHeightOnNarrow(screen.getByLabelText("Date"));
+    expectControlHeightOnNarrow(screen.getByLabelText("Start date"));
+    expectControlHeightOnNarrow(screen.getByLabelText("End date"));
   });
 
   it("gives both time fields the same height", () => {
@@ -280,9 +283,11 @@ describe("the add dialog's controls on a phone (#2427, #3215)", () => {
 
   it("leaves the date row wrapping, so its fields cannot widen it", () => {
     renderPanel();
-    const date = screen.getByLabelText("Date");
-    const row = date.closest("label")?.parentElement;
-    expect(row).toHaveClass("flex-wrap", "items-end");
+    const date = screen.getByLabelText("Start date");
+    // #3181: the two days are a wrapping pair inside the wrapping row.
+    const days = date.closest("label")?.parentElement;
+    expect(days).toHaveClass("min-w-0", "flex-wrap");
+    expect(days?.parentElement).toHaveClass("flex-wrap", "items-end");
     expect(date).toHaveClass("min-w-0", "appearance-none");
     const allDay = screen.getByRole("checkbox", { name: "All day" });
     expect(allDay).toHaveClass("shrink-0");
@@ -377,6 +382,8 @@ describe("the height on the other screens FIELD reaches (#2427)", () => {
   const editorLabels: EventEditorLabels = {
     title: "Title",
     date: "Date",
+    startDate: "Start date",
+    endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
     allDay: "All-day",
     startTime: "Start",
     endTime: "End",
@@ -416,7 +423,7 @@ describe("the height on the other screens FIELD reaches (#2427)", () => {
 
   it("keeps the all-day switch level with the date field beside it", () => {
     renderEditor();
-    expectControlHeightOnNarrow(screen.getByLabelText("Date"));
+    expectControlHeightOnNarrow(screen.getByLabelText("Start date"));
     expectControlHeightOnNarrow(
       screen.getByRole("switch", { name: "All-day" }),
     );

@@ -18,14 +18,23 @@ import {
   DetailKindBand,
   useDetailFrameBody,
 } from "../ResponsiveDetailFrame";
-import { TimeRangeField } from "../TimeRangeField";
+import { TimeRangeField, parseTimeInput } from "../TimeRangeField";
 import { AllDaySwitch } from "./AllDaySwitch";
+import {
+  DateField,
+  DateSpanFields,
+  type DateSpanLabels,
+} from "./DateSpanFields";
 import {
   FrequencyEditor,
   type FrequencyEditorValue,
   type FrequencyEditorLabels,
 } from "./FrequencyEditor";
-import { timedSpanForAllDayOff } from "../../utils/scheduleAllDay";
+import {
+  timedSpanForAllDayOff,
+  timesWithinOneDay,
+} from "../../utils/scheduleAllDay";
+import { laterEndDate } from "../../utils/scheduleSpan";
 import { seedFrequencyPatch } from "../../utils/routineFrequency";
 import { isImeComposing } from "../../utils/imeGuard";
 import {
@@ -107,6 +116,11 @@ export interface EventEditorItem {
   date: string;
   startTime: string; // HH:MM
   endTime: string; // HH:MM
+  /**
+   * The last day of an event that runs over several (#3181), later than
+   * `date`. Absent for a one-day event, and always for an occurrence.
+   */
+  endDate?: string;
   /** All-day occupies the day rather than a time span (#469). */
   isAllDay: boolean;
   memo: string;
@@ -124,10 +138,14 @@ export interface EventEditorItem {
  * actually moved are present, and start/end always travel together — the pair
  * is one value (#553), and a host that received half of it would have to guess
  * the other half.
+ *
+ * #3181: `endDate` travels with `date` once either day of an event of several
+ * days moves. Present and undefined says "one day from now on".
  */
 export interface EventEditorPatch {
   title?: string;
   date?: string;
+  endDate?: string;
   isAllDay?: boolean;
   startTime?: string;
   endTime?: string;
@@ -135,7 +153,7 @@ export interface EventEditorPatch {
   reminderOffset?: number | null;
 }
 
-export interface EventEditorLabels {
+export interface EventEditorLabels extends DateSpanLabels {
   /** The title field's accessible name; no caption is drawn since #2936. */
   title: string;
   /**
@@ -143,7 +161,7 @@ export interface EventEditorLabels {
    * Inside a ResponsiveDetailFrame it also names the dialog.
    */
   heading?: string;
-  /** Caption for the date picker (#469). */
+  /** Caption for the date picker (#469), where there is no end date (#3181). */
   date: string;
   /** Caption for the all-day switch (#469). */
   allDay: string;
@@ -420,6 +438,8 @@ export interface EventEditorPaneProps {
 interface EventEditorDraft {
   title: string;
   date: string;
+  /** Later than `date`, or undefined for one day. */
+  endDate: string | undefined;
   isAllDay: boolean;
   startTime: string;
   endTime: string;
@@ -445,11 +465,42 @@ function draftFromItem(item: EventEditorItem): EventEditorDraft {
   return {
     title: item.title,
     date: item.date,
+    endDate: laterEndDate(item.date, item.endDate),
     isAllDay: item.isAllDay,
     startTime: item.startTime,
     endTime: item.endTime,
     memo: item.memo,
     reminderOffset: item.reminderOffset ?? null,
+  };
+}
+
+/**
+ * The item with the user's edits over it, and its two days and two times made
+ * to agree (#3181). Worked out on every render instead of being written back
+ * into the edits, so a day on the way to another one destroys nothing.
+ */
+function draftWithEdits(
+  item: EventEditorItem,
+  edits: EventEditorEdits,
+  repeats: boolean,
+): EventEditorDraft {
+  const stored = draftFromItem(item);
+  const draft = { ...stored, ...edits };
+  const endDate = repeats
+    ? undefined
+    : laterEndDate(draft.date || item.date, draft.endDate);
+  // Only for an event that has been longer: a one-day row stored with odd
+  // times must not open with the save button already lit.
+  const broughtToOneDay =
+    endDate === undefined &&
+    !draft.isAllDay &&
+    (stored.endDate !== undefined || "endDate" in edits);
+  return {
+    ...draft,
+    endDate,
+    ...(broughtToOneDay
+      ? timesWithinOneDay(draft.startTime, draft.endTime)
+      : {}),
   };
 }
 
@@ -463,6 +514,7 @@ function draftFromItem(item: EventEditorItem): EventEditorDraft {
 function buildPatch(
   item: EventEditorItem,
   draft: EventEditorDraft,
+  repeats: boolean,
 ): EventEditorPatch {
   const patch: EventEditorPatch = {};
   if (draft.title !== item.title) patch.title = draft.title;
@@ -471,6 +523,17 @@ function buildPatch(
   // so the pane also puts the stored day back on blur rather than leaving the
   // screen and the state disagreeing.
   if (draft.date && draft.date !== item.date) patch.date = draft.date;
+  // #3181: one pair with the day above, or a start moved past the stored end
+  // would reach the DB alone and be refused. Turning a repeat on drops the end
+  // date by itself, so that alone is not an edit of this field.
+  const storedEnd = laterEndDate(item.date, item.endDate);
+  if (
+    patch.date !== undefined
+      ? storedEnd !== undefined || draft.endDate !== undefined
+      : !repeats && draft.endDate !== storedEnd
+  ) {
+    patch.endDate = draft.endDate;
+  }
   if (draft.isAllDay !== item.isAllDay) patch.isAllDay = draft.isAllDay;
   // One complete pair (#553): the TimeRangeField may move both ends at once,
   // so either side moving sends both.
@@ -574,10 +637,6 @@ function EventEditorFields({
   const { originDetail, canEditDate, canEditAllDay, formatDuration } =
     options ?? {};
   const [edits, setEdits] = useState<EventEditorEdits>({});
-  // Live item underneath, the user's own edits on top (see EventEditorEdits).
-  const draft: EventEditorDraft = { ...draftFromItem(item), ...edits };
-  const patch = buildPatch(item, draft);
-  const fieldsDirty = Object.keys(patch).length > 0;
 
   // The repeat draft (#712), overlaid on the live series the same way.
   const [repeatEdits, setRepeatEdits] = useState<RepeatEdits>(undefined);
@@ -590,6 +649,12 @@ function EventEditorFields({
         : { ...(liveRepeat ?? BLANK_REPEAT), ...repeatEdits };
   const repeatDirty =
     repeatEdits !== undefined && !sameRepeat(repeatDraft, liveRepeat);
+
+  // Live item underneath, the user's own edits on top (see EventEditorEdits).
+  const repeats = item.isRoutine || repeatDraft !== null;
+  const draft = draftWithEdits(item, edits, repeats);
+  const patch = buildPatch(item, draft, repeats);
+  const fieldsDirty = Object.keys(patch).length > 0;
   const tagsDirty = tagDraft?.dirty === true;
   const dirty = fieldsDirty || repeatDirty || tagsDirty;
 
@@ -710,10 +775,14 @@ function EventEditorFields({
     // can carry no times at all, and a blank start leaves it unrenderable on
     // the time grid. Same shared helper the host used to call.
     const span = timedSpanForAllDayOff(draft.startTime, draft.endTime);
+    // #3181: the end of a later day may come before the start, so a usable one
+    // stays as it is.
+    const keepsEnd =
+      draft.endDate !== undefined && parseTimeInput(draft.endTime) !== null;
     edit({
       isAllDay: false,
       startTime: span.startTime,
-      endTime: span.endTime,
+      endTime: keepsEnd ? draft.endTime : span.endTime,
     });
   };
 
@@ -765,34 +834,32 @@ function EventEditorFields({
           grid is not showing. A date input steps its value once per segment
           press, which is why it was never committed on change; since #628 no
           field is, and both live in the draft until the save button. */}
-      <div className="flex items-end gap-3">
-        {/* `min-w-0` for the same reason the time pair carries it (#1036): a
-            flex item is floored at its content's min-content width, and a
-            native date input reports a box wide enough for "YYYY/MM/DD" plus
-            its picker glyph. The switch beside it is `shrink-0`, so on a phone
-            the row could only resolve by growing past the right edge — which
-            put the switch half off screen and under the date field.
-
-            #1403: releasing the COLUMN was not enough on iOS. WebKit keeps a
-            date input at its intrinsic width unless `appearance: none` is set
-            — `w-full` is simply ignored — so the field kept painting past its
-            shrunken column and under the switch. `appearance-none` + `min-w-0`
-            on the input itself is what finally lets it follow the column, and
-            the row's gap widens to `gap-3` so the two never touch even when
-            the column bottoms out. Same fix on ItemCreatePanel's row. */}
-        <label className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className={FIELD_LABEL}>{labels.date}</span>
-          <input
-            type="date"
+      <div className={cn("flex items-end gap-3", !repeats && "flex-wrap")}>
+        {/* The switch is `shrink-0`, so a single day gives the width instead
+            (#1036) and `gap-3` keeps the two apart even when its column
+            bottoms out (#1403). Two days wrap: the switch goes under them. */}
+        {repeats ? (
+          <DateField
+            label={labels.date}
             value={draft.date}
-            readOnly={!canEditDate}
-            onChange={(e) => edit({ date: e.target.value })}
+            onChange={(date) => edit({ date })}
             onBlur={restoreClearedDate}
             onKeyDown={saveOnEnter}
-            aria-label={labels.date}
-            className={cn(FIELD, "min-w-0 appearance-none tabular-nums")}
+            readOnly={!canEditDate}
           />
-        </label>
+        ) : (
+          <DateSpanFields
+            date={draft.date}
+            // As picked, not as `draft` has settled it: the field is what
+            // decides when an end the start overtook is really gone.
+            endDate={"endDate" in edits ? edits.endDate : item.endDate}
+            onChange={edit}
+            onDateCleared={restoreClearedDate}
+            onKeyDown={saveOnEnter}
+            labels={labels}
+            readOnly={!canEditDate}
+          />
+        )}
         {canEditAllDay && (
           // Shared with ItemCreatePanel (#940) so "all day" is the same
           // control whether the row is being made or edited.
@@ -814,6 +881,7 @@ function EventEditorFields({
         <TimeRangeField
           start={draft.startTime}
           end={draft.endTime}
+          endsOnLaterDay={draft.endDate !== undefined}
           onChange={(next) =>
             edit({ startTime: next.start, endTime: next.end })
           }

@@ -184,6 +184,25 @@ describe("useScheduleCopy", () => {
     );
   });
 
+  // #3181: the count shows from two days on. One day is every ordinary event.
+  it("counts the days in the end date's heading, in both languages", async () => {
+    const { startDate, endDate } = render().createPanelLabels;
+    expect(startDate).toBe("Start date");
+    expect(endDate(1)).toBe("End date");
+    expect(endDate(4)).toBe("End date (4 days)");
+
+    const previous = i18n.language;
+    await i18n.changeLanguage("ja");
+    try {
+      const ja = render().createPanelLabels;
+      expect(ja.startDate).toBe("開始日");
+      expect(ja.endDate(1)).toBe("終了日");
+      expect(ja.endDate(4)).toBe("終了日（4 日間）");
+    } finally {
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it("composes a duration out of hours and minutes (#553)", () => {
     const { formatDuration } = render();
     expect(formatDuration(45)).toBe("45 min");

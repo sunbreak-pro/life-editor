@@ -741,6 +741,8 @@
     "intervalDays": "days",
     "startDate": "Start date",
     "endDate": "End date",
+    "endDateDays_one": "End date ({{count}} day)",
+    "endDateDays_other": "End date ({{count}} days)",
     "endDateHint": "Leave empty to repeat with no end",
     "endDateClear": "Clear end date",
     "repeatConverting": "Turning on repeat…",

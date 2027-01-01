@@ -1,11 +1,9 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { DIALOG_AUTOFOCUS_SKIP } from "../../hooks/useDialogA11y";
 import { BottomSheet } from "../BottomSheet";
-import { cn } from "../cn";
 import { SegmentedControl } from "../SegmentedControl";
 import {
   DISABLED_FILLED_BTN,
-  FIELD,
   FIELD_LABEL,
   FOCUS_RING_ON_ACCENT,
   FORM_TITLE_FIELD,
@@ -13,7 +11,10 @@ import {
 } from "../styleTokens";
 import { TimeRangeField } from "../TimeRangeField";
 import { isImeComposing } from "../../utils/imeGuard";
+import { timesWithinOneDay } from "../../utils/scheduleAllDay";
+import { laterEndDate } from "../../utils/scheduleSpan";
 import { AllDayCheck } from "./AllDayCheck";
+import { DateField, DateSpanFields } from "./DateSpanFields";
 import {
   ItemCreatePanel,
   type ItemCreatePanelInitial,
@@ -130,6 +131,7 @@ function QuickCaptureFields({
   const [type, setType] = useState<ItemCreateType>(initial.type ?? "event");
   const [title, setTitle] = useState(initial.title ?? "");
   const [date, setDate] = useState(initial.date);
+  const [endDate, setEndDate] = useState(initial.endDate);
   const [start, setStart] = useState(initial.start ?? "09:00");
   const [end, setEnd] = useState(initial.end ?? "10:00");
   // The event's own choice, kept apart from `isAllDay` below so a look at the
@@ -137,6 +139,15 @@ function QuickCaptureFields({
   const [allDay, setAllDay] = useState(initial.isAllDay ?? false);
   const isTodo = type === "task";
   const isAllDay = isTodo || allDay;
+  const lastDate = isTodo
+    ? undefined
+    : laterEndDate(date || initial.date, endDate);
+  // Worked out rather than written back, so an event looked at as one day and
+  // returned to several still ends when it did.
+  const times =
+    lastDate === undefined
+      ? timesWithinOneDay(start, end)
+      : { startTime: start, endTime: end };
   const whenId = useId();
 
   /*
@@ -158,13 +169,20 @@ function QuickCaptureFields({
   const trimmed = title.trim();
   const submit = () => {
     if (!trimmed) return;
-    const slot: ItemCreateSlot = { date, start, end, isAllDay };
+    const slot: ItemCreateSlot = {
+      date,
+      start: times.startTime,
+      end: times.endTime,
+      isAllDay,
+      ...(lastDate !== undefined ? { endDate: lastDate } : {}),
+    };
     (isTodo ? handlers.onCreateTodo : handlers.onSubmitEvent)(
       trimmed,
       slot,
       [],
     );
   };
+  const restoreDate = () => setDate(initial.date);
   // Never the Enter that confirms an IME conversion (rules/frontend.md).
   const submitOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !isImeComposing(e)) submit();
@@ -193,12 +211,10 @@ function QuickCaptureFields({
         label={labels.typeLabel}
         size="compact"
       />
-      {/* One wrapping row rather than fixed columns. The phone's large text
-          (22px) widens everything but the screen, and a day squeezed between
-          two fixed columns lost its last digits there; below the basis the
-          start time drops to a line of its own and the day takes the width.
-          The day is a direct child in both cases, so it stays mounted (and
-          keeps what is typed in it) while the times come and go beside it.
+      {/* The days on one line and the times under them, each start over the
+          other start (#3181; #3212 had the one day beside the start time). The
+          phone's large text (22px) widens everything but the screen, so the
+          days stack there rather than lose their last digits.
           No `overflow-hidden`: the time lists hang out of the frame. */}
       <div
         role="group"
@@ -223,32 +239,34 @@ function QuickCaptureFields({
             </div>
           )}
         </div>
-        {/* The row names are for the eye: each input carries its own name. */}
-        <span aria-hidden className={cn(FIELD_LABEL, "w-9 shrink-0")}>
-          {isTodo ? labels.date : labels.startTime}
-        </span>
-        {/* `min-w-0` and `appearance-none` are #1036 / #1403's, see
-            ItemCreatePanel. The basis is room for the digits of a date.
-            Chrome's own picker icon, which the iPhone does not draw, tucks
-            under them at the narrowest. */}
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          onBlur={() => {
-            if (!date) setDate(initial.date);
-          }}
-          onKeyDown={submitOnEnter}
-          aria-label={labels.date}
-          className={cn(
-            FIELD,
-            "min-w-0 grow basis-30 appearance-none tabular-nums",
-          )}
-        />
+        {isTodo ? (
+          <DateField
+            label={labels.date}
+            value={date}
+            onChange={setDate}
+            onBlur={() => {
+              if (!date) restoreDate();
+            }}
+            onKeyDown={submitOnEnter}
+          />
+        ) : (
+          <DateSpanFields
+            date={date}
+            endDate={endDate}
+            onChange={(next) => {
+              if (next.date !== undefined) setDate(next.date);
+              if ("endDate" in next) setEndDate(next.endDate);
+            }}
+            onDateCleared={restoreDate}
+            onKeyDown={submitOnEnter}
+            labels={labels}
+          />
+        )}
         {!isAllDay && (
           <TimeRangeField
-            start={start}
-            end={end}
+            start={times.startTime}
+            end={times.endTime}
+            endsOnLaterDay={lastDate !== undefined}
             onChange={(next) => {
               setStart(next.start);
               setEnd(next.end);
@@ -256,17 +274,7 @@ function QuickCaptureFields({
             labels={{ start: labels.startTime, end: labels.endTime }}
             formatDuration={formatDuration}
             listAlign="right"
-            renderRows={(fields) => (
-              <>
-                <div className="ml-auto w-20 shrink-0">{fields.start}</div>
-                <div className="flex basis-full items-center justify-between gap-2">
-                  <span aria-hidden className={FIELD_LABEL}>
-                    {labels.endTime}
-                  </span>
-                  <div className="w-20 shrink-0">{fields.end}</div>
-                </div>
-              </>
-            )}
+            className="min-w-0 basis-full"
           />
         )}
       </div>
@@ -275,7 +283,9 @@ function QuickCaptureFields({
             well be typed on the next screen. */}
         <button
           type="button"
-          onClick={() => onDetail({ type, title, date, start, end, isAllDay })}
+          onClick={() =>
+            onDetail({ type, title, date, endDate, start, end, isAllDay })
+          }
           className={DETAIL_BTN}
         >
           {detailLabel}

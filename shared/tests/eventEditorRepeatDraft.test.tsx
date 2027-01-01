@@ -27,6 +27,8 @@ import {
 const LABELS: EventEditorLabels = {
   title: "Title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All-day",
   startTime: "Start",
   endTime: "End",
@@ -123,6 +125,52 @@ function renderPane(
 const saveButton = () => screen.getByRole("button", { name: "Save" });
 const pickType = (name: string) =>
   fireEvent.click(screen.getByRole("tab", { name }));
+
+/*
+ * #3181: an event that repeats has one day. Turning the repeat on clears the
+ * end date in the conversion itself, whose undo brings it back, so the field
+ * patch names it only when it has to.
+ */
+describe("EventEditorPane — a repeat on an event of several days (#3181)", () => {
+  const trip: EventEditorItem = { ...manualItem, endDate: "2026-08-02" };
+
+  it("shows one day, and leaves the end date to the conversion", () => {
+    const { onChangeRepeat, onSave } = renderPane(trip, null);
+    expect(screen.getByLabelText("End date (4 days)")).toBeInTheDocument();
+    pickType("Daily");
+    expect(screen.queryByLabelText(/^End date/)).toBeNull();
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-07-30");
+    fireEvent.click(saveButton());
+    expect(onChangeRepeat).toHaveBeenCalledWith(expect.anything(), {});
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("clears it with a first day that moved, which could pass it", () => {
+    const { onChangeRepeat, onSave } = renderPane(trip, null);
+    pickType("Daily");
+    fireEvent.change(screen.getByLabelText("Date"), {
+      target: { value: "2026-08-10" },
+    });
+    fireEvent.click(saveButton());
+    const fields = onSave.mock.calls[0][1];
+    expect(fields).toEqual({ date: "2026-08-10", endDate: undefined });
+    expect("endDate" in fields).toBe(true);
+    expect(onChangeRepeat).toHaveBeenCalledWith(expect.anything(), fields);
+  });
+
+  it("templates the series on times one day can have", () => {
+    const { onChangeRepeat } = renderPane(
+      { ...trip, startTime: "22:30", endTime: "07:10" },
+      null,
+    );
+    pickType("Daily");
+    fireEvent.click(saveButton());
+    expect(onChangeRepeat).toHaveBeenCalledWith(expect.anything(), {
+      startTime: "22:30",
+      endTime: "23:30",
+    });
+  });
+});
 
 describe("EventEditorPane — repeat draft (#712)", () => {
   it("writes nothing while the repeat is being edited", () => {

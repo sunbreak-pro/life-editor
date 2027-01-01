@@ -36,8 +36,12 @@ import { useCreatePanelTags } from "../src/schedule/useCreatePanelTags";
 
 /** Every label echoed as its own key — the words are not under test here. */
 const LABELS = new Proxy(
-  {},
-  { get: (_t, key) => String(key) },
+  // The one label the panel calls while it draws (#3181).
+  { endDate: () => "endDate" } as Partial<ItemCreatePanelLabels>,
+  {
+    get: (own, key) =>
+      own[key as keyof ItemCreatePanelLabels] ?? String(key),
+  },
 ) as ItemCreatePanelLabels;
 
 const TAGS = [

@@ -8,6 +8,7 @@ import {
   useTranslation,
   type EventEditorHandlers,
   type EventEditorItem,
+  type EventEditorLabels,
   type EventEditorOptions,
   type EventEditorReminder,
   type EventEditorRepeat,
@@ -143,11 +144,16 @@ export function ScheduleEventEditor({
   // has it; with no tag there is nothing to open.
   const colorTagId = stagedTags ? tagDraft.colorTagFor(tagTargetId) : null;
 
-  const editorLabels = {
+  const editorLabels: EventEditorLabels = {
     title: t("scheduleScreen.title"),
     // #2936: the kind band, which also names the dialog.
     heading: t("scheduleScreen.editEventHeading"),
     date: t("scheduleScreen.date"),
+    startDate: t("scheduleScreen.startDate"),
+    endDate: (days) =>
+      days > 1
+        ? t("scheduleScreen.endDateDays", { count: days })
+        : t("scheduleScreen.endDate"),
     allDay: t("scheduleScreen.allDay"),
     startTime: t("scheduleScreen.startTime"),
     endTime: t("scheduleScreen.endTime"),

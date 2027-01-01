@@ -40,6 +40,8 @@ const LABELS: QuickCaptureLabels = {
   eventPlaceholder: "Event title",
   todoPlaceholder: "Todo title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All day",
   startTime: "Start",
   endTime: "End",
@@ -185,7 +187,8 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
     expect(shortSheet().querySelector("[data-quick-capture]")).not.toBeNull();
     screen.getByRole("tablist", { name: "Item type" });
     screen.getByLabelText("Title");
-    screen.getByLabelText("Date");
+    screen.getByLabelText("Start date");
+    screen.getByLabelText("End date");
     screen.getByLabelText("Start");
     screen.getByLabelText("End");
     // The rest waits on the full page.
@@ -272,7 +275,7 @@ describe("QuickCaptureSheet — the short sheet (#2624)", () => {
     // Mobile reaches creation from the FAB and from an empty-slot tap, which
     // target different days — the sheet must show which one it is holding.
     renderSheet({ initialDate: "2026-07-27" });
-    expect((screen.getByLabelText("Date") as HTMLInputElement).value).toBe(
+    expect(screen.getByLabelText("Start date")).toHaveValue(
       "2026-07-27",
     );
   });
@@ -412,31 +415,19 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
     expect(screen.getByLabelText("Title")).not.toHaveFocus();
   });
 
-  it("holds the day and the start on one row and the end on the next", () => {
+  // #3181 set a second day beside the first, where the start time used to be.
+  it("holds the two days on one row and the two times on the next", () => {
     renderSheet();
-    const text = (el: Element) =>
-      el.getAttribute("aria-label") ??
-      el.querySelector("input")?.getAttribute("aria-label") ??
-      el.textContent;
-    const [heading, ...cells] = Array.from(when().children);
+    const inputs = (el: Element) => Array.from(el.querySelectorAll("input"));
+    const [heading, ...rows] = Array.from(when().children);
     // The heading row: the name, then "all day" at its right end.
     expect(heading.firstElementChild?.textContent).toBe("When");
     expect(heading.lastElementChild?.contains(allDay())).toBe(true);
-    // name / day / time, then the end as a row of its own.
-    expect(cells.map(text)).toEqual(["Start", "Date", "Start", "End"]);
-    expect(cells[1]).toBe(screen.getByLabelText("Date"));
-    expect(cells[2].contains(screen.getByLabelText("Start"))).toBe(true);
-    expect(cells[3]).toHaveClass("basis-full");
-    expect(cells[3].firstElementChild?.textContent).toBe("End");
-    expect(cells[3].contains(screen.getByLabelText("End"))).toBe(true);
-  });
-
-  it("lets the start time wrap instead of cutting the day short", () => {
-    // jsdom has no layout, so this pins what makes the row wrap at the large
-    // text size: a wrapping row, and a basis under the day.
-    renderSheet();
-    expect(when()).toHaveClass("flex", "flex-wrap");
-    expect(screen.getByLabelText("Date")).toHaveClass("grow", "basis-30");
+    expect(rows.map(inputs)).toEqual([
+      [screen.getByLabelText("Start date"), screen.getByLabelText("End date")],
+      [screen.getByLabelText("Start"), screen.getByLabelText("End")],
+    ]);
+    expect(rows[1]).toHaveClass("basis-full");
   });
 
   it("does not clip the time lists, and hangs them from the right edge", () => {
@@ -464,7 +455,7 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
 
   it("drops the times and keeps the day when all day is on, and adds it so", () => {
     const { onSubmitEvent } = renderSheet();
-    const date = screen.getByLabelText("Date");
+    const date = screen.getByLabelText("Start date");
     fireEvent.change(date, { target: { value: "2026-08-22" } });
     expect(allDay()).toHaveAttribute("aria-checked", "false");
     fireEvent.click(allDay());
@@ -473,7 +464,7 @@ describe("QuickCaptureSheet — title first, one date and time frame (#3212)", (
     expect(screen.queryByLabelText("Start")).toBeNull();
     expect(screen.queryByLabelText("End")).toBeNull();
     // The same input, not a fresh one that lost what was being typed.
-    expect(screen.getByLabelText("Date")).toBe(date);
+    expect(screen.getByLabelText("Start date")).toBe(date);
     expect(date).toHaveValue("2026-08-22");
 
     fireEvent.change(screen.getByLabelText("Title"), {
@@ -582,7 +573,7 @@ describe("QuickCaptureSheet — on to the full page (#2624)", () => {
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Dinner" },
     });
-    fireEvent.change(screen.getByLabelText("Date"), {
+    fireEvent.change(screen.getByLabelText("Start date"), {
       target: { value: "2026-08-22" },
     });
     goToDetail();
@@ -597,9 +588,8 @@ describe("QuickCaptureSheet — on to the full page (#2624)", () => {
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
       "Dinner",
     );
-    expect((screen.getByLabelText("Date") as HTMLInputElement).value).toBe(
-      "2026-08-22",
-    );
+    expect(screen.getByLabelText("Start date")).toHaveValue("2026-08-22");
+    expect(screen.getByLabelText("End date")).toHaveValue("2026-08-22");
     expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe(
       "19:00",
     );
@@ -613,6 +603,42 @@ describe("QuickCaptureSheet — on to the full page (#2624)", () => {
       slot({ date: "2026-08-22", start: "19:00", end: "20:30" }),
       [],
     );
+  });
+
+  it("carries the last day and the times it allows (#3181)", () => {
+    const { onSubmitEvent } = renderSheet({ initialStart: "22:30" });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Night bus" },
+    });
+    fireEvent.change(screen.getByLabelText("End date"), {
+      target: { value: "2026-08-21" },
+    });
+    const end = screen.getByLabelText("End");
+    fireEvent.change(end, { target: { value: "0710" } });
+    fireEvent.blur(end);
+    const sent = slot({ start: "22:30", end: "07:10", endDate: "2026-08-21" });
+    fireEvent.click(screen.getByText("Add"));
+    expect(onSubmitEvent).toHaveBeenLastCalledWith("Night bus", sent, []);
+
+    goToDetail();
+    expect(screen.getByLabelText("End date (2 days)")).toHaveValue(
+      "2026-08-21",
+    );
+    fireEvent.click(screen.getByText("Add"));
+    expect(onSubmitEvent).toHaveBeenLastCalledWith("Night bus", sent, []);
+  });
+
+  it("gives a todo no last day, whatever the event tab had (#3181)", () => {
+    const { onCreateTodo } = renderSheet();
+    fireEvent.change(screen.getByLabelText("End date"), {
+      target: { value: "2026-08-22" },
+    });
+    fireEvent.click(screen.getByText("Todo"));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Pack" },
+    });
+    fireEvent.click(screen.getByText("Add todo"));
+    expect("endDate" in onCreateTodo.mock.calls[0][1]).toBe(false);
   });
 
   it("goes on even before a title is typed", () => {

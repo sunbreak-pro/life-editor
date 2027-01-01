@@ -178,6 +178,17 @@ describe("ScheduleEventEditor — the Event→Todo entry is on both widths (#998
   });
 });
 
+describe("ScheduleEventEditor — the day it ends on (#3181)", () => {
+  it("heads the two days, counting from two days on", () => {
+    const { unmount } = renderEditor();
+    screen.getByLabelText("scheduleScreen.startDate");
+    screen.getByLabelText("scheduleScreen.endDate");
+    unmount();
+    renderEditor({ item: { ...ITEM, endDate: "2026-08-23" } });
+    screen.getByLabelText("scheduleScreen.endDateDays|4");
+  });
+});
+
 describe("ScheduleEventEditor — the save footer sticks on both widths (#1728)", () => {
   /*
    * Asserted on the class, the way the pane's own suite does it

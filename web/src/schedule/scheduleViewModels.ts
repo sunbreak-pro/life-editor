@@ -267,6 +267,7 @@ export function toEditorItem(
     id: selected.id,
     title: selected.title,
     date: selected.date,
+    endDate: selected.endDate,
     isAllDay: selected.isAllDay ?? false,
     startTime: selected.startTime,
     endTime: selected.endTime,

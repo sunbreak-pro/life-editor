@@ -214,6 +214,8 @@ const CREATE_LABELS: ItemCreatePanelLabels = {
   eventPlaceholder: "eventPlaceholder",
   todoPlaceholder: "todoPlaceholder",
   date: "date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "allDay",
   startTime: "startTime",
   endTime: "endTime",

@@ -162,6 +162,9 @@ const CREATE_LABELS = {
   eventPlaceholder: "Event title",
   todoPlaceholder: "Todo title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days: number) =>
+    days > 1 ? `End date (${days} days)` : "End date",
   allDay: "All day",
   startTime: "Start",
   endTime: "End",

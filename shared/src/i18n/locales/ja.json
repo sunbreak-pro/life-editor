@@ -738,6 +738,7 @@
     "intervalDays": "日ごと",
     "startDate": "開始日",
     "endDate": "終了日",
+    "endDateDays_other": "終了日（{{count}} 日間）",
     "endDateHint": "空欄なら終わりなく繰り返します",
     "endDateClear": "終了日を消す",
     "repeatConverting": "繰り返しを設定中…",
