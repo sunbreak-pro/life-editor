@@ -60,7 +60,8 @@ import { clipboardTextSerializer } from "./clipboardText";
  * round-trips (#1579), and since #1903 the "/" menu inserts one as well. Its
  * rows and columns are edited from the grips beside it (TableGrips, #3165), or
  * on a phone from the bar above it (TableControls). Collapsible toggles are in the
- * schema for the same reason (toggleNodes.ts, #3059).
+ * schema for the same reason (toggleNodes.ts, #3059). Callouts were too, and
+ * the "/" menu and the Notes format bar make them since #3148 (calloutNode.ts).
  *
  * Like the source, the StarterKit built-ins for the customised marks are
  * disabled and replaced by `*NoInputRules` variants so typing `**`, `*`,
@@ -475,6 +476,7 @@ export function RichTextEditor({
                   bulletList: t("blockMenu.turnIntoItems.bulletList"),
                   orderedList: t("blockMenu.turnIntoItems.orderedList"),
                   taskList: t("blockMenu.turnIntoItems.taskList"),
+                  callout: t("blockMenu.turnIntoItems.callout"),
                   table: t("blockMenu.turnIntoItems.table"),
                   image: t("attachment.insertImage"),
                   file: t("attachment.insertFile"),
@@ -511,17 +513,16 @@ export function RichTextEditor({
           },
         }),
         // callout container — registered unconditionally for the same reason
-        // as the two atoms above, and here it is the whole point: the MCP
-        // server writes callouts (a `> [!NOTE]` line in any markdown-taking
-        // tool; `generate_content` did too until #3044) but nothing in the
-        // editor creates one, so this node exists purely so those documents
-        // open instead of failing the schema check and being autosaved away
-        // as blank (#1521).
-        createCalloutNode(),
+        // as the two atoms above. The MCP server writes callouts too (a
+        // `> [!NOTE]` line in any markdown-taking tool), and a schema without
+        // the node fails the whole document, which was then autosaved away as
+        // blank (#1521). Since #3148 the "/" menu and the format bar make them.
+        createCalloutNode({
+          labels: { openPicker: t("materials.notes.callout.openPicker") },
+        }),
         // linkCard atom — registered unconditionally for the same reason as
-        // the nodes above (#1607). Unlike the callout it IS created here: a URL
-        // pasted or typed on a line of its own becomes one, which is exactly
-        // why every other surface has to know it.
+        // the nodes above (#1607): a URL pasted or typed on a line of its own
+        // becomes one, which is exactly why every other surface has to know it.
         createLinkCardNode({
           labels: {
             open: t("linkCard.open"),

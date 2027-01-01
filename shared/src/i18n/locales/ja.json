@@ -404,6 +404,9 @@
       "toggle": {
         "untitled": "無題の折りたたみ"
       },
+      "callout": {
+        "openPicker": "コールアウトの絵文字と色を選ぶ"
+      },
       "conflict": {
         "message": "編集中に、このノートが別の場所で更新されました。あなたの最新の変更はまだ保存されていません。残す内容を選んでください。",
         "showDiff": "差分を見る",
@@ -430,6 +433,7 @@
         "bulletList": "箇条書き",
         "orderedList": "番号付きリスト",
         "taskList": "Todo リスト",
+        "callout": "コールアウトで囲む",
         "horizontalRule": "区切り線を挿入",
         "itemLink": "アプリ内リンクにする"
       },
@@ -1428,6 +1432,7 @@
       "bulletList": "箇条書き",
       "orderedList": "番号付きリスト",
       "taskList": "Todo リスト",
+      "callout": "コールアウト",
       "table": "テーブル"
     }
   },

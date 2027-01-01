@@ -10,6 +10,7 @@ import {
   List,
   ListOrdered,
   ListTodo,
+  Lightbulb,
   Image,
   Paperclip,
   Table,
@@ -20,12 +21,14 @@ import {
   type SlashMenuItem,
 } from "./SlashMenu";
 import { createSuggestionPopup, type SuggestionPopup } from "./suggestionPopup";
+import { insertCallout } from "./calloutEdits";
 import { isImeComposing } from "@life-editor/shared";
 import type { AttachmentKind, AttachmentWiring } from "./useAttachmentUpload";
 
 /*
  * Slash-command extension (web Notes/Daily editor). Types "/" to open a block
- * picker: headings 1–4 + bullet / ordered / checkbox (todo) lists. Built on
+ * picker: headings 1–4, bullet / ordered / checkbox (todo) lists, a callout, a
+ * table, and the attach entries where the host has an uploader. Built on
  * TipTap's Suggestion util; the floating menu is a ReactRenderer positioned
  * against the caret rect (no tippy dependency). Labels are injected by the host
  * (i18n stays out of the shared editor); the transforms delete the typed
@@ -40,6 +43,8 @@ export interface SlashMenuLabels {
   bulletList: string;
   orderedList: string;
   taskList: string;
+  /** #3148 — a box with a background colour and an emoji. */
+  callout: string;
   /** #1903 — a 3x3 table with a header row. */
   table: string;
   /** #1404 — the two attach entries. Hidden when the host wires no uploader. */
@@ -208,6 +213,20 @@ export function buildSlashItems(
       Icon: ListTodo,
       command: ({ editor, range }) =>
         editor.chain().focus().deleteRange(range).toggleTaskList().run(),
+    },
+    {
+      id: "callout",
+      title: labels.callout,
+      Icon: Lightbulb,
+      // The other names it went by before "callout" was chosen (#3148).
+      keywords: ["callout", "囲み", "かこみ", "ソースブロック", "source"],
+      command: ({ editor, range }) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .command(({ state }) => insertCallout(state) !== null)
+          .run(),
     },
     {
       /*

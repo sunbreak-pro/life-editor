@@ -29,6 +29,7 @@ const LABELS: SlashMenuLabels = {
   bulletList: "Bullets",
   orderedList: "Numbers",
   taskList: "Todos",
+  callout: "Callout",
   table: "Table",
   image: "Image",
   file: "File",
@@ -88,6 +89,7 @@ describe("slash menu attach entries (#1404)", () => {
       "bulletList",
       "orderedList",
       "taskList",
+      "callout",
       // #1903 — a table needs no uploader, so it sits inside the gate.
       "table",
     ]);

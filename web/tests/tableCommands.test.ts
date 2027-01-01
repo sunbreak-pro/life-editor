@@ -24,6 +24,7 @@ const LABELS: SlashMenuLabels = {
   bulletList: "Bullets",
   orderedList: "Numbers",
   taskList: "Todos",
+  callout: "Callout",
   table: "テーブル",
   image: "Image",
   file: "File",

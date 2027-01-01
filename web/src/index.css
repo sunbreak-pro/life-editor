@@ -166,54 +166,102 @@ body {
   margin: 0.5em 0;
 }
 /*
- * callout (#1521) — the MCP server's callout block, drawn as blockquote's
- * louder sibling: same left band, plus a tint so it reads as a set-aside note
- * rather than a quotation.
+ * callout (#1521, look decided in #3148) — a rounded box with an emoji at its
+ * top left. web/src/notes/calloutNode.ts draws the emoji and the content hole
+ * side by side.
  *
- * Both colours come from the two custom properties declared on the block
- * itself, so the per-colour rules below are two lines each and an UNKNOWN
- * colour needs no rule at all — notes written before #3044 retired
- * `generate_content` can hold any free-form string, and anything the map does
- * not cover keeps the neutral values set here.
- * The `iconName` attribute the node also carries is deliberately not drawn
- * (web/src/notes/calloutNode.ts explains why); it survives in the JSON.
+ * Every fill is the same mix of one tone into the page, so the six read as one
+ * family in Light and Dark. The `*-subtle` tokens used before are washes of a
+ * panel, and in Dark the green and the blue one could not be told apart.
+ *
+ * The tone is declared on the block itself, so an UNKNOWN colour needs no rule
+ * at all — notes written before #3044 retired `generate_content` can hold any
+ * free-form string — and a callout inside another starts from its own tone. A
+ * webview without color-mix() keeps one sunken fill for all of them (the
+ * @supports block below, for the reason given at the tables).
  */
 .note-editor .ProseMirror .note-callout {
-  --note-callout-band: var(--color-border-strong);
-  --note-callout-tint: var(--color-surface-sunken);
-  border-left: 3px solid var(--note-callout-band);
-  background-color: var(--note-callout-tint);
-  border-radius: 0 0.375rem 0.375rem 0;
-  padding: 0.5rem 0.75rem;
+  --note-callout-tone: var(--color-text-primary);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
   margin: 0.5em 0;
-}
-/* The block owns the outer spacing; its first/last child must not add more. */
-.note-editor .ProseMirror .note-callout > :first-child {
-  margin-top: 0;
-}
-.note-editor .ProseMirror .note-callout > :last-child {
-  margin-bottom: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background-color: var(--color-surface-sunken);
 }
 .note-editor .ProseMirror .note-callout[data-color="blue"] {
-  --note-callout-band: var(--color-info);
-  --note-callout-tint: var(--color-info-subtle);
+  --note-callout-tone: var(--color-info);
 }
 .note-editor .ProseMirror .note-callout[data-color="green"] {
-  --note-callout-band: var(--color-success);
-  --note-callout-tint: var(--color-success-subtle);
+  --note-callout-tone: var(--color-success);
 }
 .note-editor .ProseMirror .note-callout[data-color="yellow"] {
-  --note-callout-band: var(--color-warning);
-  --note-callout-tint: var(--color-warning-subtle);
+  --note-callout-tone: var(--color-warning);
+}
+.note-editor .ProseMirror .note-callout[data-color="purple"] {
+  --note-callout-tone: var(--color-lumen-callout-purple);
 }
 .note-editor .ProseMirror .note-callout[data-color="red"] {
-  --note-callout-band: var(--color-danger);
-  --note-callout-tint: var(--color-danger-subtle);
+  --note-callout-tone: var(--color-danger);
 }
-/* No `--color-purple`; the event chip pair is the theme's purple in both modes. */
-.note-editor .ProseMirror .note-callout[data-color="purple"] {
-  --note-callout-band: var(--color-chip-event-fg);
-  --note-callout-tint: var(--color-chip-event-bg);
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .note-editor .ProseMirror .note-callout {
+    background-color: color-mix(
+      in srgb,
+      var(--note-callout-tone) 12%,
+      var(--color-bg-primary)
+    );
+  }
+}
+.note-editor .ProseMirror .note-callout__body {
+  flex: 1;
+  min-width: 0;
+}
+/* The block owns the outer spacing; its first/last child must not add more. */
+.note-editor .ProseMirror .note-callout__body > :first-child {
+  margin-top: 0;
+}
+.note-editor .ProseMirror .note-callout__body > :last-child {
+  margin-bottom: 0;
+}
+.note-editor .ProseMirror .note-callout__emoji {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* One line of text high, so the emoji sits on the callout's first line. */
+  height: 1.6em;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  user-select: none;
+}
+.note-editor .ProseMirror .note-callout__glyph {
+  font-size: 1.125rem;
+  line-height: 1;
+}
+/* The plus that stands where an emoji can be chosen. */
+.note-editor .ProseMirror .note-callout__emoji[data-empty] {
+  color: var(--color-text-tertiary);
+}
+.note-editor .ProseMirror button.note-callout__emoji {
+  cursor: pointer;
+}
+.note-editor .ProseMirror button.note-callout__emoji:hover {
+  background-color: var(--color-hover);
+}
+/* The same wider hit area the toggle's chevron has on a phone, kept inside the
+   callout's own padding and the gap before its text. */
+@media (max-width: 767px) {
+  .note-editor .ProseMirror button.note-callout__emoji::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem -0.5rem -0.5rem -0.75rem;
+  }
 }
 /*
  * Tables (#1579 — web/src/notes/tableNodes.ts; #1903 for the "/" item that
