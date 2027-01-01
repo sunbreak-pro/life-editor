@@ -376,6 +376,31 @@
         "nameLabel": "表の名前",
         "namePlaceholder": "表に名前を付ける"
       },
+      "tableGrips": {
+        "rowGrip": "この行の操作",
+        "rowGripHint": "ドラッグで移動・クリックで行の操作",
+        "columnGrip": "この列の操作",
+        "columnGripHint": "ドラッグで移動・クリックで列の操作",
+        "tableGrip": "表の操作",
+        "tableGripHint": "クリックで表の操作",
+        "tableMenu": "表",
+        "insertRowAbove": "上に行を挿入",
+        "insertRowBelow": "下に行を挿入",
+        "duplicateRow": "行を複製",
+        "clearRow": "中身を消す",
+        "columnName": "列の名前",
+        "sortAscending": "昇順に並べ替え",
+        "sortDescending": "降順に並べ替え",
+        "insertColumnLeft": "左に列を挿入",
+        "insertColumnRight": "右に列を挿入",
+        "duplicateColumn": "列を複製",
+        "addRow": "行を追加",
+        "addColumn": "列を追加",
+        "duplicateTable": "表を複製",
+        "lastRow": "最後の 1 行は消せません",
+        "lastColumn": "最後の 1 列は消せません",
+        "mergedCells": "結合したセルのある表では使えません"
+      },
       "toggle": {
         "untitled": "無題の折りたたみ"
       },

@@ -217,7 +217,7 @@ body {
  * `div.tableWrapper` is the
  * extension's own node view wrapper, and it is the scroll container here: a
  * table written through MCP can have more columns than the note pane is wide,
- * and the 4rem floor on a cell means a wide one overflows on purpose rather
+ * and the 8rem floor on a cell means a wide one overflows on purpose rather
  * than squeezing every column down to one character. Keeping that scroll
  * INSIDE the wrapper is what stops it from stretching the editor pane.
  *
@@ -225,7 +225,10 @@ body {
  * (dragging across cells). It needs the ::after overlay to be visible at all,
  * and the cell needs `position: relative` for the overlay to sit on it.
  *
- * The grid line (#2011). `--color-border` measured 1.2:1 against the page in
+ * The look is the quiet one of #3165: no outer box, a rule under each row and
+ * one between the columns, and a header row without a fill of its own.
+ *
+ * The line's colour (#2011). `--color-border` measured 1.2:1 against the page in
  * Light and 1.4:1 in Dark, where it sank into the background as a near-black
  * line; even `--color-border-strong` stays under 2.1:1 in both. The line is mixed from
  * the third text tier instead, 60% into the page colour: 2.4:1 in Light and
@@ -233,14 +236,11 @@ body {
  * than a darker one. Built from tokens, so it follows the theme. A webview
  * without color-mix() keeps border-strong (the @supports block below).
  *
- * `.note-table-name` is the name drawn above the grid by the table's node
- * view (tableNodes.ts); `hidden` while the table has none.
- *
  * lumen-* tokens only, so light / dark both come out of the theme.
  */
 .note-editor .ProseMirror .tableWrapper {
   overflow-x: auto;
-  margin: 0.5em 0;
+  margin: 1.25em 0 0.5em;
 }
 .note-editor .ProseMirror table {
   --note-table-line: var(--color-border-strong);
@@ -259,24 +259,67 @@ body {
     );
   }
 }
-.note-editor .ProseMirror .note-table-name {
+/* The name above the grid (#2011, tableNodes.ts). Sticky, so it stays in view
+   while a wide table is scrolled sideways under it. */
+.note-editor .ProseMirror .note-table-title {
   position: sticky;
-  left: 0;
-  margin-bottom: 0.25rem;
-  font-size: 0.875em;
-  font-weight: 600;
-  color: var(--color-text-secondary);
+  left: var(--note-table-inset, 0px);
+}
+.note-editor .ProseMirror .note-table-name,
+.note-editor .ProseMirror .note-table-name-field {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+}
+.note-editor .ProseMirror .note-table-name {
+  overflow-wrap: anywhere;
 }
 .note-editor .ProseMirror .note-table-name[hidden] {
   display: none;
 }
+.note-editor .ProseMirror .note-table-name-field {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  /* One line, unlike the text it stands in for; the whole name is its title. */
+  text-overflow: ellipsis;
+}
+.note-editor .ProseMirror .note-table-name-field::placeholder {
+  color: var(--color-text-tertiary);
+}
 .note-editor .ProseMirror th,
 .note-editor .ProseMirror td {
-  border: 1px solid var(--note-table-line);
-  padding: 0.375rem 0.5rem;
-  min-width: 4rem;
+  border: 0;
+  border-bottom: 1px solid var(--note-table-line);
+  padding: 0.4375rem 0.625rem;
+  min-width: 8rem;
   vertical-align: top;
   position: relative;
+}
+.note-editor .ProseMirror td {
+  border-right: 1px solid var(--note-table-line);
+}
+/* A table from before the web editor can carry column widths of its own. */
+.note-editor .ProseMirror th:not([colwidth]),
+.note-editor .ProseMirror td:not([colwidth]) {
+  width: 12.5rem;
+}
+/*
+ * The space right of the last column, drawn as one more cell of each row: it
+ * takes what the columns leave, so they keep their 12.5rem and the rules still
+ * run to the edge. The 1px is load-bearing: a table hands its spare width to
+ * the columns with content, and a cell of no width at all does not count as
+ * one, so the real columns would stretch instead.
+ */
+.note-editor .ProseMirror tbody > tr::after {
+  content: "";
+  display: table-cell;
+  padding-left: 1px;
+  border-bottom: 1px solid var(--note-table-line);
 }
 /*
  * #2291: on a phone a 2-column table squeezed into the ~310px note column left
@@ -292,7 +335,7 @@ body {
   }
 }
 /*
- * #2291: the header row, inline code and code blocks sit on the recessed
+ * #2291: a header cell, inline code and code blocks sit on the recessed
  * surface, darker than the page the note is written on. They used to take
  * --color-bg-secondary, which was the note card's own fill then, a 1.00:1
  * contrast that left them invisible. The card is gone (#2661, #2583) and the
@@ -302,6 +345,44 @@ body {
   background-color: var(--color-surface-sunken);
   font-weight: 600;
   text-align: left;
+}
+/*
+ * The header ROW gives that fill up (#3165): small grey words and a mark per
+ * column say it is one. The fill stays for a header cell anywhere else, which
+ * is how a pasted table heads its rows, because nothing else marks that.
+ *
+ * `pre` and not `nowrap`: both keep the name on one line, but nowrap also
+ * collapses spaces, and the editor then loses the one just typed.
+ */
+.note-editor .ProseMirror tbody > tr:first-child:not(:has(> td)) > th {
+  background-color: transparent;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  white-space: pre;
+}
+/* On the paragraph, because the cell's own ::before would be a line above it. */
+.note-editor
+  .ProseMirror
+  tbody
+  > tr:first-child:not(:has(> td))
+  > th
+  > p:first-child::before {
+  content: "≡";
+  display: inline-block;
+  width: 1rem;
+  margin-right: 0.25rem;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
+}
+.note-editor
+  .ProseMirror
+  tbody
+  > tr:first-child:not(:has(> td))
+  > th:first-child
+  > p:first-child::before {
+  content: "Aa";
+  font-size: 0.75rem;
 }
 /* The cell owns its padding; the paragraph inside must not add more. */
 .note-editor .ProseMirror th > :first-child,
@@ -319,6 +400,103 @@ body {
   background-color: var(--color-accent-subtle);
   pointer-events: none;
   z-index: 2;
+}
+/* The row or column an open menu or a drag is about (tableNodes.ts). */
+.note-editor .ProseMirror .note-table-target {
+  background-color: var(--color-accent-subtle);
+}
+/*
+ * The controls around a table (#3165): the grips TableGrips.tsx lays over the
+ * editor, and the name field and the add bars the table's node view draws.
+ *
+ * The view draws the last three on every surface and they are shown here, on
+ * two conditions. RichTextEditor puts `note-editor--table-grips` on a wide
+ * screen with a pointer that can hover; a phone keeps TableControls.
+ * `contenteditable` is ProseMirror's own answer to "can this be edited", and
+ * it follows a note being locked while it is open.
+ */
+.note-editor--table-grips {
+  /* The grips are positioned against the editor's box. */
+  position: relative;
+}
+/* While a row or column is dragged the pointer is over the text, which would
+   show its own I-beam. */
+.note-editor--table-grips[data-table-dragging],
+.note-editor--table-grips[data-table-dragging] * {
+  cursor: grabbing !important;
+}
+.note-editor .ProseMirror .note-table-name-field,
+.note-editor .ProseMirror .note-table-rail,
+.note-editor .ProseMirror .note-table-add-row {
+  display: none;
+}
+.note-editor--table-grips
+  .ProseMirror[contenteditable="true"]
+  .note-table-name {
+  display: none;
+}
+.note-editor--table-grips
+  .ProseMirror[contenteditable="true"]
+  .note-table-name-field {
+  display: block;
+}
+.note-editor--table-grips
+  .ProseMirror[contenteditable="true"]
+  .note-table-rail {
+  display: table-header-group;
+}
+.note-editor--table-grips
+  .ProseMirror[contenteditable="true"]
+  .note-table-add-row {
+  display: block;
+}
+/* Room for the grips left of the table on a surface whose own margin is too
+   small for them; TableGrips.tsx measures it, and it is 0 on most. */
+.note-editor--table-grips .ProseMirror[contenteditable="true"] .tableWrapper {
+  padding-left: var(--note-table-inset, 0px);
+}
+/*
+ * A row of no height above the header row, whose last cell shares its column
+ * with the spare space above. What that cell holds hangs down over the header
+ * row, so the bar always stands right after the last column.
+ */
+.note-editor .ProseMirror .note-table-rail__row {
+  display: table-row;
+}
+.note-editor .ProseMirror .note-table-rail__blank,
+.note-editor .ProseMirror .note-table-rail__slot {
+  display: table-cell;
+  padding: 0;
+  line-height: 0;
+}
+.note-editor .ProseMirror .note-table-rail__slot-box {
+  height: 0;
+}
+.note-editor .ProseMirror .note-table-add {
+  padding: 0.4375rem 0.625rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background-color: transparent;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+.note-editor .ProseMirror .note-table-add:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-hover);
+}
+.note-editor .ProseMirror .note-table-add-column {
+  /* Above the spare cells it hangs over, which come later in the table. */
+  position: relative;
+  z-index: 1;
+}
+.note-editor .ProseMirror .note-table-add-row {
+  /* Stays at the left edge while a wide table is scrolled sideways. */
+  position: sticky;
+  left: var(--note-table-inset, 0px);
 }
 /*
  * Toggles (#3059 — web/src/notes/toggleNodes.ts): the MCP server's `<details>`

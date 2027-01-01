@@ -1,12 +1,29 @@
-import type { Extensions } from "@tiptap/core";
+import type { Editor, Extensions } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import {
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
+import { TableMap } from "@tiptap/pm/tables";
+import {
+  Decoration,
+  DecorationSet,
+  type EditorView,
+  type ViewMutationRecord,
+} from "@tiptap/pm/view";
 import {
   Table,
   TableRow,
   TableHeader,
   TableCell,
   TableView,
+  type TableOptions,
 } from "@tiptap/extension-table";
+import { FOCUS_RING, isImeComposing } from "@life-editor/shared";
+import { insertColumn, insertRow, readTable, renameTable } from "./tableEdits";
 
 /*
  * table / tableRow / tableHeader / tableCell — the four nodes the MCP server
@@ -65,43 +82,325 @@ export function tableNameOf(
   return typeof name === "string" && name.trim() !== "" ? name : null;
 }
 
-/**
- * The table's node view: the package's own TableView, plus the name above
- * the grid (#2011).
- *
- * The name is drawn by the view rather than as document content because it
- * is an attribute, not text. That keeps the table's shape the one the MCP
- * builder writes (#1579): four node types and nothing else, so a named table
- * still opens on a surface that does not know about names, and an unnamed one
- * opens here unchanged. It is edited from TableControls.
- *
- * The caption sits inside `div.tableWrapper` but outside `contentDOM`, which
- * TableView.ignoreMutation already tells ProseMirror to leave alone, so
- * writing its text does not make the editor re-read the table.
- */
-class NamedTableView extends TableView {
-  caption: HTMLDivElement;
+/** Already-translated copy for the controls the table draws itself. */
+export interface TableNodeLabels {
+  /** Accessible name of the name field. */
+  name: string;
+  namePlaceholder: string;
+  addRow: string;
+  addColumn: string;
+}
 
-  constructor(node: ProseMirrorNode, cellMinWidth: number) {
+/**
+ * The table's node view: the package's own TableView, plus the parts drawn
+ * around the grid — the name above it (#2011), and since #3165 the field that
+ * edits the name in place and the "add a row" / "add a column" bars.
+ *
+ * All of them are drawn by the view rather than as document content, because
+ * the name is an attribute and the bars are controls. That keeps the table's
+ * shape the one the MCP builder writes (#1579): four node types and nothing
+ * else, so a named table still opens on a surface that does not know about
+ * names, and an unnamed one opens here unchanged.
+ *
+ * They sit inside `div.tableWrapper` but outside `contentDOM` (the tbody).
+ * TableView.ignoreMutation already tells ProseMirror to leave changes there
+ * alone, and `stopEvent` keeps the keys and clicks they receive from being
+ * read as typing in the body.
+ *
+ * WHO SEES WHICH PART IS CSS (web/src/index.css). The plain name is for a
+ * surface that only reads and for a phone, where TableControls edits it; the
+ * field and the bars are for `.note-editor--table-grips` on an editable body.
+ * Locking a note flips `contenteditable` without an `update`, so a view that
+ * decided it here would keep the field it drew before the lock.
+ */
+class NoteTableView extends TableView {
+  private readonly editor: Editor;
+  private readonly getPos: () => number | undefined;
+  private readonly nameText: HTMLDivElement;
+  private readonly nameField: HTMLInputElement;
+  private readonly rail: HTMLDivElement;
+  private readonly controls: HTMLElement[];
+  private drawnName: string | null = null;
+
+  constructor(
+    node: ProseMirrorNode,
+    cellMinWidth: number,
+    editor: Editor,
+    getPos: () => number | undefined,
+    labels: TableNodeLabels,
+  ) {
     super(node, cellMinWidth);
-    this.caption = document.createElement("div");
-    this.caption.className = "note-table-name";
-    this.caption.setAttribute("contenteditable", "false");
-    this.dom.insertBefore(this.caption, this.table);
+    this.editor = editor;
+    this.getPos = getPos;
+
+    const title = element("div", "note-table-title");
+    this.nameText = element("div", "note-table-name");
+    this.nameField = element("input", `note-table-name-field ${FOCUS_RING}`);
+    this.nameField.type = "text";
+    this.nameField.placeholder = labels.namePlaceholder;
+    this.nameField.setAttribute("aria-label", labels.name);
+    this.nameField.addEventListener("keydown", this.onFieldKey);
+    this.nameField.addEventListener("focus", this.onFieldFocus);
+    this.nameField.addEventListener("blur", this.onFieldBlur);
+    title.append(this.nameText, this.nameField);
+
+    /*
+     * The "add a column" bar stands on the header row, right after the last
+     * column. Only the table's own layout knows where that is, so the bar is
+     * laid out by it: a row of no height above the tbody, one blank cell per
+     * column and the bar in the cell after them. Divs drawn as table parts,
+     * because a second `thead` would be announced as a row of the table and
+     * would match every `th` / `td` rule and lookup meant for the real cells.
+     */
+    this.rail = element("div", "note-table-rail");
+    const railRow = element("div", "note-table-rail__row");
+    const slot = element("div", "note-table-rail__slot");
+    const slotBox = element("div", "note-table-rail__slot-box");
+    slotBox.append(
+      this.addButton(labels.addColumn, "note-table-add-column", (state, pos) =>
+        insertColumn(state, pos, readTable(state.doc, pos)?.map.width ?? -1),
+      ),
+    );
+    slot.append(slotBox);
+    railRow.append(slot);
+    this.rail.append(railRow);
+
+    const addRow = this.addButton(
+      labels.addRow,
+      "note-table-add-row",
+      (state, pos) =>
+        insertRow(state, pos, readTable(state.doc, pos)?.map.height ?? -1),
+    );
+
+    this.controls = [title, this.rail, addRow];
+    for (const control of this.controls) {
+      control.setAttribute("contenteditable", "false");
+    }
+    this.dom.insertBefore(title, this.table);
+    this.table.insertBefore(this.rail, this.contentDOM);
+    this.dom.append(addRow);
+
+    this.drawRail(node);
+    this.nameText.hidden = true;
     this.drawName(node);
   }
 
   update(node: ProseMirrorNode): boolean {
     if (!super.update(node)) return false;
+    this.drawRail(node);
     this.drawName(node);
     return true;
   }
 
+  stopEvent(event: Event): boolean {
+    return this.isControl(event.target);
+  }
+
+  ignoreMutation(mutation: ViewMutationRecord): boolean {
+    // A caret in the name field is the field's, not a selection of the body.
+    if (mutation.type === "selection") return this.isControl(mutation.target);
+    return super.ignoreMutation(mutation);
+  }
+
+  destroy(): void {
+    window.removeEventListener("keydown", this.onFieldEscape, true);
+  }
+
+  private isControl(target: EventTarget | null): boolean {
+    return (
+      target instanceof Node &&
+      this.controls.some((control) => control.contains(target))
+    );
+  }
+
+  /** Redrawn only when the name changed, so a draft being typed survives. */
   private drawName(node: ProseMirrorNode): void {
     const name = tableNameOf(node);
-    this.caption.textContent = name ?? "";
-    this.caption.hidden = name === null;
+    if (name === this.drawnName) return;
+    this.drawnName = name;
+    this.nameText.textContent = name ?? "";
+    this.nameText.hidden = name === null;
+    this.nameField.value = name ?? "";
+    this.nameField.title = name ?? "";
   }
+
+  private drawRail(node: ProseMirrorNode): void {
+    const row = this.rail.firstElementChild;
+    const columns = TableMap.get(node).width;
+    while (row && row.childElementCount <= columns) {
+      row.prepend(element("div", "note-table-rail__blank"));
+    }
+    while (row && row.childElementCount > columns + 1) {
+      row.firstElementChild?.remove();
+    }
+  }
+
+  private addButton(
+    label: string,
+    className: string,
+    edit: (state: EditorState, pos: number) => Transaction | null,
+  ): HTMLButtonElement {
+    const button = element(
+      "button",
+      `note-table-add ${className} ${FOCUS_RING}`,
+    );
+    button.type = "button";
+    const plus = element("span", "");
+    plus.textContent = "＋";
+    plus.setAttribute("aria-hidden", "true");
+    button.append(plus, ` ${label}`);
+    button.setAttribute("aria-label", label);
+    // The press must not take the caret out of the body.
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => this.apply(edit));
+    return button;
+  }
+
+  /** `isEditable` is read at the press: the note may have been locked since. */
+  private apply(
+    edit: (state: EditorState, pos: number) => Transaction | null,
+  ): void {
+    const pos = this.getPos();
+    if (pos === undefined || this.editor.isDestroyed) return;
+    if (!this.editor.isEditable) return;
+    const tr = edit(this.editor.state, pos);
+    if (tr) this.editor.view.dispatch(tr);
+  }
+
+  /** The name is one Undo step, not one per letter. */
+  private commitName(): void {
+    this.apply((state, pos) => renameTable(state, pos, this.nameField.value));
+    // What is stored: trimmed, or the old name when nothing was written.
+    this.nameField.value = this.drawnName ?? "";
+  }
+
+  /** Hand the focus to the table: to the caret if it is there already. */
+  private leaveField(): void {
+    const pos = this.getPos();
+    if (pos === undefined || this.editor.isDestroyed) return;
+    const { view, state } = this.editor;
+    const { from } = state.selection;
+    if (from <= pos || from >= pos + this.node.nodeSize) {
+      view.dispatch(
+        state.tr.setSelection(TextSelection.near(state.doc.resolve(pos + 1))),
+      );
+    }
+    view.focus();
+  }
+
+  private readonly onFieldKey = (event: KeyboardEvent): void => {
+    // An Enter that closes an IME conversion is the conversion's (#551).
+    if (event.key !== "Enter" || isImeComposing(event)) return;
+    event.preventDefault();
+    this.commitName();
+    this.leaveField();
+  };
+
+  private readonly onFieldFocus = (): void => {
+    window.addEventListener("keydown", this.onFieldEscape, true);
+  };
+
+  private readonly onFieldBlur = (): void => {
+    window.removeEventListener("keydown", this.onFieldEscape, true);
+    this.commitName();
+  };
+
+  /*
+   * Escape drops the draft. Heard on the window while the field has the focus,
+   * because the template editor and the todo panel are dialogs: theirs is a
+   * capture listener on `document`, which would close the dialog, and the
+   * unsaved body with it, before the key ever reached the field.
+   */
+  private readonly onFieldEscape = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || isImeComposing(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.nameField.value = this.drawnName ?? "";
+    this.leaveField();
+  };
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+): HTMLElementTagNameMap[K] {
+  const created = document.createElement(tag);
+  created.className = className;
+  return created;
+}
+
+/* ---- the row or column a menu or a drag is about (#3165) ---- */
+
+/** Put on the cells of the target row or column; painted in index.css. */
+const TARGET_CLASS = "note-table-target";
+
+export interface TableTarget {
+  tablePos: number;
+  axis: "row" | "column";
+  index: number;
+}
+
+const tableTargetKey = new PluginKey<DecorationSet>("noteTableTarget");
+
+/**
+ * Tint one row or column, or none. A decoration and not a class written on the
+ * cells: ProseMirror owns those elements, and reads an attribute it did not
+ * write as an edit to undo. Nothing in the document changes, so there is
+ * nothing to save and no Undo step.
+ */
+export function markTableTarget(
+  view: EditorView,
+  target: TableTarget | null,
+): void {
+  const shown = tableTargetKey.getState(view.state);
+  if (!target && (!shown || shown === DecorationSet.empty)) return;
+  view.dispatch(view.state.tr.setMeta(tableTargetKey, target));
+}
+
+function targetDecorations(
+  doc: ProseMirrorNode,
+  { tablePos, axis, index }: TableTarget,
+): DecorationSet {
+  const table = readTable(doc, tablePos);
+  if (!table) return DecorationSet.empty;
+  const { map, node } = table;
+  const [end, bottom] = [map.width, map.height];
+  const cells = map.cellsInRect(
+    axis === "row"
+      ? { left: 0, right: end, top: index, bottom: index + 1 }
+      : { left: index, right: index + 1, top: 0, bottom },
+  );
+  return DecorationSet.create(
+    doc,
+    cells.map((pos) => {
+      const from = tablePos + 1 + pos;
+      const size = node.nodeAt(pos)?.nodeSize ?? 0;
+      return Decoration.node(from, from + size, { class: TARGET_CLASS });
+    }),
+  );
+}
+
+function tableTargetPlugin(): Plugin<DecorationSet> {
+  return new Plugin<DecorationSet>({
+    key: tableTargetKey,
+    state: {
+      init: () => DecorationSet.empty,
+      apply: (tr, shown) => {
+        const target: TableTarget | null | undefined =
+          tr.getMeta(tableTargetKey);
+        if (target) return targetDecorations(tr.doc, target);
+        if (target === null) return DecorationSet.empty;
+        return tr.docChanged ? shown.map(tr.mapping, tr.doc) : shown;
+      },
+    },
+    props: {
+      decorations: (state) => tableTargetKey.getState(state),
+    },
+  });
+}
+
+interface NoteTableOptions extends TableOptions {
+  labels: TableNodeLabels;
 }
 
 /**
@@ -114,7 +413,29 @@ class NamedTableView extends TableView {
  * value is dropped on load instead of failing the content check; the next
  * save writes the body without it.
  */
-const NamedTable = Table.extend({
+const NamedTable = Table.extend<NoteTableOptions>({
+  addOptions() {
+    return {
+      ...this.parent?.(),
+      labels: { name: "", namePlaceholder: "", addRow: "", addColumn: "" },
+    } as NoteTableOptions;
+  },
+
+  addNodeView() {
+    return ({ node, getPos }) =>
+      new NoteTableView(
+        node,
+        this.options.cellMinWidth,
+        this.editor,
+        getPos,
+        this.options.labels,
+      );
+  },
+
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), tableTargetPlugin()];
+  },
+
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -134,25 +455,20 @@ const NamedTable = Table.extend({
 /**
  * Build the table nodes for RichTextEditor's extension list.
  *
- * A function (rather than exporting the array straight) to match
- * createItemLinkNode / createAttachmentNode / createCalloutNode at the call
- * site, even though these nodes take no host wiring.
+ * `resizable` stays off: column-width dragging is out of scope on purpose
+ * (#1903, #3165). It is spelled out rather than left to the default because it
+ * is a decision, and because with it on the package's columnResizing plugin
+ * would register a node view of its own over NoteTableView.
  *
- * `resizable` stays off. #1903 gave the editor a way to MAKE a table and a
- * small bar for its rows and columns, and left column-width dragging out of
- * scope on purpose. It is spelled out rather than left to the default because
- * it is a decision, and because it is what decides which node view runs: with
- * resizing off the extension falls back to its plain `TableView`, which still
- * wraps the table in `div.tableWrapper`. That wrapper is the scroll container
+ * `div.tableWrapper`, the element the view is, is the scroll container
  * web/src/index.css hangs `overflow-x: auto` on, so an MCP table wider than
  * the note pane scrolls itself instead of stretching the pane.
- *
- * #2011 swaps that TableView for NamedTableView, which is the same view with
- * the name drawn above the grid; the wrapper and its scroll are unchanged.
  */
-export function createTableNodes(): Extensions {
+export function createTableNodes(options: {
+  labels: TableNodeLabels;
+}): Extensions {
   return [
-    NamedTable.configure({ resizable: false, View: NamedTableView }),
+    NamedTable.configure({ resizable: false, labels: options.labels }),
     TableRow,
     TableHeader,
     TableCell,

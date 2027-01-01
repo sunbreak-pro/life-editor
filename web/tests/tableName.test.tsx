@@ -5,6 +5,7 @@ import {
   fireEvent,
   act,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -16,7 +17,9 @@ import { createTableNodes, tableNameOf } from "../src/notes/tableNodes";
  * #2011 — a table carries a name.
  *
  * The name is an attribute on the `table` node, drawn above the grid by the
- * node view and edited from TableControls' field. What has to hold:
+ * node view. On a phone it is edited from TableControls' field, which is what
+ * is pinned here; the field on the table itself (#3165) is in
+ * tableGrips.test.tsx. What has to hold:
  *
  *   - a table with no name (every table before #2011, every MCP table) still
  *     opens, draws no caption, and saves without growing a name;
@@ -42,6 +45,14 @@ const LABELS = {
   remove: "Delete",
   nameLabel: "Table name",
   namePlaceholder: "Name this table",
+};
+
+/** The copy of the parts the table draws itself (#3165). */
+const NODE_LABELS = {
+  name: LABELS.nameLabel,
+  namePlaceholder: LABELS.namePlaceholder,
+  addRow: "Add row",
+  addColumn: "Add column",
 };
 
 /** The MCP builder's shape (tiptapJsonBuilder.table()), optionally named. */
@@ -77,7 +88,7 @@ function makeEditor(content: string): Editor {
   document.body.appendChild(element);
   return new Editor({
     element,
-    extensions: [StarterKit, ...createTableNodes()],
+    extensions: [StarterKit, ...createTableNodes({ labels: NODE_LABELS })],
     content: JSON.parse(content),
   });
 }
@@ -90,6 +101,13 @@ function caretInTable(editor: Editor) {
   });
   act(() => {
     editor.commands.setTextSelection(cellPos + 2);
+  });
+}
+
+/** The bar's name field, not the one the table draws for a wide screen. */
+function barField(): HTMLElement {
+  return within(screen.getByRole("toolbar")).getByRole("textbox", {
+    name: "Table name",
   });
 }
 
@@ -153,12 +171,14 @@ describe("table name (#2011)", () => {
     await waitFor(() => expect(container.querySelector("table")).toBeTruthy());
 
     const caption = container.querySelector<HTMLElement>(
-      ".tableWrapper > .note-table-name",
+      ".tableWrapper > .note-table-title > .note-table-name",
     );
     expect(caption?.hidden).toBe(false);
     expect(caption?.textContent).toBe("Weekly plan");
     // The caption is not document text: the cells are still the only content.
-    expect(caption?.getAttribute("contenteditable")).toBe("false");
+    expect(caption?.closest('[contenteditable="false"]')).toBe(
+      caption?.parentElement,
+    );
   });
 
   it("writes the field's name onto the table on Enter", () => {
@@ -167,7 +187,7 @@ describe("table name (#2011)", () => {
       render(<TableControls editor={editor} labels={LABELS} />);
       caretInTable(editor);
 
-      const field = screen.getByRole("textbox", { name: "Table name" });
+      const field = barField();
       fireEvent.change(field, { target: { value: "  Weekly plan " } });
       // Typing writes nothing yet — one name, one undo step.
       expect(tableNameOf(firstTable(editor))).toBeNull();
@@ -197,7 +217,7 @@ describe("table name (#2011)", () => {
       render(<TableControls editor={editor} labels={LABELS} />);
       caretInTable(editor);
 
-      const field = screen.getByRole("textbox", { name: "Table name" });
+      const field = barField();
       fireEvent.change(field, { target: { value: "週次" } });
       fireEvent.keyDown(field, { key: "Enter", isComposing: true });
       expect(tableNameOf(firstTable(editor))).toBeNull();
@@ -212,7 +232,7 @@ describe("table name (#2011)", () => {
       render(<TableControls editor={editor} labels={LABELS} />);
       caretInTable(editor);
 
-      const field = screen.getByRole("textbox", { name: "Table name" });
+      const field = barField();
       expect((field as HTMLInputElement).value).toBe("Weekly plan");
       fireEvent.change(field, { target: { value: "   " } });
       fireEvent.blur(field);
@@ -233,7 +253,7 @@ describe("table name (#2011)", () => {
       render(<TableControls editor={editor} labels={LABELS} />);
       caretInTable(editor);
 
-      const field = screen.getByRole("textbox", { name: "Table name" });
+      const field = barField();
       fireEvent.focus(field);
       fireEvent.change(field, { target: { value: "Abandoned" } });
       fireEvent.keyDown(field, { key: "Escape" });

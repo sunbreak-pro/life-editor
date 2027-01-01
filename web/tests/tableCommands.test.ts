@@ -29,12 +29,19 @@ const LABELS: SlashMenuLabels = {
   empty: "No match",
 };
 
+const TABLE_LABELS = {
+  name: "Table name",
+  namePlaceholder: "Name this table",
+  addRow: "Add row",
+  addColumn: "Add column",
+};
+
 function makeEditor(): Editor {
   const element = document.createElement("div");
   document.body.appendChild(element);
   return new Editor({
     element,
-    extensions: [StarterKit, ...createTableNodes()],
+    extensions: [StarterKit, ...createTableNodes({ labels: TABLE_LABELS })],
     content: { type: "doc", content: [{ type: "paragraph" }] },
   });
 }
