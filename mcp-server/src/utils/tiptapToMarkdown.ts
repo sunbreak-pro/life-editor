@@ -17,8 +17,8 @@ import type { TipTapNode } from "./tiptapJsonBuilder.js";
  * per block on every round trip.
  *
  * Whatever the parser cannot read back ([[item links]], attachments, link
- * cards, nested lists, hard breaks, link marks, tables it cannot spell, …) is
- * still rendered as
+ * cards, nested lists, hard breaks, link marks, tables it cannot spell, a
+ * callout's emoji, …) is still rendered as
  * readable text, and `roundTripsThroughMarkdown` reports that writing it back
  * would change the document, so the caller is told instead of losing it
  * silently.
@@ -219,9 +219,8 @@ export function tiptapToMarkdown(doc: unknown): string {
 
 /**
  * What a write-back has to preserve: node types, nesting, text, mark types and
- * the attrs the Markdown spells out. Other attrs are left out on purpose — the
- * parser writes none of them, and a callout's color snapping to its alert kind
- * is not lost content.
+ * the attrs the Markdown spells out. Other attrs are left out on purpose: the
+ * parser writes none of them.
  */
 interface Shape {
   type: string;
@@ -242,8 +241,13 @@ function keyAttrs(node: TipTapNode): Record<string, unknown> {
       return { language: a.language || null };
     case "orderedList":
       return { start: a.start ?? 1 };
+    // The user chooses both in the editor (#3148). An alert kind carries five
+    // colors, so any other one comes back as one of those, and no emoji. The
+    // icon name is not drawn, so a different one is no loss.
+    case "callout":
+      return { color: a.color ?? "default", emoji: a.emoji || null };
     // A table's name (#2011) and merged cells have no Markdown spelling, so
-    // they count; column widths are layout, like a callout's color.
+    // they count; column widths are layout.
     case "table": {
       const named = typeof a.name === "string" && a.name.trim() !== "";
       return { name: named ? a.name : null };

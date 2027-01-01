@@ -310,6 +310,48 @@ describe("roundTripsThroughMarkdown — what Markdown cannot carry back", () => 
     expect(roundTripsThroughMarkdown(doc(para(text("#tag メモ"))))).toBe(true);
   });
 
+  /*
+   * #3148: the editor lets the user pick a callout's emoji and one of six
+   * colors. Writing the Markdown back would drop the emoji, and turn a color
+   * no alert kind carries into one that is.
+   */
+  it.each(["NOTE", "TIP", "WARNING", "IMPORTANT", "CAUTION"])(
+    "does not flag a callout as `> [!%s]` made it, before or after the editor saved it",
+    (kind) => {
+      const stored = markdownToTiptap(`> [!${kind}]\n> 本文`);
+      expect(roundTripsThroughMarkdown(stored)).toBe(true);
+      // The editor writes every attribute, defaults included.
+      const [node] = stored.content;
+      node.attrs = { ...node.attrs, emoji: null, showIcon: true };
+      expect(roundTripsThroughMarkdown(stored)).toBe(true);
+    },
+  );
+
+  it("flags a callout's emoji, shown or switched off", () => {
+    const withAttrs = (attrs: Record<string, unknown>): TipTapNode => ({
+      type: "callout",
+      attrs: { iconName: "Info", color: "blue", ...attrs },
+      content: [para(text("本文"))],
+    });
+    for (const attrs of [
+      { emoji: "💡", showIcon: true },
+      { emoji: "💡", showIcon: false },
+    ]) {
+      expect(roundTripsThroughMarkdown(doc(withAttrs(attrs)))).toBe(false);
+    }
+    expect(roundTripsThroughMarkdown(doc(withAttrs({ emoji: "" })))).toBe(true);
+  });
+
+  it("flags a callout color no alert kind carries", () => {
+    for (const color of ["default", "chartreuse"]) {
+      const stored = doc(callout([para(text("本文"))], { color }));
+      expect(roundTripsThroughMarkdown(stored)).toBe(false);
+    }
+    // Written without a color, it is drawn as the default one.
+    const bare = doc({ type: "callout", content: [para(text("本文"))] });
+    expect(roundTripsThroughMarkdown(bare)).toBe(false);
+  });
+
   it("flags two lists in a row, which the parser would merge", () => {
     const stored = markdownToTiptap("- a");
     const twice = doc(stored.content[0], stored.content[0]);
