@@ -247,6 +247,13 @@ export interface TodayTodoTrayProps {
    */
   headingActions?: { placed?: ReactNode; addable?: ReactNode };
   /**
+   * Something to say about the "other" list, between its heading and its rows
+   * (#3254) — Schedule's "the todo you just made is hidden by the filter". A
+   * slot like `headingActions`, and hidden with the group like it. It shows
+   * whether or not the list has rows.
+   */
+  addableNotice?: ReactNode;
+  /**
    * Leave a whole group out — heading, empty state and all (#1641). The Todo
    * tab's filter uses them when the user narrows to one of the two lists:
    * hiding the rows but keeping the heading would say "nothing here today",
@@ -776,6 +783,7 @@ export function TodayTodoTray({
   strongHeadings,
   singleList,
   headingActions,
+  addableNotice,
   hideToday,
   hideOther,
   loading,
@@ -843,11 +851,16 @@ export function TodayTodoTray({
       )}
       {!hideOther && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex min-h-7 items-center justify-between gap-2">
-            <h4 className={groupHeadingClass(strongHeadings)}>
-              {labels.addHeading}
-            </h4>
-            {headingActions?.addable}
+          {/* The notice shares the heading's box, so one that draws nothing
+              does not add a second gap above the list. */}
+          <div>
+            <div className="flex min-h-7 items-center justify-between gap-2">
+              <h4 className={groupHeadingClass(strongHeadings)}>
+                {labels.addHeading}
+              </h4>
+              {headingActions?.addable}
+            </div>
+            {addableNotice}
           </div>
           {addable.length === 0 ? (
             loading ? (

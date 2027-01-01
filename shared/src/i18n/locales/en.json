@@ -774,6 +774,8 @@
     "holidayActionsLabel": "Holiday actions",
     "todoOthersHeading": "Other todos",
     "todoEmptyOthers": "No other open todos",
+    "todoHiddenByTags": "“{{title}}” is hidden by the tag filter.",
+    "todoHiddenClearTags": "Clear tag filter",
     "todoMoveToToday": "Move to today",
     "todoRowEdit": "Edit this todo",
     "todoRowMoveToTodayHint": "Moves this todo to today's list",

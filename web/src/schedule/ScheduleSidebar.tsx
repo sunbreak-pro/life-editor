@@ -142,6 +142,18 @@ export interface ScheduleSidebarTodo {
    * filter can hide its row, or null.
    */
   focus?: ScheduleSidebarTodoFocus | null;
+  /**
+   * The todo just made from `onAdd` or the shortcut, while the tag filter
+   * keeps it out of `addable` (#3254), or null.
+   */
+  hiddenNew?: ScheduleSidebarHiddenTodo | null;
+}
+
+/** A new todo the tag filter hides, and the way to see it (#3254). */
+export interface ScheduleSidebarHiddenTodo {
+  title: string;
+  /** Drops the picked tags and no other filter. */
+  onClearFilter: () => void;
 }
 
 /** The todo a link pointed at, and the two things its card can do (#2393). */
@@ -185,6 +197,48 @@ function HeadingAddButton({
     >
       {label}
     </button>
+  );
+}
+
+/*
+ * #3254: says that the todo just made is hidden, between the heading it was
+ * made from and the list it is missing from.
+ *
+ * The live region stays mounted while it is empty: a screen reader announces a
+ * change inside a region it already has, and may skip one that arrives together
+ * with its text. The box's margin is inside it, so an empty region takes no
+ * room under the heading.
+ */
+function HiddenNewTodoNotice({
+  hidden,
+}: {
+  hidden: ScheduleSidebarHiddenTodo | null | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div role="status">
+      {hidden && (
+        <div
+          data-hidden-new-todo
+          className="mt-1.5 rounded-lumen-md border border-lumen-border-strong bg-lumen-accent-subtle px-3 py-2.5"
+        >
+          <p className="break-words text-sm text-lumen-text">
+            {t("scheduleScreen.todoHiddenByTags", { title: hidden.title })}
+          </p>
+          <button
+            type="button"
+            onClick={hidden.onClearFilter}
+            className={cn(
+              "mt-2 rounded-lumen-md border border-lumen-border-strong bg-lumen-bg px-2 py-0.5 text-xs font-medium text-lumen-accent transition-colors hover:bg-lumen-hover",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent",
+              CARD_BTN_TAP,
+            )}
+          >
+            {t("scheduleScreen.todoHiddenClearTags")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -375,6 +429,7 @@ export function ScheduleSidebar({
                   />
                 ),
               }}
+              addableNotice={<HiddenNewTodoNotice hidden={todo.hiddenNew} />}
               labels={{
                 placedHeading: "",
                 emptyPlaced: "",

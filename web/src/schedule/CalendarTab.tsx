@@ -818,6 +818,13 @@ export function CalendarTab({
     filterRows: filterDayRows,
   });
 
+  // 「その他の Todo」 under the column's tag filter (#2990). The create panel's
+  // todo pool below keeps the whole list: it is a picker, not a view.
+  const otherTodos = useMemo(
+    () => filterOtherTodos(todoAddable),
+    [filterOtherTodos, todoAddable],
+  );
+
   /*
    * #1153: the two things the retired Todos board owned, now owned here.
    *
@@ -831,10 +838,13 @@ export function CalendarTab({
    * and the element mounted below.
    */
   const todoLinking = useTodoLinking({ dataService });
-  const { openTodoAdd, todoAddDialog } = useTodoAddDialog({
+  const { openTodoAdd, todoAddDialog, hiddenNewTodoTitle } = useTodoAddDialog({
     pendingNewTodo,
     addNode,
     setTodoDetailId,
+    tagFiltered: selectedTagIds.length > 0,
+    otherTodos: todoAddable,
+    shownOtherTodos: otherTodos,
   });
 
   const editorItem: EventEditorItem | null = toEditorItem(selected);
@@ -987,13 +997,6 @@ export function CalendarTab({
     },
   });
 
-  // 「その他の Todo」 under the column's tag filter (#2990). The create panel's
-  // todo pool below keeps the whole list: it is a picker, not a view.
-  const otherTodos = useMemo(
-    () => filterOtherTodos(todoAddable),
-    [filterOtherTodos, todoAddable],
-  );
-
   /*
    * #2990: Desktop's side column carries the filters and the add button while
    * it is open; the toolbar and the lens row carry them while it is closed, so
@@ -1103,6 +1106,12 @@ export function CalendarTab({
           onAdd: openTodoAdd,
           // #2393: the todo a link pointed at, above the list.
           focus: todoFocus,
+          // #3254: only the tags are dropped; the kind, the repeats and the
+          // holidays are not what hides the new todo.
+          hiddenNew:
+            hiddenNewTodoTitle === null
+              ? null
+              : { title: hiddenNewTodoTitle, onClearFilter: clearTagLens },
         }}
       />
     </RightSidebarPortal>
