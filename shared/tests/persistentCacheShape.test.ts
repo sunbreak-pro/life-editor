@@ -210,6 +210,7 @@ function scheduleItemShape(): object {
     item_id: "event-1",
     user_id: USER,
     start_at: "2026-10-21",
+    end_date: "2026-10-23",
     start_time: "09:00",
     end_time: "10:00",
     is_all_day: true,
@@ -471,6 +472,11 @@ SHAPES_BY_VERSION[2] = {
 SHAPES_BY_VERSION[3] = {
   ...SHAPES_BY_VERSION[2],
   todoTree: ["chartOrder", ...SHAPES_BY_VERSION[2].todoTree],
+};
+// #3181: an event gained its last day.
+SHAPES_BY_VERSION[4] = {
+  ...SHAPES_BY_VERSION[3],
+  scheduleItems: [...SHAPES_BY_VERSION[3].scheduleItems, "endDate"].sort(),
 };
 
 describe("persistent cache — stored node shapes (#2331)", () => {

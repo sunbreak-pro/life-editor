@@ -642,3 +642,72 @@ describe("useBriefingData — schedule rows for the time table (#2223)", () => {
     });
   });
 });
+
+/*
+ * #3181 — an event of several days is on the paper of each day it covers, as
+ * that day's part of it. The reads answer by overlap, so both the day before's
+ * event and one starting today arrive in today's list.
+ */
+describe("useBriefingData — events over several days (#3181)", () => {
+  const trip = scheduleItem({
+    id: "trip",
+    date: YESTERDAY,
+    endDate: "2026-08-17",
+    isAllDay: true,
+    startTime: "00:00",
+  });
+  const lastNight = scheduleItem({
+    id: "last-night",
+    date: YESTERDAY,
+    startTime: "22:30",
+    endDate: TODAY,
+    endTime: "07:10",
+  });
+  const tonight = scheduleItem({
+    id: "tonight",
+    date: TODAY,
+    startTime: "22:30",
+    endDate: TOMORROW,
+    endTime: "07:10",
+  });
+
+  it("prints today's part of each", async () => {
+    const { result } = renderData({
+      scheduleByDate: { [TODAY]: [tonight, lastNight, trip] },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(
+      result.current.data.schedule.map((s) => [
+        s.id,
+        s.isAllDay,
+        s.startTime,
+        s.endTime,
+      ]),
+    ).toEqual([
+      ["trip", true, "00:00", trip.endTime],
+      ["last-night", false, "00:00", "07:10"],
+      ["tonight", false, "22:30", "24:00"],
+    ]);
+  });
+
+  it("lists tonight's and its morning under their own days", async () => {
+    const { result } = renderData({
+      scheduleByDate: {
+        [TODAY]: [tonight, lastNight, trip],
+        [TOMORROW]: [tonight, trip],
+      },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // The overnight one that ended this morning is behind us; the one of
+    // tonight is still ahead, and so is its end tomorrow.
+    expect(
+      result.current.upcoming.map((u) => [u.id, u.date, u.startTime]),
+    ).toEqual([
+      ["tonight", TODAY, "22:30"],
+      ["trip", TOMORROW, "00:00"],
+      ["tonight", TOMORROW, "00:00"],
+    ]);
+  });
+});

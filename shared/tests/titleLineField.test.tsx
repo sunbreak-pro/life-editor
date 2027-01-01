@@ -171,8 +171,8 @@ describe("the title fields use the line", () => {
       />,
     );
     expect(screen.getByLabelText("Title").className).toBe(FORM_TITLE_FIELD);
-    expectBox(screen.getByLabelText("Date").className);
-    expect(classesOf(screen.getByLabelText("Date").className)).toEqual(
+    expectBox(screen.getByLabelText("Start date").className);
+    expect(classesOf(screen.getByLabelText("Start date").className)).toEqual(
       expect.arrayContaining(classesOf(FIELD)),
     );
 
@@ -180,8 +180,8 @@ describe("the title fields use the line", () => {
     fireEvent.click(screen.getByText("More details"));
     screen.getByRole("dialog", { name: "Add item" });
     expect(screen.getByLabelText("Title").className).toBe(FORM_TITLE_FIELD);
-    expectBox(screen.getByLabelText("Date").className);
-    expect(classesOf(screen.getByLabelText("Date").className)).toEqual(
+    expectBox(screen.getByLabelText("Start date").className);
+    expect(classesOf(screen.getByLabelText("Start date").className)).toEqual(
       expect.arrayContaining(classesOf(FIELD)),
     );
   });
@@ -275,6 +275,8 @@ const QUICK_LABELS: QuickCaptureLabels = {
   eventPlaceholder: "Event title",
   todoPlaceholder: "Todo title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All day",
   startTime: "Start",
   endTime: "End",

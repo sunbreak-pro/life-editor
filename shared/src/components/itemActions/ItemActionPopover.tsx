@@ -103,6 +103,12 @@ export interface ItemQuickEdit {
   };
   formatDuration?: (minutes: number) => string;
   /**
+   * The item ends on a later day than `value.date` (#3181), so its end time
+   * may come before its start time. The form has no field for that day: the
+   * host moves it along with the first one.
+   */
+  endsOnLaterDay?: boolean;
+  /**
    * Called once, on save, and only when something changed. A cleared title
    * comes back as the old one — an empty name is not a rename.
    */
@@ -408,6 +414,7 @@ export function ItemActionPopover({
               end: quickEdit.labels.end,
             }}
             formatDuration={quickEdit.formatDuration}
+            endsOnLaterDay={quickEdit.endsOnLaterDay}
             onChange={(next) =>
               setEditDraft({ ...editDraft, start: next.start, end: next.end })
             }

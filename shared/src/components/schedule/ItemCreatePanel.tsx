@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import {
   Check,
   ChevronDown,
@@ -36,12 +43,19 @@ import { TagHeadingIcon } from "../TagHeadingIcon";
 import { TimeRangeField } from "../TimeRangeField";
 import { AllDayCheck } from "./AllDayCheck";
 import {
+  DateField,
+  DateSpanFields,
+  type DateSpanLabels,
+} from "./DateSpanFields";
+import {
   FrequencyEditor,
   type FrequencyEditorLabels,
   type FrequencyEditorValue,
 } from "./FrequencyEditor";
 import { isImeComposing } from "../../utils/imeGuard";
+import { timesWithinOneDay } from "../../utils/scheduleAllDay";
 import { dayOfWeek } from "../../utils/scheduleGridLayout";
+import { laterEndDate } from "../../utils/scheduleSpan";
 
 /*
  * ItemCreatePanel (#376) — the unified "add something to this day" panel behind
@@ -171,7 +185,7 @@ export type ItemCreateMemoTarget =
  */
 export type ItemCreateNotePickerPlacement = "side" | "sheet" | "inline";
 
-export interface ItemCreatePanelLabels {
+export interface ItemCreatePanelLabels extends DateSpanLabels {
   /** Heading (and accessible name) of the item-type tablist, 「種類」. */
   typeLabel: string;
   typeEvent: string;
@@ -184,7 +198,7 @@ export interface ItemCreatePanelLabels {
    */
   eventPlaceholder: string;
   todoPlaceholder: string;
-  /** Field label of the target-day input. */
+  /** Field label of the target-day input, where there is no end date (#3181). */
   date: string;
   /** Label and accessible name of the all-day check (#940 / #2406). */
   allDay: string;
@@ -285,6 +299,8 @@ export interface ItemCreatePanelInitial {
    * host that forgot it would create items on no day at all.
    */
   date: string;
+  /** Seeds the end-date field (#3181). Default: the event ends on `date`. */
+  endDate?: string;
   /** Seeds the start-time field (HH:MM). Default 09:00. */
   start?: string;
   /** Seeds the end-time field (HH:MM). Default 10:00. */
@@ -325,6 +341,11 @@ export interface ItemCreateSlot {
    * ignore.
    */
   isAllDay: boolean;
+  /**
+   * #3181: the last day of an event that runs over several, always later than
+   * `date`. Absent for a one-day event, for a repeat and for a todo.
+   */
+  endDate?: string;
   /**
    * #2406: the repeat picked for a new EVENT. Absent for "no repeat", and
    * always absent on the todo tab — a todo has no repeat to hold. The host
@@ -1195,6 +1216,7 @@ export function ItemCreatePanel({
   // (#893) stay a wire-format change and nothing below has to know about them.
   const {
     date: initialDate,
+    endDate: initialEndDate,
     start: initialStart = "09:00",
     end: initialEnd = "10:00",
     title: initialTitle = "",
@@ -1222,6 +1244,7 @@ export function ItemCreatePanel({
   const [type, setType] = useState<ItemCreateType>(initialType);
   const [title, setTitle] = useState(initialTitle);
   const [date, setDate] = useState(initialDate);
+  const [endDate, setEndDate] = useState(initialEndDate);
   const [start, setStart] = useState(initialStart);
   const [end, setEnd] = useState(initialEnd);
   const [allDay, setAllDay] = useState(initialAllDay);
@@ -1418,9 +1441,25 @@ export function ItemCreatePanel({
   const repeatDate = date || initialDate;
   const repeatValue = repeatDraft && repeatOnDate(repeatDraft, repeatDate);
   const repeat = type === "event" && repeatField ? repeatValue : null;
-  const slot: ItemCreateSlot = repeat
-    ? { date, start, end, isAllDay, repeat }
-    : { date, start, end, isAllDay };
+  // #3181: an end date is an event's, and one that repeats has one day. Both
+  // drafts are kept and left out here, so trying a repeat or the todo tab and
+  // going back finds the event as long as it was.
+  const offersEndDate = type === "event" && !repeat;
+  const lastDate = offersEndDate
+    ? laterEndDate(date || initialDate, endDate)
+    : undefined;
+  const times =
+    lastDate === undefined
+      ? timesWithinOneDay(start, end)
+      : { startTime: start, endTime: end };
+  const slot: ItemCreateSlot = {
+    date,
+    start: times.startTime,
+    end: times.endTime,
+    isAllDay,
+    ...(repeat ? { repeat } : {}),
+    ...(lastDate !== undefined ? { endDate: lastDate } : {}),
+  };
   const editRepeat = (patch: Partial<FrequencyEditorValue>) =>
     setRepeatDraft((prev) => ({
       rhythm: { ...(prev?.rhythm ?? BLANK_REPEAT), ...patch },
@@ -1439,6 +1478,9 @@ export function ItemCreatePanel({
     const trimmed = title.trim();
     if (!trimmed) return;
     handler(trimmed, slot, stagedDrafts);
+  };
+  const submitOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !isImeComposing(e)) submitPrimary();
   };
   const submitPrimary = () => {
     if (copying) {
@@ -1623,17 +1665,16 @@ export function ItemCreatePanel({
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !isImeComposing(e)) submitPrimary();
-              }}
+              onKeyDown={submitOnEnter}
               className={FORM_TITLE_FIELD}
             />
           </label>
         )}
         {/* Date, start, end and all-day on one line (#2406, the Claude Design
-            proposal; #940 had the times on a row of their own). The date input
-            keeps its own draft — changing it here books the item elsewhere
-            without moving the calendar the panel was opened from. Clearing it
+            proposal; #940 had the times on a row of their own). An event's two
+            days fill that line and push its times to the next one (#3181). The
+            date input keeps its own draft — changing it here books the item
+            elsewhere without moving the calendar the panel was opened from. Clearing it
             back to blank restores the day the panel opened on, since a create
             with no date is not a thing the user can mean.
             On a narrow sheet the line wraps instead of overflowing: the bases
@@ -1645,24 +1686,29 @@ export function ItemCreatePanel({
             #2406: hidden, not unmounted, while copying an existing event, so a
             half-typed time survives a trip to that source and back. */}
         <div hidden={copying} className="flex flex-wrap items-end gap-3">
-          {/* `appearance-none` + `min-w-0` on the input and the wider `gap-3`
-              are #1403's half of the same fix (see EventEditorPane). */}
-          <label className="flex min-w-0 flex-1 basis-32 flex-col gap-1.5">
-            <span className={FIELD_LABEL}>{labels.date}</span>
-            <input
-              type="date"
+          {offersEndDate ? (
+            <DateSpanFields
+              date={date}
+              endDate={endDate}
+              onChange={(next) => {
+                if (next.date !== undefined) setDate(next.date);
+                if ("endDate" in next) setEndDate(next.endDate);
+              }}
+              onDateCleared={() => setDate(initialDate)}
+              onKeyDown={submitOnEnter}
+              labels={labels}
+            />
+          ) : (
+            <DateField
+              label={labels.date}
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={setDate}
               onBlur={() => {
                 if (!date) setDate(initialDate);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !isImeComposing(e)) submitPrimary();
-              }}
-              aria-label={labels.date}
-              className={cn(FIELD, "min-w-0 appearance-none tabular-nums")}
+              onKeyDown={submitOnEnter}
             />
-          </label>
+          )}
           {/* #553: the shared TimeRangeField replaces the native time pair —
               typed entry + snapped lists, and the range invariant lives there.
               Hidden rather than disabled while all-day is on, matching
@@ -1671,8 +1717,9 @@ export function ItemCreatePanel({
               nothing reads them. */}
           {!isAllDay && (
             <TimeRangeField
-              start={start}
-              end={end}
+              start={times.startTime}
+              end={times.endTime}
+              endsOnLaterDay={lastDate !== undefined}
               onChange={(next) => {
                 setStart(next.start);
                 setEnd(next.end);

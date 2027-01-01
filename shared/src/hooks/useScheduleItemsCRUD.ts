@@ -1,5 +1,7 @@
 import {
   useCallback,
+  useMemo,
+  useRef,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -9,8 +11,9 @@ import type { DataService } from "../services/DataService";
 import { logServiceError } from "../utils/logError";
 import type { UndoConfirmSpec } from "../utils/undoRedo/UndoRedoManager";
 import { generateId } from "../utils/generateId";
+import { laterEndDate } from "../utils/scheduleSpan";
 import type { UndoRedoLike } from "./useTodoTreeHistory";
-import { isSameDate } from "./scheduleItemsHelpers";
+import { isOnDate } from "./scheduleItemsHelpers";
 import {
   applyCreateReminder,
   resolveCreateReminderOffset,
@@ -115,6 +118,54 @@ function reversible(
 }
 
 /**
+ * `service` with every call through it counted (#3181). This hook calls it for
+ * writes alone, so counting here covers all of them, undo and redo included,
+ * and one added later cannot be forgotten.
+ */
+function countWrites(service: DataService): {
+  ds: DataService;
+  writes: { started: number; open: number };
+} {
+  const writes = { started: 0, open: 0 };
+  const ds = new Proxy(service, {
+    get(target, name) {
+      const method: unknown = Reflect.get(target, name);
+      if (typeof method !== "function") return method;
+      return (...args: unknown[]): Promise<unknown> => {
+        const sent = method.apply(target, args) as Promise<unknown>;
+        writes.started += 1;
+        writes.open += 1;
+        const settle = () => {
+          writes.open -= 1;
+        };
+        sent.then(settle, settle);
+        return sent;
+      };
+    },
+  });
+  return { ds, writes };
+}
+
+/**
+ * What takes a refused edit off `row` again: each field it wrote, as it was
+ * `before`. A field that holds something else by now belongs to a later edit
+ * and is left out. Read by value, so a field the row lacks counts as
+ * undefined, which is what an edit that takes the end date off wrote.
+ */
+function fieldsToPutBack(
+  row: ScheduleItem,
+  written: Partial<ScheduleItem>,
+  before: ScheduleItem,
+): Partial<ScheduleItem> {
+  const back: Partial<ScheduleItem> = {};
+  for (const key of Object.keys(written) as Array<keyof ScheduleItem>) {
+    if (row[key] === written[key])
+      (back as Record<string, unknown>)[key] = before[key];
+  }
+  return back;
+}
+
+/**
  * The two faces of a skipped day, for the dismiss / undismiss commands. Each
  * direction paints one and, if its write fails, paints the other back.
  * `mirror.restore` takes the snapshot because the host drops dismissed rows
@@ -147,8 +198,49 @@ function dismissPaint(
 }
 
 export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
-  const { ds, push, date, dateRef, setItems, setDeletedItems, mirror } = params;
+  const {
+    ds: service,
+    push,
+    date,
+    dateRef,
+    setItems,
+    setDeletedItems,
+    mirror,
+  } = params;
   const { findItem } = mirror;
+  const { ds, writes } = useMemo(() => countWrites(service), [service]);
+
+  /*
+   * The edits whose writes are still out, each with the rows that edits made
+   * meanwhile will be undone to (#3181). Such a row was copied off the screen
+   * with the unsettled value in it, which has to come out of there as well if
+   * the write is refused.
+   */
+  const unsettledRef = useRef(new Set<{ id: string; later: ScheduleItem[] }>());
+
+  /*
+   * The anchored day as it is stored, for after a failed edit (#3181): one that
+   * landed and only lost its answer is stored all the same, and the fields put
+   * back are the wrong ones. The host reads its own list.
+   *
+   * Any other write of this hook makes the answer void. It may have been read
+   * before that write and would take it off the screen; the next sync brings
+   * the day instead, as it does when this read fails too. Apart from the
+   * provider's `loadDate` because that one sets `error`, for which the calendar
+   * gives its whole screen to a load error, and being offline is enough.
+   */
+  const rereadDay = useCallback(async () => {
+    if (writes.open > 0) return;
+    const { started } = writes;
+    const target = dateRef.current;
+    try {
+      const list = await service.fetchScheduleItemsByDateAll(target);
+      if (writes.started === started && target === dateRef.current)
+        setItems(list);
+    } catch (e) {
+      logServiceError("ScheduleItems", "fetch", e);
+    }
+  }, [service, writes, dateRef, setItems]);
 
   // ── Create (manual item: routineId stays null — generator is S4-5) ──
 
@@ -160,6 +252,8 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       endTime: string,
       opts?: {
         isAllDay?: boolean;
+        /** Last day, inclusive (#3181). Not after `itemDate` = one day. */
+        endDate?: string;
         content?: string;
         noteId?: string;
         memo?: string;
@@ -204,12 +298,14 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         opts?.isAllDay ?? false,
         opts?.reminderOffset,
       );
+      const endDate = laterEndDate(itemDate, opts?.endDate);
       const optimistic: ScheduleItem = {
         id,
         date: itemDate,
         title,
         startTime,
         endTime,
+        ...(endDate !== undefined ? { endDate } : {}),
         completed: false,
         completedAt: null,
         routineId: null,
@@ -228,7 +324,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       };
       // Only reflect the optimistic row if it belongs to the anchored
       // date (a create for another day still persists, just off-screen).
-      if (isSameDate(optimistic, date)) {
+      if (isOnDate(optimistic, date)) {
         setItems((prev) => [...prev, optimistic]);
       }
       /*
@@ -254,7 +350,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         };
         const putOn = () => {
           setItems((prev) =>
-            isSameDate(saved, dateRef.current) ? [...prev, saved] : prev,
+            isOnDate(saved, dateRef.current) ? [...prev, saved] : prev,
           );
           mirror.upsert(saved);
         };
@@ -296,6 +392,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         opts?.isAllDay,
         opts?.content,
         opts?.memo,
+        endDate,
       )
         .then((saved) => {
           // The row exists from here on, so the history entry is owed whatever
@@ -309,7 +406,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
           // a row it just wrote.
           return applyCreateReminder(ds, saved, reminderOffset).then(
             (withReminder) => {
-              if (isSameDate(withReminder, date)) {
+              if (isOnDate(withReminder, date)) {
                 setItems((prev) =>
                   prev.map((i) => (i.id === id ? withReminder : i)),
                 );
@@ -343,7 +440,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
   const updateScheduleItem = useCallback(
     (
       id: string,
-      updates: Partial<
+      requested: Partial<
         Pick<
           ScheduleItem,
           | "title"
@@ -355,14 +452,34 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
           | "isAllDay"
           | "content"
           | "date"
+          | "endDate"
           | "reminderOffset"
         >
       >,
-      opts?: { skipUndo?: boolean },
+      opts?: {
+        skipUndo?: boolean;
+        /**
+         * The write did not all land (#3181). The fields are back to what they
+         * were by then, on both lists; only the host can say so, and read its
+         * own list again.
+         */
+        onFailed?: () => void;
+      },
     ) => {
       // #568: reads the host's range store too — an edit on any day other than
       // the anchored one used to find nothing here and push no undo command.
       const prev = findItem(id);
+      // #3181: an end date brought back to the start day is the end of a
+      // one-day event, which is stored as none. The row's own day is known
+      // here; the mapper only ever sees the patch.
+      const startDate = requested.date ?? prev?.date;
+      const updates =
+        "endDate" in requested && startDate !== undefined
+          ? {
+              ...requested,
+              endDate: laterEndDate(startDate, requested.endDate),
+            }
+          : requested;
       setItems((p) =>
         p.map((i) =>
           i.id === id
@@ -370,15 +487,57 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
             : i,
         ),
       );
-      ds.updateScheduleItem(id, updates).catch((e) =>
-        logServiceError("ScheduleItems", "update", e),
-      );
+      // A copy, because a refused earlier edit still changes it. The host's
+      // copy of the row can hold an end on the start day, which the table
+      // refuses.
+      const before = prev && {
+        ...prev,
+        endDate: laterEndDate(prev.date, prev.endDate),
+      };
+      if (before) {
+        for (const earlier of unsettledRef.current)
+          if (earlier.id === id) earlier.later.push(before);
+      }
+      const edit = { id, later: [] as ScheduleItem[] };
+      unsettledRef.current.add(edit);
+      ds.updateScheduleItem(id, updates)
+        .catch((e) => {
+          logServiceError("ScheduleItems", "update", e);
+          /*
+           * #3181: left on screen, a refused value is what the next edit takes
+           * for the one to undo to. Put back here and not only read again, as
+           * the read after a lost write is likely lost too. The title and the
+           * dates are two writes, so a title saved before the dates were
+           * refused goes back as well, until a read brings it.
+           */
+          if (before) {
+            setItems((p) =>
+              p.map((i) =>
+                i.id === id
+                  ? { ...i, ...fieldsToPutBack(i, updates, before) }
+                  : i,
+              ),
+            );
+            // The host painted the patch as it was asked for.
+            mirror.patch(id, (row) => fieldsToPutBack(row, requested, before));
+            for (const later of edit.later)
+              Object.assign(later, fieldsToPutBack(later, updates, before));
+          }
+          void rereadDay();
+          opts?.onFailed?.();
+        })
+        .finally(() => unsettledRef.current.delete(edit));
 
-      if (prev && !opts?.skipUndo) {
-        const prevValues: typeof updates = {};
-        for (const key of Object.keys(updates) as Array<keyof typeof updates>) {
-          (prevValues as Record<string, unknown>)[key] = prev[key];
-        }
+      if (before && !opts?.skipUndo) {
+        // A field the row did not have comes out as a key holding undefined,
+        // and the key has to stay: for `endDate` it is what makes the mapper
+        // write NULL, so that undoing "give it an end date" takes it off.
+        const prevValues = (): typeof updates => {
+          const values: typeof updates = {};
+          for (const key of Object.keys(updates) as Array<keyof typeof updates>)
+            (values as Record<string, unknown>)[key] = before[key];
+          return values;
+        };
         const paint = (values: typeof updates) => {
           setItems((p) =>
             p.map((i) =>
@@ -393,18 +552,18 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         };
         push("scheduleItem", {
           label: "updateScheduleItem",
-          confirm: repeatConfirm(prev),
+          confirm: repeatConfirm(before),
           ...reversible(
-            () => paint(prevValues),
+            () => paint(prevValues()),
             () => paint(updates),
-            () => ds.updateScheduleItem(id, prevValues),
+            () => ds.updateScheduleItem(id, prevValues()),
             () => ds.updateScheduleItem(id, updates),
             "Update",
           ),
         });
       }
     },
-    [ds, push, findItem, setItems, mirror],
+    [ds, push, findItem, setItems, mirror, rereadDay],
   );
 
   // ── Complete toggle ─────────────────────────────────────────────────
@@ -606,7 +765,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       if (target && !opts?.skipUndo) {
         const putBack = () => {
           setItems((prev) =>
-            isSameDate(target, dateRef.current) ? [...prev, target] : prev,
+            isOnDate(target, dateRef.current) ? [...prev, target] : prev,
           );
           // #568: back onto the grid as well, with the delete flags cleared
           // (the snapshot was taken before the soft delete, so they are
@@ -672,7 +831,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         const putBack = (rows: ScheduleItem[]) => {
           setItems((prev) => [
             ...prev,
-            ...rows.filter((t) => isSameDate(t, dateRef.current)),
+            ...rows.filter((t) => isOnDate(t, dateRef.current)),
           ]);
           for (const row of rows) {
             mirror.upsert({ ...row, isDeleted: false, deletedAt: null });

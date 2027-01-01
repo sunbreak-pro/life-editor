@@ -15,6 +15,7 @@ function renderField(props?: {
   start?: string;
   end?: string;
   allowOvernight?: boolean;
+  endsOnLaterDay?: boolean;
 }) {
   const onChange = vi.fn();
   render(
@@ -22,6 +23,7 @@ function renderField(props?: {
       start={props?.start ?? "09:00"}
       end={props?.end ?? "10:00"}
       allowOvernight={props?.allowOvernight}
+      endsOnLaterDay={props?.endsOnLaterDay}
       onChange={onChange}
       labels={{ start: "Start", end: "End" }}
       formatDuration={(min) => `${min}m`}
@@ -227,57 +229,45 @@ describe("TimeRangeField", () => {
   });
 
   /*
-   * #3212: the quick add sheet puts the start beside the day and the end on
-   * the row under it. The host places the two inputs; the range rule and the
-   * single payload stay in the field.
+   * #3181: an event of several days. The days are the host's, so neither time
+   * is measured against the other.
    */
-  describe("renderRows", () => {
-    function renderRowsField() {
-      const onChange = vi.fn();
-      const { container } = render(
-        <TimeRangeField
-          start="09:00"
-          end="10:00"
-          onChange={onChange}
-          labels={{ start: "Start", end: "End" }}
-          className="unused"
-          renderRows={(fields) => (
-            <>
-              <p data-testid="first">{fields.start}</p>
-              <p data-testid="second">{fields.end}</p>
-            </>
-          )}
-        />,
-      );
-      return { onChange, container };
-    }
+  describe("endsOnLaterDay", () => {
+    const BUS = { start: "22:30", end: "07:10", endsOnLaterDay: true };
 
-    it("puts each input where the host asks, with no wrapper or caption", () => {
-      const { container } = renderRowsField();
-      expect(Array.from(container.children)).toEqual([
-        screen.getByTestId("first"),
-        screen.getByTestId("second"),
-      ]);
-      within(screen.getByTestId("first")).getByRole("combobox", {
-        name: "Start",
-      });
-      within(screen.getByTestId("second")).getByRole("combobox", {
-        name: "End",
-      });
-      expect(container.querySelector("label")).toBeNull();
-      expect(container.textContent).toBe("");
+    it("takes an end before the start as it was typed", () => {
+      const { onChange, endInput } = renderField(BUS);
+      fireEvent.change(endInput, { target: { value: "6:45" } });
+      fireEvent.keyDown(endInput, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith({ start: "22:30", end: "06:45" });
     });
 
-    it("keeps the end behind the start in one payload", () => {
-      const { onChange } = renderRowsField();
-      const start = screen.getByRole("combobox", { name: "Start" });
-      fireEvent.change(start, { target: { value: "1430" } });
-      fireEvent.keyDown(start, { key: "Enter" });
-      expect(onChange.mock.calls).toEqual([[{ start: "14:30", end: "15:30" }]]);
+    it("leaves the end where it is when the start moves", () => {
+      const { onChange, startInput } = renderField(BUS);
+      fireEvent.change(startInput, { target: { value: "20:00" } });
+      fireEvent.keyDown(startInput, { key: "Enter" });
+      expect(onChange).toHaveBeenCalledWith({ start: "20:00", end: "07:10" });
+    });
+
+    it("steps an end that sits before the start", () => {
+      const { onChange, endInput } = renderField(BUS);
+      fireEvent.keyDown(endInput, { key: "ArrowDown" });
+      expect(onChange).toHaveBeenCalledWith({ start: "22:30", end: "07:00" });
+    });
+
+    it("offers every time of the day as an end, with no length on it", () => {
+      const { endInput } = renderField(BUS);
+      fireEvent.focus(endInput);
+      const options = screen.getAllByRole("option");
+      expect(options).toHaveLength(96);
+      expect(options[0]).toHaveTextContent(/^00:00$/);
+      expect(screen.getByRole("option", { selected: true })).toHaveTextContent(
+        /^07:00$/,
+      );
     });
   });
 
-  it("captions both inputs in one row without renderRows", () => {
+  it("captions both inputs in one row", () => {
     const { startInput, endInput } = renderField();
     const start = startInput.closest("label");
     const end = endInput.closest("label");

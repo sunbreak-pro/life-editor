@@ -225,6 +225,8 @@ const CREATE_LABELS: ScheduleOverlaysProps["create"]["labels"] = {
   eventPlaceholder: "eventPlaceholder",
   todoPlaceholder: "todoPlaceholder",
   date: "date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "allDay",
   startTime: "startTime",
   endTime: "endTime",
@@ -425,6 +427,32 @@ describe("ScheduleOverlays — the single-click bubble", () => {
     });
   });
 
+  // #3181: 07:10 is the next morning, so the field must not "heal" it to
+  // fifteen minutes after the start the way it does within one day.
+  it("takes an end before the start for an event that ends on a later day", () => {
+    const { itemActions } = renderOverlays({
+      popover: {
+        state: POPOVER,
+        selected: {
+          ...ITEM,
+          startTime: "22:30",
+          endTime: "07:10",
+          endDate: "2099-01-01",
+        },
+      },
+    });
+    fireEvent.doubleClick(screen.getByText(ITEM.title));
+    const end = screen.getByLabelText("scheduleScreen.endTime");
+    expect((end as HTMLInputElement).value).toBe("07:10");
+    fireEvent.change(end, { target: { value: "6:40" } });
+    fireEvent.blur(end);
+    fireEvent.click(screen.getByText("scheduleScreen.save"));
+
+    expect(itemActions.onQuickEdit).toHaveBeenCalledWith(ITEM.id, {
+      endTime: "06:40",
+    });
+  });
+
   it("backs out on Escape without writing", () => {
     const { itemActions, props } = renderOverlays({
       popover: { state: POPOVER, selected: ITEM },
@@ -602,9 +630,7 @@ describe("ScheduleOverlays — the event bubble's summary (#2397)", () => {
 
   /** The interpolation the day-and-time line was built from. */
   function whenParts(): Record<string, string> {
-    const line = within(eventPanel()).getByText(
-      /^scheduleScreen\.bubbleWhen /,
-    );
+    const line = within(eventPanel()).getByText(/^scheduleScreen\.bubbleWhen /);
     return JSON.parse(
       (line.textContent ?? "").slice("scheduleScreen.bubbleWhen ".length),
     ) as Record<string, string>;
@@ -612,7 +638,9 @@ describe("ScheduleOverlays — the event bubble's summary (#2397)", () => {
 
   it("leads with the event badge and names the day with the time", () => {
     renderOverlays({ popover: { state: POPOVER, selected: ITEM } });
-    expect(within(eventPanel()).getByText("scheduleScreen.typeEvent")).toBeTruthy();
+    expect(
+      within(eventPanel()).getByText("scheduleScreen.typeEvent"),
+    ).toBeTruthy();
     expect(within(eventPanel()).getByText(ITEM.title)).toBeTruthy();
     // 2026-08-16 is a Sunday. The catalog arranges the parts (ja:
     // 「8月16日（日）・10:00–11:00」 — pinned in scheduleCopy.test.ts).
@@ -623,6 +651,47 @@ describe("ScheduleOverlays — the event bubble's summary (#2397)", () => {
       weekday: "日",
       time: "10:00–11:00",
     });
+  });
+
+  // #3181: the first day alone would read "13:00–11:00", ending before it starts.
+  it("names both ends of an event of several days", () => {
+    const line = () =>
+      within(eventPanel()).getByText(/^scheduleScreen\.bubble(Day|When) /)
+        .textContent ?? "";
+    const parts = () =>
+      line()
+        .split(" – ")
+        .map((end) => {
+          const at = end.indexOf(" ");
+          const { day, time } = JSON.parse(end.slice(at + 1)) as {
+            day: string;
+            time?: string;
+          };
+          return [end.slice("scheduleScreen.".length, at), day, time];
+        });
+    const several = {
+      ...ITEM,
+      startTime: "13:00",
+      endTime: "11:00",
+      endDate: "2026-08-18",
+    };
+
+    const timed = renderOverlays({
+      popover: { state: POPOVER, selected: several },
+    });
+    expect(parts()).toEqual([
+      ["bubbleWhen", "16", "13:00"],
+      ["bubbleWhen", "18", "11:00"],
+    ]);
+    timed.unmount();
+
+    renderOverlays({
+      popover: { state: POPOVER, selected: { ...several, isAllDay: true } },
+    });
+    expect(parts()).toEqual([
+      ["bubbleDay", "16", undefined],
+      ["bubbleWhen", "18", "scheduleScreen.allDay"],
+    ]);
   });
 
   it("says all-day in place of the time, still with the day", () => {
@@ -937,17 +1006,20 @@ describe("ScheduleOverlays — the bubbles stack in one column (#2935)", () => {
   it.each([
     ["event", ITEM.id, "scheduleScreen.itemActionsLabel"],
     ["todo", CHIP.id, "scheduleScreen.todoActionsLabel"],
-  ])("opens the %s bubble at the width its state asks for (#3006)", (_, id, label) => {
-    renderOverlays({
-      popover: {
-        state: { ...AT, id, width: AGENDA_ROW_PANEL_WIDTH },
-        selected: id === ITEM.id ? ITEM : null,
-        todoChip: id === CHIP.id ? CHIP : null,
-      },
-    });
-    const panel = screen.getByRole("dialog", { name: label });
-    expect(panel.style.width).toBe(`${AGENDA_ROW_PANEL_WIDTH}px`);
-  });
+  ])(
+    "opens the %s bubble at the width its state asks for (#3006)",
+    (_, id, label) => {
+      renderOverlays({
+        popover: {
+          state: { ...AT, id, width: AGENDA_ROW_PANEL_WIDTH },
+          selected: id === ITEM.id ? ITEM : null,
+          todoChip: id === CHIP.id ? CHIP : null,
+        },
+      });
+      const panel = screen.getByRole("dialog", { name: label });
+      expect(panel.style.width).toBe(`${AGENDA_ROW_PANEL_WIDTH}px`);
+    },
+  );
 
   it("keeps the in-place edit on a double-click of the summary (#2222)", () => {
     const { itemActions } = PANELS[0].open();
@@ -1280,7 +1352,9 @@ describe("ScheduleOverlays — the create panel's note picker (#2396)", () => {
     expect(document.activeElement).toBe(done);
     // Esc is still the picker's: the dialog stays.
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("region", { name: "notePickerTitle" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "notePickerTitle" }),
+    ).toBeNull();
     createDialog();
   });
 
@@ -1303,7 +1377,9 @@ describe("ScheduleOverlays — the create panel's note picker (#2396)", () => {
       />,
     );
     expect(createDialog().className).toContain("max-w-lg");
-    expect(screen.queryByRole("region", { name: "notePickerTitle" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "notePickerTitle" }),
+    ).toBeNull();
   });
 
   it("raises a second sheet over the Mobile create sheet", () => {
@@ -1414,7 +1490,6 @@ describe("ScheduleOverlays — the repeat scope dialog (#279)", () => {
     expect(props.scope.onChoose).toHaveBeenCalledTimes(1);
     expect(props.scope.onChoose).toHaveBeenCalledWith("future");
   });
-
 
   /*
    * #2924: a repeat change or "none" names what it does, says "all" without
@@ -1543,7 +1618,9 @@ describe("ScheduleOverlays — the add dialog's corner close (#2566)", () => {
 
   it("draws a × on Desktop that closes the dialog", () => {
     const { props } = renderOverlays({ create: { panel: PANEL } });
-    const dialog = screen.getByRole("dialog", { name: "scheduleScreen.addItem" });
+    const dialog = screen.getByRole("dialog", {
+      name: "scheduleScreen.addItem",
+    });
     fireEvent.click(
       within(dialog).getByRole("button", { name: "common.close" }),
     );

@@ -7,6 +7,7 @@ import {
   type AgendaItem,
   type EventEditorItem,
   type MonthGridItem,
+  type ScheduleDisplayItem,
   type ScheduleItem,
   type TodoCalendarChip,
   type WeekTimeGridItem,
@@ -43,6 +44,10 @@ import {
  * is `todoChipId(c.id)`, and its tags hang off `c.id`, so the prefixed one
  * finds nothing. Same trap on all three surfaces, which is why each spells the
  * lookup out rather than mapping over a shared row shape.
+ *
+ * #3181: the three list builders take DISPLAY rows. An event of several days
+ * reaches them already cut into one row a day (expandScheduleItems), so the
+ * same id can lead several rows of the week and the month.
  */
 
 /**
@@ -69,7 +74,7 @@ const NO_TAG_COLORS: ScheduleTagColors = new Map();
  */
 function eventTagColor(
   tagColors: ScheduleTagColors,
-  item: ScheduleItem,
+  item: Pick<ScheduleItem, "id" | "routineId">,
 ): string | undefined {
   return (
     tagColors.get(item.id) ??
@@ -111,7 +116,7 @@ export function toHolidayGridItems(
 
 /** Blocks for the week/day time grid (WeekTimeGrid). */
 export function toWeekGridItems(
-  events: ScheduleItem[],
+  events: ScheduleDisplayItem[],
   chips: TodoCalendarChip[],
   tagColors: ScheduleTagColors = NO_TAG_COLORS,
 ): WeekTimeGridItem[] {
@@ -126,6 +131,7 @@ export function toWeekGridItems(
       completed: i.completed,
       variant: itemVariant(i),
       tagColor: eventTagColor(tagColors, i),
+      daySpan: i.daySpan,
     })),
     ...chips.map((c) => ({
       id: todoChipId(c.id),
@@ -180,7 +186,7 @@ function monthSortKey(
  * what the note above `toWeekGridItems` used to contradict.
  */
 export function toMonthGridItems(
-  events: ScheduleItem[],
+  events: ScheduleDisplayItem[],
   chips: TodoCalendarChip[],
   tagColors: ScheduleTagColors = NO_TAG_COLORS,
 ): MonthGridItem[] {
@@ -220,7 +226,7 @@ export function toMonthGridItems(
  * single sorted list (all-day first, then ascending by start time).
  */
 export function toAgendaItems(
-  events: ScheduleItem[],
+  events: ScheduleDisplayItem[],
   chips: TodoCalendarChip[],
   tagColors: ScheduleTagColors = NO_TAG_COLORS,
 ): AgendaItem[] {
@@ -261,6 +267,7 @@ export function toEditorItem(
     id: selected.id,
     title: selected.title,
     date: selected.date,
+    endDate: selected.endDate,
     isAllDay: selected.isAllDay ?? false,
     startTime: selected.startTime,
     endTime: selected.endTime,

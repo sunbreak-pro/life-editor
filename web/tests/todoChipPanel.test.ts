@@ -298,4 +298,36 @@ describe("eventQuickEditValue / eventQuickEditPatch (#2222)", () => {
     ).toEqual({ date: "2026-06-16", endTime: "10:00" });
     expect(eventQuickEditPatch(EVENT, eventQuickEditValue(EVENT)!)).toBeNull();
   });
+
+  /*
+   * #3181 — the bubble opens from any day of the event and shows the event's
+   * own first day; it has no field for the last one, so a new first day takes
+   * the last along.
+   */
+  it("moves the last day of a longer event with its first", () => {
+    const bus = {
+      ...EVENT,
+      date: "2026-06-29",
+      startTime: "22:30",
+      endTime: "07:10",
+      endDate: "2026-06-30",
+    };
+    const value = eventQuickEditValue(bus)!;
+    expect(value).toMatchObject({ date: "2026-06-29", end: "07:10" });
+    expect(eventQuickEditPatch(bus, { ...value, date: "2026-07-02" })).toEqual({
+      date: "2026-07-02",
+      endDate: "2026-07-03",
+    });
+    expect(eventQuickEditPatch(bus, { ...value, end: "06:00" })).toEqual({
+      endTime: "06:00",
+    });
+  });
+
+  it("names no end date in a one-day event's patch", () => {
+    const patch = eventQuickEditPatch(EVENT, {
+      ...eventQuickEditValue(EVENT)!,
+      date: "2026-06-16",
+    })!;
+    expect("endDate" in patch).toBe(false);
+  });
 });

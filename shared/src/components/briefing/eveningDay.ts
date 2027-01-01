@@ -9,6 +9,10 @@ import {
   type GoalAchievementLink,
 } from "../../utils/goalAchievement";
 import { addDaysKey } from "../../utils/scheduleGridLayout";
+import {
+  expandScheduleItems,
+  scheduleItemOverlaps,
+} from "../../utils/scheduleSpan";
 import { extractEveningSection } from "./eveningSection";
 import {
   applyGoalLinkEdit,
@@ -73,9 +77,13 @@ const todoDayOf = (t: TodoNode, dayStartHour: number): string | null => {
 };
 
 const liveEvent = (s: ScheduleItem, dateKey: string): boolean =>
-  s.date === dateKey && s.isDeleted !== true && s.isDismissed !== true;
+  scheduleItemOverlaps(s, dateKey, dateKey) &&
+  s.isDeleted !== true &&
+  s.isDismissed !== true;
 
-const isAllDayEvent = (s: ScheduleItem): boolean =>
+const isAllDayEvent = (
+  s: Pick<ScheduleItem, "isAllDay" | "startTime">,
+): boolean =>
   s.isAllDay === true || s.startTime === "";
 
 const doneInWindow = (
@@ -119,8 +127,13 @@ export function eveningEvents(
     rows.push({ at, row });
   };
 
-  for (const s of scheduleItems) {
-    if (!liveEvent(s, dateKey)) continue;
+  // Each event as it stands on this day (#3181): the last day of one that runs
+  // over several starts at 0:00, and a middle day is all day.
+  for (const s of expandScheduleItems(
+    scheduleItems.filter((item) => liveEvent(item, dateKey)),
+    dateKey,
+    dateKey,
+  )) {
     const allDay = isAllDayEvent(s);
     const at = allDay
       ? Number.NEGATIVE_INFINITY

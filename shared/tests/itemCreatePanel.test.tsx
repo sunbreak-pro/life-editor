@@ -42,6 +42,8 @@ const LABELS: ItemCreatePanelLabels = {
   eventPlaceholder: "Event title",
   todoPlaceholder: "Todo title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All day",
   startTime: "Start",
   endTime: "End",
@@ -244,6 +246,13 @@ const REPEAT_LABELS = {
   endDate: "Ends",
 };
 
+/**
+ * The day field whatever it is called: an event's first day, or the one day of
+ * a todo and of an event that repeats (#3181).
+ */
+const firstDay = () =>
+  screen.queryByLabelText("Start date") ?? screen.getByLabelText("Date");
+
 /** The footer's buttons, left to right, by their text. */
 function footerButtons(): string[] {
   const add = screen
@@ -375,7 +384,7 @@ describe("ItemCreatePanel — event tab (inherited #299 / #353 / #354)", () => {
     // the panel WAS the day. It is an input now (#940), still seeded by that
     // gesture — the seed became a default rather than the only answer.
     renderPanel();
-    const date = screen.getByLabelText("Date") as HTMLInputElement;
+    const date = screen.getByLabelText("Start date") as HTMLInputElement;
     expect(date.type).toBe("date");
     expect(date.value).toBe(DATE);
   });
@@ -389,7 +398,7 @@ describe("ItemCreatePanel — event tab (inherited #299 / #353 / #354)", () => {
  */
 describe("ItemCreatePanel — date and all-day (#940)", () => {
   const setDate = (value: string) =>
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value } });
+    fireEvent.change(firstDay(), { target: { value } });
   const addEvent = (title: string) => {
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: title },
@@ -436,7 +445,7 @@ describe("ItemCreatePanel — date and all-day (#940)", () => {
     // A date input clears to "" mid-typing. Submitting that would create the
     // item on no day at all, which is never what the user meant.
     const { onSubmitEvent } = renderPanel();
-    const date = screen.getByLabelText("Date");
+    const date = screen.getByLabelText("Start date");
     fireEvent.change(date, { target: { value: "" } });
     fireEvent.blur(date);
     expect((date as HTMLInputElement).value).toBe(DATE);
@@ -529,9 +538,9 @@ describe("ItemCreatePanel — date and all-day (#940)", () => {
 
   it("puts the day, the two times and all-day on one line (#2406)", () => {
     renderPanel();
-    const row = screen
-      .getByLabelText("Date")
-      .closest("label")?.parentElement as HTMLElement;
+    // #3181: the days are a pair of their own inside that line.
+    const row = screen.getByLabelText("Start date").closest("label")
+      ?.parentElement?.parentElement as HTMLElement;
     expect(row.contains(screen.getByLabelText("Start"))).toBe(true);
     expect(row.contains(screen.getByLabelText("End"))).toBe(true);
     expect(
@@ -807,7 +816,7 @@ describe("ItemCreatePanel — an existing event (#2406)", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByLabelText("Title")).toBeNull();
-    expect(screen.getByLabelText("Date").closest("[hidden]")).not.toBeNull();
+    expect(screen.getByLabelText("Start date").closest("[hidden]")).not.toBeNull();
     expect(screen.queryByText("Daily")).toBeNull();
     expect(screen.getByLabelText("Search events")).toBeInTheDocument();
     expect(row("Team sync")).toBeInTheDocument();
@@ -822,7 +831,7 @@ describe("ItemCreatePanel — an existing event (#2406)", () => {
     chooseExisting();
     fireEvent.click(screen.getByRole("radio", { name: "New" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Half typed");
-    expect(screen.getByLabelText("Date").closest("[hidden]")).toBeNull();
+    expect(screen.getByLabelText("Start date").closest("[hidden]")).toBeNull();
     expect(screen.getByText("Daily")).toBeInTheDocument();
   });
 
@@ -1855,7 +1864,7 @@ describe("ItemCreatePanel — the repeat follows the date (#2426)", () => {
       }),
     );
   const changeDate = (value: string) =>
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value } });
+    fireEvent.change(firstDay(), { target: { value } });
   const toggleWeekday = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
   const pressedWeekdays = () =>
@@ -1994,6 +2003,122 @@ describe("ItemCreatePanel — the repeat follows the date (#2426)", () => {
     expect(pressedWeekdays()).toEqual(["Th"]);
     fireEvent.blur(screen.getByLabelText("Date"));
     expect(pressedWeekdays()).toEqual(["Th"]);
+  });
+});
+
+/*
+ * #3181 — an event's last day. The field's own rules are dateSpanFields's; here,
+ * when the panel offers it and what the submit then carries.
+ */
+describe("ItemCreatePanel — the day an event ends on (#3181)", () => {
+  const endDay = () => screen.getByLabelText(/^End date/);
+  const endOn = (value: string) => {
+    fireEvent.change(endDay(), { target: { value } });
+    fireEvent.blur(endDay());
+  };
+  const setTime = (name: "Start" | "End", value: string) => {
+    const field = screen.getByRole("combobox", { name });
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+  const add = () => {
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Night bus" },
+    });
+    fireEvent.click(screen.getByText("Add"));
+  };
+  const pickRepeat = (name: string) =>
+    fireEvent.click(
+      within(screen.getByRole("tablist", { name: "Repeat" })).getByRole("tab", {
+        name,
+      }),
+    );
+
+  it("carries the last day, and an end time before the start time", () => {
+    const { onSubmitEvent } = renderPanel({ initialStart: "22:30" });
+    endOn("2026-08-21");
+    setTime("End", "07:10");
+    add();
+    expect(onSubmitEvent).toHaveBeenCalledWith(
+      "Night bus",
+      slot({ start: "22:30", end: "07:10", endDate: "2026-08-21" }),
+      [],
+    );
+  });
+
+  it("names no last day for a one-day event", () => {
+    const { onSubmitEvent } = renderPanel();
+    add();
+    expect("endDate" in onSubmitEvent.mock.calls[0][1]).toBe(false);
+  });
+
+  it("opens on the last day it was handed", () => {
+    render(
+      <ItemCreatePanel
+        initial={{ date: DATE, endDate: "2026-08-23" }}
+        pools={{ todos: [], notes: [] }}
+        handlers={{
+          onSubmitEvent: vi.fn(),
+          onSubmitEventAndOpen: vi.fn(),
+          onCreateTodo: vi.fn(),
+          onPlaceTodo: vi.fn(),
+        }}
+        labels={LABELS}
+      />,
+    );
+    expect(screen.getByLabelText("End date (4 days)")).toHaveValue(
+      "2026-08-23",
+    );
+  });
+
+  it("is one day under 'Date' for a repeat, with times one day can have", () => {
+    const { onSubmitEvent } = renderPanel({
+      withRepeat: true,
+      initialStart: "22:30",
+    });
+    endOn("2026-08-21");
+    setTime("End", "07:10");
+    pickRepeat("Daily");
+    // "Ends" is the series' own; the event has no last day to pick.
+    expect(screen.queryByLabelText(/^End date/)).toBeNull();
+    expect(screen.getByLabelText("Date")).toHaveValue(DATE);
+    add();
+    const sent = onSubmitEvent.mock.calls[0][1];
+    expect("endDate" in sent).toBe(false);
+    expect(sent).toMatchObject({ start: "22:30", end: "23:30" });
+
+    // Trying a repeat and dropping it again loses nothing.
+    pickRepeat("None");
+    expect(endDay()).toHaveValue("2026-08-21");
+    expect(screen.getByLabelText("End")).toHaveValue("07:10");
+  });
+
+  it("leaves a todo its one day, and finds the event as it was", () => {
+    const { onCreateTodo } = renderPanel();
+    endOn("2026-08-22");
+    openTodoTab();
+    expect(screen.queryByLabelText(/^End date/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Pack" },
+    });
+    fireEvent.click(screen.getByText("Add todo"));
+    expect("endDate" in onCreateTodo.mock.calls[0][1]).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Event" }));
+    expect(endDay()).toHaveValue("2026-08-22");
+  });
+
+  it("sends no end before the start once it is one day again", () => {
+    const { onSubmitEvent } = renderPanel({ initialStart: "22:30" });
+    endOn("2026-08-21");
+    setTime("End", "07:10");
+    endOn(DATE);
+    expect(screen.getByLabelText("End")).toHaveValue("23:30");
+    add();
+    expect(onSubmitEvent).toHaveBeenCalledWith(
+      "Night bus",
+      slot({ start: "22:30", end: "23:30" }),
+      [],
+    );
   });
 });
 

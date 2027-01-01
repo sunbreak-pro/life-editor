@@ -202,9 +202,9 @@ describe("the todo detail and the event editor share their wording (#2936)", () 
     isAllDay: false,
   };
 
-  function renderEvent() {
+  function renderEvent(over?: Partial<typeof EVENT>) {
     const props: ScheduleEventEditorProps = {
-      item: EVENT,
+      item: { ...EVENT, ...over },
       isWide: true,
       handlers: { onSave: vi.fn(), onDelete: vi.fn() },
       options: { canEditDate: true, canEditAllDay: true },
@@ -235,13 +235,23 @@ describe("the todo detail and the event editor share their wording (#2936)", () 
   }
 
   it.each([
-    ["the date caption", "scheduleScreen.date"],
     ["the memo caption", "scheduleScreen.memo"],
     ["the delete", "scheduleScreen.delete"],
     ["the tag caption", "materials.tags.pickerLabel"],
   ])("both say %s with the same key", (_what, key) => {
     renderEvent().getByText(key);
     renderTodo().getByText(key);
+  });
+
+  // #3181: an event has two days to name; where it has one, on an occurrence of
+  // a series, it says so in the todo's word.
+  it("say the date caption with the same key wherever there is one day", () => {
+    const event = renderEvent();
+    event.getByText("scheduleScreen.startDate");
+    event.getByText("scheduleScreen.endDate");
+    expect(event.queryByText("scheduleScreen.date")).toBeNull();
+    renderEvent({ isRoutine: true }).getByText("scheduleScreen.date");
+    renderTodo().getByText("scheduleScreen.date");
   });
 
   it("both use the all-day switch", () => {

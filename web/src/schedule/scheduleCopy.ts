@@ -407,6 +407,11 @@ export function useScheduleCopy({
       eventPlaceholder: t("scheduleScreen.quickAddPlaceholder"),
       todoPlaceholder: t("scheduleScreen.todoPlaceholder"),
       date: t("scheduleScreen.date"),
+      startDate: t("scheduleScreen.startDate"),
+      endDate: (days) =>
+        days > 1
+          ? t("scheduleScreen.endDateDays", { count: days })
+          : t("scheduleScreen.endDate"),
       // #940: the same key the detail editor's switch uses, because it is the
       // same switch — a second phrasing here would make "all day" read as two
       // different settings between creating and editing.

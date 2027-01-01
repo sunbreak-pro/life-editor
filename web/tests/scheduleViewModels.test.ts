@@ -231,6 +231,11 @@ describe("toEditorItem", () => {
     expect(vm?.isRoutine).toBe(false);
   });
 
+  it("hands over the day the event ends on (#3181)", () => {
+    const vm = toEditorItem(event({ id: "e-1", endDate: "2026-08-15" }));
+    expect(vm?.endDate).toBe("2026-08-15");
+  });
+
   it("reads isRoutine off routineId and keeps the memo verbatim", () => {
     const vm = toEditorItem(
       event({ id: "e-1", routineId: "r-1", memo: "bring the form" }),

@@ -35,6 +35,8 @@ const columnOf = (field: HTMLElement) => field.closest("label");
 const EDITOR_LABELS: EventEditorLabels = {
   title: "Title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All-day",
   startTime: "Start",
   endTime: "End",
@@ -67,6 +69,8 @@ const CREATE_LABELS: ItemCreatePanelLabels = {
   eventPlaceholder: "Event title",
   todoPlaceholder: "Todo title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All day",
   startTime: "Start",
   endTime: "End",
@@ -149,7 +153,7 @@ describe("EventEditorPane date row", () => {
     expect(screen.getByRole("switch", { name: "All-day" }).className).toContain(
       "shrink-0",
     );
-    expect(columnOf(screen.getByLabelText("Date"))?.className).toContain(
+    expect(columnOf(screen.getByLabelText("Start date"))?.className).toContain(
       "min-w-0",
     );
   });
@@ -171,10 +175,13 @@ describe("EventEditorPane date row", () => {
       />,
     );
 
-    const input = screen.getByLabelText("Date");
+    const input = screen.getByLabelText("Start date");
     expect(input.className).toContain("appearance-none");
     expect(input.className).toContain("min-w-0");
-    expect(columnOf(input)?.parentElement?.className).toContain("gap-3");
+    // #3181: the days are a pair of their own, and the switch sits beside it.
+    expect(columnOf(input)?.parentElement?.parentElement?.className).toContain(
+      "gap-3",
+    );
   });
 
   it("keeps the shrink guard on the time pair it renders", () => {
@@ -202,15 +209,16 @@ describe("ItemCreatePanel date row", () => {
     expect(
       screen.getByRole("checkbox", { name: "All day" }).className,
     ).toContain("shrink-0");
-    expect(columnOf(screen.getByLabelText("Date"))?.className).toContain(
+    expect(columnOf(screen.getByLabelText("Start date"))?.className).toContain(
       "min-w-0",
     );
     // #1403: the input-side half of the fix, mirrored from the editor.
-    expect(screen.getByLabelText("Date").className).toContain(
+    expect(screen.getByLabelText("Start date").className).toContain(
       "appearance-none",
     );
     expect(
-      columnOf(screen.getByLabelText("Date"))?.parentElement?.className,
+      columnOf(screen.getByLabelText("Start date"))?.parentElement
+        ?.parentElement?.className,
     ).toContain("gap-3");
     // The time pair is on the same screen as the date on every creating tab —
     // the todo tab renders it too, which is why the overflow was reported
@@ -228,7 +236,10 @@ describe("ItemCreatePanel date row", () => {
    */
   it("wraps the one-line day and time row instead of overflowing", () => {
     renderCreatePanel();
-    const row = columnOf(screen.getByLabelText("Date"))?.parentElement;
+    const days = columnOf(screen.getByLabelText("Start date"))?.parentElement;
+    expect(days?.className).toContain("min-w-0");
+    expect(days?.className).toContain("flex-wrap");
+    const row = days?.parentElement;
     expect(row?.className).toContain("flex-wrap");
     const pair = columnOf(
       screen.getByRole("combobox", { name: "Start" }),

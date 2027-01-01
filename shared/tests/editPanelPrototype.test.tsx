@@ -40,6 +40,9 @@ describe("EventEditorPane (#2219 / #2407)", () => {
         labels={{
           title: "Title",
           date: "Date",
+          startDate: "Start date",
+          endDate: (days) =>
+            days > 1 ? `End date (${days} days)` : "End date",
           allDay: "All-day",
           startTime: "Start",
           endTime: "End",

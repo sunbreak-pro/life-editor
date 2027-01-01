@@ -25,7 +25,10 @@ export { ItemConversionError } from "./services/SupabaseItemConversionService";
 // #932: a refused restore ("that day already has its occurrence") is not the
 // same event as a restore that broke, and the trash host says a different
 // sentence for each.
-export type { ScheduleRestoreResult } from "./services/DataService";
+export type {
+  DetachRoutineOptions,
+  ScheduleRestoreResult,
+} from "./services/DataService";
 export {
   ScheduleRestoreConflictError,
   isScheduleRestoreConflict,
@@ -110,7 +113,12 @@ export type {
 
 // Schedule domain types (S4-2 DataService surface; contexts land S4-3+)
 export type { RoutineNode, FrequencyType } from "./types/routine";
-export type { ScheduleItem } from "./types/schedule";
+export type {
+  ScheduleItem,
+  ScheduleDayRow,
+  ScheduleDaySpan,
+  ScheduleDisplayItem,
+} from "./types/schedule";
 export type { TagGroupNode } from "./types/tagGroup";
 
 // Todos domain — context (Pattern A) + hooks
@@ -678,6 +686,17 @@ export {
   type DesktopCalendarView,
 } from "./utils/calendarView";
 export { makeOptimisticScheduleItem } from "./utils/scheduleDraft";
+// #3181: events that run over several days — the days one covers, the one row
+// a day a calendar draws, and a move of the whole of it.
+export {
+  scheduleItemLastDate,
+  scheduleItemOverlaps,
+  allDayEndDate,
+  expandScheduleItems,
+  shiftScheduleItem,
+  type ScheduleItemSpan,
+  type ScheduleItemPlacement,
+} from "./utils/scheduleSpan";
 // #504: the order a series-wide edit must be written in (template before
 // occurrences), so a lost template write cannot hide behind a correct screen.
 export {

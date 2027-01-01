@@ -109,6 +109,8 @@ function contrast(a: Rgb, b: Rgb): number {
 const LABELS: EventEditorLabels = {
   title: "Title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All-day",
   startTime: "Start",
   endTime: "End",
@@ -614,7 +616,7 @@ describe("EventEditorPane — save button is the only commit (#628)", () => {
     const memo = screen.getByLabelText("Memo");
     fireEvent.change(memo, { target: { value: "bring the card" } });
     fireEvent.blur(memo);
-    const date = screen.getByLabelText("Date");
+    const date = screen.getByLabelText("Start date");
     fireEvent.change(date, { target: { value: "2026-08-03" } });
     fireEvent.blur(date);
     const start = screen.getByLabelText("Start");
@@ -638,7 +640,7 @@ describe("EventEditorPane — save button is the only commit (#628)", () => {
     fireEvent.change(screen.getByLabelText("Memo"), {
       target: { value: "bring the card" },
     });
-    fireEvent.change(screen.getByLabelText("Date"), {
+    fireEvent.change(screen.getByLabelText("Start date"), {
       target: { value: "2026-08-03" },
     });
     // Grabbed before the change: typing opens the option list, which carries
@@ -734,7 +736,7 @@ describe("EventEditorPane — save button is the only commit (#628)", () => {
         options={{ canEditDate: true }}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Date"), {
+    fireEvent.change(screen.getByLabelText("Start date"), {
       target: { value: "2026-08-03" },
     });
     // The date used to flush itself on unmount, because blur was the commit and
@@ -850,7 +852,7 @@ describe("EventEditorPane — dirty reporting for the close guard (#628)", () =>
 describe("EventEditorPane — date + all-day (#469 → #628 drafts)", () => {
   it("never counts a cleared date as a change", () => {
     const { onSave } = renderPane(manualItem, { canEditDate: true });
-    const date = screen.getByLabelText("Date");
+    const date = screen.getByLabelText("Start date");
     // A cleared input reports "" — never save that as a day.
     fireEvent.change(date, { target: { value: "" } });
     expect(saveButton()).toBeDisabled();
@@ -860,7 +862,7 @@ describe("EventEditorPane — date + all-day (#469 → #628 drafts)", () => {
 
   it("puts the stored day back when the field is left empty", () => {
     renderPane(manualItem, { canEditDate: true });
-    const date = screen.getByLabelText("Date");
+    const date = screen.getByLabelText("Start date");
     fireEvent.change(date, { target: { value: "" } });
     // Blank on screen + "Saved" beside the button is the pane showing one thing
     // and meaning another; the empty box is what has to give.
@@ -871,7 +873,7 @@ describe("EventEditorPane — date + all-day (#469 → #628 drafts)", () => {
 
   it("commits a date once no matter how many segment steps it took", () => {
     const { onSave } = renderPane(manualItem, { canEditDate: true });
-    const date = screen.getByLabelText("Date");
+    const date = screen.getByLabelText("Start date");
     // A date input steps its value once per arrow press on a segment, each a
     // complete value; typing a year walks through 2 / 20 / 202 on the way to
     // 2026. Only the last one is the answer.
@@ -885,8 +887,135 @@ describe("EventEditorPane — date + all-day (#469 → #628 drafts)", () => {
 
   it("renders the date read-only and hides the switch when not permitted", () => {
     renderPane(manualItem);
-    expect(screen.getByLabelText("Date")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Start date")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("End date")).toHaveAttribute("readonly");
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  /*
+   * #3181 — the last day beside the first. The field's own rules are
+   * dateSpanFields's; here, what one save press sends for the pair.
+   */
+  describe("the day it ends on (#3181)", () => {
+    const busItem: EventEditorItem = {
+      ...manualItem,
+      startTime: "22:30",
+      endTime: "07:10",
+      endDate: "2026-07-31",
+    };
+    const endDay = () => screen.getByLabelText(/^End date/);
+    const setDay = (field: HTMLElement, value: string) => {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.blur(field);
+    };
+    const setup = (item: EventEditorItem) =>
+      renderPane(item, { canEditDate: true, canEditAllDay: true });
+
+    it("opens clean on an event of several days", () => {
+      setup(busItem);
+      expect(screen.getByLabelText("End date (2 days)")).toHaveValue(
+        "2026-07-31",
+      );
+      expect(screen.getByLabelText("End")).toHaveValue("07:10");
+      expect(saveButton()).toBeDisabled();
+    });
+
+    it("gives a one-day event a last day, and sends nothing else", () => {
+      const { onSave } = setup(manualItem);
+      setDay(endDay(), "2026-08-02");
+      fireEvent.click(saveButton());
+      expect(onSave).toHaveBeenCalledWith("m1", { endDate: "2026-08-02" });
+    });
+
+    it("names no end date when a one-day event moves", () => {
+      const { onSave } = setup(manualItem);
+      setDay(screen.getByLabelText("Start date"), "2026-08-03");
+      fireEvent.click(saveButton());
+      expect(Object.keys(onSave.mock.calls[0][1])).toEqual(["date"]);
+    });
+
+    it("sends both days when the first of several moves", () => {
+      const { onSave } = setup(busItem);
+      setDay(screen.getByLabelText("Start date"), "2026-07-28");
+      fireEvent.click(saveButton());
+      expect(onSave).toHaveBeenCalledWith("m1", {
+        date: "2026-07-28",
+        endDate: "2026-07-31",
+      });
+    });
+
+    it("is one day once the start has passed the end, times included", () => {
+      const { onSave } = setup(busItem);
+      setDay(screen.getByLabelText("Start date"), "2026-08-05");
+      expect(endDay()).toHaveValue("2026-08-05");
+      fireEvent.click(saveButton());
+      const sent = onSave.mock.calls[0][1];
+      expect(sent).toEqual({
+        date: "2026-08-05",
+        endDate: undefined,
+        startTime: "22:30",
+        endTime: "23:30",
+      });
+      // The key is what clears the column.
+      expect("endDate" in sent).toBe(true);
+    });
+
+    it("keeps an end before the start when all-day goes off", () => {
+      const { onSave } = setup({ ...busItem, isAllDay: true });
+      fireEvent.click(screen.getByRole("switch", { name: "All-day" }));
+      expect(screen.getByLabelText("End")).toHaveValue("07:10");
+      fireEvent.click(saveButton());
+      expect(onSave).toHaveBeenCalledWith("m1", { isAllDay: false });
+    });
+
+    // Its last day is not on the calendar, and all-day would put it there.
+    it.each([
+      ["several days", "2026-08-02", "2026-08-01"],
+      ["the one evening", "2026-07-31", undefined],
+    ])(
+      "stays on %s as all-day goes on, for an end at 0:00",
+      (_name, stored, shown) => {
+        const { onSave } = setup({
+          ...busItem,
+          endTime: "00:00",
+          endDate: stored,
+        });
+        const allDay = screen.getByRole("switch", { name: "All-day" });
+
+        fireEvent.click(allDay);
+        expect(endDay()).toHaveValue(shown ?? "2026-07-30");
+        fireEvent.click(saveButton());
+        const sent = onSave.mock.calls[0][1];
+        expect(sent).toEqual({ isAllDay: true, endDate: shown });
+        expect("endDate" in sent).toBe(true);
+
+        // Back off within the same draft: nothing is left to save.
+        fireEvent.click(allDay);
+        expect(endDay()).toHaveValue(stored);
+        expect(saveButton()).toBeDisabled();
+      },
+    );
+
+    it("keeps an end date picked after all-day went on", () => {
+      const { onSave } = setup({
+        ...busItem,
+        endTime: "00:00",
+        endDate: "2026-08-02",
+      });
+      fireEvent.click(screen.getByRole("switch", { name: "All-day" }));
+      setDay(endDay(), "2026-08-05");
+      fireEvent.click(saveButton());
+      expect(onSave).toHaveBeenCalledWith("m1", {
+        isAllDay: true,
+        endDate: "2026-08-05",
+      });
+    });
+
+    it("offers none on an occurrence of a series", () => {
+      renderPane(routineItem, { canEditDate: true });
+      expect(screen.getByLabelText("Date")).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^End date/)).toBeNull();
+    });
   });
 
   it("flips all-day inside the draft, hiding the times until saved", () => {

@@ -173,6 +173,7 @@ function setup(over?: {
         onRepeatConvertFailed: vi.fn(),
         onDuplicateFailed,
         onCreateFailed: vi.fn(),
+        onUpdateFailed: vi.fn(),
         copyTagsFrom,
         push: history.push,
         copySuffix: " (copy)",

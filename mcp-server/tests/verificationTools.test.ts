@@ -121,6 +121,18 @@ const fake = vi.hoisted(() => {
         filters.push((row) => compare(row[column], value) <= 0);
         return api;
       },
+      // The one form the handlers under test use: `col.gte.value` terms.
+      or(expression: string) {
+        const terms = expression.split(",").map((term) => {
+          const match = /^(\w+)\.gte\.([\d-]+)$/.exec(term);
+          if (!match) throw new Error(`unimplemented .or(${expression})`);
+          return { column: match[1], value: match[2] };
+        });
+        filters.push((row) =>
+          terms.some((t) => compare(row[t.column], t.value) >= 0),
+        );
+        return api;
+      },
       order(column: string, options?: { ascending?: boolean }) {
         sorts.push({ column, ascending: options?.ascending !== false });
         return api;
@@ -332,6 +344,28 @@ describe("seed → read → cleanup", () => {
     // and saying otherwise would be the answer-a-different-question failure.
     expect(items).toHaveLength(5);
     expect(items.every((i) => i.payload !== null)).toBe(true);
+  });
+
+  it("finds an event on a later day of its period (#3181)", async () => {
+    const run = await seedVerificationState({
+      date: DATE,
+      items: [
+        {
+          kind: "event",
+          title: "出張",
+          start_time: "09:00",
+          end_time: "18:00",
+        },
+      ],
+    });
+    const id = run.seeded[0].id;
+    const payload = fake.rowsOf("events_payload").find((r) => r.item_id === id);
+    Object.assign(payload as Row, { end_date: "2026-08-16" });
+
+    const on = async (date: string) =>
+      (await readVerificationState({ date })).items.map((i) => i.id);
+    expect(await on("2026-08-15")).toEqual([id]);
+    expect(await on("2026-08-17")).toEqual([]);
   });
 
   it("still shows an item the UI has stopped showing", async () => {

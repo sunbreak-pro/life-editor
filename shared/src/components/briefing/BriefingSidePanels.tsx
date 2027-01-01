@@ -253,7 +253,7 @@ export function EveningUpcomingPanel({
   onGoToDay,
   onOpenEditor,
 }: EveningUpcomingPanelProps): React.JSX.Element {
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const idBase = useId();
   return (
     <PanelBlock title={labels.upcomingTitle} loading={loading}>
@@ -262,15 +262,18 @@ export function EveningUpcomingPanel({
       ) : (
         <ul className="space-y-1">
           {schedule.map((item) => {
-            const open = openId === item.id;
-            const actionsId = `${idBase}-${item.id}`;
+            // An event that runs past midnight is here twice, once for each day
+            // it covers (#3181), so a row is its id AND its day.
+            const rowKey = `${item.id}-${item.date}`;
+            const open = openRow === rowKey;
+            const actionsId = `${idBase}-${rowKey}`;
             return (
-              <li key={item.id}>
+              <li key={rowKey}>
                 <button
                   type="button"
                   aria-expanded={open}
                   aria-controls={open ? actionsId : undefined}
-                  onClick={() => setOpenId(open ? null : item.id)}
+                  onClick={() => setOpenRow(open ? null : rowKey)}
                   // Wider than the row by its own padding, so the inset focus
                   // ring clears the text without moving it.
                   className="-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-3 rounded-lumen-sm px-1 py-1 text-left transition-colors hover:bg-lumen-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lumen-accent max-md:min-h-11"

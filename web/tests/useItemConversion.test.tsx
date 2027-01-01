@@ -58,6 +58,7 @@ const todo = (over?: Partial<TodoNode>): TodoNode => ({
 
 function setup(over?: {
   todos?: TodoNode[];
+  rangeItems?: ScheduleItem[];
   confirm?: boolean;
   withPush?: boolean;
   convertEventToTodo?: () => Promise<unknown>;
@@ -88,7 +89,7 @@ function setup(over?: {
   const view = renderHook(() =>
     useItemConversion({
       dataService,
-      rangeItems: [event()],
+      rangeItems: over?.rangeItems ?? [event()],
       contextItems: [],
       todoNodes: over?.todos ?? [todo()],
       listDate: TODAY,
@@ -143,6 +144,25 @@ describe("useItemConversion — Event → Todo", () => {
 
     await act(async () => land());
     await waitFor(() => expect(h.push).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("useItemConversion — an event that runs over several days (#3181)", () => {
+  it("puts the last day back on undo", async () => {
+    const h = setup({ rangeItems: [event({ endDate: "2026-09-28" })] });
+    await act(async () => h.api().handleConvertToTodo("s-1"));
+    await waitFor(() => expect(h.push).toHaveBeenCalledTimes(1));
+
+    const command = h.push.mock.calls[0][1] as { undo: () => Promise<void> };
+    await act(async () => command.undo());
+
+    expect(h.convertTodoToEvent).toHaveBeenCalledWith("s-1", {
+      date: TODAY,
+      startTime: "09:00",
+      endTime: "10:00",
+      endDate: "2026-09-28",
+      isAllDay: false,
+    });
   });
 });
 

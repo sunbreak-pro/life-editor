@@ -7,9 +7,10 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import type {
-  ScheduleItem,
-  ScheduleItemsViewMirror,
+import {
+  scheduleItemOverlaps,
+  type ScheduleItem,
+  type ScheduleItemsViewMirror,
 } from "@life-editor/shared";
 
 /*
@@ -33,8 +34,8 @@ import type {
  *
  * `touched` is the set of ids the store changed after the fetch STARTED. For
  * those the local copy wins: kept as it is, kept removed, or kept added — added
- * only when its day is inside `window`, so a row edited on the week being left
- * does not ride into the week a navigation fetched. Every other row is the
+ * only when one of its days is inside `window`, so a row edited on the week
+ * being left does not ride into the week a navigation fetched. Every other row is the
  * server's. A fetch that started after the edit carries no
  * touched ids, so the reconciliation reload a mutation fires still lands the
  * server truth.
@@ -60,7 +61,7 @@ export function mergeRangeFetch(
   }
   for (const row of local) {
     if (!touched.has(row.id) || seen.has(row.id)) continue;
-    if (row.date >= window[0] && row.date <= window[1]) out.push(row);
+    if (scheduleItemOverlaps(row, window[0], window[1])) out.push(row);
   }
   return out;
 }
@@ -211,7 +212,7 @@ export function useVisibleRangeItems(args: {
           // into view refetches anyway. (Range unknown = nothing fetched yet;
           // take it, the pending fetch will replace the list wholesale.)
           const window = fetchedRangeRef.current;
-          if (window && (item.date < window[0] || item.date > window[1])) {
+          if (window && !scheduleItemOverlaps(item, window[0], window[1])) {
             return prev;
           }
           return [...prev, item];

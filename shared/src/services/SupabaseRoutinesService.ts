@@ -1,5 +1,9 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
-import type { DetachedOccurrence, RoutinesDataService } from "./DataService";
+import type {
+  DetachedOccurrence,
+  DetachRoutineOptions,
+  RoutinesDataService,
+} from "./DataService";
 import { isRoutinePairViolation } from "./scheduleRestoreConflict";
 import { RoutineSplitPartialError } from "./routineSplitPartial";
 import type { RoutineNode } from "../types/routine";
@@ -26,6 +30,7 @@ import { logServiceError } from "../utils/logError";
 import { generateId } from "../utils/generateId";
 import { todayDateKey } from "../utils/dateKey";
 import { addDaysKey } from "../utils/scheduleGridLayout";
+import { laterEndDate } from "../utils/scheduleSpan";
 import {
   DEFAULT_ROUTINE_END_TIME,
   DEFAULT_ROUTINE_START_TIME,
@@ -196,10 +201,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
    * rollback behind that FK, leaving a half-converted routine+seed pair. A
    * pre-attach bump that never reaches the attach is a harmless spurious
    * cursor advance (the seed's payload is unchanged).
-   * The seed row is NEVER deleted. If stage 2 or 3 fails, the just-created
-   * routine is rolled back (hard delete — nothing references it yet) and the
-   * error is re-thrown: the conversion simply did not happen,
-   * the seed event keeps its data (routine link still null).
+   * The seed row is NEVER deleted. If stage 2 or 3 fails, the seed is let go
+   * of first (releaseSeed — a failed attach may still have landed), then the
+   * just-created routine is rolled back (hard delete) and the error is
+   * re-thrown: the conversion simply did not happen, the seed event keeps its
+   * data (routine link null, end date as it was).
    *
    * #1642 P11 (M-09): the stages used to be one 142-line method. Stages 2 and
    * 3 are their own methods now, with their comments beside them; this one
@@ -243,16 +249,21 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       reminderOffset,
       init.frequencyEndDate,
     );
+    // Set as the attach goes out: from then on the seed may reference this
+    // routine, whatever the answer says.
+    let attached: { endDate: string | null } | null = null;
     try {
+      const endDate = await this.readSeedEndDate(eventId);
       await this.claimSeedCursor(eventId);
+      attached = { endDate };
       await this.attachSeed(eventId, routineId, init.sourceDate);
     } catch (err) {
-      // Roll the routine back so a half-converted state cannot survive.
-      // The seed never references THIS routine on any failure path (the
-      // attach did not run, did not land, or was skipped because the seed
-      // already belongs to ANOTHER routine — #407), so this delete is never
-      // blocked by the 0011 composite FK. Best-effort: a rollback failure
-      // must not mask the original error.
+      // Roll the routine back so a half-converted state cannot survive. The
+      // seed is unlinked first: while it references this routine, the 0011
+      // composite FK (NO ACTION) refuses the delete. Best-effort: a rollback
+      // failure must not mask the original error.
+      if (attached)
+        await this.releaseSeed(eventId, routineId, attached.endDate);
       try {
         // #1098 census guard, and the one DELETE on this path that reads its
         // own result — so be precise about what a miss would cost. It is not
@@ -351,6 +362,17 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       );
   }
 
+  /** The end date the attach is about to take off the seed (#3181). */
+  private async readSeedEndDate(eventId: string): Promise<string | null> {
+    const { data, error } = await this.client
+      .from("events_payload")
+      .select("end_date")
+      .eq("item_id", eventId);
+    if (error)
+      throw new Error(`convertEventToRoutine read seed: ${error.message}`);
+    return (data?.[0]?.end_date as string | null | undefined) ?? null;
+  }
+
   /**
    * Conversion stage 3: point the seed at the routine as its `sourceDate`
    * occurrence. Throws when the seed is missing or already attached.
@@ -363,6 +385,9 @@ export class SupabaseRoutinesService implements RoutinesDataService {
    * LIVE with no referencing seed: a zombie that kept generating occurrences.
    * With the `.is()` filter the late conversion matches zero rows, rolls its
    * routine back and surfaces as a plain failed conversion.
+   *
+   * #3181: `end_date` goes in the same UPDATE. An occurrence stands for one day
+   * of its series, and the 0049 CHECK refuses a row that has both.
    */
   private async attachSeed(
     eventId: string,
@@ -371,7 +396,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
   ): Promise<void> {
     const { data: attached, error: pErr } = await this.client
       .from("events_payload")
-      .update({ routine_item_id: routineId, source_date: sourceDate })
+      .update({
+        routine_item_id: routineId,
+        source_date: sourceDate,
+        end_date: null,
+      })
       .eq("item_id", eventId)
       .is("routine_item_id", null)
       .select("item_id");
@@ -380,6 +409,41 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       throw new Error(
         `convertEventToRoutine attach: seed ${eventId} is missing or already belongs to a routine (#407 double-conversion guard)`,
       );
+  }
+
+  /**
+   * Take back an attach whose answer was an error (#3181).
+   *
+   * An UPDATE can land while its response is lost, and then the seed IS linked
+   * and its end date IS gone, while the host is told that nothing changed. The
+   * filter on THIS routine makes it a no-op when the attach did not land, or
+   * when the seed belongs to another routine (#407).
+   *
+   * Logged, never thrown: the caller is already reporting the failure that
+   * brought it here, and still has the routine to delete.
+   */
+  private async releaseSeed(
+    eventId: string,
+    routineId: string,
+    endDate: string | null,
+  ): Promise<void> {
+    try {
+      const { data: released, error } = await this.client
+        .from("events_payload")
+        .update({ routine_item_id: null, source_date: null, end_date: endDate })
+        .eq("item_id", eventId)
+        .eq("routine_item_id", routineId)
+        .select("item_id");
+      if (error) throw new Error(error.message);
+      // Another device may have read the linked row in the meantime.
+      if (released && released.length > 0) await this.claimSeedCursor(eventId);
+    } catch (releaseErr) {
+      logServiceError(
+        "Routines",
+        `convertEventToRoutine release seed (${eventId})`,
+        releaseErr,
+      );
+    }
   }
 
   /**
@@ -806,10 +870,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
   async detachRoutine(
     id: string,
     today: string = todayDateKey(),
-    opts?: { keepItemIds?: string[] },
+    opts?: DetachRoutineOptions,
   ): Promise<{
     deletedScheduleItemIds: string[];
     detachedItems: DetachedOccurrence[];
+    endDateNotRestored?: boolean;
   }> {
     const now = new Date().toISOString();
     // #296: ids the caller pins as survivors (the occurrence the user is
@@ -852,6 +917,15 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       .map((r) => ({ id: r.item_id, sourceDate: r.source_date ?? null }));
     const detachIds = detachedItems.map((r) => r.id);
 
+    // #3181: the end date that goes back, if it still fits the survivor it is
+    // for. Undefined is also the answer when that row is not a survivor.
+    const restore = opts?.restoreEndDate;
+    const endDate = laterEndDate(
+      rows.find((r) => r.item_id === restore?.itemId && !isFutureIncomplete(r))
+        ?.start_at ?? "",
+      restore?.endDate,
+    );
+
     // 2. Soft-delete the future/incomplete occurrences (items_meta). The
     //    0008 UPDATE-side trigger mirrors is_deleted into events_payload.
     //    is_deleted_cache so the partial-UNIQUE generator filter stays in
@@ -872,16 +946,29 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     // 3. Detach the survivors: NULL the routine link on events_payload, then
     //    bump each survivor's items_meta.updated_at (payload carries no own
     //    updated_at — the meta bump is the LWW signal for the payload edit).
+    //    #3181: the row that gets its end date back has a patch of its own, so
+    //    the date lands with the unlink or not at all.
     if (detachIds.length > 0) {
-      await forEachIdChunk(
-        detachIds,
-        (chunk) =>
-          this.client
-            .from("events_payload")
-            .update({ routine_item_id: null, source_date: null })
-            .in("item_id", chunk),
-        "detachRoutine survivors payload",
-      );
+      const unlink = { routine_item_id: null, source_date: null };
+      const regains = (itemId: string) =>
+        endDate !== undefined && itemId === restore?.itemId;
+      for (const { ids, patch } of [
+        {
+          ids: detachIds.filter(regains),
+          patch: { ...unlink, end_date: endDate },
+        },
+        { ids: detachIds.filter((i) => !regains(i)), patch: unlink },
+      ]) {
+        await forEachIdChunk(
+          ids,
+          (chunk) =>
+            this.client
+              .from("events_payload")
+              .update(patch)
+              .in("item_id", chunk),
+          "detachRoutine survivors payload",
+        );
+      }
       await forEachIdChunk(
         detachIds,
         (chunk) =>
@@ -927,12 +1014,18 @@ export class SupabaseRoutinesService implements RoutinesDataService {
     if (routineErr)
       throw new Error(`detachRoutine routine: ${routineErr.message}`);
 
-    return { deletedScheduleItemIds: deleteIds, detachedItems };
+    return {
+      deletedScheduleItemIds: deleteIds,
+      detachedItems,
+      ...(restore && endDate === undefined ? { endDateNotRestored: true } : {}),
+    };
   }
 
   /**
    * Undo half of detachRoutine's step 3 (#2319): link the survivors back to
    * the routine, each with the `source_date` it had, and bump their meta.
+   * An end date the row was given while it was on its own goes (#3181): the
+   * occurrence it was had none, and the 0049 CHECK refuses the pair.
    *
    * One UPDATE per row because each row restores its own `source_date`;
    * PostgREST has no per-row values in a single filtered UPDATE. A row whose
@@ -956,7 +1049,11 @@ export class SupabaseRoutinesService implements RoutinesDataService {
       // a repeat of its own is not taken back from it.
       const { data, error } = await this.client
         .from("events_payload")
-        .update({ routine_item_id: routineId, source_date: item.sourceDate })
+        .update({
+          routine_item_id: routineId,
+          source_date: item.sourceDate,
+          end_date: null,
+        })
         .eq("item_id", item.id)
         .is("routine_item_id", null)
         .select("item_id");

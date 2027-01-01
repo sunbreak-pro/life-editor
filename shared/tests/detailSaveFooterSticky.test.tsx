@@ -34,6 +34,8 @@ import {
 const EDITOR_LABELS: EventEditorLabels = {
   title: "Title",
   date: "Date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "All-day",
   startTime: "Start",
   endTime: "End",

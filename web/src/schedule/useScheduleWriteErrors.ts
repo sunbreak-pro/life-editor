@@ -4,13 +4,13 @@ import { useTranslation, type TranslationKey } from "@life-editor/shared";
 /*
  * The Calendar host's failure toasts (#1642 P2, extracted from CalendarTab).
  *
- * Four writes report their own failure through the host rather than through
+ * Five writes report their own failure through the host rather than through
  * the Provider: the note the creation panel attaches, the repeat writes, the
- * duplicate and the create (#1642 P6). Each one lands after the surface that
- * started it has closed, so a toast is the only place left to say it. They
- * live together because
- * they are one decision — which sentence a failure gets — and the host only
- * has to hand each writer the function that says it.
+ * duplicate, the create (#1642 P6) and the edit of one event (#3181). Each one
+ * lands after the surface that started it has closed, so a toast is the only
+ * place left to say it. They live together because they are one decision —
+ * which sentence a failure gets — and the host only has to hand each writer
+ * the function that says it.
  */
 
 /** Every way a repeat write can fail to land (see useRepeatMutations). */
@@ -33,6 +33,12 @@ export type RepeatFailureReason =
    * the server is neither the old series nor the one asked for.
    */
   | "split-rollback-failed"
+  /**
+   * #3181: undoing a conversion took the repeat off, but the event's end date
+   * could not go back with it — the event has been moved to that day or past
+   * it, or is no longer one of the repeat's.
+   */
+  | "end-date"
   /**
    * #2934: an Event → Todo conversion could not take the row out of its
    * series. Nothing was split and nothing was converted.
@@ -71,6 +77,8 @@ const REPEAT_FAILURE_COPY_KEY: Record<RepeatFailureReason, TranslationKey> = {
   // Neither "unchanged" nor "a new series is missing" can be promised: which
   // writes landed is not known, so the words send the user to look.
   "split-rollback-failed": "scheduleScreen.repeatSplitRollbackFailed",
+  // Says the repeat IS off: the "undone" notice comes up beside this one.
+  "end-date": "scheduleScreen.repeatEndDateNotRestored",
   // The words the plain conversion says when it fails: the user asked for a
   // Todo, and neither the Todo nor the split happened.
   convert: "itemConvert.failed",
@@ -84,6 +92,8 @@ export interface ScheduleWriteErrors {
   /** #2005: the copy landed, but not every tag it was to carry. */
   handleDuplicateTagsError: () => void;
   handleCreateError: () => void;
+  /** #3181: an edit, move or resize of one event that did not all land. */
+  handleUpdateError: () => void;
 }
 
 export function useScheduleWriteErrors(
@@ -141,11 +151,22 @@ export function useScheduleWriteErrors(
     [showToast, t],
   );
 
+  /*
+   * #3181: an edit is two writes, the title first and the day and times after
+   * it. The second can be refused on its own, so the sentence cannot promise
+   * that nothing was saved; it sends the user to look at the event.
+   */
+  const handleUpdateError = useCallback(
+    () => showToast("danger", t("scheduleScreen.updateFailed")),
+    [showToast, t],
+  );
+
   return {
     handleAttachError,
     handleRepeatConvertError,
     handleDuplicateError,
     handleDuplicateTagsError,
     handleCreateError,
+    handleUpdateError,
   };
 }

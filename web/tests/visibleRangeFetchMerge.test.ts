@@ -81,6 +81,21 @@ describe("mergeRangeFetch", () => {
     );
     expect(out.map((i) => i.id)).toEqual(["a", "new"]);
   });
+
+  it("keeps one that only reaches into the window (#3181)", () => {
+    const local = [
+      row("ends-inside", "2026-03-07", { endDate: "2026-03-09" }),
+      row("covers", "2026-03-01", { endDate: "2026-03-31" }),
+      row("over-before", "2026-03-07", { endDate: "2026-03-08" }),
+    ];
+    const out = mergeRangeFetch(
+      [],
+      local,
+      new Set(local.map((i) => i.id)),
+      WINDOW,
+    );
+    expect(out.map((i) => i.id)).toEqual(["ends-inside", "covers"]);
+  });
 });
 
 describe("useVisibleRangeItems — a fetch in flight does not undo an edit (C-01)", () => {

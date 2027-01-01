@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import { cn } from "./cn";
 import { FIELD, FIELD_LABEL } from "./styleTokens";
@@ -35,6 +34,11 @@ import { isImeComposing } from "../utils/imeGuard";
  * (`scheduleGridLayout` draws an inverted row as a band), so its editor leaves
  * the prop off and such a row still heals to one step.
  *
+ * #3181: `endsOnLaterDay` is the other one. An event with an end date of its
+ * own is as long as its two days say, which this field does not know, so there
+ * is no length for it to keep or to print: each time moves alone, and every
+ * time of the day is a valid end.
+ *
  * Pure presentation (§3.1/§6.4): labels + the duration formatter arrive from
  * the host already translated; lumen-* tokens only; the option lists are
  * DOM-event driven (no coordinate math), so jsdom can exercise every path.
@@ -45,7 +49,8 @@ export interface TimeRangeValue {
   start: string;
   /**
    * HH:MM (24h), after `start`. At or before it only under `allowOvernight`,
-   * where it means that time on the next day.
+   * where it means that time on the next day, or under `endsOnLaterDay`, where
+   * the host holds the day it belongs to.
    */
   end: string;
 }
@@ -55,12 +60,6 @@ export interface TimeRangeFieldLabels {
   start: string;
   /** Field label + accessible name for the end combo. */
   end: string;
-}
-
-/** The two time inputs, handed to a host that places them itself (#3212). */
-export interface TimeRangeRowFields {
-  start: ReactNode;
-  end: ReactNode;
 }
 
 export interface TimeRangeFieldProps {
@@ -74,6 +73,11 @@ export interface TimeRangeFieldProps {
    * todo). A same-day range behaves the same with or without it.
    */
   allowOvernight?: boolean;
+  /**
+   * The host holds the end's own day, and it is later than the start's
+   * (#3181, an event of several days). Takes the place of `allowOvernight`.
+   */
+  endsOnLaterDay?: boolean;
   /** Snap grid for the option lists and ↑/↓ stepping. Default 15. */
   stepMinutes?: number;
   /**
@@ -81,15 +85,6 @@ export interface TimeRangeFieldProps {
    * Omit to render the bare times.
    */
   formatDuration?: (minutes: number) => string;
-  /**
-   * Lets the host put the two inputs into rows of its own (#3212: the quick
-   * add sheet sets the start time beside the day and the end time under it).
-   * No wrapper and no visible captions are drawn then, so `className` has
-   * nothing to land on; each input keeps its name from `labels`. The range
-   * rule stays here, which is why this hands out inputs rather than letting a
-   * host mount two single-time fields.
-   */
-  renderRows?: (fields: TimeRangeRowFields) => ReactNode;
   /**
    * The edge the option lists hang from. Default "left". An end option is
    * wider than a narrow input ("10:15 (1 h 15 min)"), so an input sitting at
@@ -275,14 +270,17 @@ export function TimeRangeField({
   onChange,
   labels,
   allowOvernight = false,
+  endsOnLaterDay = false,
   stepMinutes = 15,
   formatDuration,
-  renderRows,
   listAlign = "left",
   className,
 }: TimeRangeFieldProps) {
   const startMin = parseTimeInput(start) ?? 9 * 60;
-  const endMin = Math.min(parseTimeInput(end) ?? startMin + 60, DAY_MAX);
+  const endMin = Math.min(
+    parseTimeInput(end) ?? (endsOnLaterDay ? DAY_MAX : startMin + 60),
+    DAY_MAX,
+  );
 
   /*
    * Move the start; the end rides along so the duration survives (capped at
@@ -296,6 +294,11 @@ export function TimeRangeField({
    * kept it.
    */
   const commitStart = (nextStart: number) => {
+    if (endsOnLaterDay) {
+      if (nextStart !== startMin)
+        onChange({ start: fmt(nextStart), end: fmt(endMin) });
+      return;
+    }
     // #2401: 22:00 to next-day 00:00 is two hours, not -22. The end wraps past
     // midnight when the start moves late enough, and the host stores that end
     // on the next day.
@@ -320,7 +323,9 @@ export function TimeRangeField({
   /** Move the end; at-or-before the start lands one step after it instead. */
   const commitEnd = (nextEnd: number) => {
     const fixed =
-      nextEnd > startMin ? nextEnd : Math.min(startMin + stepMinutes, DAY_MAX);
+      endsOnLaterDay || nextEnd > startMin
+        ? nextEnd
+        : Math.min(startMin + stepMinutes, DAY_MAX);
     if (fixed === endMin) return;
     onChange({ start: fmt(startMin), end: fmt(fixed) });
   };
@@ -334,12 +339,13 @@ export function TimeRangeField({
   // End options: every grid point after the start, so an off-grid start
   // (typed 09:10) still offers 09:15, 09:30, …
   const endOptions = useMemo(() => {
+    if (endsOnLaterDay) return startOptions;
     const first =
       Math.floor(startMin / stepMinutes) * stepMinutes + stepMinutes;
     const list: number[] = [];
     for (let m = first; m < 24 * 60; m += stepMinutes) list.push(m);
     return list;
-  }, [startMin, stepMinutes]);
+  }, [endsOnLaterDay, startOptions, startMin, stepMinutes]);
 
   const step = (base: number, direction: 1 | -1) => {
     const snapped =
@@ -389,20 +395,21 @@ export function TimeRangeField({
         const next = step(endMin, d);
         // Same wrong-direction guard as the start, plus the range floor:
         // stepping down against the start is a no-op, not a re-fix.
-        if ((d === 1 ? next > endMin : next < endMin) && next > startMin) {
+        if (
+          (d === 1 ? next > endMin : next < endMin) &&
+          (endsOnLaterDay || next > startMin)
+        ) {
           commitEnd(next);
         }
       }}
       renderOption={(min) =>
-        formatDuration
+        formatDuration && !endsOnLaterDay
           ? `${fmt(min)} (${formatDuration(min - startMin)})`
           : fmt(min)
       }
       listAlign={listAlign}
     />
   );
-
-  if (renderRows) return renderRows({ start: startCombo, end: endCombo });
 
   /*
    * `min-w-0` is what lets the pair fit a phone (#1036). A flex item defaults

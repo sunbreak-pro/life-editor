@@ -33,7 +33,7 @@ import type { ChangeCursor } from "../services/itemChanges";
  * else. `persistentCacheShape.test.ts` fails when the mapper output moves
  * without a bump.
  */
-export const CACHE_SCHEMA_VERSION = 3;
+export const CACHE_SCHEMA_VERSION = 4;
 
 const DB_PREFIX = "life-editor-cache:";
 /**

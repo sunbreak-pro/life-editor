@@ -227,6 +227,18 @@ const VALID_CALLS: Array<[string, Record<string, unknown>]> = [
     "create_schedule_item",
     { date: "2026-08-11", title: "day off", is_all_day: true },
   ],
+  [
+    "create_schedule_item",
+    {
+      date: "2026-08-11",
+      end_date: "2026-08-12",
+      title: "night bus",
+      start_time: "22:00",
+      end_time: "06:00",
+    },
+  ],
+  ["update_schedule_item", { id: "si-1", end_date: "2026-08-13" }],
+  ["update_schedule_item", { id: "si-1", end_date: null }],
   ["update_schedule_item", { id: "si-1", is_all_day: true }],
   ["delete_schedule_item", { id: "si-1" }],
   ["delete_schedule_item", { id: "si-1", scope: "future" }],

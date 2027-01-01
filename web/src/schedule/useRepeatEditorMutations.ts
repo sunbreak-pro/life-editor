@@ -4,6 +4,7 @@ import {
   seedFrequencyPatch,
   seriesPropagatableFields,
   useInFlightGuard,
+  type DetachRoutineOptions,
   type FrequencyEditorValue,
   type RepeatScopePlan,
   type RoutineNode,
@@ -18,10 +19,7 @@ export type RepeatPressPlan = Extract<
   RepeatScopePlan,
   { kind: `repeat-${string}` }
 >;
-export type RepeatOffPressPlan = Exclude<
-  RepeatPressPlan,
-  { repeat: unknown }
->;
+export type RepeatOffPressPlan = Exclude<RepeatPressPlan, { repeat: unknown }>;
 type RepeatChangePressPlan = Extract<RepeatPressPlan, { repeat: unknown }>;
 
 /** A split that wrote nothing has nothing to take back. */
@@ -88,7 +86,7 @@ export type RepeatEditorMutationsArgs = Pick<
 export type RepeatSaveFields = Partial<
   Pick<
     ScheduleItem,
-    "title" | "date" | "startTime" | "endTime" | "reminderOffset"
+    "title" | "date" | "endDate" | "startTime" | "endTime" | "reminderOffset"
   >
 >;
 
@@ -103,6 +101,9 @@ function definedSeedFields(fields?: RepeatSaveFields): RepeatSaveFields {
   if (!fields) return out;
   if (fields.title !== undefined) out.title = fields.title;
   if (fields.date !== undefined) out.date = fields.date;
+  // #3181: undefined is an edit here. The same press moved the first day, so
+  // the old last one may be before it, and an undo must not write it back.
+  if ("endDate" in fields) out.endDate = fields.endDate;
   if (fields.startTime !== undefined) out.startTime = fields.startTime;
   if (fields.endTime !== undefined) out.endTime = fields.endTime;
   // null is an edit here (the press cleared the reminder), not "untouched".
@@ -414,7 +415,13 @@ export function useRepeatEditorMutations({
         onRepeatConvertFailed(attachFailure);
         return null;
       }
-      patchRange(seed.id, { routineId, sourceDate: seed.date });
+      // #3181: an occurrence has one day. The write above cleared the column,
+      // and a range row still holding its last day would draw the others.
+      patchRange(seed.id, {
+        routineId,
+        sourceDate: seed.date,
+        endDate: undefined,
+      });
       const frequency = {
         frequencyType: type,
         frequencyDays,
@@ -437,15 +444,30 @@ export function useRepeatEditorMutations({
        * A redo mints a NEW routine (a conversion always does), so the id is
        * kept in a closure rather than captured once — otherwise a second undo
        * would detach a routine that no longer exists.
+       *
+       * #3181: the conversion took the seed's end date off, since an
+       * occurrence has one day. It goes back in the same call, so a detach
+       * that lands never leaves the event short of its last days, unless the
+       * event has been moved since to where they do not fit. The undo did
+       * happen then, so it is said as a notice and not thrown.
        */
+      const backToOneOff: DetachRoutineOptions = {
+        keepItemIds: [seed.id],
+        ...(seed.endDate !== undefined
+          ? { restoreEndDate: { itemId: seed.id, endDate: seed.endDate } }
+          : {}),
+      };
       let liveRoutineId = routineId;
       return {
         liveRoutineId: () => liveRoutineId,
         reversal: {
           undo: async () => {
-            await detachRoutine(liveRoutineId, undefined, {
-              keepItemIds: [seed.id],
-            });
+            const { endDateNotRestored } = await detachRoutine(
+              liveRoutineId,
+              undefined,
+              backToOneOff,
+            );
+            if (endDateNotRestored) onRepeatConvertFailed("end-date");
           },
           redo: async () => {
             liveRoutineId = await convertEventToRoutine(seed.id, {

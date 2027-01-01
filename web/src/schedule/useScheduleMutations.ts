@@ -1,8 +1,12 @@
 import { useCallback } from "react";
 import {
+  addDaysKey,
+  allDayEndDate,
+  daysBetweenKeys,
   isTodoChip,
   makeOptimisticScheduleItem,
   resolveCreateReminderOffset,
+  shiftScheduleItem,
   touchesSeries,
   type ItemCreateSlot,
   type ScheduleItem,
@@ -67,6 +71,8 @@ export interface UseScheduleMutationsArgs
     endTime: string,
     opts?: {
       isAllDay?: boolean;
+      /** The last day, for an event that runs over several (#3181). */
+      endDate?: string;
       content?: string;
       noteId?: string;
       memo?: string;
@@ -86,7 +92,7 @@ export interface UseScheduleMutationsArgs
     updates: Partial<ScheduleItem>,
     // #1638: a series edit pushes ONE command from the repeat layer, so the
     // single-row write it performs on the way stays out of the history.
-    opts?: { skipUndo?: boolean },
+    opts?: { skipUndo?: boolean; onFailed?: () => void },
   ) => void;
   dismiss: (id: string) => void;
   deleteScheduleItem: (id: string) => void;
@@ -120,6 +126,12 @@ export interface UseScheduleMutationsArgs
    * runs, so the words are about what did not happen.
    */
   onCreateFailed: () => void;
+  /**
+   * An edit, move or resize of one event did not all land (#3181). By the time
+   * this runs the range is being read again, so what the grid shows is what
+   * was saved and the words only have to say that it is not what was asked for.
+   */
+  onUpdateFailed: () => void;
   /**
    * The companion that puts a source row's tags on its duplicate (#2005 —
    * see useDuplicateTagCopy). Only asked for when the user chose to carry
@@ -164,6 +176,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     onRepeatConvertFailed,
     onDuplicateFailed,
     onCreateFailed,
+    onUpdateFailed,
     copyTagsFrom,
     push,
     copySuffix,
@@ -196,10 +209,17 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
       patch: Partial<ScheduleItem>,
       opts?: { skipUndo?: boolean },
     ) => {
-      updateScheduleItem(id, patch, opts);
+      updateScheduleItem(id, patch, {
+        ...opts,
+        // #3181: a refused date used to stay on the grid as if it were saved.
+        onFailed: () => {
+          reload();
+          onUpdateFailed();
+        },
+      });
       patchRange(id, patch);
     },
-    [patchRange, updateScheduleItem],
+    [patchRange, updateScheduleItem, reload, onUpdateFailed],
   );
 
   const handleDismiss = useCallback(
@@ -330,10 +350,11 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
       onSaved?: (saved: ScheduleItem | null) => void,
       alongside?: CreateCompanion,
     ): string => {
-      const { date, start, end, isAllDay } = slot;
+      const { date, start, end, isAllDay, endDate } = slot;
       const reminderOffset = resolveCreateReminderOffset(isAllDay);
       const id = createScheduleItem(date, title, start, end, {
         isAllDay,
+        endDate,
         reminderOffset,
         alongside,
         onSaved: (saved) => {
@@ -357,6 +378,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
             reminderOffset,
           ),
           isAllDay,
+          endDate,
         },
       ]);
       return id;
@@ -394,24 +416,58 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     [findScheduleItem, applyOccurrencePatch, onMoveTodoChip, requestScope],
   );
 
+  /*
+   * #3181: a drag of any one day of an event that runs over several. `by` is
+   * how far the grabbed row went, and the event goes that far as a whole. The
+   * event is looked up by id because the grabbed row is only a drawn part of
+   * it. `endDate` is always in the patch, so an undo puts the last day back
+   * with the first. No repeat question: an occurrence has one day.
+   */
+  const handleShiftItem = useCallback(
+    (id: string, by: { days: number; minutes: number }) => {
+      const item = findScheduleItem(id);
+      if (!item) return;
+      const { date, startTime, endTime, endDate } = shiftScheduleItem(item, by);
+      // Times only when they moved: an all-day event keeps the ones an "all
+      // day" switched off would bring back.
+      const moved = by.minutes === 0 ? {} : { startTime, endTime };
+      applyOccurrencePatch(id, { date, endDate, ...moved });
+    },
+    [findScheduleItem, applyOccurrencePatch],
+  );
+
   // #562: drop on the all-day lane → back to all-day. A todo chip routes to
   // the host's TodoNode write; a ScheduleItem flips isAllDay on the single
   // occurrence — same reasoning as #469: the routine template has no isAllDay
   // to propagate one to, so no scope dialog even for a routine occurrence.
   // The times are left as they are so an all-day OFF flip later restores them.
+  //
+  // #3181: `fromDateISO` comes with one day of an event of several, and the
+  // event moves by the distance between the two days, over as many days as it
+  // was drawn on (allDayEndDate).
   const handleDropAllDay = useCallback(
-    (id: string, dateISO: string) => {
+    (id: string, dateISO: string, fromDateISO?: string) => {
       if (isTodoChip(id)) {
         onDropTodoChipAllDay(id, dateISO);
         return;
       }
-      applyOccurrencePatch(id, { date: dateISO, isAllDay: true });
+      const item =
+        fromDateISO === undefined ? undefined : findScheduleItem(id);
+      if (!item || fromDateISO === undefined) {
+        applyOccurrencePatch(id, { date: dateISO, isAllDay: true });
+        return;
+      }
+      const { date, endDate } = shiftScheduleItem(
+        { ...item, endDate: allDayEndDate(item) },
+        { days: daysBetweenKeys(fromDateISO, dateISO) },
+      );
+      applyOccurrencePatch(id, { date, endDate, isAllDay: true });
     },
-    [applyOccurrencePatch, onDropTodoChipAllDay],
+    [findScheduleItem, applyOccurrencePatch, onDropTodoChipAllDay],
   );
 
   const handleResizeItem = useCallback(
-    (id: string, endISO: string) => {
+    (id: string, endISO: string, rowDateISO?: string) => {
       // A-2 (#297): a todo chip resize writes scheduledEndAt (see handleMoveItem).
       if (isTodoChip(id)) {
         onResizeTodoChip(id, endISO);
@@ -420,6 +476,23 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
       const item = findScheduleItem(id);
       if (item?.routineId) {
         requestScope({ mode: "edit", item, patch: { endTime: endISO } });
+        return;
+      }
+      // #3181: the day the handle was on comes along for an event of several
+      // days, because the new end is a time of THAT day. On the event's own
+      // first day (an end at 0:00 draws no second one) it ends there.
+      if (item && rowDateISO !== undefined) {
+        if (rowDateISO <= item.date) {
+          applyOccurrencePatch(id, { endTime: endISO, endDate: undefined });
+          return;
+        }
+        // Pulled to the bottom edge, it ends as the day after begins, which is
+        // how an end at midnight is stored once there is an end date.
+        const midnight = endISO === "24:00";
+        applyOccurrencePatch(id, {
+          endTime: midnight ? "00:00" : endISO,
+          endDate: midnight ? addDaysKey(rowDateISO, 1) : rowDateISO,
+        });
         return;
       }
       applyOccurrencePatch(id, { endTime: endISO });
@@ -481,6 +554,10 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
       // create's INSERT (unordered Promises) and miss the row. Carrying memo in
       // the create arg makes the memo write atomic AND keeps duplicate on one
       // undo entry (the create's own undo), so Ctrl+Z removes the copy once.
+      // #3181: as many days as the source, from the copy's own first one.
+      const { endDate } = shiftScheduleItem(src, {
+        days: daysBetweenKeys(src.date, date),
+      });
       const newId = createScheduleItem(
         date,
         title,
@@ -488,6 +565,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
         src.endTime,
         {
           isAllDay: src.isAllDay,
+          endDate,
           content: src.content ?? undefined,
           noteId: src.noteId ?? undefined,
           memo: src.memo ?? undefined,
@@ -528,6 +606,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
             src.endTime,
           ),
           isAllDay: src.isAllDay ?? false,
+          endDate,
           content: src.content ?? null,
           noteId: src.noteId ?? null,
           memo: src.memo ?? null,
@@ -586,6 +665,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
     handleUpdate,
     handleCreate,
     handleMoveItem,
+    handleShiftItem,
     handleResizeItem,
     handleDropAllDay,
     handleDismiss,

@@ -7,6 +7,14 @@ import {
   assertTimeOfDay,
 } from "../utils/localDate.js";
 import {
+  allDayEndDate,
+  eventEndDate,
+  eventOverlaps,
+  reachesDate,
+  shiftEndDate,
+  timedEndDate,
+} from "../utils/eventSpan.js";
+import {
   META_COLUMNS,
   bumpMeta,
   insertItem,
@@ -48,6 +56,7 @@ import { CodedError, invalidArguments, notFoundError } from "../errorCodes.js";
 interface EventsPayloadRow {
   item_id: string;
   start_at: string | null;
+  end_date: string | null;
   start_time: string | null;
   end_time: string | null;
   is_all_day: boolean;
@@ -59,13 +68,14 @@ interface EventsPayloadRow {
 }
 
 const PAYLOAD_COLUMNS =
-  "item_id, start_at, start_time, end_time, is_all_day, done, " +
+  "item_id, start_at, end_date, start_time, end_time, is_all_day, done, " +
   "completed_at, is_dismissed, memo, routine_item_id";
 
 function formatItem(meta: ItemsMetaRow, payload: EventsPayloadRow) {
   return {
     id: meta.id,
     date: payload.start_at,
+    endDate: eventEndDate(payload),
     title: meta.title,
     startTime: payload.start_time,
     endTime: payload.end_time,
@@ -90,13 +100,14 @@ function formatItem(meta: ItemsMetaRow, payload: EventsPayloadRow) {
  */
 async function fetchEvents(
   payloadFilter: (q: any) => any, // eslint-disable-line @typescript-eslint/no-explicit-any
+  keep: (row: EventsPayloadRow) => boolean,
 ) {
   const { client } = await getSupabase();
   const { data: payloadRows, error: pErr } = await payloadFilter(
     client.from("events_payload").select(PAYLOAD_COLUMNS),
   ).order("start_time", { ascending: true, nullsFirst: false });
   if (pErr) throw new Error(`list events_payload: ${pErr.message}`);
-  const payloads = (payloadRows ?? []) as EventsPayloadRow[];
+  const payloads = ((payloadRows ?? []) as EventsPayloadRow[]).filter(keep);
   if (payloads.length === 0) return [];
 
   const { data: metaRows, error: mErr } = await client
@@ -119,6 +130,21 @@ async function fetchEvents(
     if (m) out.push(formatItem(m, p));
   }
   return out;
+}
+
+/**
+ * Events the calendar shows on any day of [startDate, endDate] (#3181). One
+ * that runs over several days comes back once, as it is stored.
+ */
+async function fetchEventsInPeriod(startDate: string, endDate: string) {
+  return fetchEvents(
+    (q) =>
+      q
+        .lte("start_at", endDate)
+        .or(reachesDate(startDate))
+        .eq("is_dismissed", false),
+    (row) => eventOverlaps(row, startDate, endDate),
+  );
 }
 
 interface ScheduledTodoRow {
@@ -237,12 +263,7 @@ export async function listSchedule(args: {
     assertDateKey(args.start_date);
     assertDateKey(args.end_date);
     const [scheduleItems, scheduledTodos] = await Promise.all([
-      fetchEvents((q) =>
-        q
-          .gte("start_at", args.start_date)
-          .lte("start_at", args.end_date)
-          .eq("is_dismissed", false),
-      ),
+      fetchEventsInPeriod(args.start_date, args.end_date),
       fetchScheduledTodos(args.start_date, args.end_date),
     ]);
     return { scheduleItems, scheduledTodos };
@@ -250,14 +271,28 @@ export async function listSchedule(args: {
 
   const date = assertDateKey(args.date ?? localToday());
   const [scheduleItems, scheduledTodos] = await Promise.all([
-    fetchEvents((q) => q.eq("start_at", date).eq("is_dismissed", false)),
+    fetchEventsInPeriod(date, date),
     fetchScheduledTodos(date, date),
   ]);
   return { scheduleItems, scheduledTodos };
 }
 
+/**
+ * The end date to store for an event that starts on `date`: null when it ends
+ * on that same day, which is how a one-day event is written (#3181).
+ */
+function storedEndDate(date: string, endDate: string): string | null {
+  if (endDate < date) {
+    throw invalidArguments(
+      `end_date ${endDate} is before the event's date ${date}`,
+    );
+  }
+  return endDate === date ? null : endDate;
+}
+
 export async function createScheduleItem(args: {
   date: string;
+  end_date?: string | null;
   title: string;
   start_time?: string;
   end_time?: string;
@@ -268,6 +303,10 @@ export async function createScheduleItem(args: {
   // `date` or a "9:00" instead of "09:00" surfaced as a raw Postgres parse
   // error naming a column the caller never mentioned.
   assertDateKey(args.date);
+  const endDate =
+    args.end_date == null
+      ? null
+      : storedEndDate(args.date, assertDateKey(args.end_date));
 
   // #702 ③: the times were `required` even for an all-day event, which then
   // threw them away — so a caller had to invent two values to be ignored.
@@ -282,13 +321,14 @@ export async function createScheduleItem(args: {
     assertTimeOfDay(args.end_time, "end_time");
   }
 
-  const id = await insertScheduleItem(args);
+  const id = await insertScheduleItem(args, endDate);
   const { meta, payload } = await getEvent(id);
   return formatItem(meta, payload);
 }
 
 async function insertScheduleItem(
   args: Parameters<typeof createScheduleItem>[0],
+  endDate: string | null,
 ): Promise<string> {
   const id = `si-${randomUUID()}`;
 
@@ -299,6 +339,7 @@ async function insertScheduleItem(
     payloadTable: "events_payload",
     payload: {
       start_at: args.date,
+      end_date: endDate,
       start_time: args.is_all_day ? null : args.start_time,
       end_time: args.is_all_day ? null : args.end_time,
       is_all_day: args.is_all_day ?? false,
@@ -314,30 +355,79 @@ async function insertScheduleItem(
   return id;
 }
 
-export async function updateScheduleItem(args: {
+/**
+ * What an update does to `end_date`; undefined = leave the column alone.
+ *
+ * A move by `date` alone carries the last day along, as dragging the event
+ * does in the app. Both columns go out in one UPDATE, so the table's CHECK
+ * never sees a start past the end. Turned all-day, the event stays on the days
+ * the calendar shows it on, which drops a last day hidden by an end at 0:00.
+ * Given times again, one that ends at 0:00 gets that day back.
+ *
+ * An occurrence of a repeating event is refused before anything is written:
+ * it stands for one day of its series, and the same CHECK would answer with a
+ * raw constraint name.
+ */
+function endDateChange(
+  args: UpdateScheduleArgs,
+  current: EventsPayloadRow,
+): string | null | undefined {
+  if (args.end_date === undefined) {
+    const currentEnd = eventEndDate(current);
+    let end = currentEnd;
+    if (args.is_all_day) {
+      end = allDayEndDate(current);
+    } else if (
+      args.is_all_day === false &&
+      current.is_all_day &&
+      current.routine_item_id === null
+    ) {
+      end = timedEndDate({
+        ...current,
+        start_time: args.start_time ?? current.start_time,
+        end_time: args.end_time ?? current.end_time,
+      });
+    }
+    if (args.date !== undefined && current.start_at !== null && end !== null) {
+      return shiftEndDate(end, current.start_at, args.date);
+    }
+    return end === currentEnd ? undefined : end;
+  }
+  if (args.end_date === null) return null;
+  if (current.routine_item_id !== null) {
+    throw invalidArguments(
+      `${args.id} is one occurrence of a repeating event (routine ${current.routine_item_id}), which takes up one day and cannot have an end_date. Create a one-off event with create_schedule_item for a period instead.`,
+    );
+  }
+  const date = args.date ?? current.start_at;
+  if (date === null) {
+    throw invalidArguments(
+      `${args.id} has no date, so end_date needs date with it`,
+    );
+  }
+  return storedEndDate(date, args.end_date);
+}
+
+interface UpdateScheduleArgs {
   id: string;
   title?: string;
   date?: string;
+  end_date?: string | null;
   start_time?: string;
   end_time?: string;
   memo?: string;
   is_all_day?: boolean;
-}) {
-  // #702 ②: same formats as create_schedule_item, checked the same way —
-  // and before the not-found round trip, since a malformed argument is
-  // wrong whether or not the item exists.
-  if (args.date !== undefined) assertDateKey(args.date);
-  if (args.start_time !== undefined)
-    assertTimeOfDay(args.start_time, "start_time");
-  if (args.end_time !== undefined) assertTimeOfDay(args.end_time, "end_time");
+}
 
-  const { payload: current } = await getEvent(args.id); // not-found guard
-
-  const metaPatch: Record<string, unknown> = {};
-  if (args.title !== undefined) metaPatch.title = args.title;
-
+/** The `events_payload` columns an update writes, given the row as it is. */
+function eventPayloadPatch(
+  args: UpdateScheduleArgs,
+  current: EventsPayloadRow,
+): Record<string, unknown> {
   const payloadPatch: Record<string, unknown> = {};
   if (args.date !== undefined) payloadPatch.start_at = args.date;
+  const endDate = endDateChange(args, current);
+  if (endDate !== undefined) payloadPatch.end_date = endDate;
   if (args.start_time !== undefined) payloadPatch.start_time = args.start_time;
   if (args.end_time !== undefined) payloadPatch.end_time = args.end_time;
   if (args.memo !== undefined) payloadPatch.memo = args.memo;
@@ -366,25 +456,62 @@ export async function updateScheduleItem(args: {
       payloadPatch.end_time = end;
     }
   }
+  return payloadPatch;
+}
 
-  // §10.2: the updated_at bump is unconditional, even for a call that names
-  // no field at all. `updatePayload` would treat "nothing to change" as a
-  // no-op, so the field-less case goes straight to `bumpMeta` and keeps the
-  // LWW cursor moving exactly as this tool always has.
-  if (Object.keys(payloadPatch).length > 0) {
-    await updatePayload(
-      "events_payload",
-      args.id,
-      "event",
-      payloadPatch,
-      metaPatch,
-    );
-  } else {
-    await bumpMeta(args.id, "event", metaPatch);
+/** A second read and write settles one edit made in between; more is a fight. */
+const UPDATE_ATTEMPTS = 2;
+
+export async function updateScheduleItem(args: UpdateScheduleArgs) {
+  // #702 ②: same formats as create_schedule_item, checked the same way —
+  // and before the not-found round trip, since a malformed argument is
+  // wrong whether or not the item exists.
+  if (args.date !== undefined) assertDateKey(args.date);
+  if (args.end_date != null) assertDateKey(args.end_date);
+  if (args.start_time !== undefined)
+    assertTimeOfDay(args.start_time, "start_time");
+  if (args.end_time !== undefined) assertTimeOfDay(args.end_time, "end_time");
+
+  const metaPatch: Record<string, unknown> = {};
+  if (args.title !== undefined) metaPatch.title = args.title;
+
+  for (let attempt = 0; attempt < UPDATE_ATTEMPTS; attempt++) {
+    const { payload: current } = await getEvent(args.id); // not-found guard
+    const payloadPatch = eventPayloadPatch(args, current);
+
+    // §10.2: the updated_at bump is unconditional, even for a call that names
+    // no field at all. `updatePayload` would treat "nothing to change" as a
+    // no-op, so the field-less case goes straight to `bumpMeta` and keeps the
+    // LWW cursor moving exactly as this tool always has.
+    if (Object.keys(payloadPatch).length === 0) {
+      await bumpMeta(args.id, "event", metaPatch);
+    } else {
+      // #3181: the two days are worked out from each other, so they are written
+      // only over the days that were read. Otherwise an end date set in the app
+      // in between is overwritten by one shifted from the days before it.
+      const movesDays =
+        "start_at" in payloadPatch || "end_date" in payloadPatch;
+      const written = await updatePayload(
+        "events_payload",
+        args.id,
+        "event",
+        payloadPatch,
+        metaPatch,
+        movesDays
+          ? { start_at: current.start_at, end_date: current.end_date }
+          : undefined,
+      );
+      if (!written) continue;
+    }
+
+    const { meta, payload } = await getEvent(args.id);
+    return formatItem(meta, payload);
   }
-
-  const { meta, payload } = await getEvent(args.id);
-  return formatItem(meta, payload);
+  throw new Error(
+    `Event ${args.id} had its days changed somewhere else while this update was being written. ` +
+      "Nothing was written. Read it again with list_schedule, then call " +
+      "update_schedule_item with the days it should have now.",
+  );
 }
 
 /**

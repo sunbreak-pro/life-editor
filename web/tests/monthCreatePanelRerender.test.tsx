@@ -138,6 +138,7 @@ const GRID_HANDLERS = {
   // web/tests/calendarLayouts.test.tsx is where the panel is asserted.
   onCreateAt: NOOP,
   onMoveItem: NOOP,
+  onShiftItem: NOOP,
   onResizeItem: NOOP,
   onDropAllDay: NOOP,
 };
@@ -154,6 +155,8 @@ const CREATE_LABELS: ScheduleOverlaysProps["create"]["labels"] = {
   eventPlaceholder: "eventPlaceholder",
   todoPlaceholder: "todoPlaceholder",
   date: "date",
+  startDate: "Start date",
+  endDate: (days) => (days > 1 ? `End date (${days} days)` : "End date"),
   allDay: "allDay",
   startTime: "startTime",
   endTime: "endTime",

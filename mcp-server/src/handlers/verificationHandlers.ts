@@ -6,6 +6,11 @@ import {
   localDayUtcRange,
   localToday,
 } from "../utils/localDate.js";
+import {
+  eventOverlaps,
+  reachesDate,
+  type EventSpanRow,
+} from "../utils/eventSpan.js";
 import type { ItemRole } from "../utils/items.js";
 import {
   assertVerificationMode,
@@ -370,7 +375,11 @@ async function idsOnDate(date: string): Promise<string[]> {
   // A single day stays far below the PostgREST 1000-row cap, so these read
   // in one page — same assumption scheduleHandlers.fetchEvents makes.
   const [events, todos] = await Promise.all([
-    client.from("events_payload").select("item_id").eq("start_at", date),
+    client
+      .from("events_payload")
+      .select("item_id, start_at, end_date, end_time, is_all_day")
+      .lte("start_at", date)
+      .or(reachesDate(date)),
     client
       .from("tasks_payload")
       .select("item_id")
@@ -384,7 +393,9 @@ async function idsOnDate(date: string): Promise<string[]> {
     throw new Error(`read tasks_payload: ${todos.error.message}`);
 
   const rows = [
-    ...((events.data ?? []) as { item_id: string }[]),
+    ...((events.data ?? []) as ({ item_id: string } & EventSpanRow)[]).filter(
+      (row) => eventOverlaps(row, date, date),
+    ),
     ...((todos.data ?? []) as { item_id: string }[]),
   ];
   return [...new Set(rows.map((r) => r.item_id))];

@@ -31,6 +31,7 @@ import {
   DEFAULT_ROUTINE_START_TIME,
   DEFAULT_ROUTINE_END_TIME,
 } from "../utils/routineScheduleSync";
+import { scheduleItemOverlaps } from "../utils/scheduleSpan";
 
 /*
  * DU-C-5: SupabaseScheduleItemsService over items_meta (role='event') +
@@ -68,6 +69,23 @@ function routinePairKey(pair: {
   source_date: string | null;
 }): string {
   return `${pair.routine_item_id}|${pair.source_date}`;
+}
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The `.or()` expression for "reaches `date` or later": an event that starts
+ * on it or after, or one that started before and ends on it or after (#3181).
+ * With `start_at <= <last day>` beside it, that is every event whose days
+ * overlap the period.
+ *
+ * `.or()` takes raw filter text, where `.eq()` and `.gte()` quote their value,
+ * so the date is checked before it goes in.
+ */
+function reachesDate(date: string): string {
+  if (!DATE_KEY.test(date))
+    throw new Error(`fetchScheduleItems: "${date}" is not a YYYY-MM-DD date`);
+  return `start_at.gte.${date},end_date.gte.${date}`;
 }
 
 // Exported for unit tests (mirrors SupabaseRoutinesService / detachRoutine):
@@ -147,18 +165,35 @@ export class SupabaseScheduleItemsService implements ScheduleItemsDataService {
     return out;
   }
 
+  /**
+   * Live events shown on any day of [startDate, endDate] (#3181): one that
+   * started earlier and is still running counts, whole as it is stored.
+   *
+   * The filter on the way out drops what the query cannot see — an event
+   * ending at 0:00 has its end date in the period but is not shown on it — so
+   * a caller that counts these rows counts what the calendar draws.
+   */
+  private async fetchByPeriod(
+    startDate: string,
+    endDate: string,
+    opts: { withDismissed: boolean },
+  ): Promise<ScheduleItem[]> {
+    const reaches = reachesDate(startDate);
+    const items = await this.fetchByPayloadFilter((q) => {
+      const inPeriod = q.lte("start_at", endDate).or(reaches);
+      return opts.withDismissed ? inPeriod : inPeriod.eq("is_dismissed", false);
+    }, false);
+    return items.filter((i) => scheduleItemOverlaps(i, startDate, endDate));
+  }
+
   /** Live events on a specific date (excludes dismissed). */
   async fetchScheduleItemsByDate(date: string): Promise<ScheduleItem[]> {
-    const all = await this.fetchByPayloadFilter(
-      (q) => q.eq("start_at", date).eq("is_dismissed", false),
-      false,
-    );
-    return all;
+    return this.fetchByPeriod(date, date, { withDismissed: false });
   }
 
   /** Live events on a specific date INCLUDING dismissed (Trash-adjacent UI). */
   async fetchScheduleItemsByDateAll(date: string): Promise<ScheduleItem[]> {
-    return this.fetchByPayloadFilter((q) => q.eq("start_at", date), false);
+    return this.fetchByPeriod(date, date, { withDismissed: true });
   }
 
   /** Live events in a date range (inclusive). */
@@ -166,14 +201,7 @@ export class SupabaseScheduleItemsService implements ScheduleItemsDataService {
     startDate: string,
     endDate: string,
   ): Promise<ScheduleItem[]> {
-    return this.fetchByPayloadFilter(
-      (q) =>
-        q
-          .gte("start_at", startDate)
-          .lte("start_at", endDate)
-          .eq("is_dismissed", false),
-      false,
-    );
+    return this.fetchByPeriod(startDate, endDate, { withDismissed: false });
   }
 
   /**
@@ -222,7 +250,10 @@ export class SupabaseScheduleItemsService implements ScheduleItemsDataService {
   /**
    * INSERT items_meta + events_payload with R2 hard-delete recovery.
    * The frontend signature carries (id, date, title, startTime,
-   * endTime, optional routineId/templateId/noteId/isAllDay/content).
+   * endTime, optional routineId/templateId/noteId/isAllDay/content/memo/
+   * endDate). The end date is part of the INSERT rather than a patch after
+   * it: until such a patch landed, an overnight event would be a row that
+   * ends before it starts.
    * templateId / noteId / content are NOT persisted (0008 events_
    * payload drops them by design — see scheduleItemMapper header).
    */
@@ -238,6 +269,7 @@ export class SupabaseScheduleItemsService implements ScheduleItemsDataService {
     isAllDay?: boolean,
     content?: string,
     memo?: string,
+    endDate?: string,
   ): Promise<ScheduleItem> {
     void templateId; // dropped — no events_payload column
     void noteId; // dropped — events<->notes use wiki_tag_connections
@@ -250,6 +282,7 @@ export class SupabaseScheduleItemsService implements ScheduleItemsDataService {
       title,
       startTime,
       endTime,
+      endDate,
       completed: false,
       completedAt: null,
       routineId: routineId ?? null,
@@ -322,6 +355,7 @@ export class SupabaseScheduleItemsService implements ScheduleItemsDataService {
         | "isAllDay"
         | "content"
         | "date"
+        | "endDate"
         | "reminderOffset"
       >
     >,

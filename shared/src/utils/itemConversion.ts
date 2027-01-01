@@ -1,6 +1,7 @@
 import type { TodoNode } from "../types/todoTree";
 import type { ScheduleItem } from "../types/schedule";
 import { collectDescendantIds } from "./getDescendantTodos";
+import { laterEndDate } from "./scheduleSpan";
 import { localDateTimeToISO, todosToCalendarChips } from "./todoCalendarChips";
 
 /*
@@ -78,6 +79,8 @@ export interface EventPlacement {
   /** Local HH:MM ("00:00" for an all-day landing). */
   startTime: string;
   endTime: string;
+  /** Last day, inclusive (#3181). Only an undo has one: a Todo sits on one day. */
+  endDate?: string;
   isAllDay: boolean;
 }
 
@@ -124,8 +127,17 @@ export interface EventSlot {
   /** Local HH:MM, or null. */
   startTime: string | null;
   endTime: string | null;
+  /** Last day, inclusive (#3181). Absent / null for a one-day event. */
+  endDate?: string | null;
   isAllDay: boolean;
 }
+
+/**
+ * Where a Todo's block ends when the event it came from ran past the day.
+ * A minute short of midnight: an end at 0:00 is a time on the NEXT day, and the
+ * grids read its "00:00" as a block that ends before it starts.
+ */
+const LAST_TIME_OF_DAY = "23:59";
 
 /** Where a converted event lands as a todo chip (tasks_payload's own shape). */
 export interface TodoChipSlot {
@@ -146,6 +158,10 @@ export interface TodoChipSlot {
  * So an 8/20 10:00 event becomes an 8/20 10:00 Todo chip: the calendar looks
  * almost unchanged and only the item's NATURE has changed. The repeat is still
  * dropped: an occurrence of a series leaves it before it is converted (#2934).
+ *
+ * So is the end date (#3181): a Todo sits on one day, and that is the event's
+ * first. A timed event keeps what it had of that day — from its start to the
+ * day's end, not to an end time that belongs to another day.
  *
  * LOCAL → UTC, through the same `localDateTimeToISO` the drag/resize writes
  * use, so the chip re-derives on the slot it was given rather than one time
@@ -168,12 +184,16 @@ export function eventToTodoSlot(slot: EventSlot): TodoChipSlot {
 
   const startTime = slot.startTime ?? "00:00";
   const scheduledAt = localDateTimeToISO(slot.date, startTime);
+  const endTime =
+    laterEndDate(slot.date, slot.endDate) !== undefined
+      ? LAST_TIME_OF_DAY
+      : slot.endTime;
   const scheduledEndAt =
-    slot.endTime && slot.endTime > startTime
-      ? localDateTimeToISO(slot.date, slot.endTime)
+    endTime && endTime > startTime
+      ? localDateTimeToISO(slot.date, endTime)
       : undefined;
-  // A missing or degenerate end (an event model has no overnight span — the
-  // grids read an end at or before the start as zero-length) is dropped rather
+  // A missing or degenerate end (on one day, the grids read an end at or before
+  // the start as zero-length) is dropped rather
   // than carried over: with no end the chip draws its default 60-minute block,
   // whereas a zero-length one is rescued into an ALL-DAY chip, which would move
   // the item off the time it was converted at.
@@ -238,6 +258,7 @@ export function eventRestore(before: ScheduleItem): EventRestore {
       date: before.date,
       startTime: before.startTime,
       endTime: before.endTime,
+      ...(before.endDate !== undefined ? { endDate: before.endDate } : {}),
       isAllDay: before.isAllDay ?? false,
     },
     dismissed: before.isDismissed === true,

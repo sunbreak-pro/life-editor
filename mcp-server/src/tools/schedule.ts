@@ -18,6 +18,7 @@ export const SCHEDULE_TOOLS: ToolDefinition[] = [
     description:
       "List schedule items and scheduled todos for a specific date or date range. " +
       "Pass either date (one day) or start_date AND end_date (a range) — half a range, or both forms at once, is an error rather than a silent fallback to today. Omit all three for today. " +
+      "An event that runs over several days is returned once if any of its days is in the period, including one that started before it: date is its first day, endDate its last (null for a one-day event), startTime the time on the first day and endTime the time on the last. " +
       "An item with a non-null routineId is one occurrence of a repeating event; pass that id to get_routine for the series.",
     inputSchema: {
       type: "object" as const,
@@ -44,13 +45,18 @@ export const SCHEDULE_TOOLS: ToolDefinition[] = [
   defineTool({
     name: "create_schedule_item",
     description:
-      "Create a new schedule item (event) on the calendar. start_time and end_time are required unless is_all_day is true (an all-day event stores no times). This creates a one-off event; for a repeating one use create_routine.",
+      "Create a new schedule item (event) on the calendar. start_time and end_time are required unless is_all_day is true (an all-day event stores no times). Pass end_date for an event that runs over several days or past midnight. This creates a one-off event; for a repeating one use create_routine.",
     inputSchema: {
       type: "object" as const,
       properties: {
         date: {
           type: "string",
-          description: "Date in YYYY-MM-DD format",
+          description: "Date in YYYY-MM-DD format (the first day)",
+        },
+        end_date: {
+          type: "string",
+          description:
+            "Last day of the event, YYYY-MM-DD, inclusive. Omit for a one-day event. end_time is then the time on this day, so 22:00 to 06:00 with end_date on the next day is an overnight event.",
         },
         title: { type: "string", description: "Event title" },
         start_time: {
@@ -84,7 +90,7 @@ export const SCHEDULE_TOOLS: ToolDefinition[] = [
   defineTool({
     name: "update_schedule_item",
     description:
-      "Update an existing schedule item. Only provide fields you want to change. Setting is_all_day true clears the times; setting it false requires times (supplied here or already stored).",
+      "Update an existing schedule item. Only provide fields you want to change. Setting is_all_day true clears the times; setting it false requires times (supplied here or already stored). Changing only date moves the whole event: one that runs over several days keeps its length.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -93,6 +99,11 @@ export const SCHEDULE_TOOLS: ToolDefinition[] = [
         date: {
           type: "string",
           description: "New date (YYYY-MM-DD) — moves the event",
+        },
+        end_date: {
+          type: "string",
+          description:
+            "New last day of the event, YYYY-MM-DD, inclusive; end_time is the time on this day. Pass null, or the same day as date, to make it a one-day event. Not accepted for an occurrence of a repeating event (non-null routineId).",
         },
         start_time: {
           type: "string",

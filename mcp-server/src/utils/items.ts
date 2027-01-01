@@ -147,6 +147,14 @@ export async function bumpMeta(
  * Patch a payload row and bump its meta parent in one call. An update that
  * changes nothing is a no-op: bumping `updated_at` for an empty patch would
  * move the LWW cursor and make other devices refetch for nothing.
+ *
+ * `readValues` is for a patch worked out from values read earlier (#3181). The
+ * row is written only while it still holds them, and the answer is false, with
+ * neither row touched, when it does not. The condition is on those columns and
+ * not on `items_meta.updated_at`, which is what writeNoteContent checks: the
+ * app moves an event's `updated_at` BEFORE it writes the payload, so a read
+ * between its two writes pairs the new version with the old dates, and the
+ * version would go on matching after the dates had changed.
  */
 export async function updatePayload(
   table: string,
@@ -154,23 +162,30 @@ export async function updatePayload(
   role: ItemRole,
   payloadPatch: Record<string, unknown>,
   metaPatch: Record<string, unknown> = {},
-): Promise<void> {
+  readValues?: Record<string, string | null>,
+): Promise<boolean> {
   if (
     Object.keys(payloadPatch).length === 0 &&
     Object.keys(metaPatch).length === 0
   ) {
-    return;
+    return true;
   }
 
   if (Object.keys(payloadPatch).length > 0) {
     const { client } = await getSupabase();
-    const { error } = await client
-      .from(table)
-      .update(payloadPatch)
-      .eq("item_id", id);
+    let write = client.from(table).update(payloadPatch).eq("item_id", id);
+    for (const [column, value] of Object.entries(readValues ?? {})) {
+      // SQL's `= NULL` is never true, so an unset column needs IS NULL.
+      write = value === null ? write.is(column, null) : write.eq(column, value);
+    }
+    const { data, error } = await (readValues
+      ? write.select("item_id")
+      : write);
     if (error) throw new Error(`update ${table}: ${error.message}`);
+    if (readValues && (data ?? []).length === 0) return false;
   }
   await bumpMeta(id, role, metaPatch);
+  return true;
 }
 
 /**

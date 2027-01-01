@@ -1,9 +1,4 @@
-import {
-  useState,
-  type ComponentProps,
-  type JSX,
-  type ReactNode,
-} from "react";
+import { useState, type ComponentProps, type JSX, type ReactNode } from "react";
 import {
   CalendarPlus,
   Copy,
@@ -34,6 +29,7 @@ import {
   type ItemAction,
   type ItemCreateRepeatField,
   type ScheduleFilterConditions,
+  scheduleItemLastDate,
   type ScheduleItem,
   type TagFilterPanelProps,
   type TodoCalendarChip,
@@ -41,6 +37,7 @@ import {
 import { formatDayParts } from "./scheduleCopy";
 import {
   SCHEDULE_ITEM_PANEL_WIDTH,
+  endsOnLaterDay,
   eventQuickEditPatch,
   eventQuickEditValue,
   todoChipPanelModel,
@@ -309,6 +306,26 @@ export function ScheduleOverlays({
       time,
     });
 
+  // #3181: an event of several days names the last one too. The line has no
+  // other place for it, and "13:00–11:00" beside one day reads as a mistake.
+  const eventWhen = (item: ScheduleItem): string => {
+    const allDay = t("scheduleScreen.allDay");
+    if (!endsOnLaterDay(item)) {
+      return bubbleWhen(
+        item.date,
+        item.isAllDay ? allDay : `${item.startTime}–${item.endTime}`,
+      );
+    }
+    const from = item.isAllDay
+      ? t("scheduleScreen.bubbleDay", formatDayParts(i18n.language, item.date))
+      : bubbleWhen(item.date, item.startTime);
+    const to = bubbleWhen(
+      scheduleItemLastDate(item),
+      item.isAllDay ? allDay : item.endTime,
+    );
+    return `${from} – ${to}`;
+  };
+
   // #2564: the todo rows come from todoChipPanelModel, which stays free of
   // React nodes; the icons are a look this bubble adds, so they are put on
   // here by id.
@@ -476,12 +493,7 @@ export function ScheduleOverlays({
             kind={selectedKind}
             kindLabel={kindLabels[selectedKind]}
             title={popover.selected.title || t("scheduleCalendar.newEvent")}
-            when={bubbleWhen(
-              popover.selected.date,
-              popover.selected.isAllDay
-                ? t("scheduleScreen.allDay")
-                : `${popover.selected.startTime}–${popover.selected.endTime}`,
-            )}
+            when={eventWhen(popover.selected)}
             tags={popover.selectedTags}
             memo={popover.selected.memo}
           />
@@ -495,6 +507,7 @@ export function ScheduleOverlays({
                 value: selectedQuickEdit,
                 labels: quickEditLabels,
                 formatDuration: create.formatDuration,
+                endsOnLaterDay: endsOnLaterDay(popover.selected),
                 onCommit: (next) => {
                   const patch = eventQuickEditPatch(popover.selected!, next);
                   if (patch)

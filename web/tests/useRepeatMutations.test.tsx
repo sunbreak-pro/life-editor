@@ -148,6 +148,7 @@ function renderRepeat(
         opts?: { keepItemIds?: string[]; reversible?: boolean },
       ) => Promise<{
         deletedScheduleItemIds: string[];
+        endDateNotRestored?: boolean;
         reversal: {
           undo: () => Promise<void>;
           redo: () => Promise<void>;
@@ -968,6 +969,77 @@ describe("what lands on the undo history", () => {
       await h.pushed[0].command.redo();
     });
     expect(h.convertEventToRoutine).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the seed its last day back in the detach that undoes the repeat (#3181)", async () => {
+    const h = renderRepeat({
+      selected: occurrence({ routineId: null, endDate: "2099-01-03" }),
+    });
+
+    await act(async () => {
+      h.hook.result.current.handleChangeRepeat({ frequencyType: "daily" });
+    });
+    await waitFor(() => expect(h.pushed).toHaveLength(1));
+    // On the grid it is a one-day occurrence at once, as it is in the DB.
+    expect(h.patchRange).toHaveBeenCalledWith(
+      "occ-1",
+      expect.objectContaining({ routineId: "routine-new", endDate: undefined }),
+    );
+    expect("endDate" in h.patchRange.mock.calls[0][1]).toBe(true);
+    await act(async () => {
+      await h.pushed[0].command.undo();
+    });
+
+    expect(h.detachRoutine).toHaveBeenCalledWith("routine-new", undefined, {
+      keepItemIds: ["occ-1"],
+      restoreEndDate: { itemId: "occ-1", endDate: "2099-01-03" },
+    });
+  });
+
+  // The undo did happen, so it must not throw; but the event is short of its
+  // last days, and the "undone" notice alone would say it is back as it was.
+  it("says so when that detach could not give the last day back (#3181)", async () => {
+    const h = renderRepeat({
+      selected: occurrence({ routineId: null, endDate: "2099-01-03" }),
+    });
+
+    await act(async () => {
+      h.hook.result.current.handleChangeRepeat({ frequencyType: "daily" });
+    });
+    await waitFor(() => expect(h.pushed).toHaveLength(1));
+    h.detachRoutine.mockResolvedValueOnce({
+      deletedScheduleItemIds: [],
+      endDateNotRestored: true,
+      reversal: null,
+    });
+    await act(async () => {
+      await h.pushed[0].command.undo();
+    });
+
+    expect(h.onRepeatConvertFailed.mock.calls).toEqual([["end-date"]]);
+  });
+
+  // The same press moved the first day, perhaps past the old last one. The
+  // field edit's own undo holds both days; this one must not write half of them.
+  it("leaves the last day out of that detach when the press dropped it (#3181)", async () => {
+    const h = renderRepeat({
+      selected: occurrence({ routineId: null, endDate: "2099-01-03" }),
+    });
+
+    await act(async () => {
+      h.hook.result.current.handleChangeRepeat(
+        { frequencyType: "daily" },
+        { date: "2099-01-05", endDate: undefined },
+      );
+    });
+    await waitFor(() => expect(h.pushed).toHaveLength(1));
+    await act(async () => {
+      await h.pushed[0].command.undo();
+    });
+
+    expect(h.detachRoutine).toHaveBeenCalledWith("routine-new", undefined, {
+      keepItemIds: ["occ-1"],
+    });
   });
 
   it("records turning a repeat OFF as one command that converts back on undo", async () => {

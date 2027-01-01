@@ -206,6 +206,8 @@ export interface UseRepeatMutationsArgs {
   //                   the existing days rather than at the edit as a whole.
   //   "delete" / "delete-future" / "detach" — a series delete or split that
   //                   did not land (#1642 P5). See useScheduleWriteErrors.
+  //   "end-date"    — undoing a conversion landed, but the end date the event
+  //                   had before it could not be put back (#3181).
   onRepeatConvertFailed: (reason: RepeatFailureReason) => void;
   /**
    * Apply a patch to ONE occurrence, provider first (#568 order invariant).

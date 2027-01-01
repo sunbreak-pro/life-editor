@@ -1252,6 +1252,9 @@ describe("the event editor and the todo panel share their parts (#2936)", () => 
           title: "Event title",
           heading: "Edit event",
           date: "Date",
+          startDate: "Start date",
+          endDate: (days) =>
+            days > 1 ? `End date (${days} days)` : "End date",
           allDay: "All day",
           startTime: "Start",
           endTime: "End",
@@ -1305,7 +1308,11 @@ describe("the event editor and the todo panel share their parts (#2936)", () => 
     const same = (pick: (q: typeof event) => HTMLElement) =>
       expect(pick(todo).className).toBe(pick(event).className);
     same((q) => q.getByRole("switch", { name: "All day" }));
-    same((q) => q.getByText("Date"));
+    // Not its caption: an event names two days there since #3181, and
+    // "truncate" is what keeps the second of those on one line.
+    expect(event.getByText("Start date")).toHaveClass(
+      ...todo.getByText("Date").className.split(" "),
+    );
     same((q) => q.getByRole("button", { name: "Delete" }));
     same((q) => q.getByRole("button", { name: "Cancel" }));
     same((q) => q.getByRole("button", { name: "Save" }));

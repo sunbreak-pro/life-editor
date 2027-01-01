@@ -130,6 +130,62 @@ describe("eveningEvents", () => {
     expect(keys).toEqual(["event:now"]);
   });
 
+  it("prints an event of several days as the day's part of it (#3181)", () => {
+    const spans = [
+      event({
+        id: "trip",
+        date: "2026-09-28",
+        endDate: "2026-10-02",
+        isAllDay: true,
+      }),
+      event({
+        id: "bus",
+        date: "2026-09-29",
+        startTime: "22:30",
+        endDate: DAY,
+        endTime: "07:10",
+      }),
+      event({
+        id: "camp",
+        date: "2026-09-29",
+        startTime: "10:00",
+        endDate: "2026-10-01",
+      }),
+      event({
+        id: "over",
+        date: "2026-09-28",
+        startTime: "20:00",
+        endDate: DAY,
+        endTime: "00:00",
+      }),
+      event({
+        id: "tonight",
+        startTime: "22:30",
+        endDate: "2026-10-01",
+        endTime: "07:10",
+      }),
+    ];
+    const input = {
+      dateKey: DAY,
+      dayStartHour: 0,
+      scheduleItems: spans,
+      todos: [],
+    };
+    expect(
+      eveningEvents({ ...input, now: new Date(at(15)) }).map((r) => [
+        r.key,
+        r.startTime,
+      ]),
+    ).toEqual([
+      ["event:trip", null],
+      ["event:camp", null],
+      ["event:bus", "00:00"],
+    ]);
+    // Every one the day holds, tonight's included, and not the one that was
+    // over at midnight.
+    expect(eveningDayCounts(input).events).toBe(4);
+  });
+
   it("orders a tie event → done", () => {
     const tie = eveningEvents({
       dateKey: DAY,

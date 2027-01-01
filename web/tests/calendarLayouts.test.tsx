@@ -147,6 +147,7 @@ function renderDesktop(
     onMonthCreate: vi.fn(),
     onCreateAt: vi.fn(),
     onMoveItem: vi.fn(),
+    onShiftItem: vi.fn(),
     onResizeItem: vi.fn(),
     onDropAllDay: vi.fn(),
   };

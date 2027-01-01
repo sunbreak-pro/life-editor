@@ -18,7 +18,9 @@ import {
   useMinuteClock,
   useHolidayColorPref,
   useHolidayVisibilityPref,
+  expandScheduleItems,
   isTodoChip,
+  scheduleItemOverlaps,
   unwrapTodoChipId,
   type EventEditorItem,
   type DataService,
@@ -339,6 +341,7 @@ export function CalendarTab({
     handleDuplicateError,
     handleDuplicateTagsError,
     handleCreateError,
+    handleUpdateError,
   } = useScheduleWriteErrors(showToast);
   // #2005: the tags a duplicate can carry, on the create's one undo entry.
   const { tagCountOf, tagsOf, liveTagIdsOf, copyTagsFrom } =
@@ -631,6 +634,7 @@ export function CalendarTab({
     handleUpdate,
     handleCreate,
     handleMoveItem,
+    handleShiftItem,
     handleResizeItem,
     handleDropAllDay,
     handleDelete,
@@ -674,6 +678,7 @@ export function CalendarTab({
     onRepeatConvertFailed: handleRepeatConvertError,
     onDuplicateFailed: handleDuplicateError,
     onCreateFailed: handleCreateError,
+    onUpdateFailed: handleUpdateError,
     copyTagsFrom,
     // #1638: the repeat layer records its own history — turning a repeat on or
     // off, the rhythm change and the series-wide edits, one command per act.
@@ -804,6 +809,7 @@ export function CalendarTab({
     todayAgenda,
     originDetail,
   } = useScheduleTodayAgenda({
+    today,
     contextItems,
     todayTodoChips,
     undismiss,
@@ -948,10 +954,15 @@ export function CalendarTab({
    */
   const narrowDay = useMemo(() => {
     if (isWide) return null;
-    const items = rangeItems.filter((i) => i.date === anchorDate);
+    const items = rangeItems.filter((i) =>
+      scheduleItemOverlaps(i, anchorDate, anchorDate),
+    );
     const chips = rangeTodoChips.filter((c) => c.date === anchorDate);
     const shown = filterDayRows(items, chips);
-    const agenda = toAgenda(shown.items, shown.todoChips);
+    const agenda = toAgenda(
+      expandScheduleItems(shown.items, anchorDate, anchorDate),
+      shown.todoChips,
+    );
     return {
       agenda,
       filteredOut: emptiedByFilters(items.length + chips.length, agenda.length),
@@ -1355,6 +1366,7 @@ export function CalendarTab({
             onMonthCreate: handleMonthCreate,
             onCreateAt: handleGridCreateAt,
             onMoveItem: handleMoveItem,
+            onShiftItem: handleShiftItem,
             onResizeItem: handleResizeItem,
             onDropAllDay: handleDropAllDay,
             onDropTodo: handleTodoCalendarDrop,

@@ -8,11 +8,13 @@ import {
   useState,
 } from "react";
 import {
+  addDaysKey,
   applyCalendarLens,
   applyKindFilter,
   applyRepeatFilter,
   buildItemTagColors,
   buildTagMemberIds,
+  expandScheduleItems,
   pickGroupTagIds,
   type MonthGridItem,
   type ScheduleItem,
@@ -153,6 +155,9 @@ export interface UseScheduleGridFiltersArgs {
    */
   filterState?: ScheduleFilterState | null;
 }
+
+/** Six weeks: the most a month grid draws on either side of the window. */
+const MONTH_GRID_DAYS = 42;
 
 /** Stable empty list, so hiding holidays does not remount the two grids. */
 const NO_HOLIDAYS: ReturnType<typeof toHolidayGridItems> = [];
@@ -401,6 +406,25 @@ export function useScheduleGridFilters({
     selectedTagIds.length;
 
   /*
+   * #3181: an event of several days is cut into one row a day HERE, after the
+   * filters, so the counts above keep counting events and not the days they
+   * cover. `rangeItems` is what every write reads, and never holds a cut row.
+   *
+   * Cut wider than the window: paging moves the window first, and the month
+   * being left is still on screen as it slides out (#3002), drawn from the
+   * rows of its own days until the new month's arrive.
+   */
+  const displayRows = useMemo(
+    () =>
+      expandScheduleItems(
+        gridRangeItems,
+        addDaysKey(rangeStart, -MONTH_GRID_DAYS),
+        addDaysKey(rangeEnd, MONTH_GRID_DAYS),
+      ),
+    [gridRangeItems, rangeStart, rangeEnd],
+  );
+
+  /*
    * Holidays go FIRST on both surfaces, and on the month grid that is not a
    * cosmetic choice: a Desktop cell draws two chips and folds the rest into
    * "他 N 件" (monthCellFold), in the order the host hands them over. Appended
@@ -412,16 +436,16 @@ export function useScheduleGridFilters({
   const gridItems = useMemo<WeekTimeGridItem[]>(
     () => [
       ...holidayItems,
-      ...toWeekGridItems(gridRangeItems, gridTodoChips, tagColors),
+      ...toWeekGridItems(displayRows, gridTodoChips, tagColors),
     ],
-    [gridRangeItems, gridTodoChips, tagColors, holidayItems],
+    [displayRows, gridTodoChips, tagColors, holidayItems],
   );
   const monthItems = useMemo<MonthGridItem[]>(
     () => [
       ...holidayItems,
-      ...toMonthGridItems(gridRangeItems, gridTodoChips, tagColors),
+      ...toMonthGridItems(displayRows, gridTodoChips, tagColors),
     ],
-    [gridRangeItems, gridTodoChips, tagColors, holidayItems],
+    [displayRows, gridTodoChips, tagColors, holidayItems],
   );
 
   /**

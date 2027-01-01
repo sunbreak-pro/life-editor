@@ -212,6 +212,38 @@ describe("eventToTodoSlot (#739)", () => {
     });
   });
 
+  it("keeps the first day of a timed event that runs over several (#3181)", () => {
+    // 06:00 is a time on the last day; on the first it would end the block
+    // before it starts.
+    for (const endTime of ["06:00", "23:30"]) {
+      const slot = eventToTodoSlot({
+        date: "2026-08-20",
+        startTime: "22:00",
+        endTime,
+        endDate: "2026-08-22",
+        isAllDay: false,
+      });
+      expect(chipFor(slot)).toMatchObject({
+        date: "2026-08-20",
+        startTime: "22:00",
+        endTime: "23:59",
+        isAllDay: false,
+      });
+    }
+  });
+
+  it("keeps the first day of an all-day event that runs over several (#3181)", () => {
+    const slot = eventToTodoSlot({
+      date: "2026-08-20",
+      startTime: null,
+      endTime: null,
+      endDate: "2026-08-22",
+      isAllDay: true,
+    });
+    expect(slot.scheduledEndAt).toBeUndefined();
+    expect(chipFor(slot)).toMatchObject({ date: "2026-08-20", isAllDay: true });
+  });
+
   it("leaves a dateless event unplaced", () => {
     expect(
       eventToTodoSlot({
@@ -313,6 +345,14 @@ describe("eventRestore (#997)", () => {
       endTime: "14:45",
       isAllDay: false,
     });
+  });
+
+  it("hands back the last day, and no key for a one-day event (#3181)", () => {
+    expect(
+      eventRestore(event({ date: "2026-08-14", endDate: "2026-08-16" }))
+        .placement.endDate,
+    ).toBe("2026-08-16");
+    expect("endDate" in eventRestore(event()).placement).toBe(false);
   });
 
   it("recovers an end time the forward conversion threw away", () => {
