@@ -41,10 +41,22 @@ export function reachesDate(date: string): string {
 }
 
 /**
- * Whether the calendar shows the event on any day of [startDate, endDate].
- * One ending at 0:00 is over the moment its last day begins, so it is not
- * shown on that day; the query cannot tell, which is why rows are checked
- * again after it.
+ * The end date of an event as it becomes all-day, null for one day. One ending
+ * at 0:00 is over the moment its last day begins, so the calendar does not show
+ * it there; an all-day event is shown on every day it has, and would gain that
+ * one. Goes back to `eventEndDate` for an event that is all-day already.
+ */
+export function allDayEndDate(row: EventSpanRow): string | null {
+  const last = eventEndDate(row);
+  if (last === null || row.is_all_day || row.end_time !== "00:00") return last;
+  const shown = addDays(last, -1);
+  return shown === row.start_at ? null : shown;
+}
+
+/**
+ * Whether the calendar shows the event on any day of [startDate, endDate]. The
+ * query cannot tell a last day hidden by an end at 0:00 (`allDayEndDate`),
+ * which is why rows are checked again after it.
  */
 export function eventOverlaps(
   row: EventSpanRow,
@@ -52,10 +64,7 @@ export function eventOverlaps(
   endDate: string,
 ): boolean {
   if (row.start_at === null || row.start_at > endDate) return false;
-  const last = eventEndDate(row);
-  if (last === null) return row.start_at >= startDate;
-  const endsAtMidnight = !row.is_all_day && row.end_time === "00:00";
-  return (endsAtMidnight ? addDays(last, -1) : last) >= startDate;
+  return (allDayEndDate(row) ?? row.start_at) >= startDate;
 }
 
 /** `endDate` moved by as many days as the event goes from `from` to `to`. */

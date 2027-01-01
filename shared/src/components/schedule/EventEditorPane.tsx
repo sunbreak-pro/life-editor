@@ -34,7 +34,11 @@ import {
   timedSpanForAllDayOff,
   timesWithinOneDay,
 } from "../../utils/scheduleAllDay";
-import { laterEndDate } from "../../utils/scheduleSpan";
+import {
+  allDayEndDate,
+  laterEndDate,
+  timedEndDate,
+} from "../../utils/scheduleSpan";
 import { seedFrequencyPatch } from "../../utils/routineFrequency";
 import { isImeComposing } from "../../utils/imeGuard";
 import {
@@ -767,20 +771,29 @@ function EventEditorFields({
     setEdits((prev) => ({ ...prev, ...patch }));
 
   const toggleAllDay = () => {
+    // #3181: the days the event is on stay as they are, which for an end at
+    // 0:00 means another end date. Left out when it does not move: an end date
+    // among the edits is what has a one-day row's odd times corrected.
+    const placed = { ...draft, date: draft.date || item.date };
+    const endDate = repeats
+      ? undefined
+      : (draft.isAllDay ? timedEndDate : allDayEndDate)(placed);
+    const moved = endDate === draft.endDate ? {} : { endDate };
     if (!draft.isAllDay) {
-      edit({ isAllDay: true });
+      edit({ isAllDay: true, ...moved });
       return;
     }
     // Turning it OFF has to hand back a usable span: a row created as all-day
     // can carry no times at all, and a blank start leaves it unrenderable on
     // the time grid. Same shared helper the host used to call.
     const span = timedSpanForAllDayOff(draft.startTime, draft.endTime);
-    // #3181: the end of a later day may come before the start, so a usable one
-    // stays as it is.
+    // The end of a later day may come before the start, so a usable one stays
+    // as it is.
     const keepsEnd =
-      draft.endDate !== undefined && parseTimeInput(draft.endTime) !== null;
+      endDate !== undefined && parseTimeInput(draft.endTime) !== null;
     edit({
       isAllDay: false,
+      ...moved,
       startTime: span.startTime,
       endTime: keepsEnd ? draft.endTime : span.endTime,
     });

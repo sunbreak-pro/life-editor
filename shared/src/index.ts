@@ -691,6 +691,7 @@ export { makeOptimisticScheduleItem } from "./utils/scheduleDraft";
 export {
   scheduleItemLastDate,
   scheduleItemOverlaps,
+  allDayEndDate,
   expandScheduleItems,
   shiftScheduleItem,
   type ScheduleItemSpan,

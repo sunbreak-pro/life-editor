@@ -1,10 +1,12 @@
 // @vitest-environment node (#1079 — this suite touches no DOM)
 import { describe, it, expect } from "vitest";
 import {
+  allDayEndDate,
   expandScheduleItems,
   scheduleItemLastDate,
   scheduleItemOverlaps,
   shiftScheduleItem,
+  timedEndDate,
 } from "../src/utils/scheduleSpan";
 import { daysBetweenKeys } from "../src/utils/scheduleGridLayout";
 import type { ScheduleDisplayItem, ScheduleItem } from "../src/types/schedule";
@@ -317,5 +319,39 @@ describe("daysBetweenKeys", () => {
     expect(daysBetweenKeys("2028-02-28", "2028-03-01")).toBe(2);
     expect(daysBetweenKeys("2026-10-13", "2026-10-10")).toBe(-3);
     expect(daysBetweenKeys("2026-10-10", "2026-10-10")).toBe(0);
+  });
+});
+
+describe("all-day on and off", () => {
+  const days = (i: ScheduleItem) =>
+    expandScheduleItems([i], ...MONTH).map((r) => r.date);
+
+  it.each([
+    ["ends in the day", trip],
+    ["ends at 0:00", item({ endTime: "00:00", endDate: "2026-10-13" })],
+    ["ends at 0:00 of the next day", party],
+    ["is one day", item({ endTime: "19:00" })],
+  ])("keeps the days of an event that %s, both ways", (_name, timed) => {
+    const allDay = {
+      ...timed,
+      isAllDay: true,
+      endDate: allDayEndDate(timed),
+    };
+    expect(days(allDay)).toEqual(days(timed));
+    expect(timedEndDate(allDay)).toBe(timed.endDate);
+  });
+
+  it("leaves an all-day event's end date alone when it is on already", () => {
+    const allDay = item({
+      isAllDay: true,
+      endTime: "00:00",
+      endDate: "2026-10-13",
+    });
+    expect(allDayEndDate(allDay)).toBe("2026-10-13");
+  });
+
+  it("gives no second day to a one-day row that holds 0:00 twice", () => {
+    const row = item({ isAllDay: true, startTime: "00:00", endTime: "00:00" });
+    expect(timedEndDate(row)).toBeUndefined();
   });
 });

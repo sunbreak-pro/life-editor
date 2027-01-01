@@ -968,6 +968,49 @@ describe("EventEditorPane — date + all-day (#469 → #628 drafts)", () => {
       expect(onSave).toHaveBeenCalledWith("m1", { isAllDay: false });
     });
 
+    // Its last day is not on the calendar, and all-day would put it there.
+    it.each([
+      ["several days", "2026-08-02", "2026-08-01"],
+      ["the one evening", "2026-07-31", undefined],
+    ])(
+      "stays on %s as all-day goes on, for an end at 0:00",
+      (_name, stored, shown) => {
+        const { onSave } = setup({
+          ...busItem,
+          endTime: "00:00",
+          endDate: stored,
+        });
+        const allDay = screen.getByRole("switch", { name: "All-day" });
+
+        fireEvent.click(allDay);
+        expect(endDay()).toHaveValue(shown ?? "2026-07-30");
+        fireEvent.click(saveButton());
+        const sent = onSave.mock.calls[0][1];
+        expect(sent).toEqual({ isAllDay: true, endDate: shown });
+        expect("endDate" in sent).toBe(true);
+
+        // Back off within the same draft: nothing is left to save.
+        fireEvent.click(allDay);
+        expect(endDay()).toHaveValue(stored);
+        expect(saveButton()).toBeDisabled();
+      },
+    );
+
+    it("keeps an end date picked after all-day went on", () => {
+      const { onSave } = setup({
+        ...busItem,
+        endTime: "00:00",
+        endDate: "2026-08-02",
+      });
+      fireEvent.click(screen.getByRole("switch", { name: "All-day" }));
+      setDay(endDay(), "2026-08-05");
+      fireEvent.click(saveButton());
+      expect(onSave).toHaveBeenCalledWith("m1", {
+        isAllDay: true,
+        endDate: "2026-08-05",
+      });
+    });
+
     it("offers none on an occurrence of a series", () => {
       renderPane(routineItem, { canEditDate: true });
       expect(screen.getByLabelText("Date")).toBeInTheDocument();

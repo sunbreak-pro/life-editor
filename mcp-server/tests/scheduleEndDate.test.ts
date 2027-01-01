@@ -98,7 +98,7 @@ function assertChecksHold(): void {
     if (end === null) continue;
     expect(end).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(r.start_at).not.toBeNull();
-    expect(end >= (r.start_at as string)).toBe(true);
+    expect(end > (r.start_at as string)).toBe(true);
     expect(r.routine_item_id).toBeNull();
   }
 }
@@ -179,6 +179,54 @@ describe("update_schedule_item on an event that runs over several days", () => {
       .filter((w) => w.table === "events_payload")
       .map((w) => w.values);
     expect(patches).toEqual([{ start_at: date, end_date: end }]);
+    assertChecksHold();
+  });
+
+  // The calendar shows no last day for an end at 0:00; all-day shows them all.
+  it.each([
+    ["the last day shown", { end_date: "2026-09-14" }, {}, "2026-09-13"],
+    ["one day", { end_date: "2026-09-11" }, {}, null],
+    [
+      "as many days, moved with date",
+      { end_date: "2026-09-14" },
+      { date: "2026-09-20" },
+      "2026-09-23",
+    ],
+    [
+      "the last day it is given",
+      { end_date: "2026-09-14" },
+      { end_date: "2026-09-14" },
+      "2026-09-14",
+    ],
+    [
+      "its last day when it ends in the day",
+      { end_date: "2026-09-14", end_time: "06:00" },
+      {},
+      "2026-09-14",
+    ],
+    [
+      "its last day when it is all-day already",
+      { end_date: "2026-09-14", is_all_day: true },
+      {},
+      "2026-09-14",
+    ],
+  ])("turned all-day, runs to %s", async (_name, over, args, end) => {
+    install([
+      event("si-1", "2026-09-10", {
+        start_time: "22:00",
+        end_time: "00:00",
+        ...over,
+      }),
+    ]);
+
+    const updated = await call("update_schedule_item", {
+      id: "si-1",
+      is_all_day: true,
+      ...args,
+    });
+
+    expect(updated.endDate).toBe(end);
+    expect(row("si-1").end_date).toBe(end);
     assertChecksHold();
   });
 

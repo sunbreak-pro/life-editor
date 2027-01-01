@@ -59,6 +59,28 @@ function lastShownDate(item: ScheduleItemSpan): string {
     : last;
 }
 
+/**
+ * The end date of an event as it becomes all-day, so that it stays on the days
+ * it is shown on. An all-day event is shown on every day it has, and a last
+ * day hidden by an end at 0:00 would come out as a day nobody saw.
+ */
+export function allDayEndDate(item: ScheduleItemSpan): string | undefined {
+  return laterEndDate(item.date, lastShownDate(item));
+}
+
+/**
+ * The same as it gets its times back: an end at 0:00 is the end of the last
+ * day shown, so it belongs to the day after. The inverse of `allDayEndDate`,
+ * except that one day holding 0:00 twice is a row that never had times.
+ */
+export function timedEndDate(item: ScheduleItemSpan): string | undefined {
+  const last = scheduleItemLastDate(item);
+  const hasSpan = last > item.date || item.startTime > DAY_START;
+  return hasSpan && item.endTime === DAY_START
+    ? addDaysKey(last, 1)
+    : laterEndDate(item.date, last);
+}
+
 /** Whether an event is shown on any day of [startKey, endKey], inclusive. */
 export function scheduleItemOverlaps(
   item: ScheduleItemSpan,

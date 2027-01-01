@@ -1,12 +1,11 @@
 import { useCallback } from "react";
 import {
   addDaysKey,
+  allDayEndDate,
   daysBetweenKeys,
   isTodoChip,
   makeOptimisticScheduleItem,
   resolveCreateReminderOffset,
-  scheduleItemLastDate,
-  scheduleItemOverlaps,
   shiftScheduleItem,
   touchesSeries,
   type ItemCreateSlot,
@@ -445,8 +444,7 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
   //
   // #3181: `fromDateISO` comes with one day of an event of several, and the
   // event moves by the distance between the two days, over as many days as it
-  // was drawn on. An end at 0:00 draws no last day, so that day goes too:
-  // kept, turning the event all-day would add a day nobody saw.
+  // was drawn on (allDayEndDate).
   const handleDropAllDay = useCallback(
     (id: string, dateISO: string, fromDateISO?: string) => {
       if (isTodoChip(id)) {
@@ -459,14 +457,8 @@ export function useScheduleMutations(args: UseScheduleMutationsArgs) {
         applyOccurrencePatch(id, { date: dateISO, isAllDay: true });
         return;
       }
-      const last = scheduleItemLastDate(item);
       const { date, endDate } = shiftScheduleItem(
-        {
-          ...item,
-          endDate: scheduleItemOverlaps(item, last, last)
-            ? last
-            : addDaysKey(last, -1),
-        },
+        { ...item, endDate: allDayEndDate(item) },
         { days: daysBetweenKeys(fromDateISO, dateISO) },
       );
       applyOccurrencePatch(id, { date, endDate, isAllDay: true });
