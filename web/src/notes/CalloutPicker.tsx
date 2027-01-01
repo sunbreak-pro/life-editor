@@ -224,7 +224,13 @@ function FloatingBox({
       if (!(event.target instanceof Node)) return;
       if (boxRef.current?.contains(event.target)) return;
       // The emoji's own click closes the box. Closed here, it would reopen.
-      if (findButton()?.contains(event.target)) return;
+      const button = findButton();
+      if (button?.contains(event.target)) return;
+      // The body may be in a dialog (the template editor, the todo panel), whose
+      // backdrop closes it on `mousedown` and drops the draft. This press was to
+      // close the box, so the `mousedown` after it is called off.
+      const host = button?.closest('[role="dialog"]');
+      if (host && !host.contains(event.target)) event.preventDefault();
       onClose();
     };
     document.addEventListener("pointerdown", onPress, true);
@@ -248,6 +254,10 @@ function FloatingBox({
 
 /** The fill the tag editor and the emoji panel give the glyph in use. */
 const IN_USE = "bg-lumen-accent-subtle text-lumen-accent";
+/*
+ * The words of a row go in a <span>. Beside bare text an icon counts as the only
+ * child, and tokens.css would centre the row as an icon-only button.
+ */
 const ROW = cn(
   "flex w-full items-center gap-1.5 whitespace-nowrap rounded-lumen-sm px-1.5 py-1 text-sm transition-colors",
   FOCUS_RING,
@@ -323,7 +333,7 @@ export function CalloutPicker({
             onClick={() => setAllEmoji(true)}
             className={cn(ROW, QUIET)}
           >
-            {labels.moreEmoji}
+            <span>{labels.moreEmoji}</span>
             <ChevronRight size={14} aria-hidden />
           </button>
           <button
@@ -364,7 +374,7 @@ export function CalloutPicker({
           className={cn(ROW, "text-lumen-text hover:bg-lumen-hover")}
         >
           <SquareDashed size={14} aria-hidden className="shrink-0" />
-          {labels.unwrap}
+          <span>{labels.unwrap}</span>
         </button>
         <button
           type="button"
@@ -372,7 +382,7 @@ export function CalloutPicker({
           className={cn(ROW, "text-lumen-danger hover:bg-lumen-danger-subtle")}
         >
           <Trash2 size={14} aria-hidden className="shrink-0" />
-          {labels.delete}
+          <span>{labels.delete}</span>
         </button>
       </div>
     </div>

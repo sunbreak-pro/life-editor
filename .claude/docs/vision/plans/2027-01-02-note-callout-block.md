@@ -76,7 +76,7 @@ mcp-server/tests/tiptapToMarkdown.test.ts
 | 4 | MCP の「戻せない」の判定 | 🤖 自律 | mcp-server のテストが緑 |
 | 5 | 全体確認と、別の役の確認 | 🤖 自律 | `node scripts/local-ci.mjs` が終了コード 0、直さないと通せない指摘が 0 件 |
 | 6 | 実ブラウザの確認（chat-main） | 🤖 自律 | 下の「実ブラウザ」の条件 |
-| 7 | 公開 Web への配布 | 🛑 人手 | こうだいさんの承認 |
+| 7 | 公開 Web と MCP の Worker への配布（同じときに出す。Worker が古いままだと、スマホの Claude が警告なしに絵文字と灰色を消す） | 🛑 人手 | こうだいさんの承認 |
 | 8 | 配布のあとの目視 | 👀 目視 | こうだいさんが実際のノートで確かめる |
 
 ## Acceptance Criteria

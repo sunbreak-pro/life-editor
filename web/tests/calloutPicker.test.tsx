@@ -82,9 +82,16 @@ function mountBody(
   };
 }
 
-/** A mouse press the way the browser sends one. */
+/**
+ * A mouse press the way the browser sends one. A `pointerdown` that was
+ * prevented calls off the `mousedown` and the `mouseup`, and not the `click`.
+ */
 function press(target: Element) {
-  fireEvent.pointerDown(target);
+  if (!fireEvent.pointerDown(target)) {
+    fireEvent.pointerUp(target);
+    fireEvent.click(target);
+    return;
+  }
   if (fireEvent.mouseDown(target) && target instanceof HTMLElement) {
     // What the press does to the focus unless it is prevented.
     act(() => {
@@ -217,6 +224,19 @@ describe("the box a callout's emoji opens (#3148)", () => {
     press(inBox("Grey"));
     expect(attrsOf(editor())).toEqual([[null, "default"]]);
   });
+});
+
+describe("the rows of the box (#3148)", () => {
+  // jsdom reads no stylesheet. This is the selector tokens.css centres by.
+  it.each(["Show more", "Remove the box only", "Delete with its contents"])(
+    "%s is not taken for an icon-only button",
+    (name) => {
+      mountBody(docOf(callout({}, p("a"))));
+      openBox();
+      const icon = inBox(name).querySelector("svg.lucide");
+      expect(icon?.matches(":only-child")).toBe(false);
+    },
+  );
 });
 
 describe("what is picked in it (#3148)", () => {
@@ -525,6 +545,24 @@ describe("a body inside a dialog (#3148)", () => {
     noBox();
     expect(onClose).not.toHaveBeenCalled();
     escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes only the box on a press beside the dialog", () => {
+    const onClose = vi.fn();
+    mountBody(docOf(callout({}, p("a"))), {}, (body) => (
+      <Modal open onClose={onClose} title="Template">
+        {body}
+      </Modal>
+    ));
+    const backdrop = screen.getByRole("dialog", { name: "Template" })
+      .parentElement as HTMLElement;
+    openBox();
+    press(backdrop);
+    noBox();
+    expect(onClose).not.toHaveBeenCalled();
+    // With no box open the press is the dialog's again.
+    press(backdrop);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
