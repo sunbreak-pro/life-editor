@@ -342,8 +342,14 @@ export {
 // could edit them (D-20260912-main-1 Q1-A). Everything it did now lives in
 // ./TagHub — the rail's "…" and add row, and TagHubEditBlock — which this
 // barrel already re-exports with `export *` below. `tagIcon` resolves lucide
-// names for the icon picker (and #311's tag headings).
-export { resolveTagIcon, TAG_ICON_CHOICES } from "./tagIcon";
+// names for the icon picker (and #311's tag headings), and tells a stored emoji
+// from a name (#3168).
+export {
+  emojiChipStyle,
+  isEmojiGlyph,
+  resolveTagIcon,
+  TAG_ICON_CHOICES,
+} from "./tagIcon";
 // The Japanese names those icons are searched by (#1701), and the matcher the
 // picker's search field runs. Exported beside `tagIcon` because the two are one
 // contract: an icon added there without an alias here is unsearchable.
@@ -352,6 +358,15 @@ export {
   matchesTagIconQuery,
   TAG_ICON_ALIASES,
 } from "./tagIconAliases";
+// #3168 — the emoji a tag can wear.
+export {
+  filterTagEmoji,
+  TAG_EMOJI_CHOICES,
+  TAG_EMOJI_GROUPS,
+  type TagEmojiEntry,
+  type TagEmojiGroup,
+  type TagEmojiGroupId,
+} from "./tagEmoji";
 // Item-kind display contract (#409) — the SSOT for how a cross-role item list
 // announces what each row is. Shared with #412's item-side tag picker so both
 // speak one visual language.

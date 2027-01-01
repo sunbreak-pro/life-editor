@@ -223,6 +223,34 @@ describe("DesktopNoteRow — three lines (#2576)", () => {
     expect(screen.getByText("+2")).toBeTruthy();
   });
 
+  it("washes the chip of an emoji tag, and only that one (#3168)", () => {
+    const rowWith = (id: string, tagIcon: string) => (
+      <DesktopNoteRow
+        node={note({ id })}
+        selected={false}
+        tagName="Work"
+        tagColor="#336699"
+        tagIcon={tagIcon}
+        {...rowProps()}
+      />
+    );
+    render(
+      inDnd(
+        <>
+          {rowWith("note-a", "🔥")}
+          {rowWith("note-b", "Star")}
+        </>,
+      ),
+    );
+
+    const [emoji, icon] = screen.getAllByTestId("note-row-tag");
+    expect(emoji.textContent).toBe("🔥Work");
+    expect(emoji.style.backgroundColor).toContain("#336699 14%");
+    expect(icon.textContent).toBe("Work");
+    expect(icon.querySelector("svg.lucide-star")).not.toBeNull();
+    expect(icon.hasAttribute("style")).toBe(false);
+  });
+
   it("draws no +n for a single tag", () => {
     render(
       inDnd(

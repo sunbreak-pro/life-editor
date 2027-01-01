@@ -208,6 +208,26 @@ describe("ConnectItemMenu — what the panel shows (#2998)", () => {
     expect(box.style.top).toBe("60px");
   });
 
+  it("washes an emoji tag's chip in the tag's colour (#3168)", async () => {
+    const [work, home] = TAGS;
+    await renderWork(
+      makeDS({
+        listAllWikiTagsUnified: vi
+          .fn()
+          .mockResolvedValue([{ ...work, icon: "🔥" }, home]),
+      }),
+    );
+    fireEvent.contextMenu(row("note-1"));
+
+    const chips = within(
+      panel("Migration notes: Note actions"),
+    ).getAllByRole("listitem");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["🔥Work", "Home"]);
+    expect(chips[0].style.backgroundColor).toContain("color-mix");
+    expect(chips[0].style.backgroundColor).toContain("#ff0000 14%");
+    expect(chips[1].hasAttribute("style")).toBe(false);
+  });
+
   it("says All day for an all-day event", async () => {
     await renderWork();
     fireEvent.contextMenu(row("event-allday"));

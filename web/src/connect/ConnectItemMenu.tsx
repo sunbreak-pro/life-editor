@@ -2,6 +2,7 @@ import type { JSX } from "react";
 import { ArrowRight, Pencil, Repeat, Trash2 } from "lucide-react";
 import {
   cn,
+  emojiChipStyle,
   ITEM_ROLE_ICON,
   ITEM_ROLE_ICON_CLASS,
   ItemActionPopover,
@@ -145,6 +146,7 @@ export function ConnectItemMenu({
                 <li
                   key={tag.id}
                   className="inline-flex items-center gap-1 rounded-full border border-lumen-border bg-lumen-bg-secondary px-2 py-0.5 text-lumen-text"
+                  style={emojiChipStyle(tag.icon, tag.color)}
                 >
                   <TagHeadingIcon icon={tag.icon} color={tag.color} size={12} />
                   {tag.name}
