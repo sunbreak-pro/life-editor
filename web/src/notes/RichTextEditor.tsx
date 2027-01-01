@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
@@ -34,7 +40,9 @@ import { createItemLinkNode } from "./itemLinkNode";
 import { createItemLinkSuggestion } from "./itemLinkSuggestion";
 import { createAttachmentNode } from "./attachmentNode";
 import { createLinkCardNode } from "./linkCardNode";
-import { createCalloutNode } from "./calloutNode";
+import { createCalloutNode, type OnOpenCalloutPicker } from "./calloutNode";
+import { CalloutPicker } from "./CalloutPicker";
+import { glyphPickerLabels } from "../connect/glyphPickerLabels";
 import { createTableNodes } from "./tableNodes";
 import { createToggleNodes } from "./toggleNodes";
 import { createIndentExtension, withoutDefaultIndent } from "./indentExtension";
@@ -60,7 +68,8 @@ import { clipboardTextSerializer } from "./clipboardText";
  * round-trips (#1579), and since #1903 the "/" menu inserts one as well. Its
  * rows and columns are edited from the grips beside it (TableGrips, #3165), or
  * on a phone from the bar above it (TableControls). Collapsible toggles are in the
- * schema for the same reason (toggleNodes.ts, #3059).
+ * schema for the same reason (toggleNodes.ts, #3059). Callouts were too, and
+ * the "/" menu and the Notes format bar make them since #3148 (calloutNode.ts).
  *
  * Like the source, the StarterKit built-ins for the customised marks are
  * disabled and replaced by `*NoInputRules` variants so typing `**`, `*`,
@@ -352,6 +361,7 @@ export function RichTextEditor({
   const onCreateNoteRef = useRef(onCreateNoteForLink);
   const onNavigateRef = useRef(onNavigateToItem);
   const attachmentsRef = useRef(attachments);
+  const onOpenCalloutRef = useRef<OnOpenCalloutPicker | undefined>(undefined);
   const autoFocusRef = useRef(autoFocus);
   const linkEnabled = loadLinkTargets !== undefined;
 
@@ -382,6 +392,7 @@ export function RichTextEditor({
   const getCreateNote = useCallback(() => onCreateNoteRef.current, []);
   const getOnNavigate = useCallback(() => onNavigateRef.current, []);
   const getAttachments = useCallback(() => attachmentsRef.current, []);
+  const getOnOpenCallout = useCallback(() => onOpenCalloutRef.current, []);
   // Read through the same getter the slash menu uses, so a node drawn after
   // the host wired its uploader picks it up without an editor rebuild.
   const resolveAttachmentUrl = useCallback(
@@ -475,6 +486,7 @@ export function RichTextEditor({
                   bulletList: t("blockMenu.turnIntoItems.bulletList"),
                   orderedList: t("blockMenu.turnIntoItems.orderedList"),
                   taskList: t("blockMenu.turnIntoItems.taskList"),
+                  callout: t("blockMenu.turnIntoItems.callout"),
                   table: t("blockMenu.turnIntoItems.table"),
                   image: t("attachment.insertImage"),
                   file: t("attachment.insertFile"),
@@ -511,17 +523,18 @@ export function RichTextEditor({
           },
         }),
         // callout container — registered unconditionally for the same reason
-        // as the two atoms above, and here it is the whole point: the MCP
-        // server writes callouts (a `> [!NOTE]` line in any markdown-taking
-        // tool; `generate_content` did too until #3044) but nothing in the
-        // editor creates one, so this node exists purely so those documents
-        // open instead of failing the schema check and being autosaved away
-        // as blank (#1521).
-        createCalloutNode(),
+        // as the two atoms above. The MCP server writes callouts too (a
+        // `> [!NOTE]` line in any markdown-taking tool), and a schema without
+        // the node fails the whole document, which was then autosaved away as
+        // blank (#1521). Since #3148 the "/" menu and the format bar make them.
+        // eslint-disable-next-line react-hooks/refs
+        createCalloutNode({
+          getOnOpenPicker: getOnOpenCallout,
+          labels: { openPicker: t("materials.notes.callout.openPicker") },
+        }),
         // linkCard atom — registered unconditionally for the same reason as
-        // the nodes above (#1607). Unlike the callout it IS created here: a URL
-        // pasted or typed on a line of its own becomes one, which is exactly
-        // why every other surface has to know it.
+        // the nodes above (#1607): a URL pasted or typed on a line of its own
+        // becomes one, which is exactly why every other surface has to know it.
         createLinkCardNode({
           labels: {
             open: t("linkCard.open"),
@@ -835,6 +848,41 @@ export function RichTextEditor({
     return () => onEditorChangeRef.current?.(null);
   }, [editor]);
 
+  /*
+   * #3148: the box a callout's emoji opens, for one editor and while the body
+   * can be edited. `id` tells two openings apart, so that going straight from
+   * one callout to another starts afresh at the other's position.
+   */
+  const [calloutBox, setCalloutBox] = useState<{
+    id: number;
+    editor: Editor;
+    pos: number;
+    anchor: HTMLElement;
+  } | null>(null);
+  if (calloutBox && (calloutBox.editor !== editor || !editable)) {
+    // Another note, or a locked one: this box must not come back with it.
+    setCalloutBox(null);
+  }
+  const closeCalloutBox = useCallback(() => {
+    setCalloutBox(null);
+    // A frame later, so that a press which closed the box has put the focus
+    // where it goes first. Only a focus left loose on the page is ours to move.
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      if (!editor || editor.isDestroyed || !editor.isEditable) return;
+      editor.view.focus();
+    });
+  }, [editor]);
+  useEffect(() => {
+    onOpenCalloutRef.current = ({ pos, anchor }) => {
+      if (!editor) return;
+      if (calloutBox?.anchor === anchor) closeCalloutBox();
+      else
+        setCalloutBox({ id: (calloutBox?.id ?? 0) + 1, editor, pos, anchor });
+    };
+  });
+
   // #3165: a table is edited from grips that show under the mouse, so they
   // need a pointer that can rest on a cell as well as the room beside it. A
   // phone, and a tablet however wide, keeps the bar.
@@ -908,6 +956,39 @@ export function RichTextEditor({
             lastRow: t("materials.notes.tableGrips.lastRow"),
             lastColumn: t("materials.notes.tableGrips.lastColumn"),
             mergedCells: t("materials.notes.tableGrips.mergedCells"),
+          }}
+        />
+      )}
+      {calloutBox && (
+        <CalloutPicker
+          key={calloutBox.id}
+          editor={calloutBox.editor}
+          pos={calloutBox.pos}
+          onClose={closeCalloutBox}
+          labels={{
+            title: t("materials.notes.callout.title"),
+            close: t("materials.notes.callout.close"),
+            emoji: t("materials.notes.callout.emoji"),
+            moreEmoji: t("materials.notes.callout.moreEmoji"),
+            noEmoji: t("materials.notes.callout.noEmoji"),
+            color: t("materials.notes.callout.color"),
+            colors: {
+              default: t("materials.notes.callout.colors.default"),
+              blue: t("materials.notes.callout.colors.blue"),
+              green: t("materials.notes.callout.colors.green"),
+              yellow: t("materials.notes.callout.colors.yellow"),
+              red: t("materials.notes.callout.colors.red"),
+              purple: t("materials.notes.callout.colors.purple"),
+            },
+            unwrap: t("materials.notes.callout.unwrap"),
+            delete: t("materials.notes.callout.delete"),
+            // The shared panel's words are for a tag, which has icons too.
+            glyph: {
+              ...glyphPickerLabels(t),
+              title: t("materials.notes.callout.emoji"),
+              close: t("materials.notes.callout.closeEmoji"),
+              clear: t("materials.notes.callout.noEmoji"),
+            },
           }}
         />
       )}

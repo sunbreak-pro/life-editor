@@ -17,6 +17,7 @@ import {
   type NoteNode,
   type TagHubTagSummary,
 } from "@life-editor/shared";
+import { glyphPickerLabels } from "../connect/glyphPickerLabels";
 import { TagPicker } from "../wikitag";
 import { NoteRenameField } from "./NoteRenameField";
 
@@ -222,13 +223,10 @@ export function useSidebarContextMenus({
       iconLabel: t("connect.edit.iconLabel"),
       colorLabel: t("connect.edit.colorLabel"),
       iconMore: t("connect.edit.iconMore"),
-      iconCount: t("connect.edit.iconCount"),
-      iconClose: t("connect.edit.iconClose"),
-      iconClear: t("connect.edit.iconClear"),
-      iconSearch: t("connect.edit.iconSearch"),
-      iconNoMatch: t("connect.edit.iconNoMatch"),
-      colorDefault: t("connect.edit.colorDefault"),
-      colorCustom: t("connect.edit.colorCustom"),
+      iconDefault: t("connect.edit.iconDefault"),
+      glyph: glyphPickerLabels(t),
+      colorNone: t("connect.edit.colorNone"),
+      colorOther: t("connect.edit.colorOther"),
       deleteTag: t("connect.deleteTag"),
       cancel: t("common.cancel"),
       save: t("connect.edit.save"),
@@ -307,11 +305,13 @@ export function useSidebarContextMenus({
             y: tagMenu.anchorPoint?.y ?? 0,
           }}
           label={`${editTag.name}: ${t("connect.editTag")}`}
-          // #1886 — 320 squeezed the name field, the icon row and the twelve
-          // swatches together. The panel may spill over the main column; the
-          // popover's viewport clamp keeps it on screen at the new width.
+          // #1886 — 320 squeezed the name field, the icon row and the color row
+          // together. The panel may spill over the main column; the popover's
+          // viewport clamp keeps it on screen at the new width.
           width={TAG_EDIT_PANEL_WIDTH}
           summary={editBlock}
+          // The glyph picker is a dialog of its own and has to draw over this.
+          hostsDialogs
           onClose={() => setEditTagId(null)}
         />
       )}

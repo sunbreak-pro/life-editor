@@ -15,6 +15,7 @@ import {
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
+import { createCalloutNode } from "../src/notes/calloutNode";
 import { FormatBubbleMenu, FormatToolbar } from "../src/notes/FormatToolbar";
 import { FORMAT_BUBBLE_OPTIONS } from "../src/notes/formatBubbleOptions";
 import { RichTextEditor } from "../src/notes/RichTextEditor";
@@ -40,6 +41,7 @@ const LABELS = {
   bulletList: "Bulleted list",
   orderedList: "Numbered list",
   taskList: "Todo list",
+  callout: "Wrap in a callout",
   horizontalRule: "Insert divider",
   itemLink: "Link to an item",
 };
@@ -734,6 +736,7 @@ describe("FormatToolbar groups (#2586)", () => {
       "Numbered list",
       "Todo list",
       "|",
+      "Wrap in a callout",
       "Insert divider",
       LABELS.itemLink,
     ]);
@@ -961,6 +964,104 @@ describe("FormatToolbar lists (#3170)", () => {
     for (const name of LIST_NAMES) {
       expect(fireEvent.mouseDown(button(name))).toBe(false);
     }
+    expect(editor.getJSON()).toEqual(before);
+    composing.mockRestore();
+  });
+});
+
+/*
+ * #3148 — "wrap in a callout". What it wraps is pinned in calloutEdits.test.ts;
+ * here, that the button runs it and when it can be pressed.
+ */
+describe("FormatToolbar callout (#3148)", () => {
+  function makeCalloutEditor(): Editor {
+    const element = document.createElement("div");
+    document.body.appendChild(element);
+    const editor = new Editor({
+      element,
+      extensions: [
+        StarterKit.configure({ trailingNode: false }),
+        createCalloutNode({ labels: { openPicker: "Pick" } }),
+      ],
+      content: "<p>hello world</p><p>second</p><p>third</p>",
+    });
+    editors.push(editor);
+    return editor;
+  }
+
+  const wrap = () => button("Wrap in a callout");
+
+  it("is not drawn for an editor without callouts", () => {
+    render(<FormatToolbar editor={makeEditor()} labels={LABELS} />);
+    expect(
+      screen.queryByRole("button", { name: "Wrap in a callout" }),
+    ).toBeNull();
+  });
+
+  it("puts the selected lines in one callout, and one Undo takes it back", () => {
+    const editor = makeCalloutEditor();
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    // From "llo world" into "sec".
+    select(editor, 3, 17);
+    const before = editor.getJSON();
+
+    press(wrap());
+    expect(editor.state.doc.childCount).toBe(2);
+    expect(firstBlock(editor).type.name).toBe("callout");
+    expect(firstBlock(editor).attrs).toMatchObject({
+      color: "default",
+      emoji: "💡",
+    });
+    expect(firstBlock(editor).childCount).toBe(2);
+    expect(firstBlock(editor).textContent).toBe("hello worldsecond");
+
+    act(() => {
+      editor.commands.undo();
+    });
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it("nests when pressed inside a callout, and never shows as pressed", () => {
+    const editor = makeCalloutEditor();
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    select(editor, 3);
+
+    press(wrap());
+    expect(wrap().hasAttribute("aria-pressed")).toBe(false);
+    press(wrap());
+    expect(firstBlock(editor).firstChild?.type.name).toBe("callout");
+    expect(firstBlock(editor).firstChild?.textContent).toBe("hello world");
+    expect(wrap().hasAttribute("disabled")).toBe(false);
+  });
+
+  it("is off when the selection holds nothing to wrap", () => {
+    const editor = makeCalloutEditor();
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    // The end of the first line to the start of the second: no text, no line.
+    select(editor, 12, 14);
+    const before = editor.getJSON();
+
+    expect(wrap().hasAttribute("disabled")).toBe(true);
+    press(wrap());
+    fireEvent.click(wrap(), { detail: 0 });
+    expect(editor.getJSON()).toEqual(before);
+    // Its state bit is its own: the buttons around it still work.
+    expect(button("Insert divider").hasAttribute("disabled")).toBe(false);
+    expect(button("Numbered list").hasAttribute("disabled")).toBe(false);
+
+    select(editor, 3);
+    expect(wrap().hasAttribute("disabled")).toBe(false);
+  });
+
+  it("does nothing while an IME conversion is open", () => {
+    const editor = makeCalloutEditor();
+    render(<FormatToolbar editor={editor} labels={LABELS} />);
+    select(editor, 3);
+    const before = editor.getJSON();
+    const composing = vi
+      .spyOn(editor.view, "composing", "get")
+      .mockReturnValue(true);
+    expect(fireEvent.mouseDown(wrap())).toBe(false);
     expect(editor.getJSON()).toEqual(before);
     composing.mockRestore();
   });

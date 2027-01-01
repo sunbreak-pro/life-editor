@@ -718,6 +718,7 @@ export function NotesView({
       bulletList: t("materials.notes.formatToolbar.bulletList"),
       orderedList: t("materials.notes.formatToolbar.orderedList"),
       taskList: t("materials.notes.formatToolbar.taskList"),
+      callout: t("materials.notes.formatToolbar.callout"),
       horizontalRule: t("materials.notes.formatToolbar.horizontalRule"),
       itemLink: t("materials.notes.formatToolbar.itemLink"),
     },

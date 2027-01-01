@@ -359,7 +359,7 @@ describe("#1562 — the tag editor, now inside the Connect hub (#1643)", () => {
     );
   });
 
-  it("sizes save, delete and the two colour buttons in the edit block", () => {
+  it("sizes save, delete and the two ends of the colour row in the edit block", () => {
     renderHub();
 
     expectPhoneHeight(
@@ -369,8 +369,8 @@ describe("#1562 — the tag editor, now inside the Connect hub (#1643)", () => {
     );
     for (const control of [
       screen.getByRole("button", { name: TAG_HUB_LABELS.deleteTag }),
-      screen.getByRole("button", { name: TAG_HUB_LABELS.edit.colorDefault }),
-      screen.getByLabelText(TAG_HUB_LABELS.edit.colorCustom).closest("label"),
+      screen.getByRole("button", { name: TAG_HUB_LABELS.edit.colorNone }),
+      screen.getByLabelText(TAG_HUB_LABELS.edit.colorOther).closest("label"),
     ]) {
       expect(control).toHaveClass(...CARD_BTN_TAP.split(" "));
       expect(control).not.toHaveClass("max-md:min-h-11");

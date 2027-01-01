@@ -6,7 +6,7 @@ import {
   TagIconPicker,
   type TagHubTagSummary,
 } from "../src/components";
-import { TAG_HUB_LABELS } from "./tagHubLabels";
+import { TAG_HUB_LABELS, TAG_ICON_LABELS } from "./tagHubLabels";
 
 /*
  * #2051 — at 390px, the tag edit sheet scrolled sideways when the icon list
@@ -45,15 +45,7 @@ function renderStandalonePicker(): void {
       current={null}
       color={null}
       onPick={vi.fn()}
-      labels={{
-        iconLabel: LABELS.iconLabel,
-        clearIconLabel: LABELS.iconClear,
-        searchLabel: LABELS.iconSearch,
-        noMatchLabel: LABELS.iconNoMatch,
-        moreLabel: LABELS.iconMore,
-        countLabel: LABELS.iconCount,
-        closeLabel: LABELS.iconClose,
-      }}
+      labels={TAG_ICON_LABELS}
     />,
   );
 }
@@ -173,7 +165,7 @@ describe("tag icon picker inside a BottomSheet (#2389)", () => {
     const sheet = screen.getByRole("dialog", { name: "Tag" });
 
     fireEvent.click(screen.getByRole("button", { name: LABELS.iconMore }));
-    const panel = screen.getByRole("dialog", { name: LABELS.iconLabel });
+    const panel = screen.getByRole("dialog", { name: LABELS.glyph.title });
 
     // A descendant of the sheet would be cut off by the sheet's own overflow
     // and sit inside its stacking context; a portal child of <body> is neither.

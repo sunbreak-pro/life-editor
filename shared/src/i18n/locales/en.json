@@ -405,6 +405,26 @@
       "toggle": {
         "untitled": "Untitled toggle"
       },
+      "callout": {
+        "openPicker": "Choose the callout's emoji and colour",
+        "title": "Callout",
+        "close": "Close the callout's settings",
+        "emoji": "Emoji",
+        "moreEmoji": "Show more",
+        "closeEmoji": "Close the emoji list",
+        "noEmoji": "No emoji",
+        "color": "Background colour",
+        "colors": {
+          "default": "Grey",
+          "blue": "Blue",
+          "green": "Green",
+          "yellow": "Yellow",
+          "red": "Red",
+          "purple": "Purple"
+        },
+        "unwrap": "Remove the box only",
+        "delete": "Delete with its contents"
+      },
       "conflict": {
         "message": "This note was changed somewhere else while you were editing it. Your latest changes are not saved yet. Choose what to keep.",
         "showDiff": "Show differences",
@@ -431,6 +451,7 @@
         "bulletList": "Bulleted list",
         "orderedList": "Numbered list",
         "taskList": "Todo list",
+        "callout": "Wrap in a callout",
         "horizontalRule": "Insert divider",
         "itemLink": "Link to an item"
       },
@@ -1203,6 +1224,31 @@
       "delete": "Couldn't delete the template. It is still here — please try again in a moment."
     }
   },
+  "glyphPicker": {
+    "title": "Emoji and icons",
+    "close": "Close the emoji and icon list",
+    "tabs": "Kind",
+    "emojiTab": "Emoji",
+    "iconTab": "Icons",
+    "searchEmoji": "Search emoji (e.g. star)",
+    "searchIcon": "Search icons (e.g. star)",
+    "noEmoji": "No emoji matches that.",
+    "noIcon": "No icon matches that.",
+    "count": "{count} found",
+    "recent": "Recently used",
+    "clear": "Back to the default icon",
+    "groups": {
+      "frequent": "Frequently used",
+      "faces": "Faces and feelings",
+      "people": "People and home",
+      "nature": "Animals and nature",
+      "food": "Food and drink",
+      "activities": "Activities and hobbies",
+      "travel": "Travel and places",
+      "work": "Work and tools",
+      "symbols": "Symbols"
+    }
+  },
   "connect": {
     "tagsHeading": "Tags",
     "filterPlaceholder": "Filter tags…",
@@ -1235,16 +1281,12 @@
     "unsavedSwitchConfirm": "This tag has unsaved changes. Discard them and open another tag?",
     "edit": {
       "nameLabel": "Name",
-      "iconLabel": "Icon",
+      "iconLabel": "Emoji and icon",
       "colorLabel": "Color",
       "iconMore": "Show more",
-      "iconCount": "{count} icons",
-      "iconClose": "Close the icon list",
-      "iconClear": "Default icon",
-      "iconSearch": "Search icons",
-      "iconNoMatch": "No icon matches that.",
-      "colorDefault": "Default",
-      "colorCustom": "Custom",
+      "iconDefault": "Default icon",
+      "colorNone": "No color",
+      "colorOther": "Another color",
       "saved": "Saved",
       "unsaved": "Unsaved",
       "save": "Save",
@@ -1454,6 +1496,7 @@
       "bulletList": "Bullet List",
       "orderedList": "Ordered List",
       "taskList": "Todo List",
+      "callout": "Callout",
       "table": "Table"
     }
   },

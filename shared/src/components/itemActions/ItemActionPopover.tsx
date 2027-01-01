@@ -155,13 +155,14 @@ export interface ItemActionPopoverProps {
   /** #2222: makes the summary editable in place. See the file comment. */
   quickEdit?: ItemQuickEdit;
   /**
-   * The summary opens Modals of its own (#2395: TagIconPicker's panel of every
-   * icon, and the host's question before a delete). Two things then have to
-   * change, and both are this one fact: the panel sits under the Modal (z-40
-   * against the Modal's z-50, where the default z-[60] would draw it on top of
-   * its own child), and a press in that Modal is not "outside". The Modal portals
-   * to <body>, so without this the press that picks an icon would close the panel
-   * and the picker with it.
+   * The summary opens dialogs of its own (#2395: the panel a tag's glyph is
+   * picked from, and the host's question before a delete). Two things then have
+   * to change, and both are this one fact: the panel sits under the dialog (z-40
+   * against its z-50, where the default z-[60] would draw it on top of its own
+   * child), and a press in that dialog is not "outside". It portals to <body>, so
+   * without this the press that picks a glyph would close the panel and the
+   * picker with it. Modal and BottomSheet both count: the check reads the layer
+   * stack they share, and the glyph picker is a sheet on a phone (#3168).
    */
   hostsDialogs?: boolean;
 }
