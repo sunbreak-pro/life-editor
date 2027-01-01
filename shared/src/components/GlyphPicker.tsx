@@ -1,5 +1,6 @@
 import {
   createElement,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -247,15 +248,16 @@ function GlyphPanel({
   const headRef = useRef<HTMLDivElement | null>(null);
   const footRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    const cell = activeRef.current;
-    if (activeId === undefined || !cell) return;
+  const reveal = useCallback((cell: HTMLElement) => {
     const height = (bar: HTMLElement | null) =>
       `${bar?.getBoundingClientRect().height ?? 0}px`;
     cell.style.scrollMarginTop = height(headRef.current);
     cell.style.scrollMarginBottom = height(footRef.current);
     cell.scrollIntoView?.({ block: "nearest" });
-  }, [activeId, query]);
+  }, []);
+  useEffect(() => {
+    if (activeId !== undefined && activeRef.current) reveal(activeRef.current);
+  }, [activeId, query, reveal]);
 
   // The field is the first thing the panel is for. Done here, on mount, rather
   // than left to the dialog's own "first focusable" pass: that pass runs a frame
@@ -398,6 +400,12 @@ function GlyphPanel({
           id={gridId}
           role="listbox"
           aria-label={kind === "emoji" ? labels.emojiTab : labels.iconTab}
+          // Tab reaches the cells too, and the browser's own scroll does not
+          // know about the bars. Keyboard focus only: a grid that moved under a
+          // mouse press would take the click off the cell.
+          onFocus={(e) => {
+            if (e.target.matches(":focus-visible")) reveal(e.target);
+          }}
           className="flex flex-col gap-2"
         >
           {sections.map((section) => (

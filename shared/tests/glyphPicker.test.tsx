@@ -214,6 +214,25 @@ describe("GlyphPicker — the keyboard cursor stays in view", () => {
     expect(scrolled).toHaveLength(2);
   });
 
+  it("brings a cell reached with Tab clear of the bars, and leaves a pressed one", () => {
+    renderPicker();
+    const cell = screen.getByRole("option", { name: TAG_EMOJI_CHOICES[40] });
+    const matches = vi.spyOn(cell, "matches");
+
+    matches.mockReturnValue(false);
+    act(() => cell.focus());
+    expect(scrolled).toEqual([]);
+
+    act(() => cell.blur());
+    matches.mockReturnValue(true);
+    act(() => cell.focus());
+    expect(last()).toEqual({
+      name: TAG_EMOJI_CHOICES[40],
+      top: "96.5px",
+      bottom: "36px",
+    });
+  });
+
   it("goes to the first match, also when typing on leaves it the same", () => {
     renderPicker();
 
