@@ -114,9 +114,9 @@ partial UNIQUE 制約 (`uq_events_payload_routine_date` 等) を持つ relation/
 
 日をまたぐ予定は、行を 1 つのまま、最後の日を `end_date`（text・`YYYY-MM-DD`）に持ちます。1 日ごとの行に分けるのは画面に出すときだけで、分けた行は保存しません（`shared/src/utils/scheduleSpan.ts`）。
 
-- **NULL は 1 日の予定です。** 値の日も期間に含み、`end_time` はその日の時刻として読みます。開始日と同じ終了日は NULL にそろえて書き、読むときは開始日以前の値を「無し」と読みます。
-- **CHECK は 3 本です。** 日付の形（`events_payload_end_date_shape`）、`start_at` があって終了日がそれより前でないこと（`..._range`）、繰り返しの回（`routine_item_id` あり）は終了日を持たないこと（`..._one_off`）を見ます。
-- **CHECK は UPDATE ごとに見るので、組になる列は 1 回の UPDATE で書きます。** 開始日を終了日より後ろへ動かすときは終了日も一緒に書きます。`routine_item_id` を入れるときは、同じ UPDATE で `end_date` を NULL にします。
+- **NULL は 1 日の予定です。** 値の日も期間に含み、`end_time` はその日の時刻として読みます。1 日の予定の書き方は NULL だけで、開始日と同じ終了日は CHECK が断ります。1 日になるときは、書く側が NULL を入れます（`scheduleSpan.ts` の `laterEndDate`、MCP は `scheduleHandlers.ts` の `storedEndDate`）。
+- **CHECK は 3 本です。** 日付の形（`events_payload_end_date_shape`）、`start_at` があって終了日がそれより後であること（`..._range`）、繰り返しの回（`routine_item_id` あり）は終了日を持たないこと（`..._one_off`）を見ます。
+- **CHECK は UPDATE ごとに見るので、組になる列は 1 回の UPDATE で書きます。** 開始日を終了日以後へ動かすときは終了日も一緒に書きます。`routine_item_id` を入れるときは、同じ UPDATE で `end_date` を NULL にします。
 - **日付で引く読み出しは「期間が重なるか」で絞ります。** 条件は `start_at <= 最後の日` と `start_at >= 最初の日 または end_date >= 最初の日` です。`.or()` は値を引用符で囲まずに送るので、日付の形を確かめてから組み立てます。0:00 ちょうどに終わる予定は最後の日に出さないので、取ったあとにもう一度絞ります（`scheduleItemOverlaps`、MCP は `mcp-server/src/utils/eventSpan.ts` の `eventOverlaps`）。
 
 ---

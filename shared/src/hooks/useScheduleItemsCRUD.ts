@@ -50,6 +50,13 @@ export interface UseScheduleItemsCRUDParams {
   setItems: Dispatch<SetStateAction<ScheduleItem[]>>;
   setDeletedItems: Dispatch<SetStateAction<ScheduleItem[]>>;
   mirror: ScheduleItemsMirrorAccess;
+  /**
+   * Read the anchored day again (#3181). A refused edit stays painted in
+   * `items`, which `findItem` looks in first, so the next edit of that row
+   * would record a value that was never stored as the one to undo to. Never
+   * rejects.
+   */
+  reread: () => Promise<void>;
 }
 
 /**
@@ -148,7 +155,8 @@ function dismissPaint(
 }
 
 export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
-  const { ds, push, date, dateRef, setItems, setDeletedItems, mirror } = params;
+  const { ds, push, date, dateRef, setItems, setDeletedItems, mirror, reread } =
+    params;
   const { findItem } = mirror;
 
   // ── Create (manual item: routineId stays null — generator is S4-5) ──
@@ -371,7 +379,8 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
          * The write did not all land (#3181). The title and the dates are two
          * writes, and the second can be refused after the first is saved, so
          * the row on screen is neither what was asked for nor what it was. Only
-         * the host can say so and read its own list again.
+         * the host can say so and read its own list again; this hook reads its
+         * own.
          */
         onFailed?: () => void;
       },
@@ -399,6 +408,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
       );
       ds.updateScheduleItem(id, updates).catch((e) => {
         logServiceError("ScheduleItems", "update", e);
+        void reread();
         opts?.onFailed?.();
       });
 
@@ -410,6 +420,10 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         for (const key of Object.keys(updates) as Array<keyof typeof updates>) {
           (prevValues as Record<string, unknown>)[key] = prev[key];
         }
+        // The host's copy of the row can hold an end on the start day, which
+        // the table refuses.
+        if ("endDate" in prevValues)
+          prevValues.endDate = laterEndDate(prev.date, prev.endDate);
         const paint = (values: typeof updates) => {
           setItems((p) =>
             p.map((i) =>
@@ -435,7 +449,7 @@ export function useScheduleItemsCRUD(params: UseScheduleItemsCRUDParams) {
         });
       }
     },
-    [ds, push, findItem, setItems, mirror],
+    [ds, push, findItem, setItems, mirror, reread],
   );
 
   // ── Complete toggle ─────────────────────────────────────────────────

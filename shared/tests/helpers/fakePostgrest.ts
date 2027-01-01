@@ -91,7 +91,7 @@ function endDateViolation(
     if (end == null) return null;
     if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(end)))
       return "events_payload_end_date_shape";
-    if (r.start_at == null || String(end) < String(r.start_at))
+    if (r.start_at == null || String(end) <= String(r.start_at))
       return "events_payload_end_date_range";
     return r.routine_item_id == null ? null : "events_payload_end_date_one_off";
   };

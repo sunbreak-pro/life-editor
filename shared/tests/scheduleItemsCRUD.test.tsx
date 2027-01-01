@@ -6,8 +6,13 @@ import type { UndoRedoLike } from "../src/hooks/useTodoTreeHistory";
 import { createBumpableSync } from "./helpers/bumpableSync";
 import type { ScheduleItem } from "../src/types/schedule";
 import type { DataService } from "../src/services/DataService";
-import { scheduleItemUpdatesToPatches } from "../src/services/scheduleItemMapper";
+import {
+  scheduleItemToRows,
+  scheduleItemUpdatesToPatches,
+} from "../src/services/scheduleItemMapper";
+import { SupabaseScheduleItemsService } from "../src/services/SupabaseDataService";
 import { DEFAULT_REMINDER_LEAD_MINUTES } from "../src/utils/reminderSchedule";
+import { makeFakePostgrest } from "./helpers/fakePostgrest";
 
 /*
  * The write surface pulled out of useScheduleItemsAPI in the #675 split,
@@ -433,6 +438,149 @@ describe("an event's last day (#3181)", () => {
     );
     await edit();
     expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * The grid's own list is read again by the host, and that is the one the
+   * user drags from. This hook looks in its own list first.
+   */
+  it("undoes an edit to what was stored, not to a move that was refused", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ds, commands, hook } = await renderWith(item("s-1"));
+    const move = (date: string) =>
+      act(async () => {
+        hook.result.current.updateScheduleItem("s-1", { date });
+      });
+
+    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(
+      new Error("Failed to fetch"),
+    );
+    await move("2026-08-15");
+    expect(hook.result.current.items[0].date).toBe(TODAY);
+
+    await move("2026-08-14");
+    await act(() => commands[1].undo());
+    expect(sent(ds, 2)).toEqual({ start_at: TODAY });
+  });
+
+  // Offline, the read after the write fails as well. `error` would have the
+  // calendar replaced by a load error, over an edit that has its own notice.
+  it("raises no load error when the day cannot be read again either", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ds, hook } = await renderWith(item("s-1"));
+    const offline = new Error("Failed to fetch");
+    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(offline);
+    vi.mocked(ds.fetchScheduleItemsByDateAll).mockRejectedValueOnce(offline);
+    const onFailed = vi.fn();
+    await act(async () => {
+      hook.result.current.updateScheduleItem(
+        "s-1",
+        { title: "renamed" },
+        { onFailed },
+      );
+    });
+
+    expect(ds.fetchScheduleItemsByDateAll).toHaveBeenCalledTimes(2);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.result.current.items).toHaveLength(1);
+  });
+
+  it("does not put the day it left back on screen when that read is late", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { ds, hook } = await renderWith(item("s-1"));
+    let answer: (rows: ScheduleItem[]) => void = () => {};
+    vi.mocked(ds.fetchScheduleItemsByDateAll).mockImplementation((date) =>
+      date === TODAY
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve([item("s-2", { date })]),
+    );
+    vi.mocked(ds.updateScheduleItem).mockRejectedValueOnce(
+      new Error("Failed to fetch"),
+    );
+    await act(async () => {
+      hook.result.current.updateScheduleItem("s-1", { title: "renamed" });
+    });
+
+    hook.rerender({ d: "2026-08-20" });
+    await waitFor(() => expect(hook.result.current.items[0].id).toBe("s-2"));
+    await act(async () => answer([item("s-1")]));
+
+    expect(hook.result.current.items.map((i) => i.id)).toEqual(["s-2"]);
+  });
+
+  it("undoes to none when the row it had ended on its first day", async () => {
+    const { ds, commands, hook } = await renderWith(
+      item("s-1", { endDate: TODAY }),
+    );
+    await act(async () => {
+      hook.result.current.updateScheduleItem("s-1", { endDate: "2026-08-15" });
+    });
+    await act(() => commands[0].undo());
+    expect(sent(ds, 1)).toEqual({ end_date: null });
+  });
+
+  /*
+   * Over the real service and the 0049 CHECKs. The undo knows the first day it
+   * moved and nothing of the last day given since, and the two would be one
+   * day. Stored like that, the event looked like a one-day event that no
+   * later move could be saved for.
+   */
+  it("refuses an undo that would put the first day on the last, and moves nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fake = makeFakePostgrest("user-1");
+    const { meta, payload } = scheduleItemToRows(
+      item("s-1", { date: "2026-08-12" }),
+      "user-1",
+    );
+    const at = "2026-08-01T00:00:00.000Z";
+    fake.tables.items_meta.push({ ...meta, created_at: at, updated_at: at });
+    fake.tables.events_payload.push({ ...payload, is_deleted_cache: false });
+    const [row] = fake.tables.events_payload;
+    const service = new SupabaseScheduleItemsService(fake.client);
+    const { undoRedo, commands } = makeHistory();
+    const hook = await renderAPI(
+      service as unknown as DataService,
+      undoRedo,
+      "2026-08-12",
+    );
+    const { mirror, rows } = makeFakeMirror([...hook.result.current.items]);
+    act(() => {
+      hook.result.current.registerViewMirror(mirror);
+    });
+    const move = (patch: Partial<ScheduleItem>, onFailed?: () => void) =>
+      act(async () => {
+        hook.result.current.updateScheduleItem("s-1", patch, { onFailed });
+        mirror.patch("s-1", patch);
+      });
+
+    await move({ date: "2026-08-10" });
+    await waitFor(() => expect(row.start_at).toBe("2026-08-10"));
+    row.end_date = "2026-08-12"; // update_schedule_item, from the MCP
+
+    await act(async () => {
+      await expect(commands[0].undo()).rejects.toThrow(/end_date_range/);
+    });
+    const stored = { start_at: "2026-08-10", end_date: "2026-08-12" };
+    expect(row).toMatchObject(stored);
+    expect(rows()[0].date).toBe("2026-08-10");
+
+    // The same move made by hand is refused the same way, and says so.
+    const onFailed = vi.fn();
+    await move({ date: "2026-08-12" }, onFailed);
+    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
+    expect(row).toMatchObject(stored);
+
+    // Once the row is read again its days move together, past the old last one.
+    await move({ date: "2026-08-13", endDate: "2026-08-15" });
+    await waitFor(() =>
+      expect(row).toMatchObject({
+        start_at: "2026-08-13",
+        end_date: "2026-08-15",
+      }),
+    );
   });
 
   it("is cleared by a patch that brings it back to the first day", async () => {

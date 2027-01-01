@@ -15,14 +15,16 @@
 --       でずらさないため。0008）、比べる相手と型をそろえる。
 --
 -- 値の意味: NULL = 1 日の予定。値があれば、その日も期間に含む。終わりの時刻
---   （end_time）は最後の日の時刻として読む。開始日と同じ値も CHECK は通すが、
---   アプリと MCP は NULL にそろえて書き、読むときは「無し」と読む。
+--   （end_time）は最後の日の時刻として読む。開始日と同じ値は CHECK が断り、1 日の
+--   予定の書き方を NULL だけにする。同じ日の行を許すと、画面には終了日なしに見える
+--   のに、開始日だけを後ろへ動かす更新が毎回断られる。アプリと MCP は、1 日になる
+--   ときに NULL を書く。
 --
 -- SCOPE: DDL だけ。列 1 本と CHECK 3 本。
 --   1. events_payload_end_date_shape: YYYY-MM-DD の形。読み出しが start_at と
 --      文字列のまま比べるので、形が崩れると期間の判定が黙って外れる。
---   2. events_payload_end_date_range: start_at があり、終了日が開始日より前に
---      ならない。start_at が NULL の行を通さないように、IS NOT NULL を先に書く
+--   2. events_payload_end_date_range: start_at があり、終了日が開始日より後に
+--      なる。start_at が NULL の行を通さないように、IS NOT NULL を先に書く
 --      （CHECK は式が NULL になる行を通す）。
 --   3. events_payload_end_date_one_off: 繰り返しの回は終了日を持たない。1 つの回は
 --      (routine_item_id, source_date) の 1 日を占める行で、日をまたぐ繰り返しは
@@ -31,7 +33,7 @@
 --   索引も足さない。start_at にも索引は無く、1 人分の予定の行数で足りている。
 --
 --   CHECK は UPDATE ごとに行を見るので、次の書き込みは 1 回の UPDATE にまとめる:
---     - 開始日を終了日より後ろへ動かすときは、終了日も同じ UPDATE に入れる。
+--     - 開始日を終了日以後へ動かすときは、終了日も同じ UPDATE に入れる。
 --     - 繰り返しにする・繰り返しへ戻すとき（routine_item_id を入れるとき）は、
 --       同じ UPDATE で end_date を NULL にする（SupabaseRoutinesService の
 --       attachSeed と reattachRoutineOccurrences）。
@@ -55,9 +57,9 @@
 -- MCP も scheduleHandlers / briefingHandlers / verificationHandlers が end_date を
 -- 読み書きするので、Worker の deploy も push のあとにする。
 -- 列を足したあとに古いコードが動いていても、読み込みは壊れない。古い画面で開始日だけを
--- 終了日より後ろへ動かすと、CHECK が断り、予定は元の日に残る。
+-- 終了日以後へ動かすと、CHECK が断り、予定は元の日に残る。
 -- CHECK が断らない形もある。古い画面や古い MCP が、終了日の付いた予定の開始日だけを
--- 終了日以前の日へ動かすと、CHECK を通り、予定の日数が知らせなしに変わる（3 日間の
+-- 終了日より前の日へ動かすと、CHECK を通り、予定の日数が知らせなしに変わる（3 日間の
 -- 予定を 1 日早めると 4 日間になる）。**push のあとは、Web と Worker を続けて配布し、
 -- 片方だけが新しい時間を作らない**こと。
 -- ─────────────────────────────────────────────────────────────────────────
@@ -96,7 +98,7 @@ begin
     alter table public.events_payload
       add constraint events_payload_end_date_range check (
         end_date is null
-        or (start_at is not null and end_date >= start_at)
+        or (start_at is not null and end_date > start_at)
       );
   end if;
 
