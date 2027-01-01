@@ -1,11 +1,13 @@
 import { useCallback, useMemo } from "react";
 import {
+  expandScheduleItems,
   frequencyLabel,
   isTodoChip,
   unwrapTodoChipId,
   type AgendaItem,
   type FrequencyLabelCopy,
   type RoutineNode,
+  type ScheduleDisplayItem,
   type ScheduleItem,
   type TodoCalendarChip,
 } from "@life-editor/shared";
@@ -48,6 +50,8 @@ import {
  */
 
 export interface UseScheduleTodayAgendaArgs {
+  /** Today's day key (#3181): which day of a several-day event to list. */
+  today: string;
   /** The today-anchored provider list (§3.1) — NOT the grid's visible range. */
   contextItems: ScheduleItem[];
   /** Today's scheduled TodoNodes as chips (useScheduleTodoChips). */
@@ -82,6 +86,7 @@ export interface UseScheduleTodayAgendaArgs {
 }
 
 export function useScheduleTodayAgenda({
+  today,
   contextItems,
   todayTodoChips,
   undismiss,
@@ -101,7 +106,7 @@ export function useScheduleTodayAgenda({
   // press. #1373 then took completion off the event rows entirely, so the
   // press this merge produces is always a todo's.
   const toAgenda = useCallback(
-    (arr: ScheduleItem[], chips: TodoCalendarChip[] = []): AgendaItem[] =>
+    (arr: ScheduleDisplayItem[], chips: TodoCalendarChip[] = []): AgendaItem[] =>
       toAgendaItems(arr, chips, tagColors),
     [tagColors],
   );
@@ -132,8 +137,11 @@ export function useScheduleTodayAgenda({
   );
   const todayAgenda = useMemo(() => {
     const shown = filterRows(todayItems, todayTodoChips);
-    return toAgenda(shown.items, shown.todoChips);
-  }, [todayItems, todayTodoChips, toAgenda, filterRows]);
+    return toAgenda(
+      expandScheduleItems(shown.items, today, today),
+      shown.todoChips,
+    );
+  }, [today, todayItems, todayTodoChips, toAgenda, filterRows]);
   const originDetail = useMemo(() => {
     if (!selected || selected.routineId == null) return undefined;
     const r = routines.find((x) => x.id === selected.routineId);

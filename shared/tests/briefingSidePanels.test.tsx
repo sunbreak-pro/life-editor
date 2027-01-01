@@ -75,6 +75,27 @@ function renderUpcoming(schedule = UPCOMING, loading = false) {
 const rowButton = (title: string) =>
   screen.getByRole("button", { name: new RegExp(title) });
 
+describe("今後の予定 with an event past midnight (#3181)", () => {
+  it("opens one day's row at a time, each on its own day", () => {
+    const bus = { id: "bus", title: "Night bus", isAllDay: false, isRoutine: false };
+    const { onGoToDay } = renderUpcoming([
+      { ...bus, startTime: "22:30", isTomorrow: false, date: "2026-10-18" },
+      { ...bus, startTime: "00:00", isTomorrow: true, date: "2026-10-19" },
+    ]);
+    const [tonight, morning] = screen.getAllByRole("button", {
+      name: /Night bus/,
+    });
+    fireEvent.click(morning);
+    expect(morning).toHaveAttribute("aria-expanded", "true");
+    expect(tonight).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(screen.getByText(UPCOMING_LABELS.goToDay));
+    expect(onGoToDay).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "bus", date: "2026-10-19" }),
+    );
+  });
+});
+
 describe("持ち越し in the panel (#2285)", () => {
   function renderCarryover(
     entries: Parameters<typeof BriefingCarryoverPanel>[0]["entries"],

@@ -126,6 +126,7 @@ function renderAgenda(over: Partial<UseScheduleTodayAgendaArgs> = {}) {
   const handleTodoToggleComplete = vi.fn();
 
   const args: UseScheduleTodayAgendaArgs = {
+    today: TODAY,
     contextItems: [],
     todayTodoChips: [],
     undismiss,

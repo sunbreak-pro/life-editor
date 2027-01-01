@@ -119,6 +119,22 @@ describe("useVisibleRangeItems — viewMirror (#568)", () => {
     expect(result.current.rangeItems.map((i) => i.id)).toEqual(["inside"]);
   });
 
+  it("takes an upsert that only reaches into the window (#3181)", async () => {
+    const { result } = await setup();
+    act(() => {
+      result.current.viewMirror.upsert(
+        row("trip", "2026-03-07", { endDate: "2026-03-09" }),
+      );
+      result.current.viewMirror.upsert(
+        row("over", "2026-03-06", { endDate: "2026-03-08" }),
+      );
+    });
+    expect(result.current.rangeItems.map((i) => i.id)).toEqual([
+      "inside",
+      "trip",
+    ]);
+  });
+
   it("takes an upsert while no window has been fetched yet", async () => {
     // The first fetch is still in flight — with no window to judge against,
     // dropping the row would lose it for good (the pending fetch replaces the

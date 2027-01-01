@@ -25,7 +25,7 @@ import {
   type BlockTitleMetrics,
   type HourRange,
 } from "../../utils/scheduleGridLayout";
-import { useWeekTimeGridDrag } from "./useWeekTimeGridDrag";
+import { useWeekTimeGridDrag, weekItemRowKey } from "./useWeekTimeGridDrag";
 import { MonthMorePanel } from "./MonthMorePanel";
 import {
   SCHEDULE_SELECTED_RING,
@@ -39,6 +39,7 @@ import {
   type TodoCalendarDrop,
 } from "./todoCalendarDrag";
 import type { ScheduleItemVariant } from "./scheduleVariantVisuals";
+import type { ScheduleDaySpan } from "../../types/schedule";
 
 /*
  * WeekTimeGrid (W8) — pure, presentational week/day time grid.
@@ -87,6 +88,12 @@ export interface WeekTimeGridItem {
   startTime: string; // HH:MM
   endTime: string; // HH:MM
   isAllDay?: boolean;
+  /**
+   * Set when this is one day of an event that runs over several (#3181):
+   * which day, of how many. Its days share one `id`, so the grid tells them
+   * apart by this (weekItemRowKey).
+   */
+  daySpan?: Pick<ScheduleDaySpan, "day" | "days">;
   completed?: boolean;
   /**
    * Provenance color code (W8 target-IA): "routine" = 藍 face + left band +
@@ -456,7 +463,22 @@ export function WeekTimeGrid({
    *
    * Keyed on the SELECTION alone. A re-render that keeps the same selection
    * must not pull the scroll back from wherever the user has since taken it.
+   *
+   * #3181: an event of several days has a row in each of them, and only the
+   * rows in the columns on screen can be scrolled to. Pressing one of them
+   * moves nothing at all: it is under the pointer, while the first of them
+   * (an evening start) can be a whole day's height away.
    */
+  const pressedSpanRef = useRef<string | null>(null);
+  const notePress = (item: WeekTimeGridItem) => {
+    pressedSpanRef.current = item.daySpan ? item.id : null;
+  };
+  const shownRows = (id: string | null | undefined) =>
+    id == null
+      ? []
+      : items.filter(
+          (i) => i.id === id && (!i.daySpan || dayKeys.includes(i.date)),
+        );
   const revealStart = (startTime: string) => {
     const el = scrollBodyRef.current;
     if (!el) return;
@@ -473,8 +495,10 @@ export function WeekTimeGrid({
     if (next != null) el.scrollTop = next;
   };
   useEffect(() => {
-    if (!selectedId) return;
-    const target = items.find((i) => i.id === selectedId);
+    const pressed = pressedSpanRef.current;
+    pressedSpanRef.current = null;
+    if (!selectedId || pressed === selectedId) return;
+    const [target] = shownRows(selectedId);
     if (!target || target.isAllDay) return;
     revealStart(target.startTime);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -486,7 +510,7 @@ export function WeekTimeGrid({
    * (the week view mounts, the rows land), and it still has to come into view.
    */
   const markedStart =
-    items.find((i) => i.id === markedId && !i.isAllDay)?.startTime ?? null;
+    shownRows(markedId).find((i) => !i.isAllDay)?.startTime ?? null;
   useEffect(() => {
     if (markedStart != null) revealStart(markedStart);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -843,14 +867,13 @@ export function WeekTimeGrid({
                   const face = chipFace(it.variant ?? "event", it.tagColor);
                   return (
                     <button
-                      key={it.id}
+                      key={weekItemRowKey(it)}
                       type="button"
                       data-focus-mark={it.id === markedId || undefined}
-                      onPointerDown={
-                        placeable
-                          ? (e) => beginDrag(e, it, "place")
-                          : undefined
-                      }
+                      onPointerDown={(e) => {
+                        notePress(it);
+                        if (placeable) beginDrag(e, it, "place");
+                      }}
                       // A placeable chip activates from the drag's pointer-up
                       // instead (the #297 no-movement guard), so wiring
                       // onClick here as well would fire twice.
@@ -974,8 +997,11 @@ export function WeekTimeGrid({
           {/* Day columns */}
           {dayKeys.map((key) => {
             const dayItems = byDay.get(key) ?? [];
-            const positioned = layoutDayItems(dayItems, hourRange);
-            const posById = new Map(positioned.map((p) => [p.id, p]));
+            const positioned = layoutDayItems(
+              dayItems.map((i) => ({ ...i, id: weekItemRowKey(i) })),
+              hourRange,
+            );
+            const posByRow = new Map(positioned.map((p) => [p.id, p]));
             const isToday = !!todayKey && key === todayKey;
             return (
               <div
@@ -1015,7 +1041,7 @@ export function WeekTimeGrid({
                 )}
                 {/* Timed events */}
                 {dayItems.map((it) => {
-                  const p = posById.get(it.id);
+                  const p = posByRow.get(weekItemRowKey(it));
                   if (!p) return null; // all-day handled above
                   const selected = it.id === selectedId;
                   const variant = it.variant ?? "event";
@@ -1058,7 +1084,7 @@ export function WeekTimeGrid({
                   const movable = !!onMoveItem && interactiveVariant;
                   return (
                     <button
-                      key={it.id}
+                      key={weekItemRowKey(it)}
                       type="button"
                       onClick={(e) => {
                         // When move drag is wired, pointer-up already handles
@@ -1067,9 +1093,10 @@ export function WeekTimeGrid({
                         if (!movable) activateItem(it.id, e.clientX, e.clientY);
                       }}
                       onDoubleClick={() => onItemDoubleClick?.(it.id)}
-                      onPointerDown={
-                        movable ? (e) => beginDrag(e, it, "move") : undefined
-                      }
+                      onPointerDown={(e) => {
+                        notePress(it);
+                        if (movable) beginDrag(e, it, "move");
+                      }}
                       onContextMenu={
                         onItemContextMenu
                           ? (e) => {
@@ -1185,7 +1212,10 @@ export function WeekTimeGrid({
                       {onResizeItem && interactiveVariant && (
                         <span
                           aria-hidden
-                          onPointerDown={(e) => beginDrag(e, it, "resize")}
+                          onPointerDown={(e) => {
+                            notePress(it);
+                            beginDrag(e, it, "resize");
+                          }}
                           className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
                           style={{ touchAction: "none" }}
                         />

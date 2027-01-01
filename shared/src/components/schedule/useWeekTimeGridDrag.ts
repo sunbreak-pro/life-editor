@@ -28,6 +28,17 @@ import type { WeekTimeGridItem } from "./WeekTimeGrid";
  */
 
 /**
+ * One drawn row. The item's id alone for anything on a single day; the days of
+ * a longer event add which of them they are, so two can stand in one column
+ * while one of them is being dragged over the other.
+ */
+export function weekItemRowKey(
+  item: Pick<WeekTimeGridItem, "id" | "daySpan">,
+): string {
+  return item.daySpan ? `${item.id}#${item.daySpan.day}` : item.id;
+}
+
+/**
  * Live drag state held in a ref so the window listeners read fresh values.
  *
  * "place" (schedule redesign A-3 / #298): an all-day todo chip is dragged out

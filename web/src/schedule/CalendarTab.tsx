@@ -18,7 +18,9 @@ import {
   useMinuteClock,
   useHolidayColorPref,
   useHolidayVisibilityPref,
+  expandScheduleItems,
   isTodoChip,
+  scheduleItemOverlaps,
   unwrapTodoChipId,
   type EventEditorItem,
   type DataService,
@@ -804,6 +806,7 @@ export function CalendarTab({
     todayAgenda,
     originDetail,
   } = useScheduleTodayAgenda({
+    today,
     contextItems,
     todayTodoChips,
     undismiss,
@@ -948,10 +951,15 @@ export function CalendarTab({
    */
   const narrowDay = useMemo(() => {
     if (isWide) return null;
-    const items = rangeItems.filter((i) => i.date === anchorDate);
+    const items = rangeItems.filter((i) =>
+      scheduleItemOverlaps(i, anchorDate, anchorDate),
+    );
     const chips = rangeTodoChips.filter((c) => c.date === anchorDate);
     const shown = filterDayRows(items, chips);
-    const agenda = toAgenda(shown.items, shown.todoChips);
+    const agenda = toAgenda(
+      expandScheduleItems(shown.items, anchorDate, anchorDate),
+      shown.todoChips,
+    );
     return {
       agenda,
       filteredOut: emptiedByFilters(items.length + chips.length, agenda.length),

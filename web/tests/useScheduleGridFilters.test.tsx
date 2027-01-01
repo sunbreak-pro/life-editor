@@ -419,6 +419,50 @@ describe("useScheduleGridFilters — what each surface draws", () => {
     expect(hook.result.current.gridItems).toHaveLength(2);
     expect(hook.result.current.monthItems).toHaveLength(2);
   });
+
+  it("counts an event of several days once, however many days it draws (#3181)", () => {
+    const trip = item("trip", {
+      date: "2026-08-18",
+      endDate: "2026-08-20",
+      isAllDay: true,
+      routineId: null,
+    });
+    const { hook } = setup({
+      rangeItems: [trip],
+      tagGroups: [group("group-1", "tag-1")],
+      allTags: [tag("tag-1")],
+    });
+    expect(hook.result.current.monthItems.map((r) => r.date)).toEqual([
+      "2026-08-18",
+      "2026-08-19",
+      "2026-08-20",
+    ]);
+
+    act(() => hook.result.current.handleSelectGroup("group-1"));
+    expect(hook.result.current.monthItems).toEqual([]);
+    expect(hook.result.current.hiddenByTags).toBe(1);
+  });
+
+  it("keeps drawing the days of the month being left (#3002)", () => {
+    // Paging moves the window before the new rows land, and the old month is
+    // on screen for the whole slide.
+    const { hook } = setup({
+      rangeStart: "2026-08-30",
+      rangeEnd: "2026-10-03",
+      rangeItems: [
+        item("august", { date: "2026-08-05" }),
+        item("august-trip", { date: "2026-08-10", endDate: "2026-08-11" }),
+      ],
+    });
+    const drawn = hook.result.current.monthItems.filter(
+      (r) => r.variant !== "holiday",
+    );
+    expect(drawn.map((r) => r.date)).toEqual([
+      "2026-08-05",
+      "2026-08-10",
+      "2026-08-11",
+    ]);
+  });
 });
 
 describe("useScheduleGridFilters — rule 5: the many-tag lens (#1173)", () => {

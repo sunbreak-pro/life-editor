@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from "react";
 import {
+  addDaysKey,
   buildItemTagColors,
   dateKeyOfInstant,
+  expandScheduleItems,
   pickAddableTodos,
   readMorningRecord,
   todoScheduleSlot,
@@ -174,7 +176,9 @@ export function useBriefingAggregation({
 
   const schedule = useMemo<BriefingScheduleEntry[]>(
     () =>
-      scheduleItems
+      // #3181: today's part of an event that runs over several days — a middle
+      // day is all day, and the last one starts at 0:00.
+      expandScheduleItems(scheduleItems, todayKey, todayKey)
         .filter((s) => s.isDeleted !== true && s.isDismissed !== true)
         .sort((a, b) => {
           const aAll = a.isAllDay === true ? 0 : 1;
@@ -194,7 +198,7 @@ export function useBriefingAggregation({
           routineId: s.routineId,
           isAllDay: s.isAllDay === true,
         })),
-    [scheduleItems],
+    [scheduleItems, todayKey],
   );
 
   const liveTodos = useMemo(
@@ -362,7 +366,8 @@ export function useBriefingAggregation({
       isRoutine: s.isRoutine,
     }));
   const tomorrowRows = useMemo<EveningScheduleEntry[]>(() => {
-    return tomorrowItems
+    const tomorrowKey = addDaysKey(todayKey, 1);
+    return expandScheduleItems(tomorrowItems, tomorrowKey, tomorrowKey)
       .filter((s) => s.isDeleted !== true && s.isDismissed !== true)
       .sort((a, b) => {
         const aAll = a.isAllDay === true ? 0 : 1;
@@ -379,7 +384,7 @@ export function useBriefingAggregation({
         date: s.date,
         isRoutine: s.routineId !== null,
       }));
-  }, [tomorrowItems]);
+  }, [tomorrowItems, todayKey]);
   const upcoming = [...todayRest, ...tomorrowRows];
 
   /** The pool the create panel's "existing note" picker offers (live, newest first). */
