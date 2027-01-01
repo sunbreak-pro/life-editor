@@ -411,6 +411,20 @@ describe("table edits", () => {
     run((s, p) => renameTable(s, p, "  "));
     expect(editor.state.doc.nodeAt(0)?.attrs.name).toBeNull();
   });
+
+  it("does not tidy a stored name nobody changed", () => {
+    // Written by something other than the field, which trims.
+    open(table(["Day"], [["Mon"]], { name: " Weekly " }));
+    expect(run((s, p) => renameTable(s, p, " Weekly "))).toBe(false);
+    expect(run((s, p) => renameTable(s, p, "Weekly"))).toBe(true);
+    editor.destroy();
+    open(table(["Day"], [["Mon"]], { name: "" }));
+    expect(run((s, p) => renameTable(s, p, ""))).toBe(false);
+    editor.destroy();
+    // A name of spaces is shown as none, so the field holds "".
+    open(table(["Day"], [["Mon"]], { name: "  " }));
+    expect(run((s, p) => renameTable(s, p, ""))).toBe(false);
+  });
 });
 
 describe("what the menus read", () => {
@@ -579,4 +593,136 @@ describe("tables that are not a plain grid", () => {
       ]);
     },
   );
+});
+
+describe("a header row shorter than the rows under it", () => {
+  const SHORT = table(
+    ["H1", "H2"],
+    [
+      ["a", "b", "c"],
+      ["d", "e", "f"],
+    ],
+  );
+
+  it("reads the heading that is not there as empty", () => {
+    open(SHORT);
+    const shape = readTable(editor.state.doc, 0)!;
+    expect([0, 1, 2].map((at) => columnName(shape, at))).toEqual([
+      "H1",
+      "H2",
+      "",
+    ]);
+  });
+
+  it.each<
+    [
+      string,
+      (state: EditorState, pos: number) => Transaction | null,
+      string[][],
+    ]
+  >([
+    [
+      "renameColumn",
+      (s, p) => renameColumn(s, p, 2, "H3"),
+      [
+        ["#H1", "#H2", "#H3"],
+        ["a", "b", "c"],
+        ["d", "e", "f"],
+      ],
+    ],
+    [
+      "insertColumn",
+      (s, p) => insertColumn(s, p, 2),
+      [
+        ["#H1", "#H2", "#", "#"],
+        ["a", "b", "", "c"],
+        ["d", "e", "", "f"],
+      ],
+    ],
+    [
+      "duplicateColumn",
+      (s, p) => duplicateColumn(s, p, 1),
+      [
+        ["#H1", "#H2", "#H2", "#"],
+        ["a", "b", "b", "c"],
+        ["d", "e", "e", "f"],
+      ],
+    ],
+    [
+      "deleteColumn",
+      (s, p) => deleteColumn(s, p, 0),
+      [
+        ["#H2", "#"],
+        ["b", "c"],
+        ["e", "f"],
+      ],
+    ],
+    [
+      "moveColumn",
+      (s, p) => moveColumn(s, p, 2, 0),
+      [
+        ["#", "#H1", "#H2"],
+        ["c", "a", "b"],
+        ["f", "d", "e"],
+      ],
+    ],
+    [
+      "sortRows",
+      (s, p) => sortRows(s, p, 2, "descending"),
+      [
+        ["#H1", "#H2", "#"],
+        ["d", "e", "f"],
+        ["a", "b", "c"],
+      ],
+    ],
+    [
+      "deleteRow",
+      (s, p) => deleteRow(s, p, 1),
+      [
+        ["#H1", "#H2", "#"],
+        ["d", "e", "f"],
+      ],
+    ],
+    [
+      "renameTable",
+      (s, p) => renameTable(s, p, "Plan"),
+      [
+        ["#H1", "#H2", "#"],
+        ["a", "b", "c"],
+        ["d", "e", "f"],
+      ],
+    ],
+  ])("keeps every heading over its column in %s", (_name, edit, expected) => {
+    open(BEFORE, SHORT, AFTER);
+    expect(run(edit)).toBe(true);
+    expect(grid()).toEqual(expected);
+    // An Undo, too, leaves the new empty cell at the end.
+    editor.commands.undo();
+    expect(grid()).toEqual([
+      ["#H1", "#H2", "#"],
+      ["a", "b", "c"],
+      ["d", "e", "f"],
+    ]);
+  });
+
+  it("keeps them there when a cell is typed in", () => {
+    open(SHORT);
+    caretIn("a", 1);
+    editor.commands.insertContent("x");
+    expect(grid()[0]).toEqual(["#H1", "#H2", "#"]);
+  });
+
+  it("leaves the other tables of the body alone", () => {
+    open(SHORT, SHORT);
+    run((s, p) => renameColumn(s, p, 2, "H3"));
+    expect(grid(0)[0]).toEqual(["#H1", "#H2", "#H3"]);
+    expect(grid(1)[0]).toEqual(["#H1", "#H2"]);
+
+    editor.destroy();
+    open(SHORT, SHORT);
+    caretIn("a", 1);
+    editor.commands.insertContent("x");
+    expect(grid(0)[0]).toEqual(["#H1", "#H2", "#"]);
+    expect(grid(1)[0]).toEqual(["#H1", "#H2"]);
+  });
 });

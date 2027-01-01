@@ -275,7 +275,11 @@ function dropAt(
       },
     };
   }
-  const cellBoxes = Array.from(rows[0].cells).map((cell) =>
+  // The longest row, because the header row can end before the last column.
+  const longest = rows.reduce((a, b) =>
+    b.cells.length > a.cells.length ? b : a,
+  );
+  const cellBoxes = Array.from(longest.cells).map((cell) =>
     cell.getBoundingClientRect(),
   );
   const gap = gapAt(
@@ -466,6 +470,11 @@ export function TableGrips({ editor, labels }: TableGripsProps): ReactElement {
     }
     markTableTarget(editor.view, null);
   }, [editor, hideSoon]);
+
+  const cancelMenu = useCallback(() => {
+    live.current.draft = null;
+    closeMenu();
+  }, [closeMenu]);
 
   const followDrag = useCallback(() => {
     const origin = rootRef.current?.getBoundingClientRect();
@@ -786,6 +795,7 @@ export function TableGrips({ editor, labels }: TableGripsProps): ReactElement {
             live.current.draft = value;
           }}
           onClose={closeMenu}
+          onCancel={cancelMenu}
         />
       )}
     </div>

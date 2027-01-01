@@ -263,7 +263,8 @@ body {
    while a wide table is scrolled sideways under it. */
 .note-editor .ProseMirror .note-table-title {
   position: sticky;
-  left: var(--note-table-inset, 0px);
+  /* Measured from inside the wrapper's padding, so the inset is in it. */
+  left: 0;
 }
 .note-editor .ProseMirror .note-table-name,
 .note-editor .ProseMirror .note-table-name-field {
@@ -494,9 +495,10 @@ body {
   z-index: 1;
 }
 .note-editor .ProseMirror .note-table-add-row {
-  /* Stays at the left edge while a wide table is scrolled sideways. */
+  /* Stays at the left edge while a wide table is scrolled sideways. 0 for the
+     same reason as the name above. */
   position: sticky;
-  left: var(--note-table-inset, 0px);
+  left: 0;
 }
 /*
  * Toggles (#3059 — web/src/notes/toggleNodes.ts): the MCP server's `<details>`

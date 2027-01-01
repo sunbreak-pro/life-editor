@@ -107,6 +107,8 @@ interface TableGripMenuProps {
   /** Every change of the column's name. The host writes it once, on closing. */
   onNameDraft: (value: string) => void;
   onClose: () => void;
+  /** Escape: close, and drop the name typed so far. */
+  onCancel: () => void;
 }
 
 interface Item {
@@ -273,6 +275,7 @@ export function TableGripMenu({
   onRun,
   onNameDraft,
   onClose,
+  onCancel,
 }: TableGripMenuProps): ReactElement {
   const fieldRef = useRef<HTMLInputElement>(null);
   const [title, items] = {
@@ -322,7 +325,7 @@ export function TableGripMenu({
       anchorPoint={anchorPoint}
       className="w-56 px-1"
     >
-      <EscapeLayer onEscape={onClose} />
+      <EscapeLayer onEscape={onCancel} />
       <p
         aria-hidden
         className="px-2 pb-0.5 pt-1 text-[11px] font-semibold text-lumen-text-tertiary"

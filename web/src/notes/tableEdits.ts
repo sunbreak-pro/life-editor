@@ -14,7 +14,6 @@ import {
   addColumn,
   addRow,
   CellSelection,
-  fixTables,
   moveTableColumn,
   moveTableRow,
   removeColumn,
@@ -105,10 +104,41 @@ function cellText(cell: PMNode): string {
     .trim();
 }
 
-/** The text of a column's header cell. */
+/** The text of a column's header cell, "" where the header row ends short. */
 export function columnName(table: TableShape, column: number): string {
-  const cell = table.node.nodeAt(table.map.map[column]);
+  // The map answers 0 for a cell that is not there, and 0 is the first row.
+  const at = table.map.map[column];
+  const cell = at > 0 ? table.node.nodeAt(at) : null;
   return cell ? cellText(cell) : "";
+}
+
+/**
+ * Give every short row of the table the cells it lacks, at the row's END, so
+ * that each cell stays in the column it is seen in.
+ *
+ * prosemirror-tables pads such a table by itself after any change to it, but
+ * in two cases it puts the new cells in FRONT: a first row that is the only
+ * short one, and the second of two short rows that follow each other. Under
+ * "H1 | H2" above "a | b | c" that moved both headings one column over.
+ */
+export function padShortRows(tr: Transaction, tablePos: number): void {
+  const table = tr.doc.nodeAt(tablePos);
+  if (!table) return;
+  const missing = new Map<number, number>();
+  for (const problem of TableMap.get(table).problems ?? []) {
+    if (problem.type === "missing") missing.set(problem.row, problem.n);
+  }
+  // From the last row, so the positions of the ones above still hold.
+  let end = tablePos + table.nodeSize - 1;
+  for (let i = table.childCount - 1; i >= 0; i -= 1) {
+    const row = table.child(i);
+    const type = row.firstChild?.type ?? tableNodeTypes(table.type.schema).cell;
+    const cells = Array.from({ length: missing.get(i) ?? 0 }, () =>
+      type.createAndFill(),
+    ).filter((cell) => cell !== null);
+    if (cells.length > 0) tr.insert(end - 1, cells);
+    end -= row.nodeSize;
+  }
 }
 
 interface Edit extends TableShape {
@@ -122,22 +152,21 @@ interface Edit extends TableShape {
  * Open a transaction on the table.
  *
  * A table whose rows differ in length (a markdown table can arrive so) is
- * padded first, in the same transaction. The editor pads it on the first
- * change anyway, but only after that change, and until then the map answers
- * "the table's first row" for a cell that is not there.
+ * padded first, in the same transaction: until it is, the map answers "the
+ * table's first row" for a cell that is not there.
  *
  * `closeHistory` makes the edit an Undo step of its own. The history plugin
  * joins changes that touch each other within half a second, and a row added
  * right after typing would take the typing back with it.
  */
 function open(state: EditorState, tablePos: number): Edit | null {
-  const found = readTable(state.doc, tablePos);
-  if (!found) return null;
-  const tr = (found.map.problems && fixTables(state)) || state.tr;
-  const pos = tr.mapping.map(tablePos);
-  const table = readTable(tr.doc, pos);
-  if (!table) return null;
-  return { ...table, tr: closeHistory(tr), tablePos: pos, start: pos + 1 };
+  if (!readTable(state.doc, tablePos)) return null;
+  const { tr } = state;
+  padShortRows(tr, tablePos);
+  const table = readTable(tr.doc, tablePos);
+  // Rows without a single cell: there is no column to work on.
+  if (!table || table.map.width === 0) return null;
+  return { ...table, tr: closeHistory(tr), tablePos, start: tablePos + 1 };
 }
 
 function rectOf({ node, map, start }: Edit): TableRect {
@@ -419,8 +448,12 @@ export function deleteTable(
 }
 
 /**
- * Set the table's name (#2011). A blank one is stored as null, so that an
- * emptied field saves the same body as a table that never had a name.
+ * Set the table's name (#2011), trimmed. A blank one is stored as null, so
+ * that an emptied field saves the same body as a table that never had a name.
+ *
+ * Text equal to the stored name is no change, even where the stored one has
+ * spaces around it or is "" (this app writes neither): a field is left without
+ * being typed in far more often than not, and that must not save the body.
  */
 export function renameTable(
   state: EditorState,
@@ -428,9 +461,15 @@ export function renameTable(
   name: string,
 ): Transaction | null {
   const table = readTable(state.doc, tablePos);
-  const next = name.trim() === "" ? null : name.trim();
-  if (!table || (table.node.attrs.name ?? null) === next) return null;
-  return closeHistory(state.tr).setNodeAttribute(tablePos, "name", next);
+  const stored: string = table?.node.attrs.name ?? "";
+  const next = name.trim();
+  if (!table || name === stored || next === stored) return null;
+  if (next === "" && stored.trim() === "") return null;
+  return closeHistory(state.tr).setNodeAttribute(
+    tablePos,
+    "name",
+    next === "" ? null : next,
+  );
 }
 
 /* ---- keeping the caret ---- */

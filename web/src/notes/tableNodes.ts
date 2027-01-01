@@ -7,7 +7,7 @@ import {
   type EditorState,
   type Transaction,
 } from "@tiptap/pm/state";
-import { TableMap } from "@tiptap/pm/tables";
+import { fixTables, TableMap } from "@tiptap/pm/tables";
 import {
   Decoration,
   DecorationSet,
@@ -23,7 +23,13 @@ import {
   type TableOptions,
 } from "@tiptap/extension-table";
 import { FOCUS_RING, isImeComposing } from "@life-editor/shared";
-import { insertColumn, insertRow, readTable, renameTable } from "./tableEdits";
+import {
+  insertColumn,
+  insertRow,
+  padShortRows,
+  readTable,
+  renameTable,
+} from "./tableEdits";
 
 /*
  * table / tableRow / tableHeader / tableCell — the four nodes the MCP server
@@ -121,6 +127,14 @@ class NoteTableView extends TableView {
   private readonly rail: HTMLDivElement;
   private readonly controls: HTMLElement[];
   private drawnName: string | null = null;
+  /**
+   * The table being named: where it is now, from the moment the field takes
+   * the focus, or null. NOT `getPos()` when the name is written. ProseMirror
+   * keeps an element it can use again, so a body that came from another device
+   * can leave this view, its field and what was typed in it on a different
+   * table (#3165).
+   */
+  private namingAt: number | null = null;
 
   constructor(
     node: ProseMirrorNode,
@@ -203,7 +217,7 @@ class NoteTableView extends TableView {
   }
 
   destroy(): void {
-    window.removeEventListener("keydown", this.onFieldEscape, true);
+    this.stopNaming();
   }
 
   private isControl(target: EventTarget | null): boolean {
@@ -269,10 +283,57 @@ class NoteTableView extends TableView {
 
   /** The name is one Undo step, not one per letter. */
   private commitName(): void {
-    this.apply((state, pos) => renameTable(state, pos, this.nameField.value));
+    const at = this.namingAt;
+    const typed = this.nameField.value;
+    this.namingAt = null;
+    if (at !== null && typed !== (this.drawnName ?? "")) {
+      this.apply((state) => renameTable(state, at, typed));
+    }
     // What is stored: trimmed, or the old name when nothing was written.
     this.nameField.value = this.drawnName ?? "";
   }
+
+  private stopNaming(): void {
+    this.namingAt = null;
+    window.removeEventListener("keydown", this.onFieldEscape, true);
+    this.editor.off("beforeTransaction", this.onBeforeChange);
+    this.editor.off("transaction", this.onChange);
+  }
+
+  /*
+   * The table being named is gone, or was replaced by another device's version
+   * of it, and the two cannot be told apart. The draft is dropped, and the
+   * focus with it: the keys still to come would otherwise name whichever table
+   * the field is on next.
+   *
+   * Before the redraw, because the redraw can take the field out of the page,
+   * which is leaving it. `namingAt` goes first, because leaving a field ends an
+   * IME conversion, which types its text into it.
+   */
+  private readonly onBeforeChange = ({
+    transaction,
+  }: {
+    transaction: Transaction;
+  }): void => {
+    if (this.namingAt === null) return;
+    // `deleted` and not `deletedAfter`, which a plain insertion here sets too.
+    if (!transaction.mapping.mapResult(this.namingAt).deleted) return;
+    this.namingAt = null;
+    this.nameField.blur();
+  };
+
+  private readonly onChange = ({
+    transaction,
+    appendedTransactions,
+  }: {
+    transaction: Transaction;
+    appendedTransactions: Transaction[];
+  }): void => {
+    if (this.namingAt === null) return;
+    for (const { mapping } of [transaction, ...appendedTransactions]) {
+      this.namingAt = mapping.map(this.namingAt);
+    }
+  };
 
   /** Hand the focus to the table: to the caret if it is there already. */
   private leaveField(): void {
@@ -297,12 +358,18 @@ class NoteTableView extends TableView {
   };
 
   private readonly onFieldFocus = (): void => {
+    // An abandoned IME conversion can type into the field after it was left.
+    const shown = this.drawnName ?? "";
+    if (this.nameField.value !== shown) this.nameField.value = shown;
+    this.namingAt = this.getPos() ?? null;
     window.addEventListener("keydown", this.onFieldEscape, true);
+    this.editor.on("beforeTransaction", this.onBeforeChange);
+    this.editor.on("transaction", this.onChange);
   };
 
   private readonly onFieldBlur = (): void => {
-    window.removeEventListener("keydown", this.onFieldEscape, true);
     this.commitName();
+    this.stopNaming();
   };
 
   /*
@@ -354,7 +421,14 @@ export function markTableTarget(
 ): void {
   const shown = tableTargetKey.getState(view.state);
   if (!target && (!shown || shown === DecorationSet.empty)) return;
-  view.dispatch(view.state.tr.setMeta(tableTargetKey, target));
+  view.dispatch(
+    view.state.tr
+      .setMeta(tableTargetKey, target)
+      // StarterKit's TrailingNode answers ANY transaction on a body that ends
+      // in a table with a paragraph after it, and that is an edit: looking at
+      // a menu would save the note.
+      .setMeta("skipTrailingNode", true),
+  );
 }
 
 function targetDecorations(
@@ -372,12 +446,39 @@ function targetDecorations(
   );
   return DecorationSet.create(
     doc,
-    cells.map((pos) => {
+    // 0 is the map's answer for a cell a short row does not have.
+    cells.filter(Boolean).map((pos) => {
       const from = tablePos + 1 + pos;
       const size = node.nodeAt(pos)?.nodeSize ?? 0;
       return Decoration.node(from, from + size, { class: TARGET_CLASS });
     }),
   );
+}
+
+/**
+ * Pad the short rows of a table that changed before the package does, which in
+ * some tables puts the new cells in front (padShortRows). tableEdits pads the
+ * table it is about to change; this is for the changes made elsewhere, typing
+ * in a cell and an Undo among them.
+ */
+function shortRowPlugin(): Plugin {
+  return new Plugin({
+    appendTransaction: (_transactions, before, state) => {
+      // The package's own look at the changed tables. It finds nothing wrong
+      // nearly always, and the walks below are for the rest.
+      if (!fixTables(state, before)) return null;
+      const unchanged = new Set<ProseMirrorNode>();
+      before.doc.descendants((node) => {
+        if (node.type.name === "table") unchanged.add(node);
+      });
+      const { tr } = state;
+      state.doc.descendants((node, pos) => {
+        if (node.type.name !== "table" || unchanged.has(node)) return;
+        padShortRows(tr, tr.mapping.map(pos));
+      });
+      return tr.docChanged ? tr : null;
+    },
+  });
 }
 
 function tableTargetPlugin(): Plugin<DecorationSet> {
@@ -433,7 +534,7 @@ const NamedTable = Table.extend<NoteTableOptions>({
   },
 
   addProseMirrorPlugins() {
-    return [...(this.parent?.() ?? []), tableTargetPlugin()];
+    return [shortRowPlugin(), ...(this.parent?.() ?? []), tableTargetPlugin()];
   },
 
   addAttributes() {

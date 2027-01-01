@@ -472,6 +472,50 @@ describe("the column menu", () => {
     expect(grid()).toEqual(before);
   });
 
+  it("drops the name typed on Escape", () => {
+    vi.useFakeTimers();
+    const { grid, onUpdate } = open();
+    const before = grid();
+    openMenu("column", "Mon");
+    const field = screen.getByRole("textbox", { name: "Column name" });
+    fireEvent.change(field, { target: { value: "Abandoned" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => void vi.advanceTimersByTime(SAVE_DELAY_MS));
+    expect(grid()).toEqual(before);
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it("writes the name typed when the press lands outside", () => {
+    const { grid } = open();
+    openMenu("column", "Mon");
+    fireEvent.change(screen.getByRole("textbox", { name: "Column name" }), {
+      target: { value: "Date" },
+    });
+    fireEvent(
+      screen.getByText("after"),
+      new MouseEvent("pointerdown", { bubbles: true }),
+    );
+    expect(grid()[0]).toEqual(["Date", "Focus"]);
+  });
+
+  it("names the last column of a table whose header row is short", () => {
+    const short = table(["H1", "H2"], [["a", "b", "c"]]);
+    const { grid } = open([short, AFTER]);
+    openMenu("column", "c");
+    const field = screen.getByRole("textbox", { name: "Column name" });
+    expect((field as HTMLInputElement).value).toBe("");
+    // The heading is not there to tint, and neither is the row in its place.
+    const tinted = Array.from(document.querySelectorAll(".note-table-target"));
+    expect(tinted.map((td) => td.textContent)).toEqual(["c"]);
+    fireEvent.change(field, { target: { value: "H3" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(grid()).toEqual([
+      ["H1", "H2", "H3"],
+      ["a", "b", "c"],
+    ]);
+  });
+
   it("keeps a name typed before an action was picked", () => {
     const { grid } = open();
     openMenu("column", "Mon");
@@ -663,6 +707,173 @@ describe("the name field", () => {
   });
 });
 
+describe("a name half typed when the body changes under it", () => {
+  const one = (text: string, name?: string) => table([text], [[text]], name);
+
+  /** Every table of the page: its first heading and the name it shows. */
+  const names = () =>
+    Array.from(document.querySelectorAll(".tableWrapper")).map((wrapper) => [
+      wrapper.querySelector("th")?.textContent,
+      wrapper.querySelector<HTMLInputElement>(".note-table-name-field")?.value,
+      wrapper.querySelector(".note-table-name")?.textContent,
+    ]);
+
+  function fieldOf(heading: string): HTMLInputElement {
+    const wrapper = cellOf(heading).closest(".tableWrapper")!;
+    return wrapper.querySelector<HTMLInputElement>(".note-table-name-field")!;
+  }
+
+  /*
+   * A browser takes the focus off a field as it is removed from the page, in
+   * the middle of ProseMirror's redraw. jsdom only forgets the focus.
+   */
+  beforeEach(() => {
+    const remove = Node.prototype.removeChild;
+    vi.spyOn(Node.prototype, "removeChild").mockImplementation(function (
+      this: Node,
+      child: Node,
+    ) {
+      const { activeElement } = document;
+      if (activeElement instanceof HTMLElement && child.contains(activeElement))
+        activeElement.blur();
+      return remove.call(this, child);
+    } as typeof remove);
+  });
+
+  /** Type into the table's field, then put another device's body in. */
+  function typeThenReceive(
+    content: JSONContent[],
+    heading: string,
+    next: JSONContent[],
+    typing: (field: HTMLInputElement) => void = () => undefined,
+  ): HTMLInputElement {
+    const onUpdate = vi.fn();
+    const json = (body: JSONContent[]) =>
+      JSON.stringify({ type: "doc", content: body });
+    const at = (seq: number) => (
+      <RichTextEditor
+        noteId="note-1"
+        initialContent={json(content)}
+        onUpdate={onUpdate}
+        replaceContent={seq === 0 ? null : { content: json(next), seq }}
+      />
+    );
+    const { rerender } = render(at(0));
+    const field = fieldOf(heading);
+    act(() => field.focus());
+    typing(field);
+    fireEvent.input(field, { target: { value: "Half" } });
+    rerender(at(1));
+    return field;
+  }
+
+  it.each<[string, JSONContent[], string, JSONContent[]]>([
+    [
+      "its table was deleted and another one is left",
+      [one("A"), one("B"), AFTER],
+      "A",
+      [one("B"), AFTER],
+    ],
+    [
+      "its table was deleted and the next one was changed",
+      [one("A"), one("B"), AFTER],
+      "A",
+      [one("B2"), AFTER],
+    ],
+    [
+      "a new table was put above it",
+      [one("A"), AFTER],
+      "A",
+      [one("N"), one("A"), AFTER],
+    ],
+    [
+      "a new table was put above it and it was changed",
+      [one("A"), AFTER],
+      "A",
+      [one("N"), one("A2"), AFTER],
+    ],
+    [
+      "it was the second of three and was deleted",
+      [one("A"), one("B"), one("C", "Third"), AFTER],
+      "B",
+      [one("A"), one("C", "Third"), AFTER],
+    ],
+    [
+      "it was the second of three, deleted, and the third was changed",
+      [one("A"), one("B"), one("D"), AFTER],
+      "B",
+      [one("A"), one("D2"), AFTER],
+    ],
+  ])("never ends up on another table: %s", (_case, before, heading, after) => {
+    const field = typeThenReceive(before, heading, after);
+    act(() => field.blur());
+    // The table it was typed for, or nowhere.
+    for (const [text, value, shown] of names()) {
+      const expected = text === "C" ? "Third" : "";
+      expect(text === heading ? [expected, "Half"] : [expected]).toContain(
+        value,
+      );
+      expect(shown).toBe(value);
+    }
+  });
+
+  it.each<[string, JSONContent[], string[]]>([
+    ["above it", [one("N"), one("A"), AFTER], ["N", "A"]],
+    [
+      "below it",
+      [
+        one("A"),
+        { type: "paragraph", content: [{ type: "text", text: "elsewhere" }] },
+      ],
+      ["A"],
+    ],
+  ])("stays with its table when the change is %s", (_where, next, tables) => {
+    const field = typeThenReceive([one("A"), AFTER], "A", next);
+    expect(document.activeElement).toBe(field);
+    act(() => field.blur());
+    expect(names()).toEqual(
+      tables.map((text) =>
+        text === "A" ? ["A", "Half", "Half"] : [text, "", ""],
+      ),
+    );
+  });
+
+  it("is not written by the IME conversion that was open", () => {
+    const field = typeThenReceive(
+      [one("A"), one("B"), AFTER],
+      "A",
+      [one("B2"), AFTER],
+      (typed) => fireEvent.compositionStart(typed),
+    );
+    // The keys still to come have to go nowhere, not into the next table.
+    expect(document.activeElement).toBe(document.body);
+    // What a browser still sends for a conversion it was made to end.
+    fireEvent.input(field, { target: { value: "変換" } });
+    fireEvent.compositionEnd(field);
+    act(() => field.blur());
+    expect(names()).toEqual([["B2", expect.any(String), ""]]);
+
+    // And not by passing through the field afterwards.
+    const left = fieldOf("B2");
+    act(() => left.focus());
+    act(() => left.blur());
+    expect(names()).toEqual([["B2", "", ""]]);
+  });
+
+  it("outlasts a row added from the table's own bar", () => {
+    const { grid } = open([one("A"), AFTER]);
+    const field = fieldOf("A");
+    act(() => field.focus());
+    fireEvent.input(field, { target: { value: "Half" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add row" }));
+    expect(grid()).toHaveLength(3);
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("Half");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(names()).toEqual([["A", "Half", "Half"]]);
+  });
+});
+
 describe("dragging a grip", () => {
   const ROW_HEIGHT = 30;
   const COLUMN_WIDTH = 120;
@@ -785,6 +996,21 @@ describe("dragging a grip", () => {
     ]);
   });
 
+  it("moves the last column of a table whose header row is short", () => {
+    const short = table(["H1", "H2"], [["a", "b", "c"]]);
+    const { grid } = open([short, AFTER]);
+    hover("a");
+    pressGrip("column", 160, 95);
+    // Past the middle of the third column, which the header row ends before.
+    pointer("pointermove", 420, 95);
+    expect(line()?.style.left).toBe("459px");
+    pointer("pointerup", 420, 95);
+    expect(grid()).toEqual([
+      ["H2", "", "H1"],
+      ["b", "c", "a"],
+    ]);
+  });
+
   it("changes nothing where it began, or on Escape", () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
@@ -859,4 +1085,30 @@ describe("a table that is only looked at", () => {
     act(() => void vi.advanceTimersByTime(SAVE_DELAY_MS * 2));
     expect(onUpdate).not.toHaveBeenCalled();
   });
+
+  it("is not saved either as the last block of the body", () => {
+    vi.useFakeTimers();
+    const { container, onUpdate } = open([table(["Day"], [["Mon"]], "Plan")]);
+    for (const kind of ["row", "column", "table"] as const) {
+      openMenu(kind, "Mon");
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    }
+    act(() => void vi.advanceTimersByTime(SAVE_DELAY_MS * 2));
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(container.querySelector(".ProseMirror > p")).toBeNull();
+  });
+
+  it.each([" Plan ", "", null])(
+    "is not saved by passing through the name field (%j)",
+    (name) => {
+      vi.useFakeTimers();
+      const stored = { ...table(["Day"], [["Mon"]]), attrs: { name } };
+      const { onUpdate } = open([stored, AFTER]);
+      const field = screen.getByRole("textbox", { name: "Table name" });
+      act(() => field.focus());
+      act(() => field.blur());
+      act(() => void vi.advanceTimersByTime(SAVE_DELAY_MS * 2));
+      expect(onUpdate).not.toHaveBeenCalled();
+    },
+  );
 });
